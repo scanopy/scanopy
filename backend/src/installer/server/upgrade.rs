@@ -27,7 +27,7 @@ use crate::installer::service_manager;
 use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use crate::server::launch::SERVICE_EXE;
 use crate::server::license::install_artifacts::{
-    IMAGES_ARCHIVE, INTEGRATED_DAEMON_NAME, WINDOWS_SERVER_ASSET,
+    IMAGES_ARCHIVE, INTEGRATED_DAEMON_NAME, ServerInstallSettings, WINDOWS_SERVER_ASSET,
 };
 
 /// The binary the air-gapped Linux download saves the server and its daemon as.
@@ -117,6 +117,52 @@ fn find_installed() -> Option<InstalledServer> {
     binary
         .is_file()
         .then_some(InstalledServer::Binary { binary })
+}
+
+/// Stops an air-gapped upgrade whose folder was downloaded for another architecture, before it
+/// touches the server. The download takes the architecture the server's setup saved, which the
+/// install already checked, so this catches a setup edited after the install.
+struct FolderForThisHost;
+
+#[async_trait]
+impl InstallStep<ServerUpgrade> for FolderForThisHost {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the folder was downloaded for this server"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
+        let Some(folder) = &ctx.settings.folder else {
+            return Ok(());
+        };
+        let path = folder.join(super::download::SETTINGS_FILE);
+        let setup = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<ServerInstallSettings>(&bytes).ok())
+            .ok_or_else(|| {
+                StepError::new(
+                    InstallFailure::SettingsMissing,
+                    format!(
+                        "{} isn't a readable setup. Run the download command again and copy its folder over.",
+                        path.display()
+                    ),
+                )
+            })?;
+        let host = std::env::consts::ARCH;
+        let downloaded = setup.arch.uname();
+        if downloaded != host {
+            return Err(StepError::new(
+                InstallFailure::FolderMismatch,
+                format!(
+                    "{} was downloaded for {downloaded}, and this server is {host}. Nothing was \
+                     changed. Open the server's setup in Scanopy, pick {host}, and download again.",
+                    folder.display()
+                ),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Finds how the server was installed.
@@ -320,6 +366,7 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
         steps: vec![
             Box::new(Elevated),
             Box::new(FindServer),
+            Box::new(FolderForThisHost),
             Box::new(FetchRelease),
             Box::new(Replace),
             Box::new(WaitHealthy),
@@ -381,6 +428,7 @@ mod tests {
     use crate::installer::report::InstallOutcome;
     use crate::installer::report::InstallReportRequest;
     use crate::installer::runner::Reporter;
+    use crate::server::license::install_artifacts::ServerArch;
     use std::sync::{Arc, Mutex};
 
     struct Recorder(Arc<Mutex<Vec<InstallReportRequest>>>);
@@ -438,5 +486,37 @@ mod tests {
             reports.last().map(|r| r.outcome),
             Some(InstallOutcome::Failed(InstallFailure::NotElevated))
         );
+    }
+    /// A folder downloaded for another architecture fails the check, which runs before the
+    /// release is loaded or the server replaced.
+    #[tokio::test]
+    async fn a_folder_for_another_architecture_stops_before_touching_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let other = if std::env::consts::ARCH == ServerArch::Arm64.uname() {
+            ServerArch::Amd64
+        } else {
+            ServerArch::Arm64
+        };
+        let setup = ServerInstallSettings {
+            air_gapped: true,
+            arch: other,
+            ..Default::default()
+        };
+        std::fs::write(
+            folder
+                .path()
+                .join(crate::installer::server::download::SETTINGS_FILE),
+            serde_json::to_vec(&setup).unwrap(),
+        )
+        .unwrap();
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let mut ctx = context(&reports, true);
+        ctx.settings.folder = Some(folder.path().to_path_buf());
+        let err = FolderForThisHost.run(&mut ctx).await.unwrap_err();
+        assert_eq!(err.failure, InstallFailure::FolderMismatch);
+        assert!(err.to_string().contains(other.uname()), "{err}");
+        let names: Vec<_> = steps().steps.iter().map(|s| s.describe()).collect();
+        let at = |d: &str| names.iter().position(|n| *n == d).unwrap();
+        assert!(at(FolderForThisHost.describe()) < at(FetchRelease.describe()));
     }
 }

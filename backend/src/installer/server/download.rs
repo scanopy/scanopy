@@ -314,7 +314,7 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server)))?;
     println!(
-        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, open a shell in it, and run the install command. Once the folder is on the server, delete it from this machine. It holds your license key."
+        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, open a shell in it, and run the next command from Scanopy Cloud. Once the folder is on the server, delete it from this machine. It holds your license key."
     );
     Ok(())
 }

@@ -245,8 +245,8 @@ impl ServerArch {
         }
     }
 
-    /// What `uname -m` prints on it.
-    fn uname(self) -> &'static str {
+    /// What `uname -m`, and Rust's `std::env::consts::ARCH`, print on a host with this architecture.
+    pub(crate) fn uname(self) -> &'static str {
         match self {
             Self::Amd64 => "x86_64",
             Self::Arm64 => "aarch64",
@@ -861,9 +861,12 @@ pub fn build_server_upgrade_artifacts(
             source.windows_cli_bootstrap()
         ),
     };
+    // The server is installed, so it needs nothing new, and its architecture is the one the
+    // install checked: the download takes it from the saved setup.
     let to_upgrade = |command: ServerInstallCommand| ServerInstallCommand {
         install: upgrade.clone(),
         install_requires: Vec::new(),
+        arch_check: None,
         ..command
     };
     let install =
