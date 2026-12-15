@@ -59,7 +59,7 @@
 	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
-<InstallPrerequisites install={installRequires} {windows} {archCheck} />
+<InstallPrerequisites install={installRequires} {archCheck} />
 <p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedPrepareLabel()}</p>
 <CodeContainer
 	language={windows ? 'powershell' : 'bash'}

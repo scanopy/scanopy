@@ -309,7 +309,7 @@
 			onDownloadCopied={onPrepareCopied}
 		/>
 	{:else}
-		<InstallPrerequisites install={command.installRequires} {windows} />
+		<InstallPrerequisites install={command.installRequires} />
 	{/if}
 	<CodeContainer
 		language={windows ? 'powershell' : 'bash'}

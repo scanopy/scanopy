@@ -490,7 +490,8 @@ impl ServerInstallCommand {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallPrerequisite {
-    /// Docker with the Compose v2 plugin, to run the server's containers.
+    /// Docker with the Compose v2 plugin, to run the server's containers. Compose servers run
+    /// Linux, so the name, description and guide are Linux's.
     DockerCompose,
 }
 
@@ -513,20 +514,20 @@ impl EntityMetadataProvider for InstallPrerequisite {
 impl TypeMetadataProvider for InstallPrerequisite {
     fn name(&self) -> &'static str {
         match self {
-            Self::DockerCompose => "Docker with Docker Compose",
+            Self::DockerCompose => "Docker Engine with the Compose plugin",
         }
     }
 
     fn description(&self) -> &'static str {
         match self {
             Self::DockerCompose => {
-                "Docker Engine with the Compose plugin (docker compose). Docker Desktop includes it."
+                "Docker's packages for your Linux distribution include the docker compose command."
             }
         }
     }
 
     fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({ "docs_url": "https://docs.docker.com/get-started/get-docker/" })
+        serde_json::json!({ "docs_url": "https://docs.docker.com/engine/install/" })
     }
 }
 

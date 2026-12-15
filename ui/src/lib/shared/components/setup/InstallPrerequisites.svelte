@@ -1,84 +1,98 @@
 <script lang="ts">
-	import { ExternalLink } from '@lucide/svelte';
+	import { Check, ExternalLink } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
 	import { installPrerequisites, installPurposes } from '#lib/shared/stores/metadata.ts';
+	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
+	import InlineCallout from '#lib/shared/components/feedback/InlineCallout.svelte';
 	import {
 		settings_serverSetup_beforeYouStart,
 		settings_serverSetup_archCheck,
+		settings_serverSetup_archCheckLabel,
 		settings_serverSetup_dockerInstallGuide,
-		settings_serverSetup_dockerLinuxNote,
-		settings_serverSetup_dockerWindowsNote,
 		settings_serverSetup_prerequisiteOnServer
 	} from '#lib/paraglide/messages.js';
 
 	type InstallRequirement = components['schemas']['InstallRequirement'];
 	type HostCheck = components['schemas']['HostCheck'];
 
-	/** What the server needs installed before its command runs, shown ahead of the commands. */
+	/** What the server needs before its command runs, as a numbered list the user checks off. */
 	interface Props {
 		/** What the host running the install needs. */
 		install: InstallRequirement[];
-		/** The commands run on Windows, where Docker Desktop needs WSL2. */
-		windows: boolean;
 		/** Run on the server before the download, to catch a download for another architecture. */
 		archCheck?: HostCheck | null;
 	}
 
-	let { install, windows, archCheck = null }: Props = $props();
+	let { install, archCheck = null }: Props = $props();
 	// The check's sentence, split around the command and what it prints, which show as code.
 	const [beforeCommand, afterCommand = ''] = settings_serverSetup_archCheck().split('%command%');
 	const [beforeExpected, afterExpected = ''] = afterCommand.split('%expected%');
 
-	let items = $derived(
-		install.map(({ prerequisite, purpose }) => ({
-			id: `install-${prerequisite}`,
-			prerequisite,
-			purpose,
-			line: settings_serverSetup_prerequisiteOnServer({
-				name: installPrerequisites.getName(prerequisite)
-			})
+	type Item =
+		| { id: string; label: string; check: HostCheck }
+		| { id: string; label: string; requirement: InstallRequirement };
+
+	let items = $derived<Item[]>([
+		...(archCheck
+			? [{ id: 'arch', label: settings_serverSetup_archCheckLabel(), check: archCheck }]
+			: []),
+		...install.map((requirement) => ({
+			id: `install-${requirement.prerequisite}`,
+			label: settings_serverSetup_prerequisiteOnServer({
+				name: installPrerequisites.getName(requirement.prerequisite)
+			}),
+			requirement
 		}))
-	);
-	// Every prerequisite is Docker in some form, so the OS notes apply to each. The server runs on
-	// Linux or Windows, never macOS.
-	let osNotes = $derived(
-		windows ? [settings_serverSetup_dockerWindowsNote()] : [settings_serverSetup_dockerLinuxNote()]
-	);
+	]);
+
+	// Checked items collapse, so what's left to do stays in view. Not kept across opens.
+	let done = $state<Record<string, boolean>>({});
 </script>
 
-{#if items.length > 0 || archCheck}
-	<div class="space-y-2">
-		<p class="text-sm font-medium text-primary">{settings_serverSetup_beforeYouStart()}</p>
-		{#if archCheck}
-			<p class="text-sm text-secondary">
-				{beforeCommand}<code class="font-mono">{archCheck.command}</code>{beforeExpected}<code
-					class="font-mono">{archCheck.expected}</code
-				>{afterExpected}
-			</p>
-		{/if}
-		<!-- What each one is for in this install, then how to get it. -->
-		{#each items as { id, prerequisite, purpose, line } (id)}
-			<p class="text-sm text-secondary">
-				{line}
-				{installPurposes.getDescription(purpose)}
-				{installPrerequisites.getDescription(prerequisite)}
-				<a
-					href={installPrerequisites.getMetadata(prerequisite)?.docs_url}
-					target="_blank"
-					rel="external noopener noreferrer"
-					class="text-link hover:underline"
-					>{settings_serverSetup_dockerInstallGuide()}<ExternalLink
-						class="ml-0.5 inline h-3 w-3"
-					/></a
+{#if items.length > 0}
+	<InlineCallout title={settings_serverSetup_beforeYouStart()}>
+		<div>
+			{#each items as item, i (item.id)}
+				<ChecklistItem
+					checked={done[item.id] ?? false}
+					onToggle={() => (done[item.id] = !done[item.id])}
+					label={item.label}
 				>
-			</p>
-		{/each}
-		{#if items.length > 0}
-			<ul class="list-disc space-y-1 pl-5 text-sm text-tertiary">
-				{#each osNotes as note, i (i)}
-					<li>{note}</li>
-				{/each}
-			</ul>
-		{/if}
-	</div>
+					{#snippet icon()}
+						{#if done[item.id]}
+							<Check class="h-5 w-5 text-green-400" />
+						{:else}
+							<span
+								class="flex h-5 w-5 items-center justify-center rounded-full border border-gray-400 text-xs font-medium text-secondary dark:border-gray-500"
+								>{i + 1}</span
+							>
+						{/if}
+					{/snippet}
+					{#snippet detail()}
+						{#if 'check' in item}
+							<p class="text-secondary">
+								{beforeCommand}<code class="font-mono">{item.check.command}</code
+								>{beforeExpected}<code class="font-mono">{item.check.expected}</code>{afterExpected}
+							</p>
+						{:else}
+							<!-- What it is for in this install, then how to get it. -->
+							<p class="text-secondary">
+								{installPurposes.getDescription(item.requirement.purpose)}
+								{installPrerequisites.getDescription(item.requirement.prerequisite)}
+								<a
+									href={installPrerequisites.getMetadata(item.requirement.prerequisite)?.docs_url}
+									target="_blank"
+									rel="external noopener noreferrer"
+									class="text-link hover:underline"
+									>{settings_serverSetup_dockerInstallGuide()}<ExternalLink
+										class="ml-0.5 inline h-3 w-3"
+									/></a
+								>
+							</p>
+						{/if}
+					{/snippet}
+				</ChecklistItem>
+			{/each}
+		</div>
+	</InlineCallout>
 {/if}
