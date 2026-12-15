@@ -165,7 +165,8 @@ export function issueRowView(entry: IssueEntry, ctx: IssueRowContext): IssueRowV
 		subjects: subjectsOf(entry, ctx.lookups),
 		fix: { label: issueActionLabel(action, entry), run: () => followFixTarget(target) },
 		alternative:
-			item.type === 'TrialEndingWithoutPayment' && ctx.onExtendTrial
+			(item.type === 'TrialEndingWithoutPayment' || item.type === 'TrialEndingWithQuote') &&
+			ctx.onExtendTrial
 				? { label: issues_extendTrial(), run: ctx.onExtendTrial }
 				: undefined,
 		guide

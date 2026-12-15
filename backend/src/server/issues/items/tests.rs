@@ -9,7 +9,7 @@ use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::{
     billing::types::base::PlanStatus,
     config::ServerConfig,
-    issues::types::{IssueCategory, IssueEntry, IssueOverrides, IssuePriority},
+    issues::types::{IssueAction, IssueCategory, IssueEntry, IssueOverrides, IssuePriority},
     license::{
         instances::ServerInstanceFacts,
         online::InstanceUsage,
@@ -658,12 +658,17 @@ fn each_billing_state_raises_its_one_card_prompt() {
     ctx.billing = trial(5);
     assert!(account_types(&ctx).is_empty());
     // A quote out stops the renewal prompt, but not the trial's: until it is accepted the trial
-    // still ends without payment.
+    // still ends without payment. Its Issue asks for the quote to be accepted, on Billing, where
+    // the card dialog would not end the trial's loss for an org paying by invoice.
     ctx.billing = BillingFacts {
         pending_quote: true,
         ..trial(1)
     };
-    assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
+    assert_eq!(account_types(&ctx), [T::TrialEndingWithQuote]);
+    assert_eq!(
+        T::TrialEndingWithQuote.fix().action,
+        IssueAction::OpenBilling
+    );
 
     for quiet in [
         billing(Some(PlanStatus::Active), true),
@@ -794,6 +799,7 @@ fn cloud_license() -> CloudLicenseFacts {
         servers: vec![server(ServerHealth::Healthy, chrono::Duration::days(30))],
         install_server_step_done: false,
         airgap_valid_through: None,
+        bills_by_invoice: false,
     }
 }
 
@@ -891,6 +897,24 @@ fn an_expiring_air_gapped_key_raises_its_issue_until_renewed() {
     ));
     ctx.cloud_license = Some(cloud_license());
     assert!(account_types(&ctx).is_empty());
+}
+
+/// An org paying by invoice gets the renewal-invoice wording for its expiring air-gapped key:
+/// its renewed key waits for the renewal invoice, which is sent on the key's end date.
+#[test]
+fn an_invoice_org_gets_the_renewal_invoice_issue_for_its_air_gapped_key() {
+    let mut ctx = ctx();
+    let valid_through = ctx.now + chrono::Duration::days(5);
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        airgap_valid_through: Some(valid_through),
+        bills_by_invoice: true,
+        ..cloud_license()
+    });
+    assert_eq!(account_types(&ctx), [T::AirGappedRenewalInvoice]);
+    assert!(matches!(
+        items(T::AirGappedRenewalInvoice, &ctx).as_slice(),
+        [Issue::AirGappedRenewalInvoice { valid_through: at }] if *at == valid_through
+    ));
 }
 
 #[test]

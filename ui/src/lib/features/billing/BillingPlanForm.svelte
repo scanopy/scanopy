@@ -637,8 +637,9 @@
 									</div>
 								{:else}
 									{@const locked = lockedReason(plan)}
-									<!-- A disabled button gets no pointer events, so the reason sits on a wrapper. -->
-									<span class="block" data-tooltip={locked} use:tooltip>
+									<!-- The lock reason shows as text under the button: a tooltip never shows on
+									     a touch screen. -->
+									<div>
 										<button
 											type="button"
 											onclick={() => handlePlanSelect(plan)}
@@ -657,7 +658,10 @@
 												{billing_startDayFreeTrial({ days: plan.trial_days })}
 											{/if}
 										</button>
-									</span>
+										{#if locked}
+											<p class="mt-2 text-xs leading-relaxed text-secondary">{locked}</p>
+										{/if}
+									</div>
 								{/if}
 							{:else}
 								<a

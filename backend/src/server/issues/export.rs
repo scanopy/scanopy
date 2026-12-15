@@ -169,11 +169,13 @@ impl IssueCsvRow {
             // anything to add.
             Issue::MissingPaymentMethod { .. }
             | Issue::TrialEndingWithoutPayment { .. }
+            | Issue::TrialEndingWithQuote { .. }
             | Issue::BillingPastDue { .. }
             | Issue::LicenseExpiring { .. }
             | Issue::LicenseInstanceLimit { .. }
             | Issue::ServerHealth { .. }
             | Issue::AirGappedKeyExpiring { .. }
+            | Issue::AirGappedRenewalInvoice { .. }
             | Issue::UpgradeAvailable { .. }
             | Issue::EmailDeliveryFailing { .. }
             | Issue::PublicUrlNotSet { .. }

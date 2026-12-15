@@ -377,11 +377,14 @@ impl IssueDiscriminants {
             Self::MissingPaymentMethod | Self::TrialEndingWithoutPayment => {
                 IssueFix::new(A::AddPaymentMethod)
             }
-            Self::BillingPastDue => IssueFix::new(A::OpenBilling),
+            // Accepting the quote ends the loss, and Billing is where Accept sits.
+            Self::TrialEndingWithQuote | Self::BillingPastDue => IssueFix::new(A::OpenBilling),
             Self::LicenseExpiring => IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE),
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
             Self::ServerHealth => IssueFix::new(A::OpenServer),
-            Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
+            Self::AirGappedKeyExpiring | Self::AirGappedRenewalInvoice => {
+                IssueFix::new(A::DownloadLicenseKey)
+            }
             Self::UpgradeAvailable => IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER),
             Self::EmailDeliveryFailing => IssueFix::server_env(
                 &[

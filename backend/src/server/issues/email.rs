@@ -164,10 +164,12 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
         // About the org or its server, with no entity to name.
         Issue::MissingPaymentMethod { .. }
         | Issue::TrialEndingWithoutPayment { .. }
+        | Issue::TrialEndingWithQuote { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
         | Issue::LicenseInstanceLimit { .. }
         | Issue::AirGappedKeyExpiring { .. }
+        | Issue::AirGappedRenewalInvoice { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }

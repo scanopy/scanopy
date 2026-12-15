@@ -74,6 +74,9 @@ pub struct CloudLicenseFacts {
     /// The end of an air-gapped key's paid period, inside the 14 days its expiry email warns
     /// in ([`Organization::airgap_key_expiring`]).
     pub airgap_valid_through: Option<DateTime<Utc>>,
+    /// The org pays by sent invoice, so its renewal invoice is sent when the air-gapped key runs
+    /// out and the renewed key waits for payment.
+    pub bills_by_invoice: bool,
 }
 
 impl BillingFacts {
@@ -139,13 +142,29 @@ pub(super) fn missing_payment_items(ctx: &IssueContext) -> Vec<Issue> {
     }
 }
 
-/// A trial with no way to pay: for its whole length on a license plan, and in its last
-/// [`TRIAL_ENDING_DAYS`] days, counted in whole days rounded up, on a Cloud plan.
+/// A trial with no way to pay and no quote out: for its whole length on a license plan, and in
+/// its last [`TRIAL_ENDING_DAYS`] days, counted in whole days rounded up, on a Cloud plan.
 pub(super) fn trial_ending_items(ctx: &IssueContext) -> Vec<Issue> {
+    trial_end_without_payment(ctx)
+        .filter(|_| !ctx.billing.pending_quote)
+        .map(|trial_end| Issue::TrialEndingWithoutPayment { trial_end })
+        .into_iter()
+        .collect()
+}
+
+/// [`trial_ending_items`] with a quote out, whose fix is accepting the quote on Billing.
+pub(super) fn trial_ending_with_quote_items(ctx: &IssueContext) -> Vec<Issue> {
+    trial_end_without_payment(ctx)
+        .filter(|_| ctx.billing.pending_quote)
+        .map(|trial_end| Issue::TrialEndingWithQuote { trial_end })
+        .into_iter()
+        .collect()
+}
+
+/// When a trial with no way to pay ends, while the trial-ending Issues show it.
+fn trial_end_without_payment(ctx: &IssueContext) -> Option<DateTime<Utc>> {
     let billing = &ctx.billing;
-    let Some(trial_end) = billing.trial_end else {
-        return Vec::new();
-    };
+    let trial_end = billing.trial_end?;
     let left = trial_end - ctx.now;
     let days_left = if left <= Duration::zero() {
         0
@@ -153,13 +172,8 @@ pub(super) fn trial_ending_items(ctx: &IssueContext) -> Vec<Issue> {
         // Whole days, rounded up: 2 days and an hour is 3.
         (left.num_seconds() + 86_399) / 86_400
     };
-    if billing.trialing_without_payment()
-        && (billing.license_plan || days_left <= TRIAL_ENDING_DAYS)
-    {
-        vec![Issue::TrialEndingWithoutPayment { trial_end }]
-    } else {
-        Vec::new()
-    }
+    (billing.trialing_without_payment() && (billing.license_plan || days_left <= TRIAL_ENDING_DAYS))
+        .then_some(trial_end)
 }
 
 pub(super) fn past_due_items(ctx: &IssueContext) -> Vec<Issue> {
@@ -266,8 +280,20 @@ pub(super) fn server_health_items(ctx: &IssueContext) -> Vec<Issue> {
 pub(super) fn airgap_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
     ctx.cloud_license
         .as_ref()
+        .filter(|facts| !facts.bills_by_invoice)
         .and_then(|facts| facts.airgap_valid_through)
         .map(|valid_through| Issue::AirGappedKeyExpiring { valid_through })
+        .into_iter()
+        .collect()
+}
+
+/// [`airgap_expiring_items`] for an org that pays by invoice.
+pub(super) fn airgap_renewal_invoice_items(ctx: &IssueContext) -> Vec<Issue> {
+    ctx.cloud_license
+        .as_ref()
+        .filter(|facts| facts.bills_by_invoice)
+        .and_then(|facts| facts.airgap_valid_through)
+        .map(|valid_through| Issue::AirGappedRenewalInvoice { valid_through })
         .into_iter()
         .collect()
 }
