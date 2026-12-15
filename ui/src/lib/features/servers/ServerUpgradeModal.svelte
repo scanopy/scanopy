@@ -11,6 +11,7 @@
 	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { useCurrentLicenseKeyQuery, type InstallMethod } from '#lib/features/billing/queries.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { LICENSE_KEY_PLACEHOLDER } from '#lib/features/settings/ServerSetupModal/server-setup-form.ts';
 	import {
 		useConfirmServerUpgradedMutation,
@@ -42,7 +43,13 @@
 
 	const serversQuery = useServersQuery(() => isOpen);
 	const upgradeQuery = useServerUpgradeQuery(() => serverId);
-	const keyQuery = useCurrentLicenseKeyQuery(() => isOpen);
+	const organizationQuery = useOrganizationQuery();
+	// Not while past due: the server refuses an air-gapped org's key until the overdue invoice is
+	// paid, and the Billing modal covers every page then, so nothing here could use the key.
+	const keyQuery = useCurrentLicenseKeyQuery(
+		() =>
+			isOpen && organizationQuery.data != null && organizationQuery.data.plan_status !== 'past_due'
+	);
 	const confirmMutation = useConfirmServerUpgradedMutation();
 
 	let server = $derived(serversQuery.data?.find((s) => s.id === serverId) ?? null);

@@ -205,8 +205,14 @@
 	// A quote out, which accepting later turns into a subscription that ends the trial this starts.
 	const invoiceBillingQuery = useInvoiceBillingStatusQuery(() => isOpen && trialPending);
 	let quotePending = $derived(trialPending && invoiceBillingQuery.data?.pending_quote != null);
+	// Not while past due: the server refuses an air-gapped org's key until the overdue invoice is
+	// paid, and the Billing modal covers every page then, so nothing here could use the key.
 	const keyQuery = useCurrentLicenseKeyQuery(
-		() => isOpen && configQuery.data != null && organizationQuery.data != null
+		() =>
+			isOpen &&
+			configQuery.data != null &&
+			organizationQuery.data != null &&
+			organizationQuery.data.plan_status !== 'past_due'
 	);
 	// The trial's length, which the button that starts it names.
 	let trialDays = $derived(
