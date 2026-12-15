@@ -127,7 +127,7 @@ struct FolderForThisHost;
 #[async_trait]
 impl InstallStep<ServerUpgrade> for FolderForThisHost {
     fn stage(&self) -> InstallStage {
-        InstallStage::Preflight
+        InstallStage::Settings
     }
     fn describe(&self) -> &'static str {
         "Checking the folder was downloaded for this server"
@@ -153,7 +153,7 @@ impl InstallStep<ServerUpgrade> for FolderForThisHost {
         let downloaded = setup.arch.uname();
         if downloaded != host {
             return Err(StepError::new(
-                InstallFailure::CommandInvalid,
+                InstallFailure::FolderMismatch,
                 format!(
                     "{} was downloaded for {downloaded}, and this server is {host}. Nothing was \
                      changed. Open the server's setup in Scanopy, pick {host}, and download again.",
@@ -365,8 +365,8 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
         target: InstallTarget::Server,
         steps: vec![
             Box::new(Elevated),
-            Box::new(FolderForThisHost),
             Box::new(FindServer),
+            Box::new(FolderForThisHost),
             Box::new(FetchRelease),
             Box::new(Replace),
             Box::new(WaitHealthy),
@@ -487,8 +487,8 @@ mod tests {
             Some(InstallOutcome::Failed(InstallFailure::NotElevated))
         );
     }
-    /// A folder downloaded for another architecture stops the upgrade at the check, before it
-    /// looks for the server or loads anything.
+    /// A folder downloaded for another architecture fails the check, which runs before the
+    /// release is loaded or the server replaced.
     #[tokio::test]
     async fn a_folder_for_another_architecture_stops_before_touching_the_server() {
         let folder = tempfile::tempdir().unwrap();
@@ -512,9 +512,11 @@ mod tests {
         let reports = Arc::new(Mutex::new(Vec::new()));
         let mut ctx = context(&reports, true);
         ctx.settings.folder = Some(folder.path().to_path_buf());
-        let err = steps().run(&mut ctx).await.unwrap_err();
-        assert_eq!(err.failure, InstallFailure::CommandInvalid);
+        let err = FolderForThisHost.run(&mut ctx).await.unwrap_err();
+        assert_eq!(err.failure, InstallFailure::FolderMismatch);
         assert!(err.to_string().contains(other.uname()), "{err}");
-        assert!(ctx.settings.installed.is_none());
+        let names: Vec<_> = steps().steps.iter().map(|s| s.describe()).collect();
+        let at = |d: &str| names.iter().position(|n| *n == d).unwrap();
+        assert!(at(FolderForThisHost.describe()) < at(FetchRelease.describe()));
     }
 }
