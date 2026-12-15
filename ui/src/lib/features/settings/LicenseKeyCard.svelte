@@ -3,10 +3,7 @@
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
-	import {
-		useInvoiceBillingStatusQuery,
-		useRotateLicenseKeyMutation
-	} from '#lib/features/billing/queries.ts';
+	import { useRotateLicenseKeyMutation } from '#lib/features/billing/queries.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
@@ -22,7 +19,6 @@
 	import {
 		apiKeys_rotateKey,
 		settings_billing_license_airGappedCurrentUntil,
-		settings_billing_license_airGappedNextKeyAwaitsInvoice,
 		settings_billing_license_keyTitle,
 		settings_billing_license_rotateConfirm,
 		settings_billing_license_rotateTitle,
@@ -52,10 +48,8 @@
 			})
 	);
 	// Read from the org, not from the key: an air-gapped key can't be minted while an invoice is
-	// open, and this card shows that state rather than asking for the key.
+	// overdue, and this card shows the date rather than asking for the key.
 	let currentUntil = $derived(visible ? (org?.air_gapped_key_current_until ?? null) : null);
-	const invoiceBillingQuery = useInvoiceBillingStatusQuery(() => currentUntil != null);
-	let hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
 	// Until a server has used the key there is nothing to rotate it away from.
 	let hasCheckedIn = $derived(visible && org?.license_checkin_at != null);
 
@@ -81,11 +75,6 @@
 				<p class="text-sm text-secondary">
 					{settings_billing_license_airGappedCurrentUntil({ date: formatLongDate(currentUntil) })}
 				</p>
-				{#if hasOpenInvoice}
-					<p class="text-sm text-secondary">
-						{settings_billing_license_airGappedNextKeyAwaitsInvoice()}
-					</p>
-				{/if}
 			{/if}
 			{#if hasCheckedIn}
 				<button

@@ -262,8 +262,8 @@ pub enum Issue {
         valid_through: DateTime<Utc>,
     },
     /// [`Self::AirGappedKeyExpiring`] for an org that pays by invoice: the renewal invoice is
-    /// sent when the key runs out, and the renewed key comes once it is paid. Scanopy Cloud only,
-    /// for a license-plan org.
+    /// sent when the key runs out, and the renewed key, ready that day, runs until 30 days after
+    /// the invoice's due date. Scanopy Cloud only, for a license-plan org.
     #[schema(title = "AirGappedRenewalInvoice")]
     AirGappedRenewalInvoice {
         /// The end of the paid period, when the renewal invoice is sent.
@@ -767,7 +767,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::AirGappedKeyExpiring => {
                 "Set the renewed air-gapped key before its paid period ends"
             }
-            Self::AirGappedRenewalInvoice => "Pay the renewal invoice to renew the air-gapped key",
+            Self::AirGappedRenewalInvoice => {
+                "Set the renewed air-gapped key when the renewal invoice is sent"
+            }
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
             Self::PublicUrlNotSet => "Server address isn't set",
@@ -823,7 +825,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
             }
             Self::AirGappedRenewalInvoice => {
-                "The key on the server carries its own end date. The renewal invoice is sent on that date. Pay it, then download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
+                "The key on the server carries its own end date. On that date the renewal invoice is sent and a renewed key is ready in Settings, valid until 30 days after the invoice's due date. Set it as SCANOPY_LICENSE_KEY and pay the invoice by its due date."
             }
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {

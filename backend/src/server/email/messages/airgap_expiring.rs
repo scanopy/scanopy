@@ -14,7 +14,7 @@ pub struct AirgapExpiring<'a> {
     /// Formatted renewal amount, e.g. "$6,000.00".
     pub amount: &'a str,
     /// The org pays by sent invoice: the renewal invoice is sent on `renews_at`, and the
-    /// renewed key waits for it to be paid.
+    /// renewed key, ready that day, runs until 30 days after its due date.
     pub bills_by_invoice: bool,
 }
 
@@ -30,7 +30,7 @@ impl Email for AirgapExpiring<'_> {
     fn preview(&self) -> String {
         if self.bills_by_invoice {
             format!(
-                "Your renewal invoice for {} plus applicable taxes is sent on {}. Pay it to get the renewed key.",
+                "Your renewal invoice for {} plus applicable taxes is sent on {}, and a renewed key is ready to copy from Settings that day.",
                 self.amount, self.renews_at
             )
         } else {
@@ -52,11 +52,11 @@ impl Email for AirgapExpiring<'_> {
     }
 
     fn body_html(&self) -> String {
-        // An invoice org's renewed key waits for the renewal invoice, which is sent on the
-        // renewal date, so "ready once it renews" would send it looking for a key that isn't there.
+        // An invoice org's renewal is an invoice to pay, not a charge, so the email names the
+        // invoice and how long the renewed key runs before it is paid.
         let renewal = if self.bills_by_invoice {
             format!(
-                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {}, and the invoice for {} plus applicable taxes is sent that day. Once it is paid, a renewed key is ready to copy from Settings.",
+                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {}, and the invoice for {} plus applicable taxes is sent that day. A renewed key is ready to copy from Settings then, valid until 30 days after the invoice's due date. Once the invoice is overdue, no new key is issued until it is paid.",
                 self.key_expires, self.plan_name, self.renews_at, self.amount
             )
         } else {

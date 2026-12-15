@@ -900,7 +900,7 @@ fn an_expiring_air_gapped_key_raises_its_issue_until_renewed() {
 }
 
 /// An org paying by invoice gets the renewal-invoice wording for its expiring air-gapped key:
-/// its renewed key waits for the renewal invoice, which is sent on the key's end date.
+/// its renewal invoice is sent on the key's end date, and its renewed key is ready that day.
 #[test]
 fn an_invoice_org_gets_the_renewal_invoice_issue_for_its_air_gapped_key() {
     let mut ctx = ctx();
@@ -913,7 +913,7 @@ fn an_invoice_org_gets_the_renewal_invoice_issue_for_its_air_gapped_key() {
     assert_eq!(account_types(&ctx), [T::AirGappedRenewalInvoice]);
     assert_eq!(
         T::AirGappedRenewalInvoice.fix().action,
-        IssueAction::OpenBilling
+        IssueAction::DownloadLicenseKey
     );
     assert!(matches!(
         items(T::AirGappedRenewalInvoice, &ctx).as_slice(),

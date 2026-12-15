@@ -52,12 +52,12 @@ export function useKeyTypeAccess(
 	// whose payment just failed. The server would then refuse the mint after the switch had
 	// already retired their online key.
 	//
-	// An open invoice is the same story ahead of time: the server caps an air-gapped key at what
-	// has been paid for, so while one is outstanding there is nothing left to mint.
+	// An open invoice that isn't overdue yet doesn't block a key: the server mints it to the
+	// invoice's due date plus 30 days. Once the invoice is overdue the org is past due, and the
+	// server caps the key at what has been paid for, so the notice asks for that invoice.
 	const invoiceBillingQuery = useInvoiceBillingStatusQuery(
 		() => isCloudDeployment && org != null && hasLicensedPlan(org)
 	);
-	const hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
 	const hasPendingQuote = $derived(invoiceBillingQuery.data?.pending_quote != null);
 	const openInvoiceUrl = $derived(
 		invoiceBillingQuery.data?.open_invoice?.hosted_invoice_url ?? null
@@ -76,12 +76,10 @@ export function useKeyTypeAccess(
 	// A trial on a plan without air-gapped keys moves to the plan with them when the key is issued:
 	// the trial carries over, so nothing is charged.
 	const switchesPlan = $derived(
-		!airGappedIncluded && trialCovers && airGappedPlan != null && !isPastDue && !hasOpenInvoice
+		!airGappedIncluded && trialCovers && airGappedPlan != null && !isPastDue
 	);
 	const available = $derived(
-		((airGappedIncluded && (hasCard || trialCovers)) || switchesPlan) &&
-			!isPastDue &&
-			!hasOpenInvoice
+		((airGappedIncluded && (hasCard || trialCovers)) || switchesPlan) && !isPastDue
 	);
 	// The date an air-gapped key stays current until, which is also the date both locks lift: the
 	// plan change and the switch back to an online key. Read from the org rather than recomputed,
@@ -101,8 +99,7 @@ export function useKeyTypeAccess(
 		// notice points at the quote rather than a card.
 		if (!hasCard && !trialCovers) return hasPendingQuote ? 'quote' : 'payment';
 		// An org paying by invoice that went past due owes that invoice; no card payment failed.
-		if (isPastDue && !org?.bills_by_invoice) return 'pastDue';
-		if (hasOpenInvoice || isPastDue) return 'openInvoice';
+		if (isPastDue) return org?.bills_by_invoice ? 'openInvoice' : 'pastDue';
 		return null;
 	});
 	return {
