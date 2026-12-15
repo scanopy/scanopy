@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { ExternalLink, KeyRound, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
@@ -44,8 +43,6 @@
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_databasePasswordNote,
-		settings_serverSetup_detectHint,
-		settings_serverSetup_detectHintWithOs,
 		settings_serverSetup_dockerCompose,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
@@ -86,6 +83,7 @@
 			removeDownload: string | null;
 			/** Run on the server before the download, to check its architecture. */
 			archCheck: HostCheck | null;
+			osCheck: HostCheck | null;
 		} | null;
 		/** What the user still has to pick before the command shows. */
 		pickHint: string | null;
@@ -162,8 +160,6 @@
 	// The install docs sentence, split where the link goes.
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
 	const sizingDocsParts = settings_serverSetup_sizingDocsHint().split('%link%');
-	// Run on the server to see which architecture and OS to pick.
-	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
 	let methodDescription = $derived(
 		windows
@@ -253,11 +249,6 @@
 </div>
 {#if windows}
 	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
-{:else if airGapped}
-	<p class="text-xs text-tertiary">
-		{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-		<CopyableValue variant="inline" value={detectCommand} />
-	</p>
 {/if}
 {#if command}
 	<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
@@ -302,6 +293,7 @@
 			copyStep={settings_serverSetup_airGappedCopyStep()}
 			removeDownload={command.removeDownload}
 			archCheck={command.archCheck}
+			osCheck={command.osCheck}
 			installLabel={settings_serverSetup_airGappedInstallLabel()}
 			target="server"
 			{report}

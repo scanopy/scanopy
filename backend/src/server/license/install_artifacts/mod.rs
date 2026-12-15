@@ -274,17 +274,23 @@ impl ServerInstallSettings {
                 "this server is {arch} and the folder was downloaded for {expected}. Pick {arch} in the Scanopy setup and run the download again."
             ));
         }
-        let packages = self
-            .distro
-            .packaged(self.arch)
-            .filter(|_| method == InstallMethod::Binary && self.external_database.is_none())?;
-        (os_release != Some(packages.os_release)).then(|| {
+        let packaged = self.packaged_release(method)?;
+        (os_release != Some(packaged)).then(|| {
             format!(
                 "this server runs {} and the folder's PostgreSQL packages are for {}. Pick this server's release in the Scanopy setup and run the download again.",
                 os_release.unwrap_or("an unrecognized release"),
-                packages.os_release
+                packaged
             )
         })
+    }
+
+    /// The `$ID $VERSION_ID` the server must run, when `method` downloads PostgreSQL's packages
+    /// for one release: an air-gapped binary install with a local database on a named release.
+    fn packaged_release(&self, method: InstallMethod) -> Option<&'static str> {
+        self.distro
+            .packaged(self.arch)
+            .filter(|_| method == InstallMethod::Binary && self.external_database.is_none())
+            .map(|packages| packages.os_release)
     }
 }
 
@@ -423,6 +429,10 @@ pub struct ServerInstallCommand {
     /// architecture is caught before it runs. The install checks the folder again.
     #[serde(default)]
     pub arch_check: Option<HostCheck>,
+    /// Air-gapped binary installs that bring PostgreSQL's packages for one release: run on the
+    /// server before the download, like `arch_check`. The install checks the release again.
+    #[serde(default)]
+    pub os_check: Option<HostCheck>,
 }
 
 /// A command to run on the server, and what it prints when the server matches the setup.
@@ -444,6 +454,7 @@ impl ServerInstallCommand {
         crate::server::email::messages::install_command::InstallSteps {
             install_requires: &self.install_requires,
             arch_check: self.arch_check.as_ref(),
+            os_check: self.os_check.as_ref(),
             download: self.prepare.as_deref().map(with_key),
             remove_download: self.remove_download.clone(),
             install: with_key(&self.install),
@@ -470,6 +481,13 @@ impl ServerInstallCommand {
                     expected: settings.arch.uname().to_string(),
                 }
             }),
+            os_check: (settings.air_gapped && settings.os == ServerOs::Linux)
+                .then(|| settings.packaged_release(method))
+                .flatten()
+                .map(|release| HostCheck {
+                    command: ". /etc/os-release; echo \"$ID $VERSION_ID\"".to_string(),
+                    expected: release.to_string(),
+                }),
         }
     }
 }
@@ -867,6 +885,7 @@ pub fn build_server_upgrade_artifacts(
         install: upgrade.clone(),
         install_requires: Vec::new(),
         arch_check: None,
+        os_check: None,
         ..command
     };
     let install =

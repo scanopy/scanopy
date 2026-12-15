@@ -22,3 +22,9 @@ fn file_name(icon: Icon, color: Color) -> String {
 pub fn tile_png(icon: Icon, color: Color) -> Option<Cow<'static, [u8]>> {
     Tiles::get(&file_name(icon, color)).map(|file| file.data)
 }
+
+/// The PNG for a plain icon (no tile), 32x32 for 16px display: `clipboard-list` is
+/// `glyph-clipboard-list.png`. `None` when no glyph was rendered for it.
+pub fn glyph_png(icon: &str) -> Option<Cow<'static, [u8]>> {
+    Tiles::get(&format!("glyph-{icon}.png")).map(|file| file.data)
+}

@@ -26,6 +26,7 @@
 		installRequires: InstallRequirement[];
 		/** Run on the server before the download. */
 		archCheck?: HostCheck | null;
+		osCheck?: HostCheck | null;
 		/** Step 2: which folder goes to which host. */
 		copyStep: string;
 		/** Removes the downloaded folder from the machine that downloaded it, when the folder holds a key. */
@@ -45,6 +46,7 @@
 		windows,
 		installRequires,
 		archCheck = null,
+		osCheck = null,
 		copyStep,
 		removeDownload,
 		installLabel,
@@ -59,7 +61,7 @@
 	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
-<InstallPrerequisites install={installRequires} {archCheck} />
+<InstallPrerequisites install={installRequires} {archCheck} {osCheck} />
 <p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedPrepareLabel()}</p>
 <CodeContainer
 	language={windows ? 'powershell' : 'bash'}

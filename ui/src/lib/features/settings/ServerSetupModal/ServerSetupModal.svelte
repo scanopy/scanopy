@@ -122,8 +122,6 @@
 		settings_serverSetup_methodLabel,
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
-		settings_serverSetup_detectHint,
-		settings_serverSetup_detectHintWithOs,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_dockerCompose,
@@ -445,7 +443,8 @@
 			install: withSecrets(chosen.install),
 			installRequires: chosen.install_requires,
 			removeDownload: chosen.remove_download ?? null,
-			archCheck: chosen.arch_check ?? null
+			archCheck: chosen.arch_check ?? null,
+			osCheck: chosen.os_check ?? null
 		};
 	});
 
