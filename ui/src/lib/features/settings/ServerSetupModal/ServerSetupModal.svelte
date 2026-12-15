@@ -655,6 +655,8 @@
 		distro = saved.air_gapped ? (saved.distro ?? null) : null;
 		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
 		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
+			// The name is on the server's row, not in its saved settings, and is already prefilled.
+			if (name === 'server_name') continue;
 			form.setFieldValue(name as keyof SetupFormValues, value as never);
 		}
 	}
