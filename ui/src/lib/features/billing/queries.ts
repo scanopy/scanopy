@@ -45,8 +45,9 @@ export function useCheckoutMutation() {
 		onSuccess: (data: string) => {
 			// A plan change on an invoice-billed org voids the old invoice
 			// server-side, so the cached open invoice now points at something
-			// that cannot be paid. The void is synchronous inside /checkout,
-			// so this races no webhook.
+			// that cannot be paid, and an open quote is reissued for the new
+			// plan. Both happen synchronously inside /checkout, so this races
+			// no webhook.
 			invalidateInvoiceBilling();
 			pushSuccess(data);
 		}

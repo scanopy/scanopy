@@ -425,6 +425,40 @@ impl BillingService {
         Ok(())
     }
 
+    /// Bring the open quote along with a plan change. A quote names the plan it was priced for,
+    /// and accepting one for a plan the org has left is refused, so the change reissues it for
+    /// `plan` from the billing details already on the customer, or withdraws it when `plan` is a
+    /// cloud plan, which is not invoiced. Says what it did, for the change's message.
+    pub(crate) async fn carry_quote_to_plan(
+        &self,
+        organization: &Organization,
+        plan: BillingPlan,
+        base_price: &Price,
+    ) -> Result<Option<String>, Error> {
+        let Some(customer_id) = organization
+            .base
+            .stripe_customer_id
+            .clone()
+            .map(CustomerId::from)
+        else {
+            return Ok(None);
+        };
+        let Some(quote) = self.open_quote(&customer_id).await? else {
+            return Ok(None);
+        };
+        if plan.license_plan().is_none() {
+            CancelQuote::new(quote.id).send(&self.stripe).await?;
+            return Ok(Some("Your quote is withdrawn.".to_string()));
+        }
+        // `create_quote` cancels the open one before it issues the new one.
+        self.create_quote(organization.id, &customer_id, plan, base_price)
+            .await?;
+        Ok(Some(format!(
+            "Your quote is reissued for {}. Download it from the Billing tab.",
+            plan.name()
+        )))
+    }
+
     /// The open quote rendered as a PDF. Stripe serves it from its files host
     /// behind the secret key, so the browser downloads it through us.
     pub async fn quote_pdf(&self, organization_id: Uuid) -> Result<(String, Vec<u8>), Error> {

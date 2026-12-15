@@ -707,6 +707,7 @@ impl EmailDispatchService {
                     plan_name: plan.name(),
                     key_expires: format_timestamp(*paid_through),
                     amount: format_cents(plan.config().base_cents, "usd"),
+                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
                 }
             }
             (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(renews_at)) => {

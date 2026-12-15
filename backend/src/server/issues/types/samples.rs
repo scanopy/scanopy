@@ -224,6 +224,7 @@ impl IssueDiscriminants {
             T::TrialEndingWithoutPayment => {
                 vec![Issue::TrialEndingWithoutPayment { trial_end: date(1) }]
             }
+            T::TrialEndingWithQuote => vec![Issue::TrialEndingWithQuote { trial_end: date(1) }],
             T::BillingPastDue => vec![Issue::BillingPastDue {}],
             T::LicenseExpiring => vec![Issue::LicenseExpiring {
                 expires_at: date(1),
@@ -245,6 +246,9 @@ impl IssueDiscriminants {
                 })
                 .collect(),
             T::AirGappedKeyExpiring => vec![Issue::AirGappedKeyExpiring {
+                valid_through: date(1),
+            }],
+            T::AirGappedRenewalInvoice => vec![Issue::AirGappedRenewalInvoice {
                 valid_through: date(1),
             }],
             T::UpgradeAvailable => vec![Issue::UpgradeAvailable {

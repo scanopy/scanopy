@@ -209,6 +209,14 @@ pub enum Issue {
         /// When the trial ends.
         trial_end: DateTime<Utc>,
     },
+    /// A license-plan trial with no card on file and a quote out that isn't accepted. Accepting
+    /// the quote ends the trial and sends the first invoice; if nobody accepts it, the trial ends
+    /// without payment and the license lapses. Its fix opens Billing, where Accept sits.
+    #[schema(title = "TrialEndingWithQuote")]
+    TrialEndingWithQuote {
+        /// When the trial ends.
+        trial_end: DateTime<Utc>,
+    },
     /// A subscription whose card payment failed or whose invoice is overdue. Critical, not
     /// Deadline: Stripe retries a card on its own schedule and an invoice has no fixed cutoff, so no
     /// date says when the subscription stops. Cloud only.
@@ -251,6 +259,14 @@ pub enum Issue {
     #[schema(title = "AirGappedKeyExpiring")]
     AirGappedKeyExpiring {
         /// The end of the paid period.
+        valid_through: DateTime<Utc>,
+    },
+    /// [`Self::AirGappedKeyExpiring`] for an org that pays by invoice: the renewal invoice is
+    /// sent when the key runs out, and the renewed key comes once it is paid. Scanopy Cloud only,
+    /// for a license-plan org.
+    #[schema(title = "AirGappedRenewalInvoice")]
+    AirGappedRenewalInvoice {
+        /// The end of the paid period, when the renewal invoice is sent.
         valid_through: DateTime<Utc>,
     },
     /// A newer Scanopy release than the server runs. A self-hosted server reads it from its own
@@ -353,10 +369,12 @@ impl Issue {
             },
             Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
+            | Self::TrialEndingWithQuote { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::AirGappedKeyExpiring { .. }
+            | Self::AirGappedRenewalInvoice { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -370,7 +388,8 @@ impl Issue {
     /// and no other Issue does.
     pub fn deadline(&self) -> Option<DateTime<Utc>> {
         match self {
-            Self::TrialEndingWithoutPayment { trial_end } => Some(*trial_end),
+            Self::TrialEndingWithoutPayment { trial_end }
+            | Self::TrialEndingWithQuote { trial_end } => Some(*trial_end),
             Self::MissingPaymentMethod { renews_at } => Some(*renews_at),
             Self::LicenseExpiring { lockout_at, .. } => Some(*lockout_at),
             // Only a silent server runs out: it turns read-only when its last entitlement does.
@@ -380,7 +399,8 @@ impl Issue {
                 ..
             } => *lockout_at,
             Self::ServerHealth { .. } => None,
-            Self::AirGappedKeyExpiring { valid_through } => Some(*valid_through),
+            Self::AirGappedKeyExpiring { valid_through }
+            | Self::AirGappedRenewalInvoice { valid_through } => Some(*valid_through),
             Self::DaemonHealth { sunset, .. } => *sunset,
             Self::UncoveredIntegration { .. }
             | Self::TargetlessCredential { .. }
@@ -424,11 +444,13 @@ impl Issue {
             Self::TargetlessCredential { .. }
             | Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
+            | Self::TrialEndingWithQuote { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
+            | Self::AirGappedRenewalInvoice { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -476,10 +498,12 @@ impl Issue {
             // About the org or the server, which no row in a list marks.
             | Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
+            | Self::TrialEndingWithQuote { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::AirGappedKeyExpiring { .. }
+            | Self::AirGappedRenewalInvoice { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -505,11 +529,13 @@ impl Issue {
             | Self::UnconfirmedSubnets { .. }
             | Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
+            | Self::TrialEndingWithQuote { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
+            | Self::AirGappedRenewalInvoice { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -548,11 +574,13 @@ impl Issue {
             Self::UnconfirmedSubnets { site_id, .. } => on_site(Resource::Subnet, site_id),
             Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
+            | Self::TrialEndingWithQuote { .. }
             | Self::BillingPastDue { .. } => entity.can(Resource::Billing, Action::Read),
             Self::ServerHealth { .. } => entity.can(Resource::Server, Action::Read),
             Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::AirGappedKeyExpiring { .. }
+            | Self::AirGappedRenewalInvoice { .. }
             | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
             // No role runs the server, and on a self-hosted server the org's owner does.
             Self::EmailDeliveryFailing { .. }
@@ -579,11 +607,13 @@ impl IssueDiscriminants {
             Self::UnconfirmedHosts | Self::UnconfirmedSubnets => IssueCategory::Review,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
+            | Self::TrialEndingWithQuote
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::LicenseInstanceLimit
             | Self::ServerHealth
             | Self::AirGappedKeyExpiring
+            | Self::AirGappedRenewalInvoice
             | Self::UpgradeAvailable => IssueCategory::Account,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -617,9 +647,11 @@ impl IssueDiscriminants {
             | Self::ServerHealth => true,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
+            | Self::TrialEndingWithQuote
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::AirGappedKeyExpiring
+            | Self::AirGappedRenewalInvoice
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -658,8 +690,10 @@ impl IssueDiscriminants {
             | Self::UpgradeAvailable => IssuePriority::Security,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
+            | Self::TrialEndingWithQuote
             | Self::LicenseExpiring
-            | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
+            | Self::AirGappedKeyExpiring
+            | Self::AirGappedRenewalInvoice => IssuePriority::Deadline,
         }
     }
 
@@ -677,10 +711,12 @@ impl IssueDiscriminants {
             Self::UnconfirmedSubnets => EntityDiscriminants::Subnet,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
+            | Self::TrialEndingWithQuote
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::LicenseInstanceLimit
             | Self::AirGappedKeyExpiring
+            | Self::AirGappedRenewalInvoice
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -723,6 +759,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::UnconfirmedSubnets => "Review unconfirmed subnets",
             Self::MissingPaymentMethod => "Add a payment method before the subscription renews",
             Self::TrialEndingWithoutPayment => "Set up payment before the trial ends",
+            Self::TrialEndingWithQuote => "Accept the quote before the trial ends",
             Self::BillingPastDue => "Payment past due",
             Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
@@ -730,6 +767,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::AirGappedKeyExpiring => {
                 "Set the renewed air-gapped key before its paid period ends"
             }
+            Self::AirGappedRenewalInvoice => "Pay the renewal invoice to renew the air-gapped key",
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
             Self::PublicUrlNotSet => "Server address isn't set",
@@ -768,6 +806,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::TrialEndingWithoutPayment => {
                 "Without a card on file or an accepted quote, the subscription ends with the trial."
             }
+            Self::TrialEndingWithQuote => {
+                "Accepting the quote sends the first invoice and keeps the license running. If it isn't accepted by the end of the trial, the license lapses."
+            }
             Self::BillingPastDue => {
                 "A card payment failed or an invoice is overdue, so the subscription is past due."
             }
@@ -780,6 +821,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             }
             Self::AirGappedKeyExpiring => {
                 "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
+            }
+            Self::AirGappedRenewalInvoice => {
+                "The key on the server carries its own end date. The renewal invoice is sent on that date. Pay it, then download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
             }
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {
@@ -840,6 +884,12 @@ mod tests {
             }),
             IssueDiscriminants::AirGappedKeyExpiring => {
                 Some(Issue::AirGappedKeyExpiring { valid_through: at })
+            }
+            IssueDiscriminants::AirGappedRenewalInvoice => {
+                Some(Issue::AirGappedRenewalInvoice { valid_through: at })
+            }
+            IssueDiscriminants::TrialEndingWithQuote => {
+                Some(Issue::TrialEndingWithQuote { trial_end: at })
             }
             _ => None,
         }

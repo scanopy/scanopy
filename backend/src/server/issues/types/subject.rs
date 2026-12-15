@@ -101,10 +101,12 @@ impl Issue {
             | Issue::UnconfirmedSubnets { .. }
             | Issue::MissingPaymentMethod { .. }
             | Issue::TrialEndingWithoutPayment { .. }
+            | Issue::TrialEndingWithQuote { .. }
             | Issue::BillingPastDue { .. }
             | Issue::LicenseExpiring { .. }
             | Issue::LicenseInstanceLimit { .. }
             | Issue::AirGappedKeyExpiring { .. }
+            | Issue::AirGappedRenewalInvoice { .. }
             | Issue::UpgradeAvailable { .. }
             | Issue::EmailDeliveryFailing { .. }
             | Issue::PublicUrlNotSet { .. }

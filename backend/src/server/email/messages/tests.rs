@@ -558,6 +558,17 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             key_expires: "October 15, 2026",
             renews_at: "October 1, 2026",
             amount: "$6,000.00",
+            bills_by_invoice: false,
+        },
+    );
+    f(
+        "airgap_expiring_invoice",
+        &AirgapExpiring {
+            plan_name: "Self-Hosted Plus",
+            key_expires: "October 15, 2026",
+            renews_at: "October 1, 2026",
+            amount: "$6,000.00",
+            bills_by_invoice: true,
         },
     );
     f(
@@ -960,4 +971,26 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
         .body_html();
         assert_eq!(ended.contains("March 22, 2026"), server_connected);
     }
+}
+
+/// An org paying by invoice is told its renewed key waits for the renewal invoice. The card
+/// wording says the key is ready once the subscription renews, which for an invoice org is
+/// before anything is paid.
+#[test]
+fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
+    let email = |bills_by_invoice| AirgapExpiring {
+        plan_name: "Self-Hosted Plus",
+        key_expires: "October 15, 2026",
+        renews_at: "October 1, 2026",
+        amount: "$6,000.00",
+        bills_by_invoice,
+    };
+    let invoice = email(true).body_html();
+    assert!(
+        invoice.contains("the invoice for $6,000.00 plus applicable taxes is sent that day"),
+        "{invoice}"
+    );
+    assert!(invoice.contains("Once it is paid"), "{invoice}");
+    let card = email(false).body_html();
+    assert!(!card.contains("invoice"), "{card}");
 }

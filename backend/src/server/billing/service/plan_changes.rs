@@ -431,20 +431,41 @@ impl BillingService {
                 self.finalize_latest_invoice(updated.id.as_str()).await?;
             }
 
-            if let Some(end) = switch_end {
-                Ok(format!(
+            // The plan has changed by now, so a quote that could not follow it is reported, not
+            // returned as a failed change. Accepting the old quote is still refused.
+            let quote_note = match self
+                .carry_quote_to_plan(&organization, target_plan, &base_price)
+                .await
+            {
+                Ok(note) => note,
+                Err(error) => {
+                    tracing::warn!(
+                        organization_id = %organization_id,
+                        error = %error,
+                        "Could not carry the open quote to the new plan"
+                    );
+                    None
+                }
+            };
+
+            let changed = if let Some(end) = switch_end {
+                format!(
                     "Plan changed to {}. Your trial now runs to {}.",
                     target_plan.name(),
                     end.format("%B %-d, %Y")
-                ))
+                )
             } else if is_trialing {
-                Ok(format!(
+                format!(
                     "Plan changed to {}. Your trial continues.",
                     target_plan.name()
-                ))
+                )
             } else {
-                Ok(format!("Plan changed to {}", target_plan.name()))
-            }
+                format!("Plan changed to {}.", target_plan.name())
+            };
+            Ok(match quote_note {
+                Some(note) => format!("{changed} {note}"),
+                None => changed,
+            })
         } else {
             Err(anyhow!("No active subscription found to modify"))
         }

@@ -59,6 +59,8 @@ struct Account {
     has_card: bool,
     /// The org's live subscription, listed for the customer: its plan and Stripe status.
     live: Option<(BillingPlan, &'static str)>,
+    /// The plan of the customer's open quote, if one is out.
+    quote: Option<BillingPlan>,
 }
 
 type Log = Arc<Mutex<Vec<Received>>>;
@@ -87,6 +89,27 @@ fn open_invoice(org_id: Uuid, status: &str) -> Value {
     invoice["status"] = status.into();
     invoice["parent"]["subscription_details"]["subscription"] = sub["id"].clone();
     invoice
+}
+
+/// A send-invoice quote for `plan`, as `status`.
+fn quote(id: &str, plan: BillingPlan, status: &str) -> Value {
+    let now = crate::server::shared::clock::now().timestamp();
+    json!({
+        "id": id, "object": "quote", "status": status, "livemode": false,
+        "amount_subtotal": 600_000, "amount_total": 600_000, "currency": "usd",
+        "customer": CUSTOMER_ID, "created": now, "expires_at": now + 30 * 86_400,
+        "number": format!("QT-{id}"), "collection_method": "send_invoice",
+        "automatic_tax": {"enabled": false},
+        "computed": {"upfront": {
+            "amount_subtotal": 600_000, "amount_total": 600_000,
+            "total_details": {"amount_discount": 0, "amount_tax": 0}
+        }},
+        "discounts": [], "metadata": {},
+        "invoice_settings": {"days_until_due": 30, "issuer": {"type": "self"}},
+        "status_transitions": {},
+        "subscription_data": {"billing_mode": {"type": "classic"}, "metadata": {"plan": serde_json::to_string(&plan).unwrap()}},
+        "total_details": {"amount_discount": 0, "amount_tax": 0}
+    })
 }
 
 fn plan_of(form: &[(String, String)]) -> Option<BillingPlan> {
@@ -195,6 +218,26 @@ fn stand_in(account: Account, log: Log) -> Router {
                     };
                     sub(plan_of(&form).unwrap_or(fallback_plan), status)
                 }
+                ("GET", "/v1/quotes") => list(
+                    account
+                        .quote
+                        .map(|plan| vec![quote("qt_open", plan, "open")])
+                        .unwrap_or_default(),
+                ),
+                ("POST", "/v1/quotes") => {
+                    let plan = form
+                        .iter()
+                        .find(|(k, _)| k == "subscription_data[metadata][plan]")
+                        .and_then(|(_, v)| serde_json::from_str(v).ok())
+                        .unwrap_or(fallback_plan);
+                    quote("qt_new", plan, "draft").to_string()
+                }
+                ("POST", p) if p.starts_with("/v1/quotes/") && p.ends_with("/finalize") => {
+                    quote("qt_new", fallback_plan, "open").to_string()
+                }
+                ("POST", p) if p.starts_with("/v1/quotes/") && p.ends_with("/cancel") => {
+                    quote("qt_open", fallback_plan, "canceled").to_string()
+                }
                 (_, p) if p.starts_with("/v1/subscriptions/") => {
                     sub(plan_of(&form).unwrap_or(fallback_plan), "trialing")
                 }
@@ -292,6 +335,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: None,
+        quote: None,
     };
     let (billing, org, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -307,6 +351,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: None,
+        quote: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -356,6 +401,7 @@ async fn a_trial_with_a_scheduled_cancellation_changes_plan_in_place() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: Some((get_self_hosted_standard_plan(), "trialing")),
+        quote: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -412,6 +458,7 @@ async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
             org_id: Uuid::new_v4(),
             has_card: false,
             live: None,
+            quote: None,
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -449,6 +496,7 @@ async fn an_org_that_paid_before_gets_a_paid_subscription_and_no_trial() {
             org_id: Uuid::new_v4(),
             has_card: true,
             live: None,
+            quote: None,
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -475,6 +523,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: None,
+        quote: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -499,6 +548,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: None,
+        quote: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -525,6 +575,7 @@ async fn saving_a_card_retries_a_past_due_invoice_now() {
             org_id: Uuid::new_v4(),
             has_card: true,
             live: Some((pro(), status)),
+            quote: None,
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
             org.base.plan = pro();
@@ -585,6 +636,7 @@ async fn invoice_billing_sets_the_status_before_a_key_can_start_a_trial() {
         org_id: Uuid::new_v4(),
         has_card: false,
         live: None,
+        quote: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -617,4 +669,76 @@ async fn invoice_billing_sets_the_status_before_a_key_can_start_a_trial() {
     assert_eq!(created.len(), 1, "{created:?}");
     assert_eq!(created[0].field("collection_method"), Some("send_invoice"));
     assert!(created[0].field("trial_period_days").is_none());
+}
+
+/// A plan change with a quote out reissues the quote for the new plan. The old quote named the
+/// old plan, and accepting it was refused, which left the org with no quote it could accept.
+#[tokio::test]
+async fn a_plan_change_reissues_the_open_quote_for_the_new_plan() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let account = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live: Some((get_self_hosted_standard_plan(), "trialing")),
+        quote: Some(get_self_hosted_standard_plan()),
+    };
+    let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        org.base.trial_end_date =
+            Some(crate::server::shared::clock::now() + chrono::Duration::days(10));
+    })
+    .await;
+
+    let message = billing
+        .choose_plan(
+            account.org_id,
+            get_self_hosted_plus_plan(),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    assert!(message.contains("Your quote is reissued for"), "{message}");
+    let cancelled = requests(&log, Method::POST, "/v1/quotes/qt_open/cancel");
+    assert_eq!(cancelled.len(), 1, "the old quote is cancelled");
+    let created = requests(&log, Method::POST, "/v1/quotes");
+    assert_eq!(created.len(), 1, "{created:?}");
+    let plan: Option<BillingPlan> = created[0]
+        .field("subscription_data[metadata][plan]")
+        .and_then(|v| serde_json::from_str(v).ok());
+    assert_eq!(plan, Some(get_self_hosted_plus_plan()));
+}
+
+/// A move to a cloud plan withdraws the open quote: cloud plans are not invoiced.
+#[tokio::test]
+async fn a_move_to_a_cloud_plan_withdraws_the_open_quote() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let account = Account {
+        org_id: Uuid::new_v4(),
+        has_card: true,
+        live: Some((get_self_hosted_standard_plan(), "trialing")),
+        quote: Some(get_self_hosted_standard_plan()),
+    };
+    let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        org.base.trial_end_date =
+            Some(crate::server::shared::clock::now() + chrono::Duration::days(10));
+    })
+    .await;
+
+    let message = billing
+        .choose_plan(account.org_id, pro(), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+
+    assert!(message.contains("Your quote is withdrawn."), "{message}");
+    assert_eq!(
+        requests(&log, Method::POST, "/v1/quotes/qt_open/cancel").len(),
+        1
+    );
+    assert!(requests(&log, Method::POST, "/v1/quotes").is_empty());
 }

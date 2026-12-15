@@ -306,7 +306,8 @@ impl Issue {
                 D::UnconfirmedSubnetCount,
                 vec![("count", IssueParam::Count(*count))],
             )],
-            Self::TrialEndingWithoutPayment { trial_end } => vec![
+            Self::TrialEndingWithoutPayment { trial_end }
+            | Self::TrialEndingWithQuote { trial_end } => vec![
                 P::Main,
                 part(D::TrialEndsOn, vec![("date", date(trial_end))]),
             ],
@@ -345,7 +346,8 @@ impl Issue {
                     lockout_at.map(|at| part(D::ServerTurnsReadOnly, vec![("lockout", date(&at))])),
                 )
                 .collect(),
-            Self::AirGappedKeyExpiring { valid_through } => vec![
+            Self::AirGappedKeyExpiring { valid_through }
+            | Self::AirGappedRenewalInvoice { valid_through } => vec![
                 P::Main,
                 part(D::AirGappedKeyEnds, vec![("date", date(valid_through))]),
             ],
