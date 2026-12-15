@@ -7,7 +7,6 @@
 		settings_serverSetup_archCheck,
 		settings_serverSetup_dockerInstallGuide,
 		settings_serverSetup_dockerLinuxNote,
-		settings_serverSetup_dockerMacNote,
 		settings_serverSetup_dockerWindowsNote,
 		settings_serverSetup_prerequisiteOnServer
 	} from '#lib/paraglide/messages.js';
@@ -40,11 +39,10 @@
 			})
 		}))
 	);
-	// Every prerequisite is Docker in some form, so the OS notes apply to each.
+	// Every prerequisite is Docker in some form, so the OS notes apply to each. The server runs on
+	// Linux or Windows, never macOS.
 	let osNotes = $derived(
-		windows
-			? [settings_serverSetup_dockerWindowsNote()]
-			: [settings_serverSetup_dockerMacNote(), settings_serverSetup_dockerLinuxNote()]
+		windows ? [settings_serverSetup_dockerWindowsNote()] : [settings_serverSetup_dockerLinuxNote()]
 	);
 </script>
 
