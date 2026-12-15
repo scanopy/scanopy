@@ -48,6 +48,25 @@
   .test-judge { font-size: 14px; color: var(--text); margin: 8px 0; padding: 8px; background: var(--bg); border-radius: 4px; border-left: 2px solid var(--purple); }
   .test-evidence { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   .test-evidence img { max-width: 320px; max-height: 220px; border: 1px solid var(--border); border-radius: 4px; display: block; }
+  .surface { font-size: 15px; font-weight: 600; }
+  .test-context { font-size: 13px; color: var(--text-muted); margin: 6px 0; }
+  .test-context strong { color: var(--text); font-weight: 500; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; margin: 12px 0; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; }
+  .shots figcaption { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+  .try-it { font-size: 13px; margin: 8px 0; padding: 8px; background: var(--bg); border-radius: 4px; border-left: 2px solid var(--blue); }
+  .try-it a { color: var(--blue); }
+  .settled { font-size: 12px; color: var(--text-muted); margin: 8px 0; padding-left: 18px; }
+  .settled-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 10px; }
+  .question { margin: 10px 0; padding: 10px; background: var(--bg); border-radius: 6px; border-left: 2px solid var(--purple); }
+  .question.answered-approve { border-left-color: var(--green); }
+  .question.answered-alternative, .question.answered-change { border-left-color: var(--yellow); }
+  .question-ask { font-size: 14px; margin-bottom: 6px; }
+  .question-options { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+  .question-options strong { color: var(--text); font-weight: 500; }
+  .status-btn.active-approve { background: var(--green); color: #000; border-color: var(--green); }
+  .status-btn.active-alternative, .status-btn.active-change { background: var(--yellow); color: #000; border-color: var(--yellow); }
   .test-evidence-notes { font-size: 12px; color: var(--text-muted); margin: 4px 0 8px; }
   .owner-badge { font-size: 11px; margin-left: 8px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-muted); }
   .test-actions { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
@@ -121,10 +140,7 @@ function showManualLoad() {
 if (typeof TEST_PLANS !== 'undefined' && Array.isArray(TEST_PLANS)) {
   TEST_PLANS.forEach(data => {
     if (!data.branch || !data.tests) return;
-    const saved = JSON.parse(localStorage.getItem(`test-results-${data.branch}`) || '{}');
-    data.tests.forEach(t => {
-      if (saved[t.id]) { t.status = saved[t.id].status; t.feedback = saved[t.id].feedback; t.fix_on = saved[t.id].fix_on; }
-    });
+    restoreSaved(data);
     plans[data.branch] = data;
     allBranches.push(data.branch);
   });
@@ -140,10 +156,7 @@ function loadFiles(files) {
       try {
         const data = JSON.parse(e.target.result);
         if (!data.branch || !data.tests) { alert(`Invalid format in ${f.name}: needs "branch" and "tests"`); return; }
-        const saved = JSON.parse(localStorage.getItem(`test-results-${data.branch}`) || '{}');
-        data.tests.forEach(t => {
-          if (saved[t.id]) { t.status = saved[t.id].status; t.feedback = saved[t.id].feedback; t.fix_on = saved[t.id].fix_on; }
-        });
+        restoreSaved(data);
         plans[data.branch] = data;
         if (!allBranches.includes(data.branch)) allBranches.push(data.branch);
         render();
@@ -151,6 +164,48 @@ function loadFiles(files) {
     };
     reader.readAsText(f);
   });
+}
+
+// Restores statuses, feedback and per-question answers saved in localStorage.
+function restoreSaved(data) {
+  const saved = JSON.parse(localStorage.getItem(`test-results-${data.branch}`) || '{}');
+  data.tests.forEach(t => {
+    const s = saved[t.id];
+    if (!s) return;
+    t.status = s.status; t.feedback = s.feedback; t.fix_on = s.fix_on;
+    if (t.questions && s.answers) {
+      t.questions.forEach((q, i) => {
+        if (s.answers[i]) { q.answer = s.answers[i].answer; q.feedback = s.answers[i].feedback; }
+      });
+    }
+  });
+}
+
+// A judgment test passes when every question is approved. Taking the alternative or asking
+// for a change sends it back to the worker; a partly answered test is partial.
+function deriveStatus(t) {
+  const answers = t.questions.map(q => q.answer).filter(Boolean);
+  if (!answers.length) t.status = null;
+  else if (answers.some(a => a !== 'approve')) t.status = 'failed';
+  else if (answers.length === t.questions.length) t.status = 'passed';
+  else t.status = 'partial';
+}
+
+function setAnswer(branch, testId, qi, answer) {
+  const test = plans[branch].tests.find(t => t.id === testId);
+  if (!test) return;
+  const q = test.questions[qi];
+  q.answer = q.answer === answer ? null : answer;
+  deriveStatus(test);
+  save(branch);
+  render();
+}
+
+function setQuestionFeedback(branch, testId, qi, feedback) {
+  const test = plans[branch].tests.find(t => t.id === testId);
+  if (!test) return;
+  test.questions[qi].feedback = feedback || null;
+  save(branch);
 }
 
 function setStatus(branch, testId, status) {
@@ -184,6 +239,9 @@ function save(branch) {
   const results = {};
   plans[branch].tests.forEach(t => {
     results[t.id] = { status: t.status, feedback: t.feedback, fix_on: t.fix_on };
+    if (t.questions) {
+      results[t.id].answers = t.questions.map(q => ({ answer: q.answer || null, feedback: q.feedback || null }));
+    }
   });
   localStorage.setItem(`test-results-${branch}`, JSON.stringify(results));
 }
@@ -198,11 +256,20 @@ function exportResults() {
         .map(t => {
           const entry = {
             id: t.id,
-            category: t.category,
-            description: t.description,
+            category: t.surface || t.category,
+            description: t.description || t.change,
             status: t.status,
             feedback: t.feedback || null
           };
+          if (t.questions) {
+            entry.questions = t.questions.map(q => ({
+              ask: q.ask,
+              recommendation: q.recommendation,
+              alternative: q.alternative,
+              answer: q.answer || null,
+              feedback: q.feedback || null
+            }));
+          }
           // Only include fix_on when explicitly routed to a source branch
           if (t.fix_on && t.fix_on !== 'merged') entry.fix_on = t.fix_on;
           return entry;
@@ -219,7 +286,10 @@ function exportResults() {
 function resetAll() {
   if (!confirm('Reset all test statuses and feedback?')) return;
   Object.keys(plans).forEach(branch => {
-    plans[branch].tests.forEach(t => { t.status = null; t.feedback = null; t.fix_on = null; });
+    plans[branch].tests.forEach(t => {
+      t.status = null; t.feedback = null; t.fix_on = null;
+      (t.questions || []).forEach(q => { q.answer = null; q.feedback = null; });
+    });
     localStorage.removeItem(`test-results-${branch}`);
   });
   branchNotes = {};
@@ -324,7 +394,7 @@ function render() {
 
       const categories = {};
       tests.forEach(t => {
-        const cat = t.category || 'General';
+        const cat = t.questions ? 'Judgment' : (t.category || 'General');
         if (!categories[cat]) categories[cat] = [];
         categories[cat].push(t);
       });
@@ -352,7 +422,59 @@ function render() {
   content.innerHTML = html || '<div class="empty"><p>No tests match the current filter.</p></div>';
 }
 
+// A judgment test: what changed, for whom, captioned screenshots, the calls already settled,
+// and one answer per question.
+function renderJudgmentCard(branch, t) {
+  const statusClass = t.status ? `status-${t.status}` : '';
+  const b = ea(branch), id = ea(t.id);
+  let h = `<div class="test-card ${statusClass}">`;
+  h += `<div class="test-header"><div class="surface">${esc(t.surface || t.id)}</div><div class="test-id">${esc(t.id)}</div></div>`;
+  if (t.change) h += `<div class="test-context"><strong>What changed:</strong> ${esc(t.change)}</div>`;
+  if (t.audience) h += `<div class="test-context"><strong>Who sees it:</strong> ${esc(t.audience)}</div>`;
+  const shots = (t.evidence || []).map(e => typeof e === 'string' ? { path: e } : e);
+  const images = shots.filter(e => /\.(png|jpe?g|webp|gif)$/i.test(e.path || ''));
+  const notes = shots.filter(e => !images.includes(e));
+  if (images.length) {
+    h += `<div class="shots">${images.map(e => {
+      const url = 'file://' + encodeURI(e.path);
+      return `<figure><a href="${esc(url)}" target="_blank" title="${esc(e.path)}"><img src="${esc(url)}" alt="${esc(e.caption || e.path.split('/').pop())}" loading="lazy"></a>` +
+        (e.caption ? `<figcaption>${esc(e.caption)}</figcaption>` : '') + `</figure>`;
+    }).join('')}</div>`;
+  }
+  if (notes.length) {
+    h += `<div class="test-evidence-notes">${notes.map(n => esc(n.caption ? `${n.caption}: ${n.path}` : n.path)).join('<br>')}</div>`;
+  }
+  if (t.try_it && t.try_it.url) {
+    h += `<div class="try-it"><strong>Try it:</strong> <a href="${esc(t.try_it.url)}" target="_blank">${esc(t.try_it.url)}</a>`;
+    if (t.try_it.state) h += `<br>${esc(t.try_it.state)}`;
+    if (t.try_it.watch) h += `<br>${esc(t.try_it.watch)}`;
+    h += `</div>`;
+  }
+  if (t.settled && t.settled.length) {
+    h += `<div class="settled-label">Already settled by rules (overrule in the notes below)</div>`;
+    h += `<ul class="settled">${t.settled.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
+  }
+  t.questions.forEach((q, i) => {
+    h += `<div class="question${q.answer ? ' answered-' + q.answer : ''}">`;
+    h += `<div class="question-ask">${esc(q.ask)}</div>`;
+    h += `<div class="question-options"><strong>Recommended:</strong> ${esc(q.recommendation)}`;
+    if (q.alternative) h += `<br><strong>Alternative:</strong> ${esc(q.alternative)}`;
+    h += `</div><div class="test-actions">`;
+    h += `<button class="status-btn ${q.answer==='approve'?'active-approve':''}" onclick="setAnswer('${b}','${id}',${i},'approve')">Approve</button>`;
+    if (q.alternative) {
+      h += `<button class="status-btn ${q.answer==='alternative'?'active-alternative':''}" onclick="setAnswer('${b}','${id}',${i},'alternative')">Take the alternative</button>`;
+    }
+    h += `<button class="status-btn ${q.answer==='change'?'active-change':''}" onclick="setAnswer('${b}','${id}',${i},'change')">Change it</button>`;
+    h += `<input class="feedback-input" placeholder="${q.answer==='change'?'What to change...':'Comment (optional)...'}" value="${esc(q.feedback||'')}" onchange="setQuestionFeedback('${b}','${id}',${i},this.value)">`;
+    h += `</div></div>`;
+  });
+  h += `<div class="test-actions"><input class="feedback-input" placeholder="Anything else about this surface, or a settled call to overrule..." value="${esc(t.feedback||'')}" onchange="setFeedback('${b}','${id}',this.value)"></div>`;
+  h += `</div>`;
+  return h;
+}
+
 function renderTestCard(branch, t, opts) {
+  if (t.questions && t.questions.length) return renderJudgmentCard(branch, t);
   const statusClass = t.status ? `status-${t.status}` : '';
   const fixOn = t.fix_on || 'merged';
   let h = `<div class="test-card ${statusClass}">`;
