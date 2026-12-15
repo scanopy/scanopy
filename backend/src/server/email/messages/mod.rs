@@ -320,6 +320,15 @@ impl InlineImage {
         })
     }
 
+    /// A plain icon, as the Inline* callouts draw their title icon ([`super::icons::glyph_png`]).
+    pub fn glyph(icon: &'static str) -> Option<Self> {
+        let bytes = super::icons::glyph_png(icon)?;
+        Some(Self {
+            content_id: format!("glyph-{icon}"),
+            bytes,
+        })
+    }
+
     /// The logo for `logo` at `size`, rendered at build time ([`super::logos::logo_png`]). `None`
     /// when no PNG was rendered for it, and the email shows its line without the logo.
     pub fn logo(logo: Logo, size: LogoSize) -> Option<Self> {

@@ -1,4 +1,8 @@
-use super::{Body, Content, Email, EmailCategory, compose::html_escape, links};
+use super::{
+    Body, Content, Email, EmailCategory, InlineImage,
+    compose::{CALLOUT_ICON, html_escape},
+    links,
+};
 use crate::server::license::install_artifacts::{
     HostCheck, InstallMethod, InstallRequirement, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
 };
@@ -25,6 +29,8 @@ pub struct InstallSteps<'a> {
     pub install_requires: &'a [InstallRequirement],
     /// Run on the server before the download, to check it matches the setup's architecture.
     pub arch_check: Option<&'a HostCheck>,
+    /// Run on the server before the download, to check it runs the setup's OS release.
+    pub os_check: Option<&'a HostCheck>,
     /// Run on a machine with internet access. Its folder is then copied to the host.
     pub download: Option<String>,
     /// Deletes the downloaded folder from the download machine, when the folder holds a key.
@@ -63,14 +69,50 @@ impl InstallCommand<'_> {
     }
 }
 
-/// One "Before you start" line: where to install it, what it is for here, and what it is.
-fn requirement_line(requirement: &InstallRequirement, machine: &str) -> String {
-    format!(
-        "Install {} on {machine}. {} {}",
-        requirement.prerequisite.name(),
-        requirement.purpose.description(),
-        requirement.prerequisite.description()
-    )
+/// The "Before you start" items, in the modal's order (`InstallPrerequisites.svelte`): the
+/// architecture check, the OS release check, then each requirement. Each is a label and its detail
+/// as HTML.
+fn before_you_start(steps: &InstallSteps<'_>, machine: &str) -> Vec<(String, String)> {
+    let check = |label: &str, check: &HostCheck, what: &str| {
+        (
+            label.to_string(),
+            format!(
+                "On the server, run <code>{}</code>. It should print <code>{}</code>. If it prints something else, pick that {what} in the Scanopy setup before you download.",
+                html_escape(&check.command),
+                html_escape(&check.expected)
+            ),
+        )
+    };
+    let requirement = |r: &InstallRequirement| {
+        let docs = r.prerequisite.metadata()["docs_url"]
+            .as_str()
+            .map(|url| {
+                format!(
+                    r#" <a href="{}">Docker's install guide</a>"#,
+                    html_escape(url)
+                )
+            })
+            .unwrap_or_default();
+        (
+            format!("Install {} on {machine}", r.prerequisite.name()),
+            format!(
+                "{} {}{docs}",
+                html_escape(r.purpose.description()),
+                html_escape(r.prerequisite.description())
+            ),
+        )
+    };
+    steps
+        .arch_check
+        .map(|c| check("Check the server's architecture", c, "architecture"))
+        .into_iter()
+        .chain(
+            steps
+                .os_check
+                .map(|c| check("Check the server's OS release", c, "OS")),
+        )
+        .chain(steps.install_requires.iter().map(requirement))
+        .collect()
 }
 
 impl Email for InstallCommand<'_> {
@@ -119,6 +161,13 @@ impl Email for InstallCommand<'_> {
         }
     }
 
+    fn body_inline_images(&self) -> Vec<InlineImage> {
+        if before_you_start(&self.steps, &self.host()).is_empty() {
+            return Vec::new();
+        }
+        InlineImage::glyph(CALLOUT_ICON).into_iter().collect()
+    }
+
     fn body_html(&self) -> String {
         let host = self.host();
         let mut content = Content::new()
@@ -133,24 +182,9 @@ impl Email for InstallCommand<'_> {
                 }
             });
 
-        let requirements: Vec<String> = self
-            .steps
-            .install_requires
-            .iter()
-            .map(|r| requirement_line(r, &host))
-            .collect();
-        if !requirements.is_empty() || self.steps.arch_check.is_some() {
-            content = content.subheading("Before you start");
-            if let Some(check) = self.steps.arch_check {
-                content = content.paragraph(&format!(
-                    "On the server, run <code>{}</code>. It should print <code>{}</code>. If it prints something else, pick that architecture in the Scanopy setup before you download.",
-                    html_escape(&check.command),
-                    html_escape(&check.expected)
-                ));
-            }
-            for line in &requirements {
-                content = content.paragraph(&html_escape(line));
-            }
+        let before = before_you_start(&self.steps, &host);
+        if !before.is_empty() {
+            content = content.checklist("Before you start", &before);
         }
 
         let folder = self.folder();

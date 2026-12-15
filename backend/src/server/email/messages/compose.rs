@@ -37,6 +37,9 @@ pub fn trial_extension_offer() -> String {
     )
 }
 
+/// The title icon of [`Content::checklist`], as the app's `InlineCallout` draws it.
+pub const CALLOUT_ICON: &str = "clipboard-list";
+
 /// Escape text for an HTML element body or a quoted attribute.
 pub(crate) fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -105,6 +108,28 @@ impl Content {
     pub fn info(self, text: &str, href: &str, label: &str) -> Self {
         self.child(&format!(
             r#"<div style="margin: 0 0 20px 0; padding: 12px 16px; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; font-size: 14px; line-height: 20px; color: #1e40af;"><div style="font-weight: 500;">{text}</div><a href="{href}" style="color: #2563eb; font-weight: 500;">{label}</a></div>"#
+        ))
+    }
+
+    /// A gray box with a numbered list, the email form of the app's `InlineCallout` holding
+    /// `ChecklistItem`s. Each item is a plain-text label, escaped, and an HTML detail below it. The
+    /// title icon is the inline image [`CALLOUT_ICON`], which the email attaches with
+    /// `InlineImage::glyph`. Tables rather than flex, which email clients drop.
+    pub fn checklist(self, title: &str, items: &[(String, String)]) -> Self {
+        let rows: String = items
+            .iter()
+            .enumerate()
+            .map(|(i, (label, detail))| {
+                format!(
+                    r#"<tr><td style="width: 28px; padding: 10px 0 0 0; vertical-align: top;"><div style="width: 18px; height: 18px; border: 1px solid #9ca3af; border-radius: 50%; font-size: 12px; line-height: 18px; font-weight: 500; color: #334155; text-align: center;">{}</div></td><td style="padding: 10px 0 0 0; vertical-align: top;"><div style="font-size: 14px; line-height: 20px; font-weight: 500; color: #1a1a1a;">{}</div><div style="margin-top: 2px; font-size: 14px; line-height: 20px; color: #334155;">{detail}</div></td></tr>"#,
+                    i + 1,
+                    html_escape(label)
+                )
+            })
+            .collect();
+        self.child(&format!(
+            r#"<div style="margin: 0 0 20px 0; padding: 10px 12px; background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width: 100%;"><tr><td style="width: 24px; vertical-align: top; padding-top: 2px;"><img src="cid:glyph-{CALLOUT_ICON}" width="16" height="16" alt="" style="display: block;"></td><td style="font-size: 14px; line-height: 20px; font-weight: 500; color: #334155;">{}</td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">{rows}</table></div>"#,
+            html_escape(title)
         ))
     }
 
