@@ -20,9 +20,6 @@ use super::super::version::own_version;
 use super::{DAEMON_IMAGE_GHCR_REPO, DownloadSource, UNIX_CLI, WINDOWS_CLI};
 use crate::installer::daemon::download::DaemonDownloadArgs;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
-use crate::server::license::install_artifacts::{
-    InstallPrerequisite, InstallPurpose, InstallRequirement,
-};
 use crate::server::shared::types::api::ApiError;
 
 /// The bundle folder, relative to the server's working directory: `/app` in the Docker image, and
@@ -84,7 +81,7 @@ pub enum DaemonBundleFile {
     WindowsExe,
     #[strum(serialize = "scanopy-daemon-windows-amd64.msi")]
     WindowsMsi,
-    /// `docker save` of the daemon image, made by the download step.
+    /// `docker save` of the daemon image for the release, a release asset like the binaries.
     #[strum(serialize = "scanopy-daemon-image-amd64.tar")]
     ImageAmd64,
     #[strum(serialize = "scanopy-daemon-image-arm64.tar")]
@@ -92,20 +89,7 @@ pub enum DaemonBundleFile {
 }
 
 impl DaemonBundleFile {
-    /// Whether the file is a GitHub release asset of the same name. The image archives aren't:
-    /// the download step saves them from the daemon image.
-    pub fn is_release_asset(self) -> bool {
-        self.image_arch().is_none()
-    }
-
-    /// The Docker platform an image archive is saved for (`linux/amd64`), or `None` for a release
-    /// asset.
-    pub fn image_platform(self) -> Option<String> {
-        self.image_arch()
-            .map(|arch| format!("linux/{}", arch.slug()))
-    }
-
-    /// The architecture an image archive holds, or `None` for a release asset.
+    /// The architecture an image archive holds, or `None` for the other files.
     fn image_arch(self) -> Option<BundleArch> {
         match self {
             Self::ImageAmd64 => Some(BundleArch::Amd64),
@@ -385,7 +369,7 @@ pub(super) mod tests {
     }
 
     /// The daemon assets the release workflow publishes: each build-matrix `binary:` entry and the
-    /// MSI's artifact `name:`.
+    /// MSI's artifact `name:` and each saved image's `daemon_archive:`.
     fn released_daemon_assets() -> BTreeSet<String> {
         let workflow = include_str!("../../../../../../.github/workflows/release.yml");
         workflow
@@ -394,6 +378,7 @@ pub(super) mod tests {
                 let line = line.trim();
                 line.strip_prefix("binary: ")
                     .or_else(|| line.strip_prefix("name: "))
+                    .or_else(|| line.strip_prefix("daemon_archive: "))
             })
             .map(str::trim)
             .filter(|name| name.starts_with("scanopy-daemon-"))
@@ -405,7 +390,6 @@ pub(super) mod tests {
     #[test]
     fn the_bundle_holds_every_released_daemon_asset() {
         let bundled: BTreeSet<String> = DaemonBundleFile::iter()
-            .filter(|file| file.is_release_asset())
             .map(|file| file.to_string())
             .collect();
         assert_eq!(bundled, released_daemon_assets());
@@ -591,8 +575,6 @@ pub struct CopiedFolderDownload {
     pub unix: String,
     /// PowerShell, on Windows.
     pub windows: String,
-    /// What the machine running the download needs.
-    pub requires: Vec<InstallRequirement>,
 }
 
 impl DaemonDownload {
@@ -615,13 +597,6 @@ impl DaemonDownload {
             release_dir: None,
         };
         let (unix, windows) = daemon_download_commands(*source, &args);
-        Some(CopiedFolderDownload {
-            unix,
-            windows,
-            requires: vec![InstallRequirement {
-                prerequisite: InstallPrerequisite::Docker,
-                purpose: InstallPurpose::DaemonImages,
-            }],
-        })
+        Some(CopiedFolderDownload { unix, windows })
     }
 }

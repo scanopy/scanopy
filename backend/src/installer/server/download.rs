@@ -10,7 +10,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use clap::Args;
 
-use crate::installer::bundle::{BundleSettings, DockerCli, DockerForImages, DownloadBundle};
+use crate::installer::bundle::{BundleSettings, DownloadBundle};
 use crate::installer::download::{ReleaseSource, latest_tag};
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
@@ -97,13 +97,9 @@ pub struct ServerDownload {
     tag: String,
     bundle_source: ReleaseSource,
     parent: PathBuf,
-    docker: DockerCli,
 }
 
 impl BundleSettings for ServerDownload {
-    fn docker(&self) -> &DockerCli {
-        &self.docker
-    }
     fn bundle_source(&self) -> &ReleaseSource {
         &self.bundle_source
     }
@@ -182,10 +178,11 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
         } else {
             DownloadSource::Scarf
         };
+        let method = InstallMethod::from_docker(download.args.docker);
         let scripts =
             render_server_install(settings, source, None, &ServerInstallValues::placeholders());
         let prepare = scripts
-            .command(InstallMethod::from_docker(download.args.docker))
+            .command(method)
             .and_then(|command| command.prepare.clone())
             .ok_or_else(|| {
                 StepError::new(
@@ -193,15 +190,25 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
                     "this server's operating system offers no install by this method",
                 )
             })?;
+        let assets = settings.air_gapped_assets(method);
         run_script(&prepare, Path::new("."))?;
-        // The server's script takes the server from `latest`, so the daemon bundle is for the
-        // same release.
+        // The server's script takes the server from `latest`, so the daemon bundle and the
+        // files the setup names are for the same release.
         download.tag = latest_tag().await?;
-        // A local build's release folder holds the bundle's assets too, as it does the server's.
+        // A local build's release folder holds these assets too, as it does the server's.
         download.bundle_source = match crate::installer::download::release_dir(None) {
             Some(dir) => ReleaseSource::Dir(dir),
             None => ReleaseSource::Tag(download.tag.clone()),
         };
+        for (asset, saved_as) in assets {
+            println!("    {asset}");
+            let fetched = download
+                .bundle_source
+                .fetch(&asset, &download.parent)
+                .await?;
+            std::fs::rename(&fetched, download.parent.join(saved_as))
+                .or_fail(InstallFailure::WriteFailed)?;
+        }
         Ok(())
     }
 }
@@ -270,7 +277,6 @@ fn steps() -> Install<ServerDownload> {
     Install {
         target: InstallTarget::Server,
         steps: vec![
-            Box::new(DockerForImages),
             Box::new(FetchDownloadSetup),
             Box::new(DownloadServerFiles),
             Box::new(DownloadBundle),
@@ -299,7 +305,6 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
             tag: String::new(),
             bundle_source: ReleaseSource::Online { gateway: false },
             parent: PathBuf::from(DOWNLOAD_DIR),
-            docker: DockerCli::default(),
         },
         platform: Platform::current(),
         reporter,

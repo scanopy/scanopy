@@ -530,7 +530,6 @@
 							? artifacts.copied_folder.windows
 							: artifacts.copied_folder.unix}
 						windows={selectedOS === 'windows'}
-						prepareRequires={artifacts.copied_folder.requires}
 						installRequires={[]}
 						copyStep={daemons_copiedFolder_copyStep()}
 						installLabel={daemons_copiedFolder_installLabel()}

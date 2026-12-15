@@ -501,7 +501,6 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         assert!(command.prepare.as_deref().unwrap().contains("curl"));
     }
     let compose = artifacts.compose.as_ref().unwrap();
-    assert!(compose.prepare.as_deref().unwrap().contains(IMAGES_ARCHIVE));
     assert!(
         compose
             .install
@@ -515,8 +514,13 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         1,
         "one server binary download"
     );
-    assert!(prepare.contains("--download-only postgresql"));
-    // Only the copied files, and only those the server doesn't already have.
+    // The packages come from the release archive the download saved; the install unpacks it and
+    // installs only those the server doesn't already have.
+    assert!(
+        binary
+            .install
+            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE} -C postgresql"))
+    );
     assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
     assert!(binary.install.contains("-o Dir::Etc::SourceList=/dev/null"));
     assert!(binary.install.contains("\"${PACKAGES[@]}\""));
@@ -677,20 +681,15 @@ fn an_air_gapped_download_is_for_the_chosen_architecture_and_release() {
     let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
     assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
     assert!(!binary_prepare.contains("scanopy-server-linux-amd64"));
-    // The packages are asked for in the server's architecture, from the mirror that serves it,
-    // by a container in the download machine's own architecture.
-    assert!(binary_prepare.contains("-o APT::Architecture=arm64"));
-    assert!(binary_prepare.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
-    assert!(binary_prepare.contains("--platform \"linux/$(docker info"));
-    assert!(binary_prepare.contains("ubuntu:24.04"));
-    let compose_prepare = artifacts
-        .compose
-        .as_ref()
-        .unwrap()
-        .prepare
-        .as_deref()
-        .unwrap();
-    assert!(compose_prepare.contains("DOCKER_DEFAULT_PLATFORM=linux/arm64 docker compose"));
+    assert!(binary_prepare.contains("scanopy-linux-arm64\""));
+    // The release job collects the packages in the server's architecture, from the mirror that
+    // serves it, by a container in its own architecture.
+    let packages =
+        postgresql_packages_script(ServerDistro::Ubuntu2404, ServerArch::Arm64, "/out").unwrap();
+    assert!(packages.contains("-o APT::Architecture=arm64"));
+    assert!(packages.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
+    assert!(packages.contains("--platform \"linux/$(docker info"));
+    assert!(packages.contains("ubuntu:24.04"));
     assert!(
         artifacts.binary.install.contains(
             r#"[ "$(uname -m)" != "aarch64" ] || [ "$ID $VERSION_ID" != "ubuntu 24.04" ]"#
@@ -1085,11 +1084,11 @@ fn platform_notes_are_not_announced_as_steps() {
     }
 }
 
-/// Each command lists Docker exactly where what it runs calls Docker, so the setup shows Docker as
-/// a step before a command that needs it, and never before one that doesn't. An air-gapped
-/// download also runs the daemon bundle, which saves the daemon's images.
+/// A server install lists Docker Compose exactly where it runs Docker, so the setup shows it as a
+/// step before a command that needs it. No download needs Docker: every file it saves comes from
+/// the release.
 #[test]
-fn a_command_needs_docker_exactly_where_it_runs_docker() {
+fn only_a_compose_install_needs_docker() {
     let calls_docker = |script: &str| {
         script
             .lines()
@@ -1120,15 +1119,9 @@ fn a_command_needs_docker_exactly_where_it_runs_docker() {
                             };
                             let download = command.prepare.clone().unwrap_or_default();
                             let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                            assert_eq!(
-                                command
-                                    .prepare_requires
-                                    .iter()
-                                    .any(|r| r.prerequisite == InstallPrerequisite::Docker),
-                                // An air-gapped download also saves the daemon images into the bundle.
-                                calls_docker(&download) || air_gapped,
-                                "download, {case}"
-                            );
+                            // Every file a download saves comes from the release, so the
+                            // download machine needs no Docker.
+                            assert!(!calls_docker(&download), "download, {case}");
                             assert_eq!(
                                 command
                                     .install_requires
@@ -1204,9 +1197,8 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                     .map(|check| check.expected.clone())
                     .chain(
                         command
-                            .prepare_requires
+                            .install_requires
                             .iter()
-                            .chain(&command.install_requires)
                             .map(|r| r.purpose.description().to_string()),
                     )
                     .chain(steps.download.clone())
@@ -1238,5 +1230,76 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 );
             }
         }
+    }
+}
+
+/// An air-gapped download fetches the Compose images for a Compose install, PostgreSQL's packages
+/// for a binary install with its own database on a packaged release, and nothing more otherwise.
+/// The install reads each by the name it is saved as.
+#[test]
+fn an_air_gapped_download_fetches_the_files_its_install_reads() {
+    let arm = ServerInstallSettings {
+        air_gapped: true,
+        arch: ServerArch::Arm64,
+        distro: ServerDistro::Ubuntu2404,
+        ..settings()
+    };
+    assert_eq!(
+        arm.air_gapped_assets(InstallMethod::Compose),
+        vec![(
+            "scanopy-compose-images-arm64.tar".to_string(),
+            IMAGES_ARCHIVE
+        )]
+    );
+    assert_eq!(
+        arm.air_gapped_assets(InstallMethod::Binary),
+        vec![(
+            "scanopy-postgresql-ubuntu2404-arm64.tar".to_string(),
+            POSTGRESQL_ARCHIVE
+        )]
+    );
+    let render = |settings: &ServerInstallSettings| {
+        render_server_install(
+            settings,
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues::placeholders(),
+        )
+    };
+    assert!(
+        render(&arm)
+            .binary
+            .install
+            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE}"))
+    );
+    assert!(
+        render(&arm)
+            .compose
+            .unwrap()
+            .install
+            .contains(&format!("docker load -i {IMAGES_ARCHIVE}"))
+    );
+
+    for no_packages in [
+        ServerInstallSettings {
+            external_database: Some(existing_database()),
+            ..arm.clone()
+        },
+        ServerInstallSettings {
+            distro: ServerDistro::Other,
+            ..arm.clone()
+        },
+        ServerInstallSettings {
+            os: ServerOs::Windows,
+            arch: ServerArch::Amd64,
+            ..arm.clone()
+        },
+    ] {
+        assert!(
+            no_packages
+                .air_gapped_assets(InstallMethod::Binary)
+                .is_empty(),
+            "{no_packages:?}"
+        );
     }
 }

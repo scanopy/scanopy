@@ -151,7 +151,6 @@
 				<CopiedFolderSteps
 					{download}
 					{windows}
-					prepareRequires={command.prepare_requires}
 					installRequires={command.install_requires}
 					copyStep={settings_serverSetup_airGappedCopyStep()}
 					removeDownload={command.remove_download}

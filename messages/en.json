@@ -3848,7 +3848,6 @@
 	"settings_serverSetup_planTrialStarts": "{days}-day free trial, no card required",
 	"settings_serverSetup_planTrialUntil": "Free trial until {date}",
 	"settings_serverSetup_plusTax": "+ tax",
-	"settings_serverSetup_prerequisiteOnDownloadMachine": "Install {name} on the machine that runs the download.",
 	"settings_serverSetup_prerequisiteOnServer": "Install {name} on the server.",
 	"settings_serverSetup_problemsIntro": "What each license_problem value means:",
 	"settings_serverSetup_productionTaken": "Your plan's production server is already running. To replace it, remove the old one in Settings > Servers first.",

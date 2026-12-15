@@ -437,7 +437,6 @@
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets(chosen.install),
-			prepareRequires: chosen.prepare_requires,
 			installRequires: chosen.install_requires,
 			removeDownload: chosen.remove_download ?? null,
 			archCheck: chosen.arch_check ?? null

@@ -40,11 +40,13 @@ impl ReleaseSource {
         }
     }
 
-    /// Fetch `asset` into `dest_dir` and check it against the release's checksum. An unreachable
-    /// source falls through to the next one; a checksum mismatch stops, since something altered the
-    /// file on the way.
+    /// Fetch `asset` into `dest_dir` and check it against the release's checksum. The file is
+    /// streamed to disk as it arrives, since an image archive runs to hundreds of megabytes, and
+    /// takes its name only once its checksum matches. An unreachable source falls through to the
+    /// next one; a checksum mismatch stops, since something altered the file on the way.
     pub async fn fetch(&self, asset: &str, dest_dir: &Path) -> Result<PathBuf, StepError> {
         let dest = dest_dir.join(asset);
+        let part = dest_dir.join(format!("{asset}.part"));
         if let Self::Dir(dir) = self {
             let sums = std::fs::read_to_string(dir.join(CHECKSUMS_ASSET)).map_err(|e| {
                 StepError::new(
@@ -52,15 +54,15 @@ impl ReleaseSource {
                     format!("no {CHECKSUMS_ASSET} in {}: {e}", dir.display()),
                 )
             })?;
-            let bytes = std::fs::read(dir.join(asset)).map_err(|e| {
+            let mut source = std::fs::File::open(dir.join(asset)).map_err(|e| {
                 StepError::new(
                     InstallFailure::WriteFailed,
                     format!("can't read {asset} from {}: {e}", dir.display()),
                 )
             })?;
-            verify(&sums, asset, &bytes)?;
-            write(&dest, &bytes)?;
-            return Ok(dest);
+            let mut sink = HashingFile::create(&part)?;
+            std::io::copy(&mut source, &mut sink).map_err(|e| write_failed(&part, e))?;
+            return sink.finish(&sums, asset, &dest);
         }
 
         let client = crate::server::shared::outbound::client(
@@ -70,18 +72,16 @@ impl ReleaseSource {
         .map_err(|e| StepError::new(InstallFailure::DownloadFailed(NetworkProblem::Connect), e))?;
         let mut last = None;
         for base in self.bases() {
-            match fetch_from(&client, &base, asset).await {
-                Ok((sums, bytes)) => {
-                    verify(&sums, asset, &bytes)?;
-                    write(&dest, &bytes)?;
-                    return Ok(dest);
-                }
-                Err(err) => {
-                    println!("    {base} failed: {}", err.1);
-                    last = Some(err);
+            match fetch_from(&client, &base, asset, &part).await {
+                Ok((sums, sink)) => return sink.finish(&sums, asset, &dest),
+                Err(Fetch::Write(err)) => return Err(err),
+                Err(Fetch::Network(problem, detail)) => {
+                    println!("    {base} failed: {detail}");
+                    last = Some((problem, detail));
                 }
             }
         }
+        let _ = std::fs::remove_file(&part);
         let (problem, detail) = last.unwrap_or((NetworkProblem::Connect, "no source".into()));
         Err(StepError::new(
             InstallFailure::DownloadFailed(problem),
@@ -121,42 +121,96 @@ pub async fn latest_tag() -> Result<String, StepError> {
         })
 }
 
+/// Why one source's download stopped: the network, which the next source may get past, or this
+/// machine's disk, which it won't.
+enum Fetch {
+    Network(NetworkProblem, String),
+    Write(StepError),
+}
+
+/// Fetches the release's checksums, then streams `asset` into `part`.
 async fn fetch_from(
     client: &crate::server::shared::outbound::Client,
     base: &str,
     asset: &str,
-) -> Result<(String, Vec<u8>), (NetworkProblem, String)> {
+    part: &Path,
+) -> Result<(String, HashingFile), Fetch> {
     let get = |name: &str| {
         let url = format!("{base}/{name}");
         async move {
-            let response = client
-                .get(&url)
-                .send()
-                .await
-                .map_err(|e| (NetworkProblem::from_transport(&e), error_chain(&e)))?;
+            let response =
+                client.get(&url).send().await.map_err(|e| {
+                    Fetch::Network(NetworkProblem::from_transport(&e), error_chain(&e))
+                })?;
             let status = response.status();
             if !status.is_success() {
-                return Err((
+                return Err(Fetch::Network(
                     NetworkProblem::from_status(status),
                     format!("{url} returned {status}"),
                 ));
             }
-            response
-                .bytes()
-                .await
-                .map(|b| b.to_vec())
-                .map_err(|e| (NetworkProblem::from_transport(&e), error_chain(&e)))
+            Ok(response)
         }
     };
-    let sums = get(CHECKSUMS_ASSET).await?;
-    let sums = String::from_utf8(sums).map_err(|_| {
-        (
-            NetworkProblem::Proxy,
-            format!("{CHECKSUMS_ASSET} isn't text"),
-        )
-    })?;
-    let bytes = get(asset).await?;
-    Ok((sums, bytes))
+    let sums = get(CHECKSUMS_ASSET)
+        .await?
+        .text()
+        .await
+        .map_err(|e| Fetch::Network(NetworkProblem::from_transport(&e), error_chain(&e)))?;
+    let mut response = get(asset).await?;
+    let mut sink = HashingFile::create(part).map_err(Fetch::Write)?;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| Fetch::Network(NetworkProblem::from_transport(&e), error_chain(&e)))?
+    {
+        std::io::Write::write_all(&mut sink, &chunk)
+            .map_err(|e| Fetch::Write(write_failed(part, e)))?;
+    }
+    Ok((sums, sink))
+}
+
+/// A file being written under a temporary name, hashed as it is written.
+struct HashingFile {
+    file: std::fs::File,
+    path: PathBuf,
+    hasher: Sha256,
+}
+
+impl HashingFile {
+    fn create(path: &Path) -> Result<Self, StepError> {
+        let file = std::fs::File::create(path).map_err(|e| write_failed(path, e))?;
+        Ok(Self {
+            file,
+            path: path.to_path_buf(),
+            hasher: Sha256::new(),
+        })
+    }
+
+    /// Checks the written bytes against `asset`'s digest in `sums` and moves the file to `dest`.
+    /// A mismatch removes it, so no altered file is left where an install would read it.
+    fn finish(mut self, sums: &str, asset: &str, dest: &Path) -> Result<PathBuf, StepError> {
+        std::io::Write::flush(&mut self.file).map_err(|e| write_failed(&self.path, e))?;
+        let actual = hex::encode(self.hasher.finalize_reset());
+        if let Err(err) = verify(sums, asset, &actual) {
+            let _ = std::fs::remove_file(&self.path);
+            return Err(err);
+        }
+        std::fs::rename(&self.path, dest).map_err(|e| write_failed(dest, e))?;
+        Ok(dest.to_path_buf())
+    }
+}
+
+impl std::io::Write for HashingFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let written = self.file.write(buf)?;
+        self.hasher.update(&buf[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
 }
 
 /// The expected digest of `asset` in a `sha256sum` file (`<hex>  <name>` or `<hex> *<name>`).
@@ -168,14 +222,13 @@ fn expected_digest<'a>(sums: &'a str, asset: &str) -> Option<&'a str> {
     })
 }
 
-fn verify(sums: &str, asset: &str, bytes: &[u8]) -> Result<(), StepError> {
+fn verify(sums: &str, asset: &str, actual: &str) -> Result<(), StepError> {
     let Some(expected) = expected_digest(sums, asset) else {
         return Err(StepError::new(
             InstallFailure::ChecksumMismatch,
             format!("{CHECKSUMS_ASSET} lists no {asset}"),
         ));
     };
-    let actual = hex::encode(Sha256::digest(bytes));
     if !actual.eq_ignore_ascii_case(expected) {
         return Err(StepError::new(
             InstallFailure::ChecksumMismatch,
@@ -185,13 +238,11 @@ fn verify(sums: &str, asset: &str, bytes: &[u8]) -> Result<(), StepError> {
     Ok(())
 }
 
-fn write(dest: &Path, bytes: &[u8]) -> Result<(), StepError> {
-    std::fs::write(dest, bytes).map_err(|e| {
-        StepError::new(
-            InstallFailure::WriteFailed,
-            format!("can't write {}: {e}", dest.display()),
-        )
-    })
+fn write_failed(path: &Path, e: std::io::Error) -> StepError {
+    StepError::new(
+        InstallFailure::WriteFailed,
+        format!("can't write {}: {e}", path.display()),
+    )
 }
 
 /// Names a folder of release assets that installs use in place of the release, so a local build is
@@ -306,6 +357,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.failure, InstallFailure::ChecksumMismatch);
         assert!(!dest.path().join("scanopy-daemon-linux-amd64").exists());
+        assert!(!dest.path().join("scanopy-daemon-linux-amd64.part").exists());
     }
 
     #[test]

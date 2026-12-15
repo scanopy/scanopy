@@ -44,6 +44,10 @@ pub enum ServerCommand {
     Upgrade(crate::installer::server::upgrade::ServerUpgradeArgs),
     /// Save the server's service record, logs and containers' logs into one file for a bug report.
     Diagnose,
+    /// Save PostgreSQL's packages for every release and architecture an air-gapped server installs
+    /// on, for the release job to attach. Needs Docker.
+    #[command(hide = true)]
+    PackagePostgresql(crate::installer::server::package_postgresql::PackagePostgresqlArgs),
 }
 
 /// `DaemonCommand::Install` flattens every daemon flag; it is parsed once, so its size is harmless.
@@ -149,6 +153,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Target::Server(ServerCommand::Diagnose) => {
             crate::installer::server::diagnose::run_diagnose().await
+        }
+        Target::Server(ServerCommand::PackagePostgresql(args)) => {
+            crate::installer::server::package_postgresql::run_package_postgresql(args)
         }
     }
 }

@@ -14,10 +14,6 @@ const COMPOSE_REQUIREMENT: InstallRequirement = InstallRequirement {
     prerequisite: InstallPrerequisite::DockerCompose,
     purpose: InstallPurpose::ServerContainers,
 };
-const IMAGES_REQUIREMENT: InstallRequirement = InstallRequirement {
-    prerequisite: InstallPrerequisite::Docker,
-    purpose: InstallPurpose::ServerImages,
-};
 
 /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
 /// in a digest goes without one. Run `make generate-fixtures` when this fails.
@@ -214,7 +210,6 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "server_install_command_air_gapped",
         &InstallCommand {
             steps: install_command::InstallSteps {
-                prepare_requires: &[IMAGES_REQUIREMENT],
                 arch_check: Some(&arch_check),
                 download: Some("scanopy server download --license-key 'key'".to_string()),
                 remove_download: Some("rm -rf scanopy".to_string()),

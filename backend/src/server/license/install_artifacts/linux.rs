@@ -51,26 +51,15 @@ pub(super) fn compose_install(
     )
 }
 
-/// Downloads the compose file and saves every image it names into one archive, for the server's
-/// architecture rather than this machine's. Compose refuses to read the file without a license key
-/// set, though nothing here uses it.
-pub(super) fn compose_prepare(source: DownloadSource, arch: ServerArch, daemon: bool) -> String {
+/// Downloads the compose file and the CLI for the server's architecture into a scanopy folder. The
+/// images come from the release, which `scanopy server download` fetches into the folder as
+/// [`IMAGES_ARCHIVE`], so this machine needs no Docker.
+pub(super) fn compose_prepare(source: DownloadSource, arch: ServerArch) -> String {
     let compose_url = source.server_compose_url();
-    let platform = arch.slug();
-    let profile = if daemon {
-        format!("\n# Include the integrated daemon's image\nexport {DAEMON_PROFILE}")
-    } else {
-        String::new()
-    };
     format!(
         r#"# Download the compose file into a scanopy folder
 mkdir -p scanopy && cd scanopy
 curl -fsSLO {compose_url}
-# Pull the {platform} images and save them to {IMAGES_ARCHIVE}
-## Compose reads the file only with a license key set, and any value works for this step.
-export SCANOPY_LICENSE_KEY=unused{profile}
-DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
-docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
 {}"#,
         cli_download(source, arch)
     )
@@ -214,19 +203,10 @@ sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
     )
 }
 
-/// Downloads the server binary for the server's architecture and, on a Debian or Ubuntu release,
-/// PostgreSQL's packages for it. The packages come from a container of that release, so this
-/// machine can run any OS. The container runs in this machine's own architecture and asks apt for
-/// the server's, so no emulation is needed. An empty package status makes apt resolve every
-/// dependency for the server's architecture instead of counting the container's own packages. On
-/// an existing database, the binary alone.
-pub(super) fn binary_prepare(
-    source: DownloadSource,
-    arch: ServerArch,
-    distro: ServerDistro,
-    daemon: bool,
-    local_db: bool,
-) -> String {
+/// Downloads the server binary for the server's architecture. PostgreSQL's packages for its
+/// release come from the release, which `scanopy server download` fetches into the folder as
+/// [`POSTGRESQL_ARCHIVE`], so this machine needs no Docker.
+pub(super) fn binary_prepare(source: DownloadSource, arch: ServerArch, daemon: bool) -> String {
     let binary_url = source.server_binary_url();
     let platform = arch.slug();
     let daemon_download = if daemon {
@@ -237,32 +217,38 @@ pub(super) fn binary_prepare(
     } else {
         String::new()
     };
-    let copy = cli_download(source, arch);
-    match distro.packaged(arch).filter(|_| local_db) {
-        Some(PackagedRelease {
-            image, apt_sources, ..
-        }) => {
-            let sources = apt_sources
-                .iter()
-                .map(|line| format!("\"{line}\""))
-                .collect::<Vec<_>>()
-                .join(" ");
-            format!(
-                r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
-mkdir -p scanopy/postgresql && cd scanopy
-curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
-# Download PostgreSQL and its dependencies for {platform} {image}, in a container in this machine's own architecture
-docker run --rm --platform "linux/$(docker info -f '{{{{.Architecture}}}}' | sed 's/x86_64/amd64/;s/aarch64/arm64/')" -v "$PWD/postgresql:/out" {image} sh -c 'printf "%s\n" {sources} > /tmp/sources.list && mkdir -p /tmp/parts && touch /tmp/status && O="-o APT::Architecture={platform} -o APT::Architectures={platform} -o Dir::State::Status=/tmp/status -o Dir::Etc::SourceList=/tmp/sources.list -o Dir::Etc::SourceParts=/tmp/parts" && apt-get $O update && apt-get $O install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
-{copy}"#
-            )
-        }
-        None => format!(
-            r#"# Download the {platform} server binary into a scanopy folder
+    format!(
+        r#"# Download the {platform} server binary into a scanopy folder
 mkdir -p scanopy && cd scanopy
 curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
-{copy}"#
-        ),
-    }
+{}"#,
+        cli_download(source, arch)
+    )
+}
+
+/// Downloads PostgreSQL and its dependencies for `distro` on `arch` into `out`, in a container
+/// of that release in this machine's own architecture, which asks apt for the server's, so no
+/// emulation is needed. An empty package status makes apt resolve every dependency for the
+/// server's architecture instead of counting the container's own packages. The release job runs
+/// it for every release and architecture, and attaches the result. `None` for a release whose
+/// PostgreSQL the user installs.
+pub(crate) fn postgresql_packages_script(
+    distro: ServerDistro,
+    arch: ServerArch,
+    out: &str,
+) -> Option<String> {
+    let PackagedRelease {
+        image, apt_sources, ..
+    } = distro.packaged(arch)?;
+    let platform = arch.slug();
+    let sources = apt_sources
+        .iter()
+        .map(|line| format!("\"{line}\""))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(format!(
+        r#"docker run --rm --platform "linux/$(docker info -f '{{{{.Architecture}}}}' | sed 's/x86_64/amd64/;s/aarch64/arm64/')" -v "{out}:/out" {image} sh -c 'printf "%s\n" {sources} > /tmp/sources.list && mkdir -p /tmp/parts && touch /tmp/status && O="-o APT::Architecture={platform} -o APT::Architectures={platform} -o Dir::State::Status=/tmp/status -o Dir::Etc::SourceList=/tmp/sources.list -o Dir::Etc::SourceParts=/tmp/parts" && apt-get $O update && apt-get $O install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'"#
+    ))
 }
 
 /// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
@@ -289,6 +275,8 @@ pub(super) fn binary_offline_install(
 . /etc/os-release
 if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
 # Install PostgreSQL from the copied packages
+## The packages come in one archive from the release.
+mkdir -p postgresql && tar -xf {POSTGRESQL_ARCHIVE} -C postgresql
 ## Skips any package this server already has, so nothing installed is upgraded or removed. apt
 ## reads only the copied files, as root, since it can't reach its usual sources and its _apt user
 ## can't read a folder in /root.

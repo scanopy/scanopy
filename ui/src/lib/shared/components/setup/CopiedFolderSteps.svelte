@@ -23,7 +23,6 @@
 	interface Props {
 		download: string;
 		windows: boolean;
-		prepareRequires: InstallRequirement[];
 		installRequires: InstallRequirement[];
 		/** Run on the server before the download. */
 		archCheck?: HostCheck | null;
@@ -44,7 +43,6 @@
 	let {
 		download,
 		windows,
-		prepareRequires,
 		installRequires,
 		archCheck = null,
 		copyStep,
@@ -61,7 +59,7 @@
 	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
-<InstallPrerequisites prepare={prepareRequires} install={installRequires} {windows} {archCheck} />
+<InstallPrerequisites install={installRequires} {windows} {archCheck} />
 <p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedPrepareLabel()}</p>
 <CodeContainer
 	language={windows ? 'powershell' : 'bash'}
@@ -75,7 +73,13 @@
 	}}
 />
 {#if downloadCopied}
-	<InstallStages {target} {report} through="download" />
+	<!-- The server download starts by fetching the setup; the daemon download goes straight to the files. -->
+	<InstallStages
+		{target}
+		{report}
+		from={target === 'server' ? 'settings' : 'download'}
+		through="download"
+	/>
 	{#if downloaded}
 		<p class="text-sm text-success">{installStages_downloaded()}</p>
 	{/if}
