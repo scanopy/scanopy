@@ -3862,6 +3862,7 @@
 	"settings_serverSetup_serverAddressUnknown": "Open your server at http://<server address>:60072, using the address of the machine you installed it on.",
 	"settings_serverSetup_serverNameHelp": "How this server appears in the Servers list.",
 	"settings_serverSetup_serverNameLabel": "Server name",
+	"settings_serverSetup_serverNameTitle": "Name this server",
 	"settings_serverSetup_serverTypeStep": "Server type",
 	"settings_serverSetup_serverUrlInvalid": "Enter an http:// or https:// address, such as http://scanopy.example.com:60072. Spaces, quotes, $, ` and \\ aren't allowed.",
 	"settings_serverSetup_serversInUse": "In use: {production} production, {nonProduction} non-production servers.",

@@ -57,6 +57,7 @@
 					checked={done[item.id] ?? false}
 					onToggle={() => (done[item.id] = !done[item.id])}
 					label={item.label}
+					size="sm"
 				>
 					{#snippet icon()}
 						{#if done[item.id]}
