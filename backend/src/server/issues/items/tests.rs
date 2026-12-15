@@ -911,6 +911,10 @@ fn an_invoice_org_gets_the_renewal_invoice_issue_for_its_air_gapped_key() {
         ..cloud_license()
     });
     assert_eq!(account_types(&ctx), [T::AirGappedRenewalInvoice]);
+    assert_eq!(
+        T::AirGappedRenewalInvoice.fix().action,
+        IssueAction::OpenBilling
+    );
     assert!(matches!(
         items(T::AirGappedRenewalInvoice, &ctx).as_slice(),
         [Issue::AirGappedRenewalInvoice { valid_through: at }] if *at == valid_through

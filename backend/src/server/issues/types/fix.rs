@@ -382,9 +382,11 @@ impl IssueDiscriminants {
             Self::LicenseExpiring => IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE),
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
             Self::ServerHealth => IssueFix::new(A::OpenServer),
-            Self::AirGappedKeyExpiring | Self::AirGappedRenewalInvoice => {
-                IssueFix::new(A::DownloadLicenseKey)
-            }
+            Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
+            // The renewed key waits for the renewal invoice, which isn't sent until the key's
+            // end date, so a download action would lead nowhere. Billing shows the invoice to pay
+            // and then the key.
+            Self::AirGappedRenewalInvoice => IssueFix::new(A::OpenBilling),
             Self::UpgradeAvailable => IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER),
             Self::EmailDeliveryFailing => IssueFix::server_env(
                 &[
