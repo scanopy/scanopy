@@ -62,7 +62,8 @@
   .question { margin: 10px 0; padding: 10px; background: var(--bg); border-radius: 6px; border-left: 2px solid var(--purple); }
   .question.answered-approve { border-left-color: var(--green); }
   .question.answered-alternative, .question.answered-change { border-left-color: var(--yellow); }
-  .question-ask { font-size: 14px; margin-bottom: 6px; }
+  .question-num { font-size: 11px; color: var(--purple); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
+  .question-ask { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
   .question-options { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
   .question-options strong { color: var(--text); font-weight: 500; }
   .status-btn.active-approve { background: var(--green); color: #000; border-color: var(--green); }
@@ -422,18 +423,12 @@ function render() {
   content.innerHTML = html || '<div class="empty"><p>No tests match the current filter.</p></div>';
 }
 
-// A judgment test: what changed, for whom, captioned screenshots, the calls already settled,
-// and one answer per question.
-function renderJudgmentCard(branch, t) {
-  const statusClass = t.status ? `status-${t.status}` : '';
-  const b = ea(branch), id = ea(t.id);
-  let h = `<div class="test-card ${statusClass}">`;
-  h += `<div class="test-header"><div class="surface">${esc(t.surface || t.id)}</div><div class="test-id">${esc(t.id)}</div></div>`;
-  if (t.change) h += `<div class="test-context"><strong>What changed:</strong> ${esc(t.change)}</div>`;
-  if (t.audience) h += `<div class="test-context"><strong>Who sees it:</strong> ${esc(t.audience)}</div>`;
-  const shots = (t.evidence || []).map(e => typeof e === 'string' ? { path: e } : e);
+// Captioned screenshots, then any non-image evidence (transcripts, Work Summary pointers).
+function renderShots(evidence) {
+  const shots = (evidence || []).map(e => typeof e === 'string' ? { path: e } : e);
   const images = shots.filter(e => /\.(png|jpe?g|webp|gif)$/i.test(e.path || ''));
   const notes = shots.filter(e => !images.includes(e));
+  let h = '';
   if (images.length) {
     h += `<div class="shots">${images.map(e => {
       const url = 'file://' + encodeURI(e.path);
@@ -444,19 +439,39 @@ function renderJudgmentCard(branch, t) {
   if (notes.length) {
     h += `<div class="test-evidence-notes">${notes.map(n => esc(n.caption ? `${n.caption}: ${n.path}` : n.path)).join('<br>')}</div>`;
   }
-  if (t.try_it && t.try_it.url) {
-    h += `<div class="try-it"><strong>Try it:</strong> <a href="${esc(t.try_it.url)}" target="_blank">${esc(t.try_it.url)}</a>`;
-    if (t.try_it.state) h += `<br>${esc(t.try_it.state)}`;
-    if (t.try_it.watch) h += `<br>${esc(t.try_it.watch)}`;
-    h += `</div>`;
+  return h;
+}
+
+function renderTryIt(tryIt) {
+  if (!tryIt || !tryIt.url) return '';
+  let h = `<div class="try-it"><strong>Try it:</strong> <a href="${esc(tryIt.url)}" target="_blank">${esc(tryIt.url)}</a>`;
+  if (tryIt.state) h += `<br>${esc(tryIt.state)}`;
+  if (tryIt.watch) h += `<br>${esc(tryIt.watch)}`;
+  return h + `</div>`;
+}
+
+// A judgment test: what changed and for whom, then one block per decision holding its own
+// screenshots, options and answer. Test-level evidence is context shared by every decision.
+function renderJudgmentCard(branch, t) {
+  const statusClass = t.status ? `status-${t.status}` : '';
+  const b = ea(branch), id = ea(t.id);
+  let h = `<div class="test-card ${statusClass}">`;
+  h += `<div class="test-header"><div class="surface">${esc(t.surface || t.id)}</div><div class="test-id">${esc(t.id)}</div></div>`;
+  if (t.change) h += `<div class="test-context"><strong>What changed:</strong> ${esc(t.change)}</div>`;
+  if (t.audience) h += `<div class="test-context"><strong>Who sees it:</strong> ${esc(t.audience)}</div>`;
+  if (t.evidence && t.evidence.length) {
+    h += `<div class="settled-label">Context for every decision below</div>` + renderShots(t.evidence);
   }
+  h += renderTryIt(t.try_it);
   if (t.settled && t.settled.length) {
     h += `<div class="settled-label">Already settled by rules (overrule in the notes below)</div>`;
     h += `<ul class="settled">${t.settled.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
   }
   t.questions.forEach((q, i) => {
     h += `<div class="question${q.answer ? ' answered-' + q.answer : ''}">`;
+    h += `<div class="question-num">Decision ${i + 1} of ${t.questions.length}</div>`;
     h += `<div class="question-ask">${esc(q.ask)}</div>`;
+    h += renderShots(q.evidence) + renderTryIt(q.try_it);
     h += `<div class="question-options"><strong>Recommended:</strong> ${esc(q.recommendation)}`;
     if (q.alternative) h += `<br><strong>Alternative:</strong> ${esc(q.alternative)}`;
     h += `</div><div class="test-actions">`;
