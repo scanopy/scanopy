@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-15T20:22:15.104471Z",
+             *       "created_at": "2026-12-15T22:27:01.853751Z",
              *       "first_discovery_id": null,
-             *       "id": "50408dcf-60b1-4945-a05e-f268f116e05a",
+             *       "id": "d6825964-f050-4504-85dc-584c93e50544",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-15T20:22:15.104471Z",
+             *       "last_seen_at": "2026-12-15T22:27:01.853751Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-15T20:22:15.104471Z",
-             *       "valid_from": "2026-12-15T20:22:15.104471Z",
+             *       "updated_at": "2026-12-15T22:27:01.853751Z",
+             *       "valid_from": "2026-12-15T22:27:01.853751Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-15T20:22:15.061978Z",
+             *               "created_at": "2026-12-15T22:27:01.813773Z",
              *               "first_discovery_id": null,
-             *               "id": "db937357-e732-46a6-8ef8-cab90960451e",
+             *               "id": "1e1ebe72-591d-4993-afd1-a4d46846fb36",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-15T20:22:15.061978Z",
+             *               "last_seen_at": "2026-12-15T22:27:01.813773Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-15T20:22:15.061978Z",
-             *               "valid_from": "2026-12-15T20:22:15.061978Z",
+             *               "updated_at": "2026-12-15T22:27:01.813773Z",
+             *               "valid_from": "2026-12-15T22:27:01.813773Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Oracle WebLogic",
+             *           "service_definition": "Skype For Business Server",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6962,19 +6962,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-15T20:22:15.096552Z",
+             *           "created_at": "2026-12-15T22:27:01.846184Z",
              *           "first_discovery_id": null,
-             *           "id": "8ba9e890-06d6-4534-84cf-fe115d0200d1",
+             *           "id": "ea52c685-af4b-4538-b99e-463489b1b89e",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-15T20:22:15.096552Z",
+             *           "last_seen_at": "2026-12-15T22:27:01.846184Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-15T20:22:15.096552Z",
-             *           "valid_from": "2026-12-15T20:22:15.096552Z",
+             *           "updated_at": "2026-12-15T22:27:01.846184Z",
+             *           "valid_from": "2026-12-15T22:27:01.846184Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6987,7 +6987,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Oracle WebLogic",
+             *       "service_definition": "Skype For Business Server",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9064,19 +9064,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-15T20:22:15.062742Z",
+         *       "created_at": "2026-12-15T22:27:01.814468Z",
          *       "first_discovery_id": null,
-         *       "id": "52ea4523-0e17-4225-9007-3429bba7563c",
+         *       "id": "f79ce092-f02e-47d5-abc2-16df378ecf32",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-15T20:22:15.062742Z",
+         *       "last_seen_at": "2026-12-15T22:27:01.814468Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-15T20:22:15.062742Z",
-         *       "valid_from": "2026-12-15T20:22:15.062742Z",
+         *       "updated_at": "2026-12-15T22:27:01.814468Z",
+         *       "valid_from": "2026-12-15T22:27:01.814468Z",
          *       "valid_to": null
          *     }
          */
@@ -9576,7 +9576,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Oracle WebLogic",
+         *           "service_definition": "Skype For Business Server",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13115,19 +13115,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-15T20:22:15.061056Z",
+         *               "created_at": "2026-12-15T22:27:01.812945Z",
          *               "first_discovery_id": null,
-         *               "id": "300330cb-f3e2-413d-b3ba-b6669e536532",
+         *               "id": "89127d48-118a-4fc1-a833-0ec56a2253f8",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-15T20:22:15.061056Z",
+         *               "last_seen_at": "2026-12-15T22:27:01.812945Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-15T20:22:15.061056Z",
-         *               "valid_from": "2026-12-15T20:22:15.061056Z",
+         *               "updated_at": "2026-12-15T22:27:01.812945Z",
+         *               "valid_from": "2026-12-15T22:27:01.812945Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13140,7 +13140,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Oracle WebLogic",
+         *           "service_definition": "Skype For Business Server",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17944,6 +17944,7 @@ export interface components {
             install: string;
             /** @description What the server needs before `install` runs. */
             install_requires: components["schemas"]["InstallRequirement"][];
+            os_check?: components["schemas"]["HostCheck"] | null;
             /**
              * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
              *     it creates to the server.
@@ -18068,19 +18069,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-15T20:22:15.062439Z",
+         *           "created_at": "2026-12-15T22:27:01.814198Z",
          *           "first_discovery_id": null,
-         *           "id": "2dd496ba-715d-470b-9157-5e4e113b3364",
+         *           "id": "a8c2e202-f648-4b32-9b64-c6a696776f3a",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-15T20:22:15.062439Z",
+         *           "last_seen_at": "2026-12-15T22:27:01.814198Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-15T20:22:15.062439Z",
-         *           "valid_from": "2026-12-15T20:22:15.062439Z",
+         *           "updated_at": "2026-12-15T22:27:01.814198Z",
+         *           "valid_from": "2026-12-15T22:27:01.814198Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18093,7 +18094,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Oracle WebLogic",
+         *       "service_definition": "Skype For Business Server",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19554,7 +19555,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "5f23f6a2-84e0-4fba-affc-9c1ff73f5f57",
+             *           "id": "dc899fac-b2f8-4ab4-8fe4-16b96f7d955d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19564,23 +19565,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "954123fe-f7fb-4c97-8358-1483bec655bc",
+             *           "id": "510492a4-8544-4c88-a552-cdfe9b7dad8a",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "a3c98660-9933-4e24-83c8-f386955b36a6",
+             *           "id": "0eac7447-f55c-49fb-804f-295c87e80f52",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "045d473f-a801-4576-9d23-0edecedad918",
+             *           "id": "2f65d2f5-5f9f-4451-be85-26e456b34d1b",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "954123fe-f7fb-4c97-8358-1483bec655bc",
+             *           "id": "510492a4-8544-4c88-a552-cdfe9b7dad8a",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19594,19 +19595,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "0b6716f3-f571-47b8-a4f0-cf383d06ee77",
+             *         "id": "45e65e93-919e-4dbb-a42f-18e919edf5a0",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "22ccd271-a6af-4eaf-9103-f1eaf7c4a791",
+             *         "id": "f81eae6a-85cb-4cf5-800a-fe33a77e479c",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "fbec0fa3-2cf6-4592-aeab-4b0d4a433c6a",
+             *         "id": "04ce5688-6703-4656-815a-da2925b2fe11",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "420a649b-2739-428c-9420-a8b33ff4b9b9",
+             *         "id": "809f58f2-00c5-414e-ac29-ff889d47b488",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19627,7 +19628,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "e5a9ebe9-8985-4c7b-a142-60262dccdeb0",
+             *         "id": "fa765380-3b60-4f58-ade9-a1e37f965053",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19636,19 +19637,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "618e91fb-c7f4-493e-a94c-a5f6e2687dba",
+             *         "id": "395df93c-78ad-4011-908d-daa786a54d37",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "5017d16b-827f-40ee-8209-55ef71166c9b",
+             *         "id": "ce153b50-5f32-41c3-a5d4-df70bae43615",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "87ee1c32-f5f2-45dd-ab6c-856e991a0a01",
+             *         "id": "c5b95a66-f693-4b19-bb25-936d1dd4ac82",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "5035a25b-e1f6-4715-bf8e-95b796591ca8",
+             *         "id": "3aff075f-eea5-4518-8d05-f4ccb0a9922e",
              *         "rule": "ByStack"
              *       }
              *     ]
