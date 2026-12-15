@@ -973,9 +973,8 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
     }
 }
 
-/// An org paying by invoice is told its renewed key waits for the renewal invoice. The card
-/// wording says the key is ready once the subscription renews, which for an invoice org is
-/// before anything is paid.
+/// An org paying by invoice is told its renewal is an invoice, and how long the renewed key runs
+/// before it is paid. The card wording names no invoice.
 #[test]
 fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
     let email = |bills_by_invoice| AirgapExpiring {
@@ -990,7 +989,10 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
         invoice.contains("the invoice for $6,000.00 plus applicable taxes is sent that day"),
         "{invoice}"
     );
-    assert!(invoice.contains("Once it is paid"), "{invoice}");
+    assert!(
+        invoice.contains("valid until 30 days after the invoice's due date"),
+        "{invoice}"
+    );
     let card = email(false).body_html();
     assert!(!card.contains("invoice"), "{card}");
 }

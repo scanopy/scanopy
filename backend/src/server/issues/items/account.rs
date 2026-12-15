@@ -75,7 +75,7 @@ pub struct CloudLicenseFacts {
     /// in ([`Organization::airgap_key_expiring`]).
     pub airgap_valid_through: Option<DateTime<Utc>>,
     /// The org pays by sent invoice, so its renewal invoice is sent when the air-gapped key runs
-    /// out and the renewed key waits for payment.
+    /// out, and the renewed key runs until 30 days after that invoice's due date.
     pub bills_by_invoice: bool,
 }
 

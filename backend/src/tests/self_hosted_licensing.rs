@@ -1181,13 +1181,16 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     assert!(reloaded.base.bills_by_invoice);
     assert!(!reloaded.base.has_payment_method);
     assert!(reloaded.can_pay());
-    // An air-gapped key minted now stops where the unpaid period starts, so
-    // the expiry warning and the plan-change lock read that date, not the
-    // provisional one.
+    // An air-gapped key minted while the invoice isn't overdue runs to the
+    // provisional date, so the plan-change lock reads that date. Once the
+    // subscription is past due, a key minted then stops where the unpaid
+    // period starts, and the expiry warning and lock read that date.
     assert_eq!(reloaded.base.license_unpaid_from, Some(trial_end));
     let mut air_gapped = reloaded.clone();
     air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
     let now = crate::server::shared::clock::now();
+    assert_eq!(air_gapped.air_gapped_key_current_until(), Some(provisional));
+    air_gapped.base.plan_status = Some(crate::server::billing::types::base::PlanStatus::PastDue);
     assert_eq!(air_gapped.airgap_key_expiring(now), Some(trial_end));
     assert_eq!(air_gapped.air_gapped_key_current_until(), Some(trial_end));
 

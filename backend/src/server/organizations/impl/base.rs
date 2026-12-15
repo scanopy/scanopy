@@ -412,7 +412,8 @@ pub struct OrganizationBase {
     /// bills for - internal, not exposed to API. Set by `InvoiceIssued`,
     /// cleared when that invoice is paid or voided. While it is set,
     /// `license_paid_through` holds the invoice's provisional date, which an
-    /// air-gapped key does not reach ([`Organization::air_gapped_key_paid_through`]).
+    /// air-gapped key minted once the subscription is past due does not reach
+    /// ([`Organization::air_gapped_key_paid_through`]).
     #[serde(skip)]
     pub license_unpaid_from: Option<DateTime<Utc>>,
     /// The date this org's air-gapped key stays current until, or `None` when
@@ -527,17 +528,24 @@ impl Organization {
 
     /// The paid-through date an air-gapped key minted now carries, given
     /// `unpaid_from`, the start of the earliest period an open invoice bills
-    /// for. While an invoice is unpaid, `license_paid_through` holds its
-    /// provisional date, and a key cannot be taken back once minted, so the
-    /// key stops where the unpaid period starts. The mint passes Stripe's
-    /// value; [`Self::air_gapped_key_current_until`] and
+    /// for. While an invoice is open, `license_paid_through` holds its
+    /// provisional date (due date plus `INVOICE_PAYMENT_GRACE_DAYS`), the same
+    /// date an online key's entitlement runs to, so an invoice that isn't
+    /// overdue yet gets a key to that date. Once the subscription is past due,
+    /// a key cannot be taken back after it is minted, so a new one stops where
+    /// the unpaid period starts. The mint passes Stripe's value;
+    /// [`Self::air_gapped_key_current_until`] and
     /// [`Self::airgap_key_expiring`] pass the row's `license_unpaid_from`.
     pub fn air_gapped_key_paid_through(
         &self,
         unpaid_from: Option<DateTime<Utc>>,
     ) -> Option<DateTime<Utc>> {
         match (self.base.license_paid_through, unpaid_from) {
-            (Some(paid_through), Some(unpaid_from)) => Some(paid_through.min(unpaid_from)),
+            (Some(paid_through), Some(unpaid_from))
+                if self.base.plan_status == Some(PlanStatus::PastDue) =>
+            {
+                Some(paid_through.min(unpaid_from))
+            }
             (paid_through, _) => paid_through,
         }
     }
