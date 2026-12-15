@@ -44,14 +44,11 @@ impl InstallCommand<'_> {
     fn host(&self) -> String {
         match self.target {
             InstallTarget::Daemon => "the daemon's host".to_string(),
-            InstallTarget::Server { method, os } => match (method, os) {
-                (InstallMethod::Compose, _) => "the Docker host".to_string(),
-                (InstallMethod::Binary, ServerOs::Linux) => {
-                    "your Debian or Ubuntu host".to_string()
-                }
-                (InstallMethod::Binary, ServerOs::Windows) => {
-                    "your Windows server, in PowerShell opened with Run as administrator"
-                        .to_string()
+            // The setup modal calls it the server whatever the method, so the email does too.
+            InstallTarget::Server { os, .. } => match os {
+                ServerOs::Linux => "the server".to_string(),
+                ServerOs::Windows => {
+                    "the server, in PowerShell opened with Run as administrator".to_string()
                 }
             },
         }
@@ -90,8 +87,12 @@ impl Email for InstallCommand<'_> {
 
     fn preview(&self) -> String {
         match (&self.steps.download, self.target) {
-            (Some(_), _) => {
-                "Download on a machine with internet access, then install on your host.".to_string()
+            (Some(_), InstallTarget::Daemon) => {
+                "Download on a machine with internet access, then install on the daemon's host."
+                    .to_string()
+            }
+            (Some(_), InstallTarget::Server { .. }) => {
+                "Download on a machine with internet access, then install on the server.".to_string()
             }
             (None, InstallTarget::Daemon) => {
                 "Run it on the daemon's host to install the daemon.".to_string()
