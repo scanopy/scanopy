@@ -92,7 +92,8 @@ impl Email for InstallCommand<'_> {
                     .to_string()
             }
             (Some(_), InstallTarget::Server { .. }) => {
-                "Download on a machine with internet access, then install on the server.".to_string()
+                "Download on a machine with internet access, then install on the server."
+                    .to_string()
             }
             (None, InstallTarget::Daemon) => {
                 "Run it on the daemon's host to install the daemon.".to_string()
