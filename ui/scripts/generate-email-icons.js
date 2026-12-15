@@ -130,6 +130,20 @@ ${iconNodes(icon).map(element).join('\n')}
 </svg>`;
 }
 
+/**
+ * Icons drawn without a tile, at 16px in the email: the Inline* callouts' title icons, in the
+ * light theme's text color for that callout (`text-secondary`, app.css). Named `glyph-{icon}.png`,
+ * the name icons.rs looks up.
+ */
+const GLYPHS = [{ icon: 'clipboard-list', color: '#334155' }];
+const GLYPH = 32;
+
+function glyphSvg(icon, color) {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${GLYPH}" height="${GLYPH}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+${iconNodes(icon).map(element).join('\n')}
+</svg>`;
+}
+
 /** `share-2` and `Pink` as `share-2-pink.png`. */
 function fileName({ icon, color }) {
 	return `${icon}-${color.toLowerCase()}.png`;
@@ -162,7 +176,8 @@ function renderTiles(record) {
 	const all = pairs();
 	mkdirSync(OUT_DIR, { recursive: true });
 	const outputs = all.map((pair) => join(OUT_DIR, fileName(pair)));
-	const removed = prune(OUT_DIR, outputs);
+	const glyphOutputs = GLYPHS.map(({ icon }) => join(OUT_DIR, `glyph-${icon}.png`));
+	const removed = prune(OUT_DIR, [...outputs, ...glyphOutputs]);
 	let rendered = 0;
 	all.forEach((pair, i) => {
 		const svg = tileSvg(pair.icon, pair.color);
@@ -171,7 +186,19 @@ function renderTiles(record) {
 		record.put(outputs[i], hash, new Resvg(svg).render().asPng());
 		rendered++;
 	});
-	return { rendered, removed, total: all.length, kept: outputs };
+	GLYPHS.forEach(({ icon, color }, i) => {
+		const svg = glyphSvg(icon, color);
+		const hash = fingerprint(RENDERER, svg);
+		if (record.isFresh(glyphOutputs[i], hash)) return;
+		record.put(glyphOutputs[i], hash, new Resvg(svg).render().asPng());
+		rendered++;
+	});
+	return {
+		rendered,
+		removed,
+		total: all.length + GLYPHS.length,
+		kept: [...outputs, ...glyphOutputs]
+	};
 }
 
 /** The source's MIME type, by extension. */

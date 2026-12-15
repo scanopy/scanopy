@@ -1195,6 +1195,7 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                     .arch_check
                     .iter()
                     .map(|check| check.expected.clone())
+                    .chain(command.os_check.iter().map(|check| check.expected.clone()))
                     .chain(
                         command
                             .install_requires
@@ -1213,6 +1214,20 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                         .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
                     from += at + step.len();
                 }
+                // Before you start is the modal's callout: a numbered list under the callout icon,
+                // each requirement with its docs link.
+                let has_items =
+                    command.arch_check.is_some() || !command.install_requires.is_empty();
+                assert_eq!(
+                    html.contains("cid:glyph-clipboard-list"),
+                    has_items,
+                    "{case}"
+                );
+                assert_eq!(
+                    html.contains("https://docs.docker.com/engine/install/"),
+                    !command.install_requires.is_empty(),
+                    "{case}"
+                );
                 assert_eq!(
                     command.prepare.is_some(),
                     steps.download.is_some(),
@@ -1301,5 +1316,47 @@ fn an_air_gapped_download_fetches_the_files_its_install_reads() {
                 .is_empty(),
             "{no_packages:?}"
         );
+    }
+}
+
+/// Before you start asks for the server's OS release only where the install checks it: an
+/// air-gapped binary install that brings PostgreSQL's packages for one release. It prints what
+/// the install compares.
+#[test]
+fn the_os_release_check_shows_only_where_the_install_checks_the_release() {
+    let os_check = |method: InstallMethod, settings: &ServerInstallSettings| {
+        build_server_install_artifacts_with_license_server(settings, DownloadSource::Scarf, None)
+            .command(method)
+            .and_then(|command| command.os_check.clone())
+    };
+    let air_gapped = ServerInstallSettings {
+        air_gapped: true,
+        distro: ServerDistro::Debian12,
+        ..settings()
+    };
+    assert_eq!(
+        os_check(InstallMethod::Binary, &air_gapped).map(|check| check.expected),
+        Some("debian 12".to_string())
+    );
+    assert_eq!(os_check(InstallMethod::Compose, &air_gapped), None);
+    for other in [
+        ServerInstallSettings {
+            air_gapped: false,
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            distro: ServerDistro::Other,
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            external_database: Some(existing_database()),
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            os: ServerOs::Windows,
+            ..air_gapped.clone()
+        },
+    ] {
+        assert_eq!(os_check(InstallMethod::Binary, &other), None);
     }
 }
