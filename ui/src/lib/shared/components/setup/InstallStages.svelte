@@ -26,16 +26,24 @@
 	interface Props {
 		target: InstallTarget;
 		report: InstallReport | null | undefined;
+		/** The first stage shown: a download runs no host checks, so it starts at its first step. */
+		from?: InstallStage;
 		/** The last stage shown: a download lists the stages up to its own. */
 		through?: InstallStage;
 	}
 
-	let { target, report, through }: Props = $props();
+	let { target, report, from, through }: Props = $props();
 
 	let stages = $derived.by(() => {
 		const all = installStages.getItems().filter((stage) => stage.metadata.targets.includes(target));
+		const first = from
+			? Math.max(
+					all.findIndex((stage) => stage.id === from),
+					0
+				)
+			: 0;
 		const last = through ? all.findIndex((stage) => stage.id === through) : -1;
-		return last === -1 ? all : all.slice(0, last + 1);
+		return all.slice(first, last === -1 ? all.length : last + 1);
 	});
 	let reportedIndex = $derived(
 		report ? stages.findIndex((stage) => stage.id === report.stage) : -1

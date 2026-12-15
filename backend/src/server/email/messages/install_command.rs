@@ -21,8 +21,6 @@ pub enum InstallTarget {
 /// the same install artifacts the modal renders, so the email and the modal list the same steps.
 #[derive(Debug, Clone, Default)]
 pub struct InstallSteps<'a> {
-    /// What the machine running `download` needs first.
-    pub prepare_requires: &'a [InstallRequirement],
     /// What the host running `install` needs first.
     pub install_requires: &'a [InstallRequirement],
     /// Run on the server before the download, to check it matches the setup's architecture.
@@ -46,14 +44,11 @@ impl InstallCommand<'_> {
     fn host(&self) -> String {
         match self.target {
             InstallTarget::Daemon => "the daemon's host".to_string(),
-            InstallTarget::Server { method, os } => match (method, os) {
-                (InstallMethod::Compose, _) => "the Docker host".to_string(),
-                (InstallMethod::Binary, ServerOs::Linux) => {
-                    "your Debian or Ubuntu host".to_string()
-                }
-                (InstallMethod::Binary, ServerOs::Windows) => {
-                    "your Windows server, in PowerShell opened with Run as administrator"
-                        .to_string()
+            // The setup modal calls it the server whatever the method, so the email does too.
+            InstallTarget::Server { os, .. } => match os {
+                ServerOs::Linux => "the server".to_string(),
+                ServerOs::Windows => {
+                    "the server, in PowerShell opened with Run as administrator".to_string()
                 }
             },
         }
@@ -92,8 +87,12 @@ impl Email for InstallCommand<'_> {
 
     fn preview(&self) -> String {
         match (&self.steps.download, self.target) {
-            (Some(_), _) => {
-                "Download on a machine with internet access, then install on your host.".to_string()
+            (Some(_), InstallTarget::Daemon) => {
+                "Download on a machine with internet access, then install on the daemon's host."
+                    .to_string()
+            }
+            (Some(_), InstallTarget::Server { .. }) => {
+                "Download on a machine with internet access, then install on the server.".to_string()
             }
             (None, InstallTarget::Daemon) => {
                 "Run it on the daemon's host to install the daemon.".to_string()
@@ -135,15 +134,9 @@ impl Email for InstallCommand<'_> {
 
         let requirements: Vec<String> = self
             .steps
-            .prepare_requires
+            .install_requires
             .iter()
-            .map(|r| requirement_line(r, "the machine that runs the download"))
-            .chain(
-                self.steps
-                    .install_requires
-                    .iter()
-                    .map(|r| requirement_line(r, &host)),
-            )
+            .map(|r| requirement_line(r, &host))
             .collect();
         if !requirements.is_empty() || self.steps.arch_check.is_some() {
             content = content.subheading("Before you start");

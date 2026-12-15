@@ -437,7 +437,6 @@
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets(chosen.install),
-			prepareRequires: chosen.prepare_requires,
 			installRequires: chosen.install_requires,
 			removeDownload: chosen.remove_download ?? null,
 			archCheck: chosen.arch_check ?? null
@@ -656,6 +655,8 @@
 		distro = saved.air_gapped ? (saved.distro ?? null) : null;
 		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
 		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
+			// The name is on the server's row, not in its saved settings, and is already prefilled.
+			if (name === 'server_name') continue;
 			form.setFieldValue(name as keyof SetupFormValues, value as never);
 		}
 	}
@@ -702,8 +703,7 @@
 	let tabs = $derived<ModalTab[]>([
 		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
 		{ id: 'features', label: common_features(), disabled: deploymentBlocked },
-		// Shown only when a chosen feature needs details; otherwise Features leads to Install.
-		...(needsSettings ? [{ id: 'configure', label: common_configure() }] : []),
+		{ id: 'configure', label: common_configure(), disabled: deploymentBlocked },
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
@@ -726,7 +726,7 @@
 		if (
 			id === 'deployment' ||
 			(id === 'features' && !deploymentBlocked) ||
-			(id === 'configure' && needsSettings) ||
+			(id === 'configure' && !deploymentBlocked) ||
 			(id === 'install' && settings != null)
 		) {
 			activeTab = id;
@@ -796,10 +796,7 @@
 
 	// The features chosen, sent when the user leaves Features, so the choice is recorded even
 	// when they stop on the next step.
-	async function handleFeaturesNext() {
-		// The name is on this step, so a blank one stops here, where its error shows.
-		const nameErrors = await form.validateField('server_name', 'submit');
-		if (nameErrors.length > 0) return;
+	function handleFeaturesNext() {
 		const chosen = {
 			integrated_daemon: values.integrated_daemon,
 			invites: values.invites,
@@ -821,8 +818,7 @@
 			air_gapped: airGapped,
 			needs_configure: needsSettings
 		});
-		if (needsSettings) activeTab = 'configure';
-		else form.handleSubmit();
+		activeTab = 'configure';
 	}
 
 	async function handleCopy() {

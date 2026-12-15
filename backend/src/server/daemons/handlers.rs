@@ -845,7 +845,6 @@ async fn email_install_command(
         None => text.to_string(),
     };
     let steps = crate::server::email::messages::install_command::InstallSteps {
-        prepare_requires: copied_folder.map_or(&[][..], |folder| folder.requires.as_slice()),
         install_requires: &[],
         download: download.map(with_key),
         remove_download: None,

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use clap::Args;
 
-use crate::installer::bundle::{BundleSettings, DockerCli, DockerForImages, DownloadBundle};
+use crate::installer::bundle::{BundleSettings, DownloadBundle};
 use crate::installer::download::ReleaseSource;
 use crate::installer::report::InstallTarget;
 use crate::installer::runner::{Install, InstallContext, Platform, Reporter, failure_line};
@@ -70,13 +70,9 @@ pub struct DaemonDownload {
     source: ReleaseSource,
     tag: String,
     parent: PathBuf,
-    docker: DockerCli,
 }
 
 impl BundleSettings for DaemonDownload {
-    fn docker(&self) -> &DockerCli {
-        &self.docker
-    }
     fn bundle_source(&self) -> &ReleaseSource {
         &self.source
     }
@@ -91,7 +87,7 @@ impl BundleSettings for DaemonDownload {
 fn steps() -> Install<DaemonDownload> {
     Install {
         target: InstallTarget::Daemon,
-        steps: vec![Box::new(DockerForImages), Box::new(DownloadBundle)],
+        steps: vec![Box::new(DownloadBundle)],
     }
 }
 
@@ -115,7 +111,6 @@ pub async fn run_download(args: DaemonDownloadArgs) -> Result<()> {
             source,
             tag: args.tag.clone(),
             parent: PathBuf::from("."),
-            docker: DockerCli::default(),
         },
         platform: Platform::current(),
         reporter: reporter(&args),
@@ -138,10 +133,8 @@ mod tests {
     use clap::Parser;
 
     use super::*;
-    use crate::installer::bundle::tests::{release_dir, stub_docker};
-    use crate::installer::report::{
-        InstallFailure, InstallOutcome, InstallReportRequest, InstallStage,
-    };
+    use crate::installer::bundle::tests::release_dir;
+    use crate::installer::report::{InstallOutcome, InstallReportRequest, InstallStage};
 
     #[derive(Parser)]
     struct Cli {
@@ -172,7 +165,7 @@ mod tests {
         }
     }
 
-    async fn run(docker: DockerCli) -> (Vec<InstallReportRequest>, tempfile::TempDir) {
+    async fn run() -> (Vec<InstallReportRequest>, tempfile::TempDir) {
         let release = release_dir(None);
         let out = tempfile::tempdir().unwrap();
         let reports = Arc::new(Mutex::new(Vec::new()));
@@ -181,7 +174,6 @@ mod tests {
                 source: ReleaseSource::Dir(release.path().to_path_buf()),
                 tag: "v0.20.5".to_string(),
                 parent: out.path().to_path_buf(),
-                docker,
             },
             platform: Platform {
                 elevated: false,
@@ -202,35 +194,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_download_without_docker_reports_it_and_downloads_nothing() {
-        let (reports, out) = run(DockerCli {
-            program: PathBuf::from("/nonexistent/docker"),
-        })
-        .await;
-        assert_eq!(
-            reports,
-            vec![InstallReportRequest {
-                stage: InstallStage::Preflight,
-                outcome: InstallOutcome::Failed(InstallFailure::DockerMissing),
-            }]
-        );
-        assert!(!out.path().join(DAEMON_BUNDLE_FOLDER).exists());
-    }
-
-    #[tokio::test]
     async fn a_download_reports_each_stage_reached() {
-        let dir = tempfile::tempdir().unwrap();
-        let (reports, _out) = run(stub_docker(dir.path())).await;
+        let (reports, out) = run().await;
         let reached: Vec<_> = reports
             .iter()
             .map(|r| (r.stage, r.outcome == InstallOutcome::Reached))
             .collect();
-        assert_eq!(
-            reached,
-            vec![
-                (InstallStage::Preflight, true),
-                (InstallStage::Download, true)
-            ]
+        assert_eq!(reached, vec![(InstallStage::Download, true)]);
+        assert!(
+            out.path()
+                .join(DAEMON_BUNDLE_FOLDER)
+                .join("version")
+                .exists()
         );
     }
 }

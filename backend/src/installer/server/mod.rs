@@ -15,6 +15,7 @@ use serde::Deserialize;
 
 pub mod diagnose;
 pub mod download;
+pub mod package_postgresql;
 pub mod uninstall;
 pub mod upgrade;
 

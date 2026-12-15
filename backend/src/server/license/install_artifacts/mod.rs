@@ -66,6 +66,9 @@ const NATIVE_DAEMON_INSTALL: &str = concat!(
 );
 /// The air-gapped compose install carries its images in this file.
 pub const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
+/// The air-gapped binary install carries PostgreSQL's packages in this file, which it unpacks into
+/// `postgresql/`.
+pub const POSTGRESQL_ARCHIVE: &str = "postgresql.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
 const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
@@ -218,6 +221,7 @@ impl ExternalDatabase {
     Deserialize,
     ToSchema,
     strum::VariantNames,
+    strum::EnumIter,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ServerArch {
@@ -227,6 +231,12 @@ pub enum ServerArch {
 }
 
 impl ServerArch {
+    /// The release asset holding every image the compose file names, for this architecture. The
+    /// download saves it in the folder as [`IMAGES_ARCHIVE`].
+    pub fn compose_images_asset(self) -> String {
+        format!("scanopy-compose-images-{}.tar", self.slug())
+    }
+
     /// The suffix of the published binary and the Docker platform.
     fn slug(self) -> &'static str {
         match self {
@@ -293,6 +303,7 @@ impl ServerInstallSettings {
     Deserialize,
     ToSchema,
     strum::VariantNames,
+    strum::EnumIter,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ServerDistro {
@@ -315,6 +326,19 @@ struct PackagedRelease {
 }
 
 impl ServerDistro {
+    /// The release asset holding PostgreSQL's packages for this release on `arch`, or `None` when the
+    /// user installs PostgreSQL. The download saves it in the folder as [`POSTGRESQL_ARCHIVE`].
+    pub fn postgresql_asset(self, arch: ServerArch) -> Option<String> {
+        let slug = match self {
+            Self::Debian12 => "debian12",
+            Self::Debian13 => "debian13",
+            Self::Ubuntu2204 => "ubuntu2204",
+            Self::Ubuntu2404 => "ubuntu2404",
+            Self::Other => return None,
+        };
+        Some(format!("scanopy-postgresql-{slug}-{}.tar", arch.slug()))
+    }
+
     /// The release PostgreSQL is downloaded for on `arch`, or `None` when the user installs it.
     fn packaged(self, arch: ServerArch) -> Option<PackagedRelease> {
         let (image, os_release, codename) = match self {
@@ -393,8 +417,6 @@ pub struct ServerInstallCommand {
     pub remove_download: Option<String>,
     /// Run on the server.
     pub install: String,
-    /// What the machine running `prepare` needs before it runs.
-    pub prepare_requires: Vec<InstallRequirement>,
     /// What the server needs before `install` runs.
     pub install_requires: Vec<InstallRequirement>,
     /// Air-gapped Linux only: run on the server before the download, so a download for another
@@ -420,7 +442,6 @@ impl ServerInstallCommand {
     ) -> crate::server::email::messages::install_command::InstallSteps<'_> {
         let with_key = |text: &str| text.replace(LICENSE_KEY_PLACEHOLDER, key);
         crate::server::email::messages::install_command::InstallSteps {
-            prepare_requires: &self.prepare_requires,
             install_requires: &self.install_requires,
             arch_check: self.arch_check.as_ref(),
             download: self.prepare.as_deref().map(with_key),
@@ -429,19 +450,18 @@ impl ServerInstallCommand {
         }
     }
 
-    /// The command for `method`, with what each machine needs before it runs.
+    /// The command for `method`, with what the server needs before it runs.
     fn new(
         settings: &ServerInstallSettings,
         method: InstallMethod,
         prepare: Option<String>,
         install: String,
     ) -> Self {
-        let (prepare_requires, install_requires) = settings.requirements(method);
+        let install_requires = settings.install_requirements(method);
         Self {
             prepare,
             remove_download: None,
             install,
-            prepare_requires,
             install_requires,
             // The Windows server is one amd64 build, so only Linux picks an architecture.
             arch_check: (settings.air_gapped && settings.os == ServerOs::Linux).then(|| {
@@ -470,8 +490,6 @@ impl ServerInstallCommand {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallPrerequisite {
-    /// Docker, to pull and save images.
-    Docker,
     /// Docker with the Compose v2 plugin, to run the server's containers.
     DockerCompose,
 }
@@ -495,14 +513,12 @@ impl EntityMetadataProvider for InstallPrerequisite {
 impl TypeMetadataProvider for InstallPrerequisite {
     fn name(&self) -> &'static str {
         match self {
-            Self::Docker => "Docker",
             Self::DockerCompose => "Docker with Docker Compose",
         }
     }
 
     fn description(&self) -> &'static str {
         match self {
-            Self::Docker => "Docker Desktop on macOS and Windows, or Docker Engine on Linux.",
             Self::DockerCompose => {
                 "Docker Engine with the Compose plugin (docker compose). Docker Desktop includes it."
             }
@@ -531,10 +547,6 @@ impl TypeMetadataProvider for InstallPrerequisite {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallPurpose {
-    /// An air-gapped Compose download saves every image the server's stack runs.
-    ServerImages,
-    /// An air-gapped download saves the daemon's images for daemons that run in Docker.
-    DaemonImages,
     /// A Compose install runs the server and its database as containers.
     ServerContainers,
 }
@@ -558,20 +570,12 @@ impl EntityMetadataProvider for InstallPurpose {
 impl TypeMetadataProvider for InstallPurpose {
     fn name(&self) -> &'static str {
         match self {
-            Self::ServerImages => "Server images",
-            Self::DaemonImages => "Daemon images",
             Self::ServerContainers => "Server containers",
         }
     }
 
     fn description(&self) -> &'static str {
         match self {
-            Self::ServerImages => {
-                "The download saves the server's and the daemon's container images into the folder, so the server starts them with no internet access."
-            }
-            Self::DaemonImages => {
-                "The download saves the daemon's container images into the folder, so a daemon on a host with no internet access can run in Docker."
-            }
             Self::ServerContainers => "The server and its database run as Compose containers.",
         }
     }
@@ -585,33 +589,32 @@ pub struct InstallRequirement {
 }
 
 impl ServerInstallSettings {
-    /// What the download machine and the server need before their commands run, for `method`.
-    /// Every air-gapped download saves the daemon's images into the bundle, so a daemon can run in
-    /// Docker on the air-gapped network, and so needs Docker. A Compose download saves the
-    /// server's images too.
-    fn requirements(
-        &self,
-        method: InstallMethod,
-    ) -> (Vec<InstallRequirement>, Vec<InstallRequirement>) {
-        let prepare = if self.air_gapped {
-            vec![InstallRequirement {
-                prerequisite: InstallPrerequisite::Docker,
-                purpose: match method {
-                    InstallMethod::Compose => InstallPurpose::ServerImages,
-                    InstallMethod::Binary => InstallPurpose::DaemonImages,
-                },
-            }]
-        } else {
-            Vec::new()
-        };
-        let install = match method {
+    /// What the server needs before its install runs, for `method`. A download needs nothing: every
+    /// file it saves is a release asset.
+    fn install_requirements(&self, method: InstallMethod) -> Vec<InstallRequirement> {
+        match method {
             InstallMethod::Compose => vec![InstallRequirement {
                 prerequisite: InstallPrerequisite::DockerCompose,
                 purpose: InstallPurpose::ServerContainers,
             }],
             InstallMethod::Binary => Vec::new(),
-        };
-        (prepare, install)
+        }
+    }
+
+    /// The release assets an air-gapped download fetches for `method` beyond the server and the
+    /// daemon bundle, each with the name the install reads it by: the Compose images, or
+    /// PostgreSQL's packages for a binary install with its own database.
+    pub fn air_gapped_assets(&self, method: InstallMethod) -> Vec<(String, &'static str)> {
+        match method {
+            InstallMethod::Compose => vec![(self.arch.compose_images_asset(), IMAGES_ARCHIVE)],
+            InstallMethod::Binary => self
+                .distro
+                .postgresql_asset(self.arch)
+                .filter(|_| self.external_database.is_none() && self.os == ServerOs::Linux)
+                .map(|asset| (asset, POSTGRESQL_ARCHIVE))
+                .into_iter()
+                .collect(),
+        }
     }
 }
 
@@ -1102,19 +1105,13 @@ pub fn render_server_install(
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Compose,
-                Some(compose_prepare(source, settings.arch, daemon)),
+                Some(compose_prepare(source, settings.arch)),
                 compose_offline_install(&compose_env, settings.arch, daemon, local_db),
             ),
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Binary,
-                Some(binary_prepare(
-                    source,
-                    settings.arch,
-                    settings.distro,
-                    daemon,
-                    local_db,
-                )),
+                Some(binary_prepare(source, settings.arch, daemon)),
                 binary_offline_install(
                     &binary_env,
                     settings.arch,
@@ -1230,6 +1227,7 @@ mod windows;
 
 /// The Windows server binary's release asset, which the air-gapped download saves under the same name.
 pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
+pub(crate) use linux::postgresql_packages_script;
 use linux::*;
 pub(crate) use windows::in_powershell;
 

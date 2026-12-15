@@ -81,7 +81,6 @@
 		command: {
 			prepare: string | null;
 			install: string;
-			prepareRequires: InstallRequirement[];
 			installRequires: InstallRequirement[];
 			/** Deletes the downloaded folder, which holds the key, from the download machine. */
 			removeDownload: string | null;
@@ -299,7 +298,6 @@
 		<CopiedFolderSteps
 			download={command.prepare}
 			{windows}
-			prepareRequires={command.prepareRequires}
 			installRequires={command.installRequires}
 			copyStep={settings_serverSetup_airGappedCopyStep()}
 			removeDownload={command.removeDownload}
@@ -311,11 +309,7 @@
 			onDownloadCopied={onPrepareCopied}
 		/>
 	{:else}
-		<InstallPrerequisites
-			prepare={command.prepareRequires}
-			install={command.installRequires}
-			{windows}
-		/>
+		<InstallPrerequisites install={command.installRequires} {windows} />
 	{/if}
 	<CodeContainer
 		language={windows ? 'powershell' : 'bash'}

@@ -7,19 +7,15 @@
 		settings_serverSetup_archCheck,
 		settings_serverSetup_dockerInstallGuide,
 		settings_serverSetup_dockerLinuxNote,
-		settings_serverSetup_dockerMacNote,
 		settings_serverSetup_dockerWindowsNote,
-		settings_serverSetup_prerequisiteOnDownloadMachine,
 		settings_serverSetup_prerequisiteOnServer
 	} from '#lib/paraglide/messages.js';
 
 	type InstallRequirement = components['schemas']['InstallRequirement'];
 	type HostCheck = components['schemas']['HostCheck'];
 
-	/** What each machine needs installed before its command runs, shown ahead of the commands. */
+	/** What the server needs installed before its command runs, shown ahead of the commands. */
 	interface Props {
-		/** What the machine running the download needs. */
-		prepare: InstallRequirement[];
 		/** What the host running the install needs. */
 		install: InstallRequirement[];
 		/** The commands run on Windows, where Docker Desktop needs WSL2. */
@@ -28,21 +24,13 @@
 		archCheck?: HostCheck | null;
 	}
 
-	let { prepare, install, windows, archCheck = null }: Props = $props();
+	let { install, windows, archCheck = null }: Props = $props();
 	// The check's sentence, split around the command and what it prints, which show as code.
 	const [beforeCommand, afterCommand = ''] = settings_serverSetup_archCheck().split('%command%');
 	const [beforeExpected, afterExpected = ''] = afterCommand.split('%expected%');
 
-	let items = $derived([
-		...prepare.map(({ prerequisite, purpose }) => ({
-			id: `prepare-${prerequisite}`,
-			prerequisite,
-			purpose,
-			line: settings_serverSetup_prerequisiteOnDownloadMachine({
-				name: installPrerequisites.getName(prerequisite)
-			})
-		})),
-		...install.map(({ prerequisite, purpose }) => ({
+	let items = $derived(
+		install.map(({ prerequisite, purpose }) => ({
 			id: `install-${prerequisite}`,
 			prerequisite,
 			purpose,
@@ -50,12 +38,11 @@
 				name: installPrerequisites.getName(prerequisite)
 			})
 		}))
-	]);
-	// Every prerequisite is Docker in some form, so the OS notes apply to each.
+	);
+	// Every prerequisite is Docker in some form, so the OS notes apply to each. The server runs on
+	// Linux or Windows, never macOS.
 	let osNotes = $derived(
-		windows
-			? [settings_serverSetup_dockerWindowsNote()]
-			: [settings_serverSetup_dockerMacNote(), settings_serverSetup_dockerLinuxNote()]
+		windows ? [settings_serverSetup_dockerWindowsNote()] : [settings_serverSetup_dockerLinuxNote()]
 	);
 </script>
 

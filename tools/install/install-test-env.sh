@@ -266,15 +266,51 @@ load() {
 			{ ! $server_binary || cp target/debug/server /out/scanopy-server-linux-$arch; }"
 	cp "$root/cli.sh" "$stage/cli.sh"
 
+	# The Compose images file a release attaches: every image the compose file names, under its
+	# names, as the release job saves it. The server image is this checkout's when server-image is
+	# picked, else the latest release's; the daemon is the latest release's.
+	local image=docker.scanopy.net/scanopy/scanopy/server:latest
+	local daemon_image=docker.scanopy.net/scanopy/scanopy/daemon:latest
+	if $server_image; then
+		$wrap docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
+	else
+		docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/server:latest
+		docker tag ghcr.io/scanopy/scanopy/server:latest "$image"
+	fi
+	docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/daemon:latest
+	docker tag ghcr.io/scanopy/scanopy/daemon:latest "$daemon_image"
+	docker pull --platform "linux/$arch" postgres:17-alpine
+	docker save -o "$stage/scanopy-compose-images-$arch.tar" "$image" "$daemon_image" postgres:17-alpine
+
+	# Every other file a release attaches gets a placeholder, so a download from this folder
+	# finds each one. A placeholder installs nothing: an install that reads one fails.
+	local asset
+	for asset in scanopy-daemon-linux-amd64 scanopy-daemon-linux-arm64 scanopy-daemon-darwin-amd64 \
+		scanopy-daemon-darwin-arm64 scanopy-daemon-freebsd-amd64 scanopy-daemon-windows-amd64.exe \
+		scanopy-daemon-windows-amd64.msi scanopy-daemon-image-amd64.tar scanopy-daemon-image-arm64.tar \
+		scanopy-compose-images-amd64.tar scanopy-compose-images-arm64.tar; do
+		[ -e "$stage/$asset" ] || echo "placeholder for $asset" >"$stage/$asset"
+	done
+
 	# A stand-in started before the wrapper existed gets it here.
 	install_curl_wrapper
 	# A fresh folder each time, so a build not picked now downloads from the release again.
 	docker exec "$NAME" sh -c "rm -rf $LOCAL_DIR /etc/profile.d/scanopy-local.sh /etc/sudoers.d/scanopy-local && mkdir -p $LOCAL_DIR"
 	docker cp "$stage/." "$NAME:$LOCAL_DIR/"
 	rm -rf "$stage"
-	docker exec "$NAME" sh -c "cd $LOCAL_DIR && sha256sum * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS SHA256SUMS"
 	# Where cli.sh installs it, so a command pasted without the cli.sh line runs the local CLI too.
 	docker exec "$NAME" install -m 755 "$LOCAL_DIR/scanopy-linux-$arch" /usr/local/bin/scanopy
+	# PostgreSQL's packages for an air-gapped binary install, collected by the command the release
+	# job runs. It needs Docker on the machine; without it, placeholders stand in.
+	if $server_binary && docker exec "$NAME" sh -c 'command -v docker >/dev/null'; then
+		docker exec "$NAME" scanopy server package-postgresql --out "$LOCAL_DIR"
+	else
+		docker exec "$NAME" sh -c "for d in debian12 debian13 ubuntu2204 ubuntu2404; do for a in amd64 arm64; do f=$LOCAL_DIR/scanopy-postgresql-\$d-\$a.tar; [ -e \$f ] || echo placeholder > \$f; done; done"
+		if $server_binary; then
+			echo "The machine has no Docker, so PostgreSQL's packages are placeholders. Run make install-test-docker, then load again, to test an air-gapped binary install."
+		fi
+	fi
+	docker exec "$NAME" sh -c "cd $LOCAL_DIR && sha256sum * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS SHA256SUMS"
 
 	# `scanopy daemon install` downloads through its own client, not curl, so it is pointed at the
 	# folder directly, under the command's sudo too.
@@ -287,10 +323,8 @@ load() {
 
 	# The compose file names docker.scanopy.net/scanopy/scanopy/server:latest and the install runs
 	# `up` without pulling, so the image loaded here is the one that starts.
-	if $server_image; then
-		local image=docker.scanopy.net/scanopy/scanopy/server:latest
-		$wrap docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
-		docker save "$image" | docker exec -i "$NAME" docker load
+	if $server_image && docker exec "$NAME" sh -c 'command -v docker >/dev/null'; then
+		docker save docker.scanopy.net/scanopy/scanopy/server:latest | docker exec -i "$NAME" docker load
 	fi
 
 	local loaded="CLI"

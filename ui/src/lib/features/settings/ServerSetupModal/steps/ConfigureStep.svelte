@@ -43,6 +43,8 @@
 		settings_serverSetup_publicUrlHelp,
 		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_retentionLabel,
+		settings_serverSetup_serverNameHelp,
+		settings_serverSetup_serverNameLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordLabel,
 		settings_serverSetup_smtpPortLabel,
@@ -74,6 +76,16 @@
 	</div>
 {/snippet}
 
+<form.Field name="server_name" validators={rules(() => true, required)}>
+	{#snippet children(field: AnyFieldApi)}
+		<TextInput
+			label={settings_serverSetup_serverNameLabel()}
+			id="server-setup-name"
+			helpText={settings_serverSetup_serverNameHelp()}
+			{field}
+		/>
+	{/snippet}
+</form.Field>
 <!-- Passwords are filled in here, so where one can be typed, say it never leaves the browser. -->
 {#if values.send_email || values.external_database}
 	<InlineInfo title={settings_serverSetup_passwordsStayInBrowser()} />
