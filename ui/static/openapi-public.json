@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-14T22:21:35.630612Z",
+              "created_at": "2026-12-15T18:40:20.388215Z",
               "first_discovery_id": null,
-              "id": "274f3ef1-0f02-4aa9-9916-20b02093b331",
+              "id": "ef208f0c-e51e-4d11-bef0-dc4f5c65bea7",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-14T22:21:35.630612Z",
+              "last_seen_at": "2026-12-15T18:40:20.388215Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-14T22:21:35.630612Z",
-              "valid_from": "2026-12-14T22:21:35.630612Z",
+              "updated_at": "2026-12-15T18:40:20.388215Z",
+              "valid_from": "2026-12-15T18:40:20.388215Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-14T22:21:35.595801Z",
+                      "created_at": "2026-12-15T18:40:20.352794Z",
                       "first_discovery_id": null,
-                      "id": "a94057b6-dd04-4eb4-8fa5-0945a673fd8b",
+                      "id": "cbff535d-204c-486f-ac56-47df7c451d26",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-14T22:21:35.595801Z",
+                      "last_seen_at": "2026-12-15T18:40:20.352794Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-14T22:21:35.595801Z",
-                      "valid_from": "2026-12-14T22:21:35.595801Z",
+                      "updated_at": "2026-12-15T18:40:20.352794Z",
+                      "valid_from": "2026-12-15T18:40:20.352794Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "ManageEngine OpManager",
+                  "service_definition": "Plesk",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-14T22:21:35.623889Z",
+                  "created_at": "2026-12-15T18:40:20.381352Z",
                   "first_discovery_id": null,
-                  "id": "852886a4-cabb-471b-b3d9-d1a851b5d7e6",
+                  "id": "f6af41ff-7f78-43c3-9839-61b4f60115d1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-14T22:21:35.623889Z",
+                  "last_seen_at": "2026-12-15T18:40:20.381352Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-14T22:21:35.623889Z",
-                  "valid_from": "2026-12-14T22:21:35.623889Z",
+                  "updated_at": "2026-12-15T18:40:20.381352Z",
+                  "valid_from": "2026-12-15T18:40:20.381352Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine OpManager",
+              "service_definition": "Plesk",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-14T22:21:35.592723Z",
+                        "created_at": "2026-12-15T18:40:20.349759Z",
                         "first_discovery_id": null,
-                        "id": "8cf8838f-d760-479a-9fdf-d9da0c59d7d2",
+                        "id": "d8636eb9-aaac-4ddd-801a-89253863d029",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-14T22:21:35.592723Z",
+                        "last_seen_at": "2026-12-15T18:40:20.349759Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-14T22:21:35.592723Z",
-                        "valid_from": "2026-12-14T22:21:35.592723Z",
+                        "updated_at": "2026-12-15T18:40:20.349759Z",
+                        "valid_from": "2026-12-15T18:40:20.349759Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "ManageEngine OpManager",
+                    "service_definition": "Plesk",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-14T22:21:35.596501Z",
+          "created_at": "2026-12-15T18:40:20.353494Z",
           "first_discovery_id": null,
-          "id": "9066d332-f4c1-41b1-8195-7855f58dca4f",
+          "id": "418cf5ac-80fc-4522-99f4-5ff034abc994",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-14T22:21:35.596501Z",
+          "last_seen_at": "2026-12-15T18:40:20.353494Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-14T22:21:35.596501Z",
-          "valid_from": "2026-12-14T22:21:35.596501Z",
+          "updated_at": "2026-12-15T18:40:20.353494Z",
+          "valid_from": "2026-12-15T18:40:20.353494Z",
           "valid_to": null
         }
       },
@@ -26330,17 +26330,9 @@
         "description": "The download a copied-folder install runs first, on a machine with internet access. It fills a\n`daemon-bundle` folder with every platform's daemon, so one folder serves any host.",
         "required": [
           "unix",
-          "windows",
-          "requires"
+          "windows"
         ],
         "properties": {
-          "requires": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InstallRequirement"
-            },
-            "description": "What the machine running the download needs."
-          },
           "unix": {
             "type": "string",
             "description": "Bash, on Linux or macOS."
@@ -26616,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine OpManager",
+              "service_definition": "Plesk",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35866,19 +35858,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-14T22:21:35.594961Z",
+                  "created_at": "2026-12-15T18:40:20.351963Z",
                   "first_discovery_id": null,
-                  "id": "c2161b11-6db0-486b-aeee-4c9a10469c94",
+                  "id": "006da26b-573a-44e4-82b3-a070cad23657",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-14T22:21:35.594961Z",
+                  "last_seen_at": "2026-12-15T18:40:20.351963Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-14T22:21:35.594961Z",
-                  "valid_from": "2026-12-14T22:21:35.594961Z",
+                  "updated_at": "2026-12-15T18:40:20.351963Z",
+                  "valid_from": "2026-12-15T18:40:20.351963Z",
                   "valid_to": null
                 }
               ],
@@ -35891,7 +35883,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine OpManager",
+              "service_definition": "Plesk",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37391,7 +37383,6 @@
         "type": "string",
         "description": "Something the user installs before running a command, which the setup shows as its own step.",
         "enum": [
-          "docker",
           "docker_compose"
         ]
       },
@@ -37399,8 +37390,6 @@
         "type": "string",
         "description": "What a prerequisite is for in one install, which the setup says before how to get it. The same\nprerequisite serves different ends in different installs, so the reason goes with the use.",
         "enum": [
-          "server_images",
-          "daemon_images",
           "server_containers"
         ]
       },
@@ -43342,19 +43331,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-14T22:21:35.574010Z",
+                        "created_at": "2026-12-15T18:40:20.331052Z",
                         "first_discovery_id": null,
-                        "id": "d70eb126-3e19-4489-a8fe-92e32aa9fef5",
+                        "id": "ea8271b4-e102-4813-9dbc-2e404769675f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-14T22:21:35.574010Z",
+                        "last_seen_at": "2026-12-15T18:40:20.331052Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-14T22:21:35.574010Z",
-                        "valid_from": "2026-12-14T22:21:35.574010Z",
+                        "updated_at": "2026-12-15T18:40:20.331052Z",
+                        "valid_from": "2026-12-15T18:40:20.331052Z",
                         "valid_to": null
                       }
                     ],
@@ -43367,7 +43356,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "ManageEngine OpManager",
+                    "service_definition": "Plesk",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43704,19 +43693,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-14T22:21:35.623002Z",
+                    "created_at": "2026-12-15T18:40:20.380416Z",
                     "first_discovery_id": null,
-                    "id": "b067d1f4-e04b-4565-956d-fbad2943733f",
+                    "id": "f2dda247-769d-407a-b9fb-471e798fceec",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-14T22:21:35.623002Z",
+                    "last_seen_at": "2026-12-15T18:40:20.380416Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-14T22:21:35.623002Z",
-                    "valid_from": "2026-12-14T22:21:35.623002Z",
+                    "updated_at": "2026-12-15T18:40:20.380416Z",
+                    "valid_from": "2026-12-15T18:40:20.380416Z",
                     "valid_to": null
                   }
                 ],
@@ -43729,7 +43718,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "ManageEngine OpManager",
+                "service_definition": "Plesk",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -46711,7 +46700,6 @@
         "description": "One method's command. An air-gapped install has a download step to run first.",
         "required": [
           "install",
-          "prepare_requires",
           "install_requires"
         ],
         "properties": {
@@ -46743,13 +46731,6 @@
               "null"
             ],
             "description": "Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory\nit creates to the server."
-          },
-          "prepare_requires": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InstallRequirement"
-            },
-            "description": "What the machine running `prepare` needs before it runs."
           },
           "remove_download": {
             "type": [
@@ -47079,19 +47060,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-14T22:21:35.596228Z",
+              "created_at": "2026-12-15T18:40:20.353227Z",
               "first_discovery_id": null,
-              "id": "8f089c5c-f1f1-453a-8d12-a85874066307",
+              "id": "7e6c5f6b-edc7-4984-81d0-b8c1da5e50ed",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-14T22:21:35.596228Z",
+              "last_seen_at": "2026-12-15T18:40:20.353227Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-14T22:21:35.596228Z",
-              "valid_from": "2026-12-14T22:21:35.596228Z",
+              "updated_at": "2026-12-15T18:40:20.353227Z",
+              "valid_from": "2026-12-15T18:40:20.353227Z",
               "valid_to": null
             }
           ],
@@ -47104,7 +47085,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "ManageEngine OpManager",
+          "service_definition": "Plesk",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50230,7 +50211,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "32437a28-1c7d-42ce-94b8-8262575f9245",
+                  "id": "ffed468e-6480-4425-bcef-12c95cc3316b",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50240,23 +50221,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "7ceba6b5-b9b7-4c76-a0a8-d941cdea6a08",
+                  "id": "2cc0d6e7-0008-4616-bc79-15de320a1504",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "6e59f4d6-fbc8-4371-b4eb-9c9f20eb9848",
+                  "id": "17cce349-fee0-4536-b0f4-eb38fd37608b",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "a732b46b-3d24-41ba-9b76-88959c671906",
+                  "id": "6df1de52-3924-438a-b08e-5d87f6a75760",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "7ceba6b5-b9b7-4c76-a0a8-d941cdea6a08",
+                  "id": "2cc0d6e7-0008-4616-bc79-15de320a1504",
                   "rule": "ByHost"
                 }
               ]
@@ -50286,19 +50267,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "87b65615-9afb-456c-a32f-c4c5725e52f6",
+                "id": "511336d3-1a4a-4bca-a631-cd5c6e219281",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "6ca3e9cb-992f-417d-b4a5-5b37ad728783",
+                "id": "7f9bbe0e-9e8b-459b-b8d6-490d6cd34507",
                 "rule": "ByVLAN"
               },
               {
-                "id": "35a90ffa-ceea-488c-8700-d1ee1e83785a",
+                "id": "31471b15-a4fc-450d-87a5-847cfffed4aa",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1f4b3e97-d008-4a15-ada5-1a10244400da",
+                "id": "72a2736f-1808-4f91-b63e-34e05a479a51",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50319,7 +50300,7 @@
                 }
               },
               {
-                "id": "6d5b64c1-0294-45a1-a1b2-80956e2ccecf",
+                "id": "f647f5b6-2dfe-4a10-8796-3210945fd16e",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50328,19 +50309,19 @@
                 }
               },
               {
-                "id": "d4d1aec0-21ae-435b-a0e3-a5edd49da285",
+                "id": "7369de02-b32f-4d9f-969d-3925905266c0",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "c63a76e5-4b29-4d8b-8c83-d6261cc2aa65",
+                "id": "9589db38-a67b-4489-9d9a-b2a21191134c",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "546f3f28-cb11-4435-9422-708278b81d46",
+                "id": "7261fae7-4bc8-4a75-9ddb-a2a1b1344faa",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "29b25ab2-8611-4d8b-8bd2-470db5e60064",
+                "id": "ef6a8d88-c89b-4854-b86f-d445d9a83b97",
                 "rule": "ByStack"
               }
             ]

@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-14T22:21:35.522266Z",
+             *       "created_at": "2026-12-15T18:40:20.280863Z",
              *       "first_discovery_id": null,
-             *       "id": "782092b7-00ac-458a-8830-38ccf0d7f749",
+             *       "id": "2ca250b6-46b5-4427-bfe3-352303d51b75",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-14T22:21:35.522266Z",
+             *       "last_seen_at": "2026-12-15T18:40:20.280863Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-14T22:21:35.522266Z",
-             *       "valid_from": "2026-12-14T22:21:35.522266Z",
+             *       "updated_at": "2026-12-15T18:40:20.280863Z",
+             *       "valid_from": "2026-12-15T18:40:20.280863Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-14T22:21:35.482748Z",
+             *               "created_at": "2026-12-15T18:40:20.240535Z",
              *               "first_discovery_id": null,
-             *               "id": "6ea52dc3-1d26-4126-83d3-1f605846242d",
+             *               "id": "734a4ed0-83dd-4633-8e94-1b675859be88",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-14T22:21:35.482748Z",
+             *               "last_seen_at": "2026-12-15T18:40:20.240535Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-14T22:21:35.482748Z",
-             *               "valid_from": "2026-12-14T22:21:35.482748Z",
+             *               "updated_at": "2026-12-15T18:40:20.240535Z",
+             *               "valid_from": "2026-12-15T18:40:20.240535Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "ManageEngine OpManager",
+             *           "service_definition": "Plesk",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6962,19 +6962,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-14T22:21:35.514501Z",
+             *           "created_at": "2026-12-15T18:40:20.273217Z",
              *           "first_discovery_id": null,
-             *           "id": "18f0d071-dba6-4fc0-b411-2a5fd5ebaf51",
+             *           "id": "426985a7-fc4a-4f34-8b82-1462de4da8d2",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-14T22:21:35.514501Z",
+             *           "last_seen_at": "2026-12-15T18:40:20.273217Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-14T22:21:35.514501Z",
-             *           "valid_from": "2026-12-14T22:21:35.514501Z",
+             *           "updated_at": "2026-12-15T18:40:20.273217Z",
+             *           "valid_from": "2026-12-15T18:40:20.273217Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6987,7 +6987,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "ManageEngine OpManager",
+             *       "service_definition": "Plesk",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9064,19 +9064,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-14T22:21:35.483445Z",
+         *       "created_at": "2026-12-15T18:40:20.241267Z",
          *       "first_discovery_id": null,
-         *       "id": "a219e328-2a96-4f6f-ba7a-554803ee5fe8",
+         *       "id": "286a8798-91cd-4c6b-a1e0-2f6db460893e",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-14T22:21:35.483445Z",
+         *       "last_seen_at": "2026-12-15T18:40:20.241267Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-14T22:21:35.483445Z",
-         *       "valid_from": "2026-12-14T22:21:35.483445Z",
+         *       "updated_at": "2026-12-15T18:40:20.241267Z",
+         *       "valid_from": "2026-12-15T18:40:20.241267Z",
          *       "valid_to": null
          *     }
          */
@@ -9492,8 +9492,6 @@ export interface components {
          *     `daemon-bundle` folder with every platform's daemon, so one folder serves any host.
          */
         CopiedFolderDownload: {
-            /** @description What the machine running the download needs. */
-            requires: components["schemas"]["InstallRequirement"][];
             /** @description Bash, on Linux or macOS. */
             unix: string;
             /** @description PowerShell, on Windows. */
@@ -9578,7 +9576,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "ManageEngine OpManager",
+         *           "service_definition": "Plesk",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13117,19 +13115,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-14T22:21:35.481897Z",
+         *               "created_at": "2026-12-15T18:40:20.239679Z",
          *               "first_discovery_id": null,
-         *               "id": "de535567-02e0-4b56-9423-08065f0923bb",
+         *               "id": "7a4e25da-c580-4da0-b2d5-5dc63b77f74f",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-14T22:21:35.481897Z",
+         *               "last_seen_at": "2026-12-15T18:40:20.239679Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-14T22:21:35.481897Z",
-         *               "valid_from": "2026-12-14T22:21:35.481897Z",
+         *               "updated_at": "2026-12-15T18:40:20.239679Z",
+         *               "valid_from": "2026-12-15T18:40:20.239679Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13142,7 +13140,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "ManageEngine OpManager",
+         *           "service_definition": "Plesk",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13926,13 +13924,13 @@ export interface components {
          * @description Something the user installs before running a command, which the setup shows as its own step.
          * @enum {string}
          */
-        InstallPrerequisite: "docker" | "docker_compose";
+        InstallPrerequisite: "docker_compose";
         /**
          * @description What a prerequisite is for in one install, which the setup says before how to get it. The same
          *     prerequisite serves different ends in different installs, so the reason goes with the use.
          * @enum {string}
          */
-        InstallPurpose: "server_images" | "daemon_images" | "server_containers";
+        InstallPurpose: "server_containers";
         /** @description The latest stage an install reported, and how it went. */
         InstallReport: {
             /**
@@ -17935,8 +17933,6 @@ export interface components {
              *     it creates to the server.
              */
             prepare?: string | null;
-            /** @description What the machine running `prepare` needs before it runs. */
-            prepare_requires: components["schemas"]["InstallRequirement"][];
             /**
              * @description Air-gapped only: run on the machine that ran `prepare` once the folder is copied, since the
              *     folder holds the license key.
@@ -18056,19 +18052,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-14T22:21:35.483174Z",
+         *           "created_at": "2026-12-15T18:40:20.240996Z",
          *           "first_discovery_id": null,
-         *           "id": "2953da57-7b3c-431a-8f06-e96b95684c52",
+         *           "id": "497ce102-bf4d-45e7-8d3e-efdf93341a43",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-14T22:21:35.483174Z",
+         *           "last_seen_at": "2026-12-15T18:40:20.240996Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-14T22:21:35.483174Z",
-         *           "valid_from": "2026-12-14T22:21:35.483174Z",
+         *           "updated_at": "2026-12-15T18:40:20.240996Z",
+         *           "valid_from": "2026-12-15T18:40:20.240996Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18081,7 +18077,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "ManageEngine OpManager",
+         *       "service_definition": "Plesk",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19542,7 +19538,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "f7d9c040-50ba-4c58-a83f-0588f54b6689",
+             *           "id": "eda017e2-2076-4730-a22b-af62ccebebe7",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19552,23 +19548,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "6e1d5238-3acb-4f78-8872-d869443711ce",
+             *           "id": "f4a1e55e-4862-41fe-9c19-8c8de040ed66",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "98ea3e57-f260-44fe-9748-35ec9befabdc",
+             *           "id": "88473dd3-ea71-42e4-afcd-9bd0cf0ef46f",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "b2fa2a27-aa1f-4e36-a016-90d4d6e3b5b5",
+             *           "id": "cc2bc9e2-cf9c-4fbd-a78c-85ad94fe5d33",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "6e1d5238-3acb-4f78-8872-d869443711ce",
+             *           "id": "f4a1e55e-4862-41fe-9c19-8c8de040ed66",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19582,19 +19578,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "a5e96b38-2bab-4a2d-a1c4-7ab020e25579",
+             *         "id": "c89224af-b9d8-4ccb-b2c5-613f33644a1e",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "97825fea-d8c0-44ea-bbc3-0ec6c06ae647",
+             *         "id": "0cedcff4-d07d-40fb-8af6-0cae7410458f",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "367a8001-00af-4292-b6f6-ded585e7ed86",
+             *         "id": "11caeee2-7199-4327-a3ab-5caa009dfd65",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "acdf870b-03e2-4f8f-a0d7-24cd379e023d",
+             *         "id": "4cf2c239-abf7-44eb-9687-d9ea6fb60761",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19615,7 +19611,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "5db86a77-698b-4c08-a5ed-dbd4c0edd904",
+             *         "id": "bf8ef770-366b-4ea1-84cf-1649d7cd8d18",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19624,19 +19620,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "b3f9d06f-4905-43ed-8265-42b39c1cc5ef",
+             *         "id": "fb24ddba-01a8-4623-9aec-6f66b222c865",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "3849ce43-4b4e-475e-b30e-f14241767b07",
+             *         "id": "42fc1dde-7acd-4268-84aa-74515875c899",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "5c854026-d78b-4872-b864-d52d052af240",
+             *         "id": "b3675535-5dae-4b6e-949e-d578817c9a89",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "cff9791e-060f-4cc4-b9eb-8910e19461d0",
+             *         "id": "b85ca2b4-49aa-4211-a17c-c6c1276b13df",
              *         "rule": "ByStack"
              *       }
              *     ]
