@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-15T18:40:20.388215Z",
+              "created_at": "2026-12-15T20:22:15.217506Z",
               "first_discovery_id": null,
-              "id": "ef208f0c-e51e-4d11-bef0-dc4f5c65bea7",
+              "id": "c9ebe33c-4a22-4ae9-9e8a-b167f67e76d0",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-15T18:40:20.388215Z",
+              "last_seen_at": "2026-12-15T20:22:15.217506Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-15T18:40:20.388215Z",
-              "valid_from": "2026-12-15T18:40:20.388215Z",
+              "updated_at": "2026-12-15T20:22:15.217506Z",
+              "valid_from": "2026-12-15T20:22:15.217506Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-15T18:40:20.352794Z",
+                      "created_at": "2026-12-15T20:22:15.179694Z",
                       "first_discovery_id": null,
-                      "id": "cbff535d-204c-486f-ac56-47df7c451d26",
+                      "id": "fa22abda-9304-416e-bf41-56876eaa1604",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-15T18:40:20.352794Z",
+                      "last_seen_at": "2026-12-15T20:22:15.179694Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-15T18:40:20.352794Z",
-                      "valid_from": "2026-12-15T18:40:20.352794Z",
+                      "updated_at": "2026-12-15T20:22:15.179694Z",
+                      "valid_from": "2026-12-15T20:22:15.179694Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Plesk",
+                  "service_definition": "Oracle WebLogic",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-15T18:40:20.381352Z",
+                  "created_at": "2026-12-15T20:22:15.209986Z",
                   "first_discovery_id": null,
-                  "id": "f6af41ff-7f78-43c3-9839-61b4f60115d1",
+                  "id": "ab2ac2a1-be17-4612-b5c6-e9e106c533f8",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-15T18:40:20.381352Z",
+                  "last_seen_at": "2026-12-15T20:22:15.209986Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-15T18:40:20.381352Z",
-                  "valid_from": "2026-12-15T18:40:20.381352Z",
+                  "updated_at": "2026-12-15T20:22:15.209986Z",
+                  "valid_from": "2026-12-15T20:22:15.209986Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Plesk",
+              "service_definition": "Oracle WebLogic",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-15T18:40:20.349759Z",
+                        "created_at": "2026-12-15T20:22:15.176166Z",
                         "first_discovery_id": null,
-                        "id": "d8636eb9-aaac-4ddd-801a-89253863d029",
+                        "id": "c39880ef-084e-4282-8c08-6d74143c92ab",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-15T18:40:20.349759Z",
+                        "last_seen_at": "2026-12-15T20:22:15.176166Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-15T18:40:20.349759Z",
-                        "valid_from": "2026-12-15T18:40:20.349759Z",
+                        "updated_at": "2026-12-15T20:22:15.176166Z",
+                        "valid_from": "2026-12-15T20:22:15.176166Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Plesk",
+                    "service_definition": "Oracle WebLogic",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-15T18:40:20.353494Z",
+          "created_at": "2026-12-15T20:22:15.180471Z",
           "first_discovery_id": null,
-          "id": "418cf5ac-80fc-4522-99f4-5ff034abc994",
+          "id": "855baa3e-3983-4387-8e17-585868bae2dd",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-15T18:40:20.353494Z",
+          "last_seen_at": "2026-12-15T20:22:15.180471Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-15T18:40:20.353494Z",
-          "valid_from": "2026-12-15T18:40:20.353494Z",
+          "updated_at": "2026-12-15T20:22:15.180471Z",
+          "valid_from": "2026-12-15T20:22:15.180471Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Plesk",
+              "service_definition": "Oracle WebLogic",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35858,19 +35858,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-15T18:40:20.351963Z",
+                  "created_at": "2026-12-15T20:22:15.178751Z",
                   "first_discovery_id": null,
-                  "id": "006da26b-573a-44e4-82b3-a070cad23657",
+                  "id": "84d70e07-747e-42de-88d3-1731f7e64ba1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-15T18:40:20.351963Z",
+                  "last_seen_at": "2026-12-15T20:22:15.178751Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-15T18:40:20.351963Z",
-                  "valid_from": "2026-12-15T18:40:20.351963Z",
+                  "updated_at": "2026-12-15T20:22:15.178751Z",
+                  "valid_from": "2026-12-15T20:22:15.178751Z",
                   "valid_to": null
                 }
               ],
@@ -35883,7 +35883,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Plesk",
+              "service_definition": "Oracle WebLogic",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -38914,6 +38914,28 @@
           },
           {
             "type": "object",
+            "title": "TrialEndingWithQuote",
+            "description": "A license-plan trial with no card on file and a quote out that isn't accepted. Accepting\nthe quote ends the trial and sends the first invoice; if nobody accepts it, the trial ends\nwithout payment and the license lapses. Its fix opens Billing, where Accept sits.",
+            "required": [
+              "trial_end",
+              "type"
+            ],
+            "properties": {
+              "trial_end": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the trial ends."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TrialEndingWithQuote"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "BillingPastDue",
             "description": "A subscription whose card payment failed or whose invoice is overdue. Critical, not\nDeadline: Stripe retries a card on its own schedule and an invoice has no fixed cutoff, so no\ndate says when the subscription stops. Cloud only.",
             "required": [
@@ -39045,6 +39067,28 @@
                 "type": "string",
                 "format": "date-time",
                 "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AirGappedRenewalInvoice",
+            "description": "[`Self::AirGappedKeyExpiring`] for an org that pays by invoice: the renewal invoice is\nsent when the key runs out, and the renewed key comes once it is paid. Scanopy Cloud only,\nfor a license-plan org.",
+            "required": [
+              "valid_through",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AirGappedRenewalInvoice"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period, when the renewal invoice is sent."
               }
             }
           },
@@ -40052,11 +40096,13 @@
           "UnconfirmedSubnets",
           "MissingPaymentMethod",
           "TrialEndingWithoutPayment",
+          "TrialEndingWithQuote",
           "BillingPastDue",
           "LicenseExpiring",
           "LicenseInstanceLimit",
           "ServerHealth",
           "AirGappedKeyExpiring",
+          "AirGappedRenewalInvoice",
           "UpgradeAvailable",
           "EmailDeliveryFailing",
           "PublicUrlNotSet",
@@ -43331,19 +43377,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-15T18:40:20.331052Z",
+                        "created_at": "2026-12-15T20:22:15.155819Z",
                         "first_discovery_id": null,
-                        "id": "ea8271b4-e102-4813-9dbc-2e404769675f",
+                        "id": "8db8be11-5d9e-42c5-b8f7-e37ed48c557a",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-15T18:40:20.331052Z",
+                        "last_seen_at": "2026-12-15T20:22:15.155819Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-15T18:40:20.331052Z",
-                        "valid_from": "2026-12-15T18:40:20.331052Z",
+                        "updated_at": "2026-12-15T20:22:15.155819Z",
+                        "valid_from": "2026-12-15T20:22:15.155819Z",
                         "valid_to": null
                       }
                     ],
@@ -43356,7 +43402,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Plesk",
+                    "service_definition": "Oracle WebLogic",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43693,19 +43739,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-15T18:40:20.380416Z",
+                    "created_at": "2026-12-15T20:22:15.209022Z",
                     "first_discovery_id": null,
-                    "id": "f2dda247-769d-407a-b9fb-471e798fceec",
+                    "id": "4eacd0b5-bb89-491d-b944-656337285d58",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-15T18:40:20.380416Z",
+                    "last_seen_at": "2026-12-15T20:22:15.209022Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-15T18:40:20.380416Z",
-                    "valid_from": "2026-12-15T18:40:20.380416Z",
+                    "updated_at": "2026-12-15T20:22:15.209022Z",
+                    "valid_from": "2026-12-15T20:22:15.209022Z",
                     "valid_to": null
                   }
                 ],
@@ -43718,7 +43764,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Plesk",
+                "service_definition": "Oracle WebLogic",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47060,19 +47106,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-15T18:40:20.353227Z",
+              "created_at": "2026-12-15T20:22:15.180175Z",
               "first_discovery_id": null,
-              "id": "7e6c5f6b-edc7-4984-81d0-b8c1da5e50ed",
+              "id": "3b075b99-65bb-41c9-a6cb-465d6cf0f690",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-15T18:40:20.353227Z",
+              "last_seen_at": "2026-12-15T20:22:15.180175Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-15T18:40:20.353227Z",
-              "valid_from": "2026-12-15T18:40:20.353227Z",
+              "updated_at": "2026-12-15T20:22:15.180175Z",
+              "valid_from": "2026-12-15T20:22:15.180175Z",
               "valid_to": null
             }
           ],
@@ -47085,7 +47131,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Plesk",
+          "service_definition": "Oracle WebLogic",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50211,7 +50257,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "ffed468e-6480-4425-bcef-12c95cc3316b",
+                  "id": "631e4fbb-b15a-4252-b7c4-eaeb850e1a47",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50221,23 +50267,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "2cc0d6e7-0008-4616-bc79-15de320a1504",
+                  "id": "1ca59fd8-bfcf-452d-a6d2-7be5fe8ddc32",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "17cce349-fee0-4536-b0f4-eb38fd37608b",
+                  "id": "c5429881-9df0-4460-9fad-1f2268d6fbd1",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "6df1de52-3924-438a-b08e-5d87f6a75760",
+                  "id": "4866ff81-2593-4406-9b73-cec7b2da8f1e",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "2cc0d6e7-0008-4616-bc79-15de320a1504",
+                  "id": "1ca59fd8-bfcf-452d-a6d2-7be5fe8ddc32",
                   "rule": "ByHost"
                 }
               ]
@@ -50267,19 +50313,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "511336d3-1a4a-4bca-a631-cd5c6e219281",
+                "id": "7ab1d27b-d51c-40e1-a759-4d0e29a6252d",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "7f9bbe0e-9e8b-459b-b8d6-490d6cd34507",
+                "id": "71ec2189-69a6-489d-a864-002471440c44",
                 "rule": "ByVLAN"
               },
               {
-                "id": "31471b15-a4fc-450d-87a5-847cfffed4aa",
+                "id": "c1dfbfae-3b57-4aad-a29e-5062b76869d6",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "72a2736f-1808-4f91-b63e-34e05a479a51",
+                "id": "a70dc688-9c7c-4f54-9ddb-67654e76663e",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50300,7 +50346,7 @@
                 }
               },
               {
-                "id": "f647f5b6-2dfe-4a10-8796-3210945fd16e",
+                "id": "91a663c3-f702-4a39-94e7-071fe93b09cb",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50309,19 +50355,19 @@
                 }
               },
               {
-                "id": "7369de02-b32f-4d9f-969d-3925905266c0",
+                "id": "7a7350f2-aff3-4ef5-aae0-b25c92888ca8",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "9589db38-a67b-4489-9d9a-b2a21191134c",
+                "id": "d3a4e01d-cc74-4ff2-b1aa-a3f58b5c91c9",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "7261fae7-4bc8-4a75-9ddb-a2a1b1344faa",
+                "id": "eed7e4fd-00bc-4743-97ed-fcc4cd7ea157",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "ef6a8d88-c89b-4854-b86f-d445d9a83b97",
+                "id": "71f743c0-1f65-4125-b91b-56d74775e69e",
                 "rule": "ByStack"
               }
             ]

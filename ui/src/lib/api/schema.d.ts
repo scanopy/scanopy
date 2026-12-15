@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-15T18:40:20.280863Z",
+             *       "created_at": "2026-12-15T20:22:15.104471Z",
              *       "first_discovery_id": null,
-             *       "id": "2ca250b6-46b5-4427-bfe3-352303d51b75",
+             *       "id": "50408dcf-60b1-4945-a05e-f268f116e05a",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-15T18:40:20.280863Z",
+             *       "last_seen_at": "2026-12-15T20:22:15.104471Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-15T18:40:20.280863Z",
-             *       "valid_from": "2026-12-15T18:40:20.280863Z",
+             *       "updated_at": "2026-12-15T20:22:15.104471Z",
+             *       "valid_from": "2026-12-15T20:22:15.104471Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-15T18:40:20.240535Z",
+             *               "created_at": "2026-12-15T20:22:15.061978Z",
              *               "first_discovery_id": null,
-             *               "id": "734a4ed0-83dd-4633-8e94-1b675859be88",
+             *               "id": "db937357-e732-46a6-8ef8-cab90960451e",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-15T18:40:20.240535Z",
+             *               "last_seen_at": "2026-12-15T20:22:15.061978Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-15T18:40:20.240535Z",
-             *               "valid_from": "2026-12-15T18:40:20.240535Z",
+             *               "updated_at": "2026-12-15T20:22:15.061978Z",
+             *               "valid_from": "2026-12-15T20:22:15.061978Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Plesk",
+             *           "service_definition": "Oracle WebLogic",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6962,19 +6962,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-15T18:40:20.273217Z",
+             *           "created_at": "2026-12-15T20:22:15.096552Z",
              *           "first_discovery_id": null,
-             *           "id": "426985a7-fc4a-4f34-8b82-1462de4da8d2",
+             *           "id": "8ba9e890-06d6-4534-84cf-fe115d0200d1",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-15T18:40:20.273217Z",
+             *           "last_seen_at": "2026-12-15T20:22:15.096552Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-15T18:40:20.273217Z",
-             *           "valid_from": "2026-12-15T18:40:20.273217Z",
+             *           "updated_at": "2026-12-15T20:22:15.096552Z",
+             *           "valid_from": "2026-12-15T20:22:15.096552Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6987,7 +6987,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Plesk",
+             *       "service_definition": "Oracle WebLogic",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9064,19 +9064,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-15T18:40:20.241267Z",
+         *       "created_at": "2026-12-15T20:22:15.062742Z",
          *       "first_discovery_id": null,
-         *       "id": "286a8798-91cd-4c6b-a1e0-2f6db460893e",
+         *       "id": "52ea4523-0e17-4225-9007-3429bba7563c",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-15T18:40:20.241267Z",
+         *       "last_seen_at": "2026-12-15T20:22:15.062742Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-15T18:40:20.241267Z",
-         *       "valid_from": "2026-12-15T18:40:20.241267Z",
+         *       "updated_at": "2026-12-15T20:22:15.062742Z",
+         *       "valid_from": "2026-12-15T20:22:15.062742Z",
          *       "valid_to": null
          *     }
          */
@@ -9576,7 +9576,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Plesk",
+         *           "service_definition": "Oracle WebLogic",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13115,19 +13115,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-15T18:40:20.239679Z",
+         *               "created_at": "2026-12-15T20:22:15.061056Z",
          *               "first_discovery_id": null,
-         *               "id": "7a4e25da-c580-4da0-b2d5-5dc63b77f74f",
+         *               "id": "300330cb-f3e2-413d-b3ba-b6669e536532",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-15T18:40:20.239679Z",
+         *               "last_seen_at": "2026-12-15T20:22:15.061056Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-15T18:40:20.239679Z",
-         *               "valid_from": "2026-12-15T18:40:20.239679Z",
+         *               "updated_at": "2026-12-15T20:22:15.061056Z",
+         *               "valid_from": "2026-12-15T20:22:15.061056Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13140,7 +13140,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Plesk",
+         *           "service_definition": "Oracle WebLogic",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14706,6 +14706,14 @@ export interface components {
             /** @enum {string} */
             type: "TrialEndingWithoutPayment";
         } | {
+            /**
+             * Format: date-time
+             * @description When the trial ends.
+             */
+            trial_end: string;
+            /** @enum {string} */
+            type: "TrialEndingWithQuote";
+        } | {
             /** @enum {string} */
             type: "BillingPastDue";
         } | {
@@ -14758,6 +14766,14 @@ export interface components {
             /**
              * Format: date-time
              * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /** @enum {string} */
+            type: "AirGappedRenewalInvoice";
+            /**
+             * Format: date-time
+             * @description The end of the paid period, when the renewal invoice is sent.
              */
             valid_through: string;
         } | {
@@ -14971,7 +14987,7 @@ export interface components {
          */
         IssueDetail: "SupportEndsOn" | "NextRunFull" | "OtherHostsRunIntegration" | "UnconfirmedHostCount" | "UnconfirmedSubnetCount" | "TrialEndsOn" | "RenewsOn" | "LicenseRanOut" | "LicenseRunsOut" | "LicenseInstanceCounts" | "ServerTurnsReadOnly" | "AirGappedKeyEnds" | "UpgradeAvailableVersions" | "EmailError" | "PublicUrlPointsAt";
         /** @enum {string} */
-        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "ServerHealth" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "TrialEndingWithQuote" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "ServerHealth" | "AirGappedKeyExpiring" | "AirGappedRenewalInvoice" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
             /**
@@ -18052,19 +18068,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-15T18:40:20.240996Z",
+         *           "created_at": "2026-12-15T20:22:15.062439Z",
          *           "first_discovery_id": null,
-         *           "id": "497ce102-bf4d-45e7-8d3e-efdf93341a43",
+         *           "id": "2dd496ba-715d-470b-9157-5e4e113b3364",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-15T18:40:20.240996Z",
+         *           "last_seen_at": "2026-12-15T20:22:15.062439Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-15T18:40:20.240996Z",
-         *           "valid_from": "2026-12-15T18:40:20.240996Z",
+         *           "updated_at": "2026-12-15T20:22:15.062439Z",
+         *           "valid_from": "2026-12-15T20:22:15.062439Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18077,7 +18093,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Plesk",
+         *       "service_definition": "Oracle WebLogic",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19538,7 +19554,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "eda017e2-2076-4730-a22b-af62ccebebe7",
+             *           "id": "5f23f6a2-84e0-4fba-affc-9c1ff73f5f57",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19548,23 +19564,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "f4a1e55e-4862-41fe-9c19-8c8de040ed66",
+             *           "id": "954123fe-f7fb-4c97-8358-1483bec655bc",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "88473dd3-ea71-42e4-afcd-9bd0cf0ef46f",
+             *           "id": "a3c98660-9933-4e24-83c8-f386955b36a6",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "cc2bc9e2-cf9c-4fbd-a78c-85ad94fe5d33",
+             *           "id": "045d473f-a801-4576-9d23-0edecedad918",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "f4a1e55e-4862-41fe-9c19-8c8de040ed66",
+             *           "id": "954123fe-f7fb-4c97-8358-1483bec655bc",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19578,19 +19594,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "c89224af-b9d8-4ccb-b2c5-613f33644a1e",
+             *         "id": "0b6716f3-f571-47b8-a4f0-cf383d06ee77",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "0cedcff4-d07d-40fb-8af6-0cae7410458f",
+             *         "id": "22ccd271-a6af-4eaf-9103-f1eaf7c4a791",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "11caeee2-7199-4327-a3ab-5caa009dfd65",
+             *         "id": "fbec0fa3-2cf6-4592-aeab-4b0d4a433c6a",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "4cf2c239-abf7-44eb-9687-d9ea6fb60761",
+             *         "id": "420a649b-2739-428c-9420-a8b33ff4b9b9",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19611,7 +19627,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "bf8ef770-366b-4ea1-84cf-1649d7cd8d18",
+             *         "id": "e5a9ebe9-8985-4c7b-a142-60262dccdeb0",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19620,19 +19636,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "fb24ddba-01a8-4623-9aec-6f66b222c865",
+             *         "id": "618e91fb-c7f4-493e-a94c-a5f6e2687dba",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "42fc1dde-7acd-4268-84aa-74515875c899",
+             *         "id": "5017d16b-827f-40ee-8209-55ef71166c9b",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "b3675535-5dae-4b6e-949e-d578817c9a89",
+             *         "id": "87ee1c32-f5f2-45dd-ab6c-856e991a0a01",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "b85ca2b4-49aa-4211-a17c-c6c1276b13df",
+             *         "id": "5035a25b-e1f6-4715-bf8e-95b796591ca8",
              *         "rule": "ByStack"
              *       }
              *     ]
