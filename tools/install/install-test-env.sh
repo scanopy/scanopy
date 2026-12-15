@@ -267,17 +267,20 @@ load() {
 	cp "$root/cli.sh" "$stage/cli.sh"
 
 	# The Compose images file a release attaches: every image the compose file names, under its
-	# names, as the release job saves it. The server image is this checkout's; the daemon is the
-	# latest release's.
+	# names, as the release job saves it. The server image is this checkout's when server-image is
+	# picked, else the latest release's; the daemon is the latest release's.
+	local image=docker.scanopy.net/scanopy/scanopy/server:latest
+	local daemon_image=docker.scanopy.net/scanopy/scanopy/daemon:latest
 	if $server_image; then
-		local image=docker.scanopy.net/scanopy/scanopy/server:latest
-		local daemon_image=docker.scanopy.net/scanopy/scanopy/daemon:latest
 		$wrap docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
-		docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/daemon:latest
-		docker tag ghcr.io/scanopy/scanopy/daemon:latest "$daemon_image"
-		docker pull --platform "linux/$arch" postgres:17-alpine
-		docker save -o "$stage/scanopy-compose-images-$arch.tar" "$image" "$daemon_image" postgres:17-alpine
+	else
+		docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/server:latest
+		docker tag ghcr.io/scanopy/scanopy/server:latest "$image"
 	fi
+	docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/daemon:latest
+	docker tag ghcr.io/scanopy/scanopy/daemon:latest "$daemon_image"
+	docker pull --platform "linux/$arch" postgres:17-alpine
+	docker save -o "$stage/scanopy-compose-images-$arch.tar" "$image" "$daemon_image" postgres:17-alpine
 
 	# Every other file a release attaches gets a placeholder, so a download from this folder
 	# finds each one. A placeholder installs nothing: an install that reads one fails.
