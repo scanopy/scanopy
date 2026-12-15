@@ -15,11 +15,13 @@ FROM chef AS rust-builder
 
 # Build dependencies first (cached layer)
 COPY --from=planner /app/recipe.json recipe.json
-# `snmp2` is a path dependency (vendor/snmp2). cargo-chef's cook step compiles
-# dependencies from recipe.json, so the path-dep source must be present here or
-# cook fails reading vendor/snmp2/Cargo.toml. Copy it before cooking (it rarely
-# changes, so the dependency cache layer stays warm).
+# `snmp2` (vendor/snmp2) and `scanopy-macros` (macros) are path dependencies.
+# cargo-chef's cook step compiles dependencies from recipe.json, so each
+# path-dep's source must be present here or cook fails reading its Cargo.toml.
+# Copy them before cooking (they rarely change, so the dependency cache layer
+# stays warm).
 COPY backend/vendor/ ./vendor/
+COPY backend/macros/ ./macros/
 RUN cargo chef cook --release --recipe-path recipe.json
 
 # Build server and generate-fixtures binaries
