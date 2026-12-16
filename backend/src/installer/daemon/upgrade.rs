@@ -44,8 +44,3 @@ pub(crate) fn upgrade_from(binary: &std::path::Path, instance: Option<&str>) -> 
     remove_retired_binaries(&dest);
     Ok(())
 }
-
-/// Whether a daemon that `selector` names is installed on this host.
-pub(crate) fn is_installed(selector: &str) -> bool {
-    restart::restart_target(&installed_daemons(), Some(selector)).is_ok()
-}

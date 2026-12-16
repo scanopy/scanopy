@@ -31,9 +31,9 @@ use crate::server::credentials::service::CredentialService;
 use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::daemon_api_keys::service::DaemonApiKeyService;
 use crate::server::daemons::r#impl::api::{
-    DaemonDiscoveryRequest, DaemonRegistrationRequest, DaemonRegistrationResponse,
-    DiscoveryUpdatePayload, FirstContactRequest, LegacyCapabilities, ProvisionDaemonRequest,
-    ProvisionEligibility, ServerCapabilities, UnconnectedDaemon,
+    DaemonDiscoveryRequest, DaemonHealth, DaemonRegistrationRequest, DaemonRegistrationResponse,
+    DiscoveryUpdatePayload, FirstContactRequest, InactiveDaemon, LegacyCapabilities,
+    ProvisionDaemonRequest, ProvisionEligibility, ServerCapabilities,
 };
 use crate::server::daemons::r#impl::base::{
     Daemon, DaemonBase, DaemonMode, DaemonOs, ReportedOsOutcome,

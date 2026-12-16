@@ -182,13 +182,64 @@ impl DiscoveryService {
             reaped
         };
 
+        self.finish_reaped_detached(reaped, now).await;
+    }
+
+    /// End the sessions a daemon that stopped checking in was handed, as the stall sweep ends
+    /// them, so deleting the daemon is not refused on sessions it will never end. Returns once
+    /// their history is written, which references the daemon, so the delete can follow.
+    pub async fn end_sessions_of_absent_daemon(&self, daemon_id: Uuid) {
+        let now = crate::server::shared::clock::now();
+        let reaped = {
+            // The lock order documented on `DiscoveryService`.
+            let mut sessions = self.sessions.write().await;
+            let mut last_updated = self.session_last_updated.write().await;
+            let mut daemon_sessions = self.daemon_sessions.write().await;
+            let mut daemon_pull_cancellations = self.daemon_pull_cancellations.write().await;
+            let mut discovery_sessions = self.discovery_sessions.write().await;
+
+            let ended: Vec<(Uuid, DiscoveryTerminalReason)> =
+                state::dispatched_sessions_for_daemon(&sessions, &daemon_sessions, daemon_id)
+                    .into_iter()
+                    .map(|session_id| (session_id, DiscoveryTerminalReason::DaemonOffline))
+                    .collect();
+            let reaped = state::reap(
+                &mut SessionMaps {
+                    sessions: &mut sessions,
+                    last_updated: &mut last_updated,
+                    daemon_sessions: &mut daemon_sessions,
+                    discovery_sessions: &mut discovery_sessions,
+                    pull_cancellations: &mut daemon_pull_cancellations,
+                },
+                &ended,
+                now,
+            );
+            for reaped_session in &reaped {
+                self.send_session_update(&reaped_session.session);
+            }
+            reaped
+        };
+        if !reaped.is_empty() {
+            tracing::info!(
+                daemon_id = %daemon_id,
+                count = reaped.len(),
+                "Ended the sessions of a daemon that stopped checking in, to delete it"
+            );
+        }
+        self.finish_reaped_detached(reaped, now).await;
+    }
+
+    /// Record reaped sessions and publish each one's discovery_failed. Storage writes run on their
+    /// own task, for the same reason as `update_session`'s: the sessions have already left the
+    /// maps, so an interrupted write would lose their record.
+    async fn finish_reaped_detached(
+        &self,
+        reaped: Vec<state::ReapedSession>,
+        now: chrono::DateTime<Utc>,
+    ) {
         if reaped.is_empty() {
             return;
         }
-
-        // Each reaped session publishes its own discovery_failed. Storage writes run on their own
-        // task, for the same reason as `update_session`'s: the sessions have already left the
-        // maps, so an interrupted write would lose their record.
         match self.self_ref.upgrade() {
             Some(this) => {
                 if let Err(e) =

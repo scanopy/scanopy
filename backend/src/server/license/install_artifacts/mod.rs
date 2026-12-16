@@ -47,13 +47,13 @@ const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
 const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
 const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
-/// The name the integrated daemon's install gives it, which `scanopy server diagnose` finds it by.
+/// The name and selector the integrated daemon's install command gives it. The server renames it once
+/// provisioned, so the installer finds it by its port instead (see `installer::daemon::integrated_daemon`).
 macro_rules! integrated_daemon_name {
     () => {
         "scanopy-integrated-daemon"
     };
 }
-pub const INTEGRATED_DAEMON_NAME: &str = integrated_daemon_name!();
 /// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
 /// it, on the port the server dials. The command carries no API key, so `--name` names the daemon
 /// and `--instance` finds it by that name on a second run, which would otherwise find a daemon

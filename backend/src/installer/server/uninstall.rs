@@ -11,16 +11,16 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result};
 use clap::Args;
 
+use crate::installer::daemon::integrated_daemon;
 use crate::installer::daemon::uninstall::{remove_matching, report_disposition};
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
-use crate::server::license::install_artifacts::INTEGRATED_DAEMON_NAME;
 
 /// The compose file every Compose install starts the stack from.
 const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
 /// The binary install's program folder and settings folder on Linux.
 pub(super) const LINUX_PROGRAM_DIR: &str = "/opt/scanopy";
-const LINUX_SETTINGS_DIR: &str = "/etc/scanopy";
+pub(super) const LINUX_SETTINGS_DIR: &str = "/etc/scanopy";
 /// The database and role a local database install creates, on both Linux and Windows.
 const DATABASE: &str = "scanopy";
 
@@ -67,9 +67,13 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
     }
 
     let mut tally = Tally::default();
-    if remove_matching(INTEGRATED_DAEMON_NAME, args.purge)? {
-        tally.found = true;
-        tally.removed = true;
+    // Before the server's settings go: they say which daemon is the integrated one.
+    if let Some(daemon) = integrated_daemon() {
+        println!("Integrated daemon '{}':", daemon.label());
+        if remove_matching(&daemon.slot, args.purge)? {
+            tally.found = true;
+            tally.removed = true;
+        }
     }
     remove_compose(&mut tally, args.purge)?;
     if cfg!(windows) {

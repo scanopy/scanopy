@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-15T22:27:01.959982Z",
+              "created_at": "2026-12-16T20:50:27.677575Z",
               "first_discovery_id": null,
-              "id": "824ee8b7-eefd-4578-b1fe-5fb6fa3f02f9",
+              "id": "08cb5da3-9a56-48ad-a61f-aba1a1b2713f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-15T22:27:01.959982Z",
+              "last_seen_at": "2026-12-16T20:50:27.677575Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-15T22:27:01.959982Z",
-              "valid_from": "2026-12-15T22:27:01.959982Z",
+              "updated_at": "2026-12-16T20:50:27.677575Z",
+              "valid_from": "2026-12-16T20:50:27.677575Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-15T22:27:01.925072Z",
+                      "created_at": "2026-12-16T20:50:27.642298Z",
                       "first_discovery_id": null,
-                      "id": "21549260-f456-482e-86ed-babbddc69d04",
+                      "id": "e105facf-f4f9-4ca2-905d-1e5fe7b2851e",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-15T22:27:01.925072Z",
+                      "last_seen_at": "2026-12-16T20:50:27.642298Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-15T22:27:01.925072Z",
-                      "valid_from": "2026-12-15T22:27:01.925072Z",
+                      "updated_at": "2026-12-16T20:50:27.642298Z",
+                      "valid_from": "2026-12-16T20:50:27.642298Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Skype For Business Server",
+                  "service_definition": "Paperless-NGX",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19801,23 +19801,23 @@
             "required": [
               "email_verification_required",
               "plan_required",
-              "unconnected_daemons"
+              "inactive_daemons"
             ],
             "properties": {
               "email_verification_required": {
                 "type": "boolean",
                 "description": "The organization already has a daemon and no owner has verified their email, so a new\ndaemon is refused until one does."
               },
+              "inactive_daemons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InactiveDaemon"
+                },
+                "description": "The daemons on the caller's sites that never connected or stopped checking in. Filled only\nwhile a new daemon is refused: deleting the one holding the org's only slot lets a new one\nbe set up."
+              },
               "plan_required": {
                 "type": "boolean",
                 "description": "The organization already has a daemon and is on Free, which runs one, so a new daemon\nis refused until it chooses a plan."
-              },
-              "unconnected_daemons": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UnconnectedDaemon"
-                },
-                "description": "The daemons on the caller's sites that have never connected. Filled only while a new\ndaemon is refused: deleting the one holding the org's only slot lets a new one be set up."
               }
             }
           },
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-15T22:27:01.953255Z",
+                  "created_at": "2026-12-16T20:50:27.670720Z",
                   "first_discovery_id": null,
-                  "id": "db558d57-2824-47cd-a5a1-9386dc51d3c6",
+                  "id": "2c060673-7113-42b2-97eb-ebf05d480c30",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-15T22:27:01.953255Z",
+                  "last_seen_at": "2026-12-16T20:50:27.670720Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-15T22:27:01.953255Z",
-                  "valid_from": "2026-12-15T22:27:01.953255Z",
+                  "updated_at": "2026-12-16T20:50:27.670720Z",
+                  "valid_from": "2026-12-16T20:50:27.670720Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Paperless-NGX",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-15T22:27:01.921975Z",
+                        "created_at": "2026-12-16T20:50:27.639237Z",
                         "first_discovery_id": null,
-                        "id": "777f6c66-e17a-4a63-a16b-d2293d23e6a2",
+                        "id": "dcd87d0b-375a-4f34-a981-49f8d2be66b9",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-15T22:27:01.921975Z",
+                        "last_seen_at": "2026-12-16T20:50:27.639237Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-15T22:27:01.921975Z",
-                        "valid_from": "2026-12-15T22:27:01.921975Z",
+                        "updated_at": "2026-12-16T20:50:27.639237Z",
+                        "valid_from": "2026-12-16T20:50:27.639237Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Skype For Business Server",
+                    "service_definition": "Paperless-NGX",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-15T22:27:01.925776Z",
+          "created_at": "2026-12-16T20:50:27.643027Z",
           "first_discovery_id": null,
-          "id": "70b7f3c6-a520-421f-8905-83fabd739848",
+          "id": "e4b2758f-57f1-4712-8911-66dc797a641a",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-15T22:27:01.925776Z",
+          "last_seen_at": "2026-12-16T20:50:27.643027Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-15T22:27:01.925776Z",
-          "valid_from": "2026-12-15T22:27:01.925776Z",
+          "updated_at": "2026-12-16T20:50:27.643027Z",
+          "valid_from": "2026-12-16T20:50:27.643027Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Paperless-NGX",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35858,19 +35858,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-15T22:27:01.924235Z",
+                  "created_at": "2026-12-16T20:50:27.641456Z",
                   "first_discovery_id": null,
-                  "id": "1b2a2700-3415-4473-97c4-4448eddd6a12",
+                  "id": "e49cb61a-637f-4a39-abe9-d54bafb2372a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-15T22:27:01.924235Z",
+                  "last_seen_at": "2026-12-16T20:50:27.641456Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-15T22:27:01.924235Z",
-                  "valid_from": "2026-12-15T22:27:01.924235Z",
+                  "updated_at": "2026-12-16T20:50:27.641456Z",
+                  "valid_from": "2026-12-16T20:50:27.641456Z",
                   "valid_to": null
                 }
               ],
@@ -35883,7 +35883,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Paperless-NGX",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -36650,6 +36650,42 @@
           "NotPresent",
           "LowerLayerDown"
         ]
+      },
+      "InactiveDaemon": {
+        "type": "object",
+        "description": "A daemon that never connected or stopped checking in, as the create wizard lists it.",
+        "required": [
+          "id",
+          "health",
+          "name",
+          "site_id",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the daemon was created."
+          },
+          "health": {
+            "$ref": "#/components/schemas/DaemonHealth",
+            "description": "Why it does no work: never connected (and how far its install got), or stopped checking in."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The daemon's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The daemon's name, as set when it was created."
+          },
+          "site_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The site the daemon was created on."
+          }
+        }
       },
       "InferredVia": {
         "type": "string",
@@ -43377,19 +43413,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-15T22:27:01.903060Z",
+                        "created_at": "2026-12-16T20:50:27.619981Z",
                         "first_discovery_id": null,
-                        "id": "e14576ba-a153-4611-9e3b-ed8276f5d3b1",
+                        "id": "e72f891f-461d-4f50-b2b6-de30b3ee6d0f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-15T22:27:01.903060Z",
+                        "last_seen_at": "2026-12-16T20:50:27.619981Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-15T22:27:01.903060Z",
-                        "valid_from": "2026-12-15T22:27:01.903060Z",
+                        "updated_at": "2026-12-16T20:50:27.619981Z",
+                        "valid_from": "2026-12-16T20:50:27.619981Z",
                         "valid_to": null
                       }
                     ],
@@ -43402,7 +43438,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Skype For Business Server",
+                    "service_definition": "Paperless-NGX",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43739,19 +43775,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-15T22:27:01.952369Z",
+                    "created_at": "2026-12-16T20:50:27.669821Z",
                     "first_discovery_id": null,
-                    "id": "a401d3a1-9907-4dba-811a-d650b7b5dacd",
+                    "id": "a0ebff54-fee6-4c17-ae5f-1f7743cdd9f3",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-15T22:27:01.952369Z",
+                    "last_seen_at": "2026-12-16T20:50:27.669821Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-15T22:27:01.952369Z",
-                    "valid_from": "2026-12-15T22:27:01.952369Z",
+                    "updated_at": "2026-12-16T20:50:27.669821Z",
+                    "valid_from": "2026-12-16T20:50:27.669821Z",
                     "valid_to": null
                   }
                 ],
@@ -43764,7 +43800,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Skype For Business Server",
+                "service_definition": "Paperless-NGX",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45083,23 +45119,23 @@
         "required": [
           "email_verification_required",
           "plan_required",
-          "unconnected_daemons"
+          "inactive_daemons"
         ],
         "properties": {
           "email_verification_required": {
             "type": "boolean",
             "description": "The organization already has a daemon and no owner has verified their email, so a new\ndaemon is refused until one does."
           },
+          "inactive_daemons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InactiveDaemon"
+            },
+            "description": "The daemons on the caller's sites that never connected or stopped checking in. Filled only\nwhile a new daemon is refused: deleting the one holding the org's only slot lets a new one\nbe set up."
+          },
           "plan_required": {
             "type": "boolean",
             "description": "The organization already has a daemon and is on Free, which runs one, so a new daemon\nis refused until it chooses a plan."
-          },
-          "unconnected_daemons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UnconnectedDaemon"
-            },
-            "description": "The daemons on the caller's sites that have never connected. Filled only while a new\ndaemon is refused: deleting the one holding the org's only slot lets a new one be set up."
           }
         }
       },
@@ -47117,19 +47153,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-15T22:27:01.925499Z",
+              "created_at": "2026-12-16T20:50:27.642737Z",
               "first_discovery_id": null,
-              "id": "a5efc8c2-ad2f-4f5a-b093-845beb13756f",
+              "id": "88de7e40-a031-41a4-a0c4-5988f0e4025d",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-15T22:27:01.925499Z",
+              "last_seen_at": "2026-12-16T20:50:27.642737Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-15T22:27:01.925499Z",
-              "valid_from": "2026-12-15T22:27:01.925499Z",
+              "updated_at": "2026-12-16T20:50:27.642737Z",
+              "valid_from": "2026-12-16T20:50:27.642737Z",
               "valid_to": null
             }
           ],
@@ -47142,7 +47178,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Skype For Business Server",
+          "service_definition": "Paperless-NGX",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50268,7 +50304,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "1a783f38-8f50-4405-8d99-deecc1ed5702",
+                  "id": "a30950f9-95a5-4f1f-8dfe-fdecf8f88ef5",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50278,23 +50314,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "727b94f4-8a5d-43d5-8403-52936b2851cc",
+                  "id": "5498e693-c087-4c38-9acf-fdf013823967",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "3e7e6f4e-f0e1-44a4-9233-96e6be44692e",
+                  "id": "a1d2bff3-6c67-4553-b607-97832dc108bb",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "68c4752d-187d-4caa-9fe0-795c05821a8d",
+                  "id": "757ffe6e-bcc3-4c00-9f6b-29e4ee87162d",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "727b94f4-8a5d-43d5-8403-52936b2851cc",
+                  "id": "5498e693-c087-4c38-9acf-fdf013823967",
                   "rule": "ByHost"
                 }
               ]
@@ -50324,19 +50360,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "ecf42c92-8d86-4ca9-9675-cb7cd10e20f4",
+                "id": "445d8418-c12d-4e33-abbb-4f8ed3d9c9b4",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "4ee09b7a-ab02-4e50-9dc8-ee75ec08801b",
+                "id": "958c87eb-04fb-447e-b175-aba228d69687",
                 "rule": "ByVLAN"
               },
               {
-                "id": "4eff1d18-7c56-49da-87ff-5e9c50bb52f2",
+                "id": "672f47e9-9fa3-41d6-94c0-8bd1f696b392",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "8e18d693-274a-460c-b3ff-1bf45be385fb",
+                "id": "73cf05b1-1d09-4efb-90f0-2a486fdd3e9e",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50357,7 +50393,7 @@
                 }
               },
               {
-                "id": "1a46abcd-cbe1-4e0c-bf18-5c6ba0ed6c49",
+                "id": "c4a32d68-02f3-4de7-a1ae-2e82a4b4a6f2",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50366,19 +50402,19 @@
                 }
               },
               {
-                "id": "4b22b3f4-b38e-415c-9ba4-fc57ddbcb481",
+                "id": "cb09567d-a1be-48c4-ad7f-be0cc445a024",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "36afbc3a-c8f1-4b84-9437-b69f06cc6501",
+                "id": "a373d305-3160-4348-bfe9-66b13e290baa",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "259cd37d-9243-48a8-92d6-ef7d23e7451f",
+                "id": "ca7024ca-c438-4b45-9188-6e465d92f4de",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "d916ce16-3cf9-4848-8818-96b7c13fad9d",
+                "id": "b057d225-8069-4cb6-82fe-8ad2234e4921",
                 "rule": "ByStack"
               }
             ]
@@ -50705,37 +50741,6 @@
           "via": {
             "$ref": "#/components/schemas/InferredVia",
             "description": "What reported it."
-          }
-        }
-      },
-      "UnconnectedDaemon": {
-        "type": "object",
-        "description": "A daemon that has never checked in, as the create wizard lists it.",
-        "required": [
-          "id",
-          "name",
-          "site_id",
-          "created_at"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the daemon was created."
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The daemon's id."
-          },
-          "name": {
-            "type": "string",
-            "description": "The daemon's name, as set when it was created."
-          },
-          "site_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The site the daemon was created on."
           }
         }
       },

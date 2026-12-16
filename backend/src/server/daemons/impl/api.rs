@@ -787,6 +787,31 @@ impl DaemonHealth {
         }
     }
 
+    /// The daemon has connected before and stopped checking in: a DaemonPoll daemon past
+    /// [`CHECK_IN_GRACE`], or a ServerPoll daemon the server can't reach. It can't end a
+    /// discovery session itself, so deleting it ends them. No wildcard, as for `is_unconnected`.
+    pub fn has_stopped_checking_in(self) -> bool {
+        match self {
+            Self::Unreachable | Self::NotCheckingIn => true,
+            Self::Unsupported
+            | Self::InstallFailed
+            | Self::Installing
+            | Self::AwaitingConnection
+            | Self::Standby
+            | Self::Deprecated
+            | Self::Outdated
+            | Self::Unknown
+            | Self::Healthy => false,
+        }
+    }
+
+    /// The status of a daemon that does no work for its org, if `daemon` is one: it never
+    /// connected, or it stopped checking in. A Free org's refused wizard offers these for
+    /// deletion, since one of them can hold the org's only daemon slot.
+    pub fn inactive(daemon: &DaemonBase) -> Option<Self> {
+        Self::connection_state(daemon).filter(|s| s.is_unconnected() || s.has_stopped_checking_in())
+    }
+
     /// The daemon the InstallDaemon step names, from the org's daemons as `(id, status)`, oldest
     /// first: the oldest that has never connected, while no daemon in the org has connected.
     /// `None` once any has, or once the step is recorded done (`step_done`), whose row no longer
@@ -1051,16 +1076,19 @@ pub struct ProvisionEligibility {
     /// The organization already has a daemon and is on Free, which runs one, so a new daemon
     /// is refused until it chooses a plan.
     pub plan_required: bool,
-    /// The daemons on the caller's sites that have never connected. Filled only while a new
-    /// daemon is refused: deleting the one holding the org's only slot lets a new one be set up.
-    pub unconnected_daemons: Vec<UnconnectedDaemon>,
+    /// The daemons on the caller's sites that never connected or stopped checking in. Filled only
+    /// while a new daemon is refused: deleting the one holding the org's only slot lets a new one
+    /// be set up.
+    pub inactive_daemons: Vec<InactiveDaemon>,
 }
 
-/// A daemon that has never checked in, as the create wizard lists it.
+/// A daemon that never connected or stopped checking in, as the create wizard lists it.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct UnconnectedDaemon {
+pub struct InactiveDaemon {
     /// The daemon's id.
     pub id: Uuid,
+    /// Why it does no work: never connected (and how far its install got), or stopped checking in.
+    pub health: DaemonHealth,
     /// The daemon's name, as set when it was created.
     pub name: String,
     /// The site the daemon was created on.

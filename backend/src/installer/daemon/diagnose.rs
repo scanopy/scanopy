@@ -37,16 +37,8 @@ pub async fn run_diagnose(instance: Option<String>) -> Result<()> {
 }
 
 /// Add the log and service record of the daemon installed in `slot`.
-fn add_slot(diagnostics: &mut Diagnostics, slot: &str) {
+pub(crate) fn add_slot(diagnostics: &mut Diagnostics, slot: &str) {
     let spec = system_service_spec(slot);
     diagnostics.log(&spec.log_file, 0);
     diagnostics.service(&spec.service_id, &spec.launchd_label);
-}
-
-/// Add every installed daemon `selector` names. A server's diagnostics add its integrated daemon
-/// this way, by the name its install gave it.
-pub(crate) fn add_matching(diagnostics: &mut Diagnostics, selector: &str) {
-    for daemon in installed_daemons().iter().filter(|i| i.matches(selector)) {
-        add_slot(diagnostics, &daemon.slot);
-    }
 }
