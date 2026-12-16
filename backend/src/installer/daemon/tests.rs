@@ -480,3 +480,34 @@ fn a_replaced_daemon_keeps_identity_the_install_command_set() {
     assert_eq!(config.name, "named-by-command");
     assert_eq!(config.user_id, Some(user_id));
 }
+
+/// The server's integrated daemon is the one on the port its settings dial, whatever slot the
+/// install landed in and whatever the server renamed it to. A daemon installed separately on
+/// another port is left alone, and a server without an integrated daemon has none.
+#[test]
+fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
+    let on_port = |slot: &str, port: Option<u16>| Installed {
+        daemon_port: port,
+        ..installed_entry(slot, Some("Scanopy Integrated Daemon"))
+    };
+    let installed = || {
+        vec![
+            on_port("scanopy-daemon", Some(60073)),
+            on_port("office", Some(60074)),
+        ]
+    };
+    let with_daemon = "SCANOPY_PUBLIC_URL=http://scanopy.lan\nSCANOPY_INTEGRATED_DAEMON_URL=\"http://127.0.0.1:60073\"\n";
+    let found = integrated_daemon_among(with_daemon, installed()).map(|i| i.slot);
+    assert_eq!(found.as_deref(), Some("scanopy-daemon"));
+
+    let other_port = "SCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60074\n";
+    let found = integrated_daemon_among(other_port, installed()).map(|i| i.slot);
+    assert_eq!(found.as_deref(), Some("office"));
+
+    let without = "SCANOPY_PUBLIC_URL=http://scanopy.lan\n";
+    assert!(integrated_daemon_among(without, installed()).is_none());
+
+    // A config that predates the port field listens on the default port.
+    let found = integrated_daemon_among(with_daemon, vec![on_port("scanopy-daemon", None)]);
+    assert!(found.is_some());
+}

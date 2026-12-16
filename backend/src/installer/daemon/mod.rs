@@ -144,7 +144,7 @@ impl Installed {
     /// Keyed on the cached id rather than the name, because an install that has not completed a
     /// handshake yet still carries the *default* name — reporting that would name a daemon the
     /// operator never chose, and read as though the wrong install were being touched.
-    fn label(&self) -> String {
+    pub(crate) fn label(&self) -> String {
         match (&self.name, self.daemon_id) {
             (Some(name), Some(_)) => name.clone(),
             _ => format!("{} (not yet connected)", self.slot),
@@ -600,6 +600,30 @@ fn installed_daemons() -> Vec<Installed> {
 
     found.sort_by_key(|entry| (entry.slot != DEFAULT_NAME, entry.slot.clone()));
     found
+}
+
+/// The server's integrated daemon on this host, if it has one: the installed daemon listening on
+/// the port of the server's `SCANOPY_INTEGRATED_DAEMON_URL`. Its slot and name come from how it
+/// was installed and what the server named it, so neither identifies it; the server's own
+/// setting does. A server uninstall, upgrade and diagnose all find it here.
+pub(crate) fn integrated_daemon() -> Option<Installed> {
+    let env = std::fs::read_to_string(crate::installer::server::server_env_file()?).ok()?;
+    integrated_daemon_among(&env, installed_daemons())
+}
+
+/// The daemon in `installed` on the port the server env file `env` dials its integrated daemon
+/// on. None when the server runs without one. Two daemons on one host never share a port, so a
+/// daemon installed separately is never taken for it.
+fn integrated_daemon_among(env: &str, installed: Vec<Installed>) -> Option<Installed> {
+    let port = env
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("SCANOPY_INTEGRATED_DAEMON_URL="))
+        .and_then(|url| url::Url::parse(url.trim().trim_matches('"')).ok())?
+        .port_or_known_default()?;
+    let default_port = AppConfig::default().daemon_port;
+    installed
+        .into_iter()
+        .find(|i| i.daemon_port.unwrap_or(default_port) == port)
 }
 
 /// The installs discoverable under one config base: `<base>/<slot>/config.json`, plus the

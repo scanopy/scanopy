@@ -16,6 +16,7 @@ use super::uninstall::{LINUX_PROGRAM_DIR, compose_projects, server_service};
 use super::{WaitHealthy, copied_folder};
 use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
+use crate::installer::daemon::integrated_daemon;
 use crate::installer::daemon::upgrade as daemon_upgrade;
 use crate::installer::download::ReleaseSource;
 use crate::installer::preflight::Elevated;
@@ -27,7 +28,7 @@ use crate::installer::service_manager;
 use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use crate::server::launch::SERVICE_EXE;
 use crate::server::license::install_artifacts::{
-    IMAGES_ARCHIVE, INTEGRATED_DAEMON_NAME, ServerInstallSettings, WINDOWS_SERVER_ASSET,
+    IMAGES_ARCHIVE, ServerInstallSettings, WINDOWS_SERVER_ASSET,
 };
 
 /// The binary the air-gapped Linux download saves the server and its daemon as.
@@ -325,12 +326,15 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
         let upgrade = &ctx.settings;
-        if matches!(upgrade.installed()?, InstalledServer::Compose { .. })
-            || !daemon_upgrade::is_installed(INTEGRATED_DAEMON_NAME)
-        {
+        let daemon = match upgrade.installed()? {
+            InstalledServer::Compose { .. } => None,
+            InstalledServer::Binary { .. } => integrated_daemon(),
+        };
+        let Some(daemon) = daemon else {
             println!("    No integrated daemon runs from a binary on this host.");
             return Ok(());
-        }
+        };
+        let slot = daemon.slot;
         let result = match &upgrade.folder {
             Some(folder) => {
                 let name = if cfg!(windows) {
@@ -338,23 +342,14 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
                 } else {
                     LINUX_FOLDER_DAEMON.to_string()
                 };
-                daemon_upgrade::upgrade_from(&folder.join(name), Some(INTEGRATED_DAEMON_NAME))
+                daemon_upgrade::upgrade_from(&folder.join(name), Some(&slot))
             }
-            None => {
-                daemon_upgrade::run_upgrade(
-                    Some(INTEGRATED_DAEMON_NAME.to_string()),
-                    upgrade.source.clone(),
-                )
-                .await
-            }
+            None => daemon_upgrade::run_upgrade(Some(slot.clone()), upgrade.source.clone()).await,
         };
         result.map_err(|e| {
             StepError::warning(
                 InstallFailure::ServiceRegisterFailed,
-                format!(
-                    "{e:#}. Run `scanopy daemon upgrade --instance {INTEGRATED_DAEMON_NAME}` to \
-                     retry it."
-                ),
+                format!("{e:#}. Run `scanopy daemon upgrade --instance {slot}` to retry it."),
             )
         })
     }

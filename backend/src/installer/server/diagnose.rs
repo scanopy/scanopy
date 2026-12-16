@@ -6,7 +6,6 @@ use std::process::Command;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::report::InstallTarget;
 use crate::server::launch::SERVICE_ID;
-use crate::server::license::install_artifacts::INTEGRATED_DAEMON_NAME;
 
 /// Save the server's service record and logs, its containers' logs, and its integrated daemon's.
 pub async fn run_diagnose() -> anyhow::Result<()> {
@@ -35,7 +34,9 @@ pub(super) fn add_server(diagnostics: &mut Diagnostics) {
             &["logs".into(), "--tail".into(), "200".into(), container],
         );
     }
-    crate::installer::daemon::diagnose::add_matching(diagnostics, INTEGRATED_DAEMON_NAME);
+    if let Some(daemon) = crate::installer::daemon::integrated_daemon() {
+        crate::installer::daemon::diagnose::add_slot(diagnostics, &daemon.slot);
+    }
 }
 
 /// The names of this host's Scanopy containers, running or stopped. None when Docker isn't here.

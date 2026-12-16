@@ -42,6 +42,21 @@ const SERVER_PORT: u16 = 60072;
 const HEALTH_WAIT: Duration = Duration::from_secs(180);
 const HEALTH_POLL: Duration = Duration::from_secs(5);
 
+/// The settings file a binary install's service reads: `/etc/scanopy/server.env` on Linux, and
+/// `%ProgramData%\Scanopy\server.env` on Windows. None on Windows without `ProgramData`.
+pub(crate) fn server_env_file() -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        let data = std::env::var_os("ProgramData")?;
+        Some(
+            std::path::Path::new(&data)
+                .join("Scanopy")
+                .join("server.env"),
+        )
+    } else {
+        Some(std::path::Path::new(uninstall::LINUX_SETTINGS_DIR).join("server.env"))
+    }
+}
+
 #[derive(Args, Debug, Clone)]
 pub struct ServerInstallArgs {
     /// The license key from Settings > License in Scanopy Cloud. An air-gapped install run from the
