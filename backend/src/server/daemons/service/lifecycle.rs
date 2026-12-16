@@ -281,36 +281,36 @@ impl DaemonService {
     }
 
     /// What the create wizard reads before its first step: every limit on a new daemon and,
-    /// while one applies, the daemons on `site_ids` that have never connected. Deleting one of
-    /// those is often the step the user needs, rather than an upgrade or a verification.
+    /// while one applies, the daemons on `site_ids` that never connected or stopped checking in.
+    /// Deleting one of those is often the step the user needs, rather than an upgrade or a verification.
     pub async fn provision_eligibility(
         &self,
         org_id: Uuid,
         site_ids: &[Uuid],
     ) -> Result<ProvisionEligibility, ApiError> {
         let limits = self.daemon_limits(org_id).await?;
-        let unconnected_daemons = if limits.refused() && !site_ids.is_empty() {
-            self.get_all(
-                StorableFilter::<Daemon>::new_from_site_ids(site_ids)
-                    .column_is_null("last_seen", true),
-            )
-            .await
-            .map_err(|e| ApiError::internal_error(&e.to_string()))?
-            .into_iter()
-            .map(|d| UnconnectedDaemon {
-                id: d.id,
-                name: d.base.name,
-                site_id: d.base.site_id,
-                created_at: d.created_at,
-            })
-            .collect()
+        let inactive_daemons = if limits.refused() && !site_ids.is_empty() {
+            self.get_all(StorableFilter::<Daemon>::new_from_site_ids(site_ids))
+                .await
+                .map_err(|e| ApiError::internal_error(&e.to_string()))?
+                .into_iter()
+                .filter_map(|d| {
+                    DaemonHealth::inactive(&d.base).map(|health| InactiveDaemon {
+                        id: d.id,
+                        health,
+                        name: d.base.name,
+                        site_id: d.base.site_id,
+                        created_at: d.created_at,
+                    })
+                })
+                .collect()
         } else {
             Vec::new()
         };
         Ok(ProvisionEligibility {
             email_verification_required: limits.email_verification_required,
             plan_required: limits.plan_required,
-            unconnected_daemons,
+            inactive_daemons,
         })
     }
 

@@ -35,14 +35,14 @@ use crate::server::shared::handlers::traits::{
     CrudHandlers, ListScope, base_list_filter, update_handler,
 };
 use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
-use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::services::traits::{CrudService, EventBusService};
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
-use crate::server::shared::validation::validate_site_access;
+use crate::server::shared::validation::{validate_delete_access, validate_site_access};
 use crate::server::{
     config::{AppState, DeploymentType, get_deployment_type},
     daemons::r#impl::{
@@ -268,6 +268,46 @@ fn active_session_error() -> ApiError {
             reason: Some("has active discovery sessions — cancel the discovery first".to_string()),
         },
     )
+}
+
+/// Clear the way to delete the daemons `ids`, or refuse. A daemon running a discovery session
+/// that is still checking in refuses, since cancelling the session is the user's step. A daemon
+/// that stopped checking in will never end its sessions, so they end here. Every daemon is checked
+/// before any session ends, and one the caller can't delete returns the delete's own error.
+async fn end_sessions_of_absent_daemons(
+    state: &AppState,
+    auth: &Authorized<Can<Daemon, Delete>>,
+    ids: &[Uuid],
+) -> ApiResult<()> {
+    let discovery_service = &state.services.discovery_service;
+    let mut absent = Vec::new();
+    for id in ids {
+        if !discovery_service.has_active_session_for_daemon(id).await {
+            continue;
+        }
+        let service = Daemon::get_service(state);
+        let daemon = service
+            .get_by_id(id)
+            .await
+            .map_err(|e| ApiError::internal_error(&e.to_string()))?
+            .ok_or_else(|| ApiError::entity_not_found::<Daemon>(*id))?;
+        validate_delete_access(
+            service.get_site_id(&daemon),
+            service.get_organization_id(&daemon),
+            &auth.site_ids(),
+            auth.organization_id()
+                .ok_or_else(ApiError::organization_required)?,
+        )?;
+        if !DaemonHealth::inactive(&daemon.base).is_some_and(DaemonHealth::has_stopped_checking_in)
+        {
+            return Err(active_session_error());
+        }
+        absent.push(*id);
+    }
+    for id in absent {
+        discovery_service.end_sessions_of_absent_daemon(id).await;
+    }
+    Ok(())
 }
 
 /// Update a Daemon
@@ -651,7 +691,8 @@ fn count_msi_download(state: &AppState, client_ip: std::net::IpAddr) {
     });
 }
 
-/// Delete daemon — blocks if daemon has active discovery sessions.
+/// Delete daemon. Refused while a daemon that is checking in runs a discovery session; a daemon
+/// that stopped checking in has its sessions ended and is deleted.
 #[utoipa::path(
     delete,
     path = "/{id}",
@@ -671,18 +712,12 @@ async fn delete_daemon(
     auth: Authorized<Can<Daemon, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    if state
-        .services
-        .discovery_service
-        .has_active_session_for_daemon(&id)
-        .await
-    {
-        return Err(active_session_error());
-    }
+    end_sessions_of_absent_daemons(&state, &auth, &[id]).await?;
     generated::delete(state, auth, Path(id)).await
 }
 
-/// Bulk delete daemons — blocks if any daemon has active discovery sessions.
+/// Bulk delete daemons. Refused while any daemon that is checking in runs a discovery session; the
+/// sessions of daemons that stopped checking in are ended.
 #[utoipa::path(
     post,
     path = "/bulk-delete",
@@ -701,16 +736,7 @@ async fn bulk_delete_daemons(
     auth: Authorized<Can<Daemon, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    for id in &ids {
-        if state
-            .services
-            .discovery_service
-            .has_active_session_for_daemon(id)
-            .await
-        {
-            return Err(active_session_error());
-        }
-    }
+    end_sessions_of_absent_daemons(&state, &auth, &ids).await?;
     generated::bulk_delete(state, auth, ApiJson(ids)).await
 }
 

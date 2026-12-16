@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-15T22:27:01.853751Z",
+             *       "created_at": "2026-12-16T20:50:27.568592Z",
              *       "first_discovery_id": null,
-             *       "id": "d6825964-f050-4504-85dc-584c93e50544",
+             *       "id": "bfdf01c2-b287-4b6c-8610-05f399f41e83",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-15T22:27:01.853751Z",
+             *       "last_seen_at": "2026-12-16T20:50:27.568592Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-15T22:27:01.853751Z",
-             *       "valid_from": "2026-12-15T22:27:01.853751Z",
+             *       "updated_at": "2026-12-16T20:50:27.568592Z",
+             *       "valid_from": "2026-12-16T20:50:27.568592Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-15T22:27:01.813773Z",
+             *               "created_at": "2026-12-16T20:50:27.527663Z",
              *               "first_discovery_id": null,
-             *               "id": "1e1ebe72-591d-4993-afd1-a4d46846fb36",
+             *               "id": "1615836c-e3b5-4f3c-a8ad-57750bc72983",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-15T22:27:01.813773Z",
+             *               "last_seen_at": "2026-12-16T20:50:27.527663Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-15T22:27:01.813773Z",
-             *               "valid_from": "2026-12-15T22:27:01.813773Z",
+             *               "updated_at": "2026-12-16T20:50:27.527663Z",
+             *               "valid_from": "2026-12-16T20:50:27.527663Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Skype For Business Server",
+             *           "service_definition": "Paperless-NGX",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6602,15 +6602,16 @@ export interface components {
                  */
                 email_verification_required: boolean;
                 /**
+                 * @description The daemons on the caller's sites that never connected or stopped checking in. Filled only
+                 *     while a new daemon is refused: deleting the one holding the org's only slot lets a new one
+                 *     be set up.
+                 */
+                inactive_daemons: components["schemas"]["InactiveDaemon"][];
+                /**
                  * @description The organization already has a daemon and is on Free, which runs one, so a new daemon
                  *     is refused until it chooses a plan.
                  */
                 plan_required: boolean;
-                /**
-                 * @description The daemons on the caller's sites that have never connected. Filled only while a new
-                 *     daemon is refused: deleting the one holding the org's only slot lets a new one be set up.
-                 */
-                unconnected_daemons: components["schemas"]["UnconnectedDaemon"][];
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -6962,19 +6963,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-15T22:27:01.846184Z",
+             *           "created_at": "2026-12-16T20:50:27.560951Z",
              *           "first_discovery_id": null,
-             *           "id": "ea52c685-af4b-4538-b99e-463489b1b89e",
+             *           "id": "a7ab078f-4ed9-4eae-9e79-b43fb204e30f",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-15T22:27:01.846184Z",
+             *           "last_seen_at": "2026-12-16T20:50:27.560951Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-15T22:27:01.846184Z",
-             *           "valid_from": "2026-12-15T22:27:01.846184Z",
+             *           "updated_at": "2026-12-16T20:50:27.560951Z",
+             *           "valid_from": "2026-12-16T20:50:27.560951Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6987,7 +6988,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Skype For Business Server",
+             *       "service_definition": "Paperless-NGX",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9064,19 +9065,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-15T22:27:01.814468Z",
+         *       "created_at": "2026-12-16T20:50:27.528390Z",
          *       "first_discovery_id": null,
-         *       "id": "f79ce092-f02e-47d5-abc2-16df378ecf32",
+         *       "id": "70afee21-e1e9-4de6-931e-b18ce20fd8c1",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-15T22:27:01.814468Z",
+         *       "last_seen_at": "2026-12-16T20:50:27.528390Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-15T22:27:01.814468Z",
-         *       "valid_from": "2026-12-15T22:27:01.814468Z",
+         *       "updated_at": "2026-12-16T20:50:27.528390Z",
+         *       "valid_from": "2026-12-16T20:50:27.528390Z",
          *       "valid_to": null
          *     }
          */
@@ -9576,7 +9577,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "Paperless-NGX",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13115,19 +13116,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-15T22:27:01.812945Z",
+         *               "created_at": "2026-12-16T20:50:27.526790Z",
          *               "first_discovery_id": null,
-         *               "id": "89127d48-118a-4fc1-a833-0ec56a2253f8",
+         *               "id": "253631e1-95cc-4c65-a3b1-0c1dcebbf952",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-15T22:27:01.812945Z",
+         *               "last_seen_at": "2026-12-16T20:50:27.526790Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-15T22:27:01.812945Z",
-         *               "valid_from": "2026-12-15T22:27:01.812945Z",
+         *               "updated_at": "2026-12-16T20:50:27.526790Z",
+         *               "valid_from": "2026-12-16T20:50:27.526790Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13140,7 +13141,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "Paperless-NGX",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13698,6 +13699,28 @@ export interface components {
          * @enum {string}
          */
         IfOperStatus: "Up" | "Down" | "Testing" | "Unknown" | "Dormant" | "NotPresent" | "LowerLayerDown";
+        /** @description A daemon that never connected or stopped checking in, as the create wizard lists it. */
+        InactiveDaemon: {
+            /**
+             * Format: date-time
+             * @description When the daemon was created.
+             */
+            created_at: string;
+            /** @description Why it does no work: never connected (and how far its install got), or stopped checking in. */
+            health: components["schemas"]["DaemonHealth"];
+            /**
+             * Format: uuid
+             * @description The daemon's id.
+             */
+            id: string;
+            /** @description The daemon's name, as set when it was created. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The site the daemon was created on.
+             */
+            site_id: string;
+        };
         /**
          * @description What reported an [`EntitySource::Inferred`] entity.
          * @enum {string}
@@ -17151,15 +17174,16 @@ export interface components {
              */
             email_verification_required: boolean;
             /**
+             * @description The daemons on the caller's sites that never connected or stopped checking in. Filled only
+             *     while a new daemon is refused: deleting the one holding the org's only slot lets a new one
+             *     be set up.
+             */
+            inactive_daemons: components["schemas"]["InactiveDaemon"][];
+            /**
              * @description The organization already has a daemon and is on Free, which runs one, so a new daemon
              *     is refused until it chooses a plan.
              */
             plan_required: boolean;
-            /**
-             * @description The daemons on the caller's sites that have never connected. Filled only while a new
-             *     daemon is refused: deleting the one holding the org's only slot lets a new one be set up.
-             */
-            unconnected_daemons: components["schemas"]["UnconnectedDaemon"][];
         };
         /**
          * @description A range inferred from where unplaceable far ends say they live.
@@ -18069,19 +18093,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-15T22:27:01.814198Z",
+         *           "created_at": "2026-12-16T20:50:27.528108Z",
          *           "first_discovery_id": null,
-         *           "id": "a8c2e202-f648-4b32-9b64-c6a696776f3a",
+         *           "id": "01d9e1e3-cf92-4b88-af3e-de3b73c7e1d7",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-15T22:27:01.814198Z",
+         *           "last_seen_at": "2026-12-16T20:50:27.528108Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-15T22:27:01.814198Z",
-         *           "valid_from": "2026-12-15T22:27:01.814198Z",
+         *           "updated_at": "2026-12-16T20:50:27.528108Z",
+         *           "valid_from": "2026-12-16T20:50:27.528108Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18094,7 +18118,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Skype For Business Server",
+         *       "service_definition": "Paperless-NGX",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19555,7 +19579,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "dc899fac-b2f8-4ab4-8fe4-16b96f7d955d",
+             *           "id": "184db740-96af-40d2-ab74-0a91c2ed77d7",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19565,23 +19589,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "510492a4-8544-4c88-a552-cdfe9b7dad8a",
+             *           "id": "9a25db0d-b09b-4c6b-bd06-8bc3a0eec4e0",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "0eac7447-f55c-49fb-804f-295c87e80f52",
+             *           "id": "ba5fdec2-1b6c-46a3-a3c8-d21ddd541726",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "2f65d2f5-5f9f-4451-be85-26e456b34d1b",
+             *           "id": "e45dadd9-c124-44c1-9d04-d5a63de8f4d2",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "510492a4-8544-4c88-a552-cdfe9b7dad8a",
+             *           "id": "9a25db0d-b09b-4c6b-bd06-8bc3a0eec4e0",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19595,19 +19619,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "45e65e93-919e-4dbb-a42f-18e919edf5a0",
+             *         "id": "e5fcbcba-7913-457b-b962-982098e6d82e",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "f81eae6a-85cb-4cf5-800a-fe33a77e479c",
+             *         "id": "32f9566a-9a23-402e-b9f6-3a004bbd8c9a",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "04ce5688-6703-4656-815a-da2925b2fe11",
+             *         "id": "1c7736c4-3e4a-48dd-a596-d963e220640d",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "809f58f2-00c5-414e-ac29-ff889d47b488",
+             *         "id": "35ff9951-89ad-47a2-9ab3-bb54c6e7debc",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19628,7 +19652,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "fa765380-3b60-4f58-ade9-a1e37f965053",
+             *         "id": "b7dd987c-dd12-485f-97f4-1b0f1c9b4016",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19637,19 +19661,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "395df93c-78ad-4011-908d-daa786a54d37",
+             *         "id": "04f95fba-876e-4ff1-989d-d6b6b3fd0d06",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "ce153b50-5f32-41c3-a5d4-df70bae43615",
+             *         "id": "66a203ea-1e7b-44c8-849b-b7c71af3b0ba",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "c5b95a66-f693-4b19-bb25-936d1dd4ac82",
+             *         "id": "4693d834-02f1-4793-8026-14450413a241",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "3aff075f-eea5-4518-8d05-f4ccb0a9922e",
+             *         "id": "a78ce7cc-463e-4746-b81a-bc4987f9c5de",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -19786,26 +19810,6 @@ export interface components {
             sys_name: string | null;
             /** @description What reported it. */
             via: components["schemas"]["InferredVia"];
-        };
-        /** @description A daemon that has never checked in, as the create wizard lists it. */
-        UnconnectedDaemon: {
-            /**
-             * Format: date-time
-             * @description When the daemon was created.
-             */
-            created_at: string;
-            /**
-             * Format: uuid
-             * @description The daemon's id.
-             */
-            id: string;
-            /** @description The daemon's name, as set when it was created. */
-            name: string;
-            /**
-             * Format: uuid
-             * @description The site the daemon was created on.
-             */
-            site_id: string;
         };
         /** @description A neighbour advertised by a local interface whose far end could not be placed on a host. */
         UnmatchedNeighbour: {

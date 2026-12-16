@@ -9,6 +9,7 @@ use super::email_verification::{
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_free_plan};
 use crate::server::config::AppState;
+use crate::server::daemons::r#impl::api::DaemonHealth;
 use crate::server::daemons::r#impl::base::Daemon;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
@@ -31,8 +32,8 @@ async fn provision(state: &AppState, owner: &User, site_id: Uuid, name: &str) ->
         .0
 }
 
-async fn mark_connected(state: &AppState, mut daemon: Daemon) {
-    daemon.base.last_seen = Some(crate::server::shared::clock::now());
+async fn mark_seen(state: &AppState, mut daemon: Daemon, ago: chrono::Duration) {
+    daemon.base.last_seen = Some(crate::server::shared::clock::now() - ago);
     state
         .services
         .daemon_service
@@ -68,11 +69,7 @@ async fn refused_org_lists_its_daemon_that_never_connected() {
         .unwrap();
 
     assert!(eligibility.plan_required);
-    let listed: Vec<Uuid> = eligibility
-        .unconnected_daemons
-        .iter()
-        .map(|d| d.id)
-        .collect();
+    let listed: Vec<Uuid> = eligibility.inactive_daemons.iter().map(|d| d.id).collect();
     assert_eq!(listed, vec![daemon.id]);
 }
 
@@ -99,11 +96,11 @@ async fn list_is_empty_when_no_limit_applies() {
         .unwrap();
 
     assert!(!eligibility.plan_required && !eligibility.email_verification_required);
-    assert!(eligibility.unconnected_daemons.is_empty());
+    assert!(eligibility.inactive_daemons.is_empty());
 }
 
 #[tokio::test]
-async fn a_daemon_that_has_connected_is_not_listed() {
+async fn a_daemon_checking_in_is_not_listed() {
     let (state, _container, _dir) = state_with_email().await;
     let org = create_org_on(&state, get_free_plan()).await;
     let owner = create_user(
@@ -116,7 +113,7 @@ async fn a_daemon_that_has_connected_is_not_listed() {
     .await;
     let site = create_site(&state, org.id).await;
     let daemon = provision(&state, &owner, site.id, "first").await;
-    mark_connected(&state, daemon).await;
+    mark_seen(&state, daemon, chrono::Duration::zero()).await;
 
     let eligibility = state
         .services
@@ -126,7 +123,7 @@ async fn a_daemon_that_has_connected_is_not_listed() {
         .unwrap();
 
     assert!(eligibility.plan_required);
-    assert!(eligibility.unconnected_daemons.is_empty());
+    assert!(eligibility.inactive_daemons.is_empty());
 }
 
 #[tokio::test]
@@ -153,7 +150,7 @@ async fn a_daemon_outside_the_callers_sites_is_not_listed() {
         .unwrap();
 
     assert!(eligibility.plan_required);
-    assert!(eligibility.unconnected_daemons.is_empty());
+    assert!(eligibility.inactive_daemons.is_empty());
 }
 
 /// A Free org with no verified owner learns about both steps before it upgrades. The server
@@ -185,4 +182,38 @@ async fn free_org_with_no_verified_owner_reports_both_limits() {
         refused.error_code.as_ref().map(ErrorCode::code),
         Some(ErrorCode::DaemonPlanRequired.code())
     );
+}
+
+/// A daemon that stopped checking in holds the Free org's only slot as firmly as one that never
+/// connected, so it is offered for deletion too, with its status.
+#[tokio::test]
+async fn a_daemon_that_stopped_checking_in_is_listed() {
+    let (state, _container, _dir) = state_with_email().await;
+    let org = create_org_on(&state, get_free_plan()).await;
+    let owner = create_user(
+        &state,
+        org.id,
+        "o@example.com",
+        UserOrgPermissions::Owner,
+        true,
+    )
+    .await;
+    let site = create_site(&state, org.id).await;
+    let daemon = provision(&state, &owner, site.id, "first").await;
+    let id = daemon.id;
+    mark_seen(&state, daemon, chrono::Duration::hours(1)).await;
+
+    let eligibility = state
+        .services
+        .daemon_service
+        .provision_eligibility(org.id, &[site.id])
+        .await
+        .unwrap();
+
+    let listed: Vec<_> = eligibility
+        .inactive_daemons
+        .iter()
+        .map(|d| (d.id, d.health))
+        .collect();
+    assert_eq!(listed, vec![(id, DaemonHealth::NotCheckingIn)]);
 }

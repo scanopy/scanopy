@@ -341,16 +341,27 @@ pub(crate) fn daemon_has_dispatched_session(
     daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
     daemon_id: Uuid,
 ) -> bool {
+    !dispatched_sessions_for_daemon(sessions, daemon_sessions, daemon_id).is_empty()
+}
+
+/// The sessions `daemon_id` has been handed and not finished, in queue order.
+pub(crate) fn dispatched_sessions_for_daemon(
+    sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> Vec<Uuid> {
     daemon_sessions
         .get(&daemon_id)
         .into_iter()
         .flatten()
         .filter_map(|session_id| sessions.get(session_id))
-        .any(|s| {
+        .filter(|s| {
             !s.phase.is_terminal()
                 && s.phase != DiscoveryPhase::Queued
                 && s.phase != DiscoveryPhase::Pending
         })
+        .map(|s| s.session_id)
+        .collect()
 }
 
 /// The daemon's `Pending` sessions, in queue order: what its next work request dispatches from.
@@ -760,6 +771,38 @@ mod tests {
         .collect();
 
         assert_eq!(stalled, vec![silent.session_id]);
+    }
+
+    /// Deleting a daemon that stopped checking in reaps the sessions it was handed, which is what
+    /// refused the delete. Another daemon's running session stays.
+    #[test]
+    fn reaping_an_absent_daemons_dispatched_sessions_clears_what_refused_its_delete() {
+        let mut maps = Maps::default();
+        let absent = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let running = maps.start(absent, DiscoveryPhase::Scanning);
+        maps.start(absent, DiscoveryPhase::Queued);
+        let elsewhere = maps.start(other, DiscoveryPhase::Scanning);
+
+        let dispatched =
+            dispatched_sessions_for_daemon(&maps.sessions, &maps.daemon_sessions, absent);
+        assert_eq!(dispatched, vec![running.session_id]);
+        let ended: Vec<_> = dispatched
+            .into_iter()
+            .map(|id| (id, DiscoveryTerminalReason::DaemonOffline))
+            .collect();
+        reap(
+            &mut maps.borrow(),
+            &ended,
+            crate::server::shared::clock::now(),
+        );
+
+        assert!(!daemon_has_dispatched_session(
+            &maps.sessions,
+            &maps.daemon_sessions,
+            absent
+        ));
+        assert!(maps.sessions.contains_key(&elsewhere.session_id));
     }
 
     #[test]
