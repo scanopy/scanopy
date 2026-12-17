@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AlertTriangle, CheckCircle2, ExternalLink } from '@lucide/svelte';
+	import { AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
@@ -29,7 +29,9 @@
 		settings_serverSetup_verifyTitle,
 		settings_serverSetup_verifyTroubleTitle,
 		settings_serverSetup_waitingDesc,
-		settings_serverSetup_waitingTitle
+		settings_serverSetup_waitingTitle,
+		common_troubleshoot,
+		installWait_terminalHint
 	} from '#lib/paraglide/messages.js';
 
 	/**
@@ -45,7 +47,8 @@
 		publicUrl: string | null;
 		/** The latest stage the server this setup saved reported. */
 		report: Server['install_report'];
-		onTimeout: () => void;
+		/** Ends the wait: when it runs out, or with `troubleshoot` when the user asks to troubleshoot. */
+		onTimeout: (reason?: 'troubleshoot') => void;
 	}
 
 	let { verifyResult, status, method, os, publicUrl, report, onTimeout }: Props = $props();
@@ -127,17 +130,30 @@
 		code={verifyCommand(os)}
 	/>
 {:else if status !== 'idle'}
-	<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} {report} {onTimeout}>
+	<ConnectionWait
+		{status}
+		durationMs={SERVER_CONNECTION_WAIT_MS}
+		{report}
+		onTimeout={() => onTimeout()}
+	>
 		{#snippet waiting()}
+			<Loader2 class="h-10 w-10 animate-spin text-secondary" />
 			<div>
 				<h3 class="text-base font-semibold text-primary">
 					{settings_serverSetup_waitingTitle()}
 				</h3>
 				<p class="mt-1 text-sm text-secondary">{settings_serverSetup_waitingDesc()}</p>
+				<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
 			</div>
+			<button type="button" class="btn-secondary text-sm" onclick={() => onTimeout('troubleshoot')}>
+				{common_troubleshoot()}
+			</button>
+			<!-- Install reports paused until the Terms of Service update that allows install reports.
+			     With them back, restore the stages in place of the spinner and terminal hint.
 			<div class="w-full max-w-xs text-left">
 				<InstallStages target="server" {report} />
 			</div>
+			-->
 		{/snippet}
 		{#snippet connected()}
 			<CheckCircle2 class="h-10 w-10 text-green-400" />

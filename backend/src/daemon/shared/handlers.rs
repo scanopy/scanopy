@@ -1,6 +1,6 @@
+// Install reports paused: `DAEMON_INSTALL_REPORT_PATH` comes back with the route.
 use crate::installer::report::{
-    DAEMON_INSTALL_REPORT_FILE, DAEMON_INSTALL_REPORT_PATH, InstallOutcome, InstallReportRequest,
-    InstallStage,
+    DAEMON_INSTALL_REPORT_FILE, InstallOutcome, InstallReportRequest, InstallStage,
 };
 use crate::server::shared::types::api::ApiError;
 use crate::{
@@ -56,7 +56,9 @@ pub fn create_router(state: Arc<DaemonAppState>, mode: DaemonMode) -> Router<Arc
     let authenticated_routes = Router::new()
         .route("/api/status", get(get_status))
         .route("/api/first-contact", post(handle_first_contact))
-        .route(DAEMON_INSTALL_REPORT_PATH, get(get_install_report))
+        // Install reports paused until the Terms of Service update that allows install reports.
+        // The daemon still flips its local file on first contact, which the installer reads.
+        // .route(DAEMON_INSTALL_REPORT_PATH, get(get_install_report))
         .route("/api/poll", get(get_discovery_poll))
         .route(
             "/api/discovery/entities-created",
@@ -309,6 +311,8 @@ async fn receive_created_entities(
 
 /// The install report the installer left in this daemon's config folder, for the server to
 /// collect on its poll. Only a ServerPoll install leaves one.
+// Install reports paused: unrouted until the route above comes back.
+#[allow(dead_code)]
 async fn get_install_report(
     State(state): State<Arc<DaemonAppState>>,
 ) -> ApiResult<Json<ApiResponse<InstallReportRequest>>> {

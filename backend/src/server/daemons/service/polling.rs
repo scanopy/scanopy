@@ -70,6 +70,8 @@ impl DaemonService {
     /// Collect the install report a never-connected daemon's port offers, from the installer
     /// holding the port or from the daemon after it. Best effort, once per poll: an install that
     /// hasn't started, or a daemon too old to have the path, answers with an error.
+    // Install reports paused: unused until first contact calls it again.
+    #[allow(dead_code)]
     async fn collect_install_report(&self, daemon: &Daemon, api_key: &str) {
         let Ok(request) = self
             .get_from_daemon_once::<InstallReportRequest>(
@@ -337,7 +339,9 @@ impl DaemonService {
         let status = if is_first_contact {
             // A daemon that has never connected is being installed: its port offers the
             // install's report, from the installer while it holds the port or the daemon after.
-            self.collect_install_report(daemon, &api_key).await;
+            //
+            // Install reports paused until the Terms of Service update that allows install
+            // reports. To bring them back, call `self.collect_install_report(daemon, &api_key)`.
             // Send first contact to assign daemon its server-side ID
             // This must succeed before we can proceed - without the correct ID,
             // discovery updates from the daemon won't be recognized by the server

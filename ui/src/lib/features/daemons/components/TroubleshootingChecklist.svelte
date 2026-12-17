@@ -85,6 +85,8 @@
 		daemonId?: string | null;
 		/** `reach` shows only whether the daemon can reach the server: the install established the rest. */
 		scope?: ConnectionChecklist;
+		/** The install wizard's checklist: its first row points at the install's terminal. */
+		install?: { diagnose: string | null };
 	}
 
 	let {
@@ -101,7 +103,8 @@
 		onReviewCommands,
 		onEnableSelfSigned,
 		daemonId = null,
-		scope = 'all'
+		scope = 'all',
+		install
 	}: Props = $props();
 
 	let reportingBug = $state(false);
@@ -185,7 +188,7 @@
 	});
 </script>
 
-<TroubleshootingPanel onReportBug={() => (reportingBug = true)}>
+<TroubleshootingPanel onReportBug={() => (reportingBug = true)} {install}>
 	{#if isServerPoll}
 		<ChecklistItem
 			label={daemons_troubleshoot_isListening()}

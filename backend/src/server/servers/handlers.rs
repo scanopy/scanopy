@@ -10,7 +10,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::installer::report::InstallReportRequest;
-use crate::server::auth::middleware::auth::AuthenticatedEntity;
+// Install reports paused: `AuthenticatedEntity` comes back with `report_server_install`'s store.
+// use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
@@ -488,11 +489,12 @@ pub struct ServerInstallReportRequest {
     tags = [api_tags::INTERNAL],
     request_body = ServerInstallReportRequest,
     responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
+        (status = 200, description = "Accepted. Not stored while install reports are paused", body = EmptyApiResponse),
         (status = 400, description = "A failure reported against a stage it doesn't stop", body = ApiErrorResponse),
         (status = 401, description = "No license key", body = ApiErrorResponse),
         (status = 403, description = "Key was regenerated, or the plan has no license key", body = ApiErrorResponse),
-        (status = 404, description = "No server with that instance id", body = ApiErrorResponse),
+        // Install reports paused: comes back with the store.
+        // (status = 404, description = "No server with that instance id", body = ApiErrorResponse),
         (status = 429, description = "Too many requests for this organization", body = ApiErrorResponse),
     )
 )]
@@ -505,35 +507,39 @@ pub async fn report_server_install(
         .report
         .into_report()
         .ok_or_else(|| ApiError::bad_request("The failure doesn't stop the reported stage"))?;
-    let organization_id = licensed.organization.id;
-    let servers = &state.services.server_service;
-    let not_found = || {
-        ApiError::not_found("No server set up in Scanopy Cloud matches this install".to_string())
-    };
-    match (licensed.key_type, request.instance_id) {
-        (LicenseKeyType::Online, Some(instance_id)) => {
-            servers
-                .record_install_report(
-                    organization_id,
-                    instance_id,
-                    report,
-                    AuthenticatedEntity::System,
-                )
-                .await?
-                .ok_or_else(not_found)?;
-        }
-        // An online install that hasn't named itself reports on its class's installing server. An
-        // air-gapped key can't be revoked, so it reports on its own setup's server and names no
-        // other; that server never checks in, so it has no instance id and is found by its setup.
-        (key_type, _) => {
-            let server = servers
-                .installing(organization_id, key_type, request.non_production)
-                .await?
-                .ok_or_else(not_found)?;
-            servers
-                .record_install_report_on(server, report, AuthenticatedEntity::System)
-                .await?;
-        }
-    }
+    // Install reports paused until the Terms of Service update that allows install reports. An
+    // older installer that still sends one gets a success once its key checks out, and nothing is
+    // stored. To bring them back, restore the block below.
+    let _ = (state, licensed, report);
+    // let organization_id = licensed.organization.id;
+    // let servers = &state.services.server_service;
+    // let not_found = || {
+    //     ApiError::not_found("No server set up in Scanopy Cloud matches this install".to_string())
+    // };
+    // match (licensed.key_type, request.instance_id) {
+    //     (LicenseKeyType::Online, Some(instance_id)) => {
+    //         servers
+    //             .record_install_report(
+    //                 organization_id,
+    //                 instance_id,
+    //                 report,
+    //                 AuthenticatedEntity::System,
+    //             )
+    //             .await?
+    //             .ok_or_else(not_found)?;
+    //     }
+    //     // An online install that hasn't named itself reports on its class's installing server. An
+    //     // air-gapped key can't be revoked, so it reports on its own setup's server and names no
+    //     // other; that server never checks in, so it has no instance id and is found by its setup.
+    //     (key_type, _) => {
+    //         let server = servers
+    //             .installing(organization_id, key_type, request.non_production)
+    //             .await?
+    //             .ok_or_else(not_found)?;
+    //         servers
+    //             .record_install_report_on(server, report, AuthenticatedEntity::System)
+    //             .await?;
+    //     }
+    // }
     Ok(Json(ApiResponse::success(())))
 }

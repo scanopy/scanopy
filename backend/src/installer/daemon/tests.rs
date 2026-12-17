@@ -547,3 +547,37 @@ fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
     let other = install_selector("edge-02".to_string(), &installed, Some(integrated));
     assert_eq!(other, "edge-02");
 }
+
+/// Install reports are paused: neither a DaemonPoll command (which names its server) nor a
+/// ServerPoll one (which offers its reports on the daemon's port) gets anything to report through.
+#[test]
+fn no_install_command_reports_progress_while_reports_are_paused() {
+    use crate::daemon::shared::config::InstallArgs;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        args: InstallArgs,
+    }
+    let daemon_poll = [
+        "scanopy-daemon",
+        "--server-url",
+        "https://scanopy.example.com",
+        "--daemon-api-key",
+        "key",
+    ];
+    let server_poll = [
+        "scanopy-daemon",
+        "--mode",
+        "server_poll",
+        "--daemon-port",
+        "60073",
+        "--daemon-api-key",
+        "key",
+    ];
+    for line in [&daemon_poll[..], &server_poll[..]] {
+        let args = Cli::try_parse_from(line).unwrap().args;
+        assert!(install::DaemonInstall::new(args, None).reporter().is_none());
+    }
+}

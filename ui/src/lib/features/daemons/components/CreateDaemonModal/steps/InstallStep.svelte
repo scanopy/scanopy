@@ -73,7 +73,9 @@
 		daemons_troubleshoot_healthUnreachableDesc,
 		daemons_copiedFolder_copyStep,
 		daemons_copiedFolder_installDescription,
-		daemons_copiedFolder_installLabel
+		daemons_copiedFolder_installLabel,
+		common_troubleshoot,
+		installWait_terminalHint
 	} from '#lib/paraglide/messages.js';
 
 	type LinuxMethod = 'binary' | 'docker';
@@ -109,7 +111,8 @@
 		/** Whether the connection wait runs. ServerPoll holds it until the server reaches the daemon. */
 		waitProgressing?: boolean;
 		onStartWaitingTimeout?: () => void;
-		onProgressComplete?: () => void;
+		/** Ends the wait: when it runs out, or with `troubleshoot` when the user asks to troubleshoot. */
+		onProgressComplete?: (reason?: 'troubleshoot') => void;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		onCopied?: () => void;
@@ -305,6 +308,15 @@
 		onCopied?.();
 	}
 
+	// The `scanopy` CLI saves the host's logs for a bug report. Only an online install that isn't
+	// Docker puts the CLI on the host: Docker runs the daemon image, and an install from the
+	// server's bundle runs the daemon binary itself.
+	let diagnoseCommand = $derived(
+		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
+			? 'scanopy daemon diagnose'
+			: null
+	);
+
 	// Show waiting UI when connection status is not idle
 	let showWaitingUI = $derived(connectionStatus !== 'idle');
 </script>
@@ -315,7 +327,7 @@
 			report={installReport}
 			status={connectionStatus}
 			progressing={waitProgressing}
-			onTimeout={onProgressComplete}
+			onTimeout={() => onProgressComplete?.()}
 		>
 			{#snippet waiting()}
 				{#if isServerPoll && (isCheckingHealth || healthResult)}
@@ -355,6 +367,7 @@
 						</button>
 					{/if}
 				{:else}
+					<Loader2 class="h-10 w-10 animate-spin text-secondary" />
 					<div>
 						<h3 class="text-base font-semibold text-primary">
 							{isServerPoll
@@ -366,11 +379,22 @@
 								? daemons_troubleshoot_waitingDescServerPoll()
 								: daemons_troubleshoot_waitingDesc()}
 						</p>
+						<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
 					</div>
+					<button
+						type="button"
+						class="btn-secondary text-sm"
+						onclick={() => onProgressComplete?.('troubleshoot')}
+					>
+						{common_troubleshoot()}
+					</button>
 				{/if}
+				<!-- Install reports paused until the Terms of Service update that allows install reports.
+				     With them back, restore the stages in place of the spinner and terminal hint above.
 				<div class="w-full max-w-xs text-left">
 					<InstallStages target="daemon" report={installReport} />
 				</div>
+				-->
 			{/snippet}
 			{#snippet connected()}
 				<CheckCircle2 class="h-10 w-10 text-green-400" />
@@ -451,6 +475,7 @@
 				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
 						scope={connectionChecklist(installReport)}
+						install={{ diagnose: diagnoseCommand }}
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}
 						{daemonUrl}

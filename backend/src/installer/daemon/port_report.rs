@@ -113,9 +113,13 @@ impl PortReport {
             shared.released = true;
             shared.latest
         };
-        if let Some(report) = latest {
-            self.write_file(report);
-        }
+        // With install reports paused nothing reports, so there is no latest report. The file is
+        // still left, as Connect running: the daemon flips it to reached when the server first
+        // reaches it, and the install's Connect step reads that on this host.
+        self.write_file(latest.unwrap_or(InstallReportRequest {
+            stage: InstallStage::Connect,
+            outcome: InstallOutcome::Running,
+        }));
     }
 
     /// After a failure the installer still holds the port: keep answering until the server has
