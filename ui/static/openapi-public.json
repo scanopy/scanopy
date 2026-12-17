@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-17T17:17:17.249448Z",
+              "created_at": "2026-12-17T18:00:07.192777Z",
               "first_discovery_id": null,
-              "id": "d30edcf3-8da2-4352-be85-0bf9c268645e",
+              "id": "86c7d728-cacd-4dcc-89fc-361ca74471ba",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-17T17:17:17.249448Z",
+              "last_seen_at": "2026-12-17T18:00:07.192777Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-17T17:17:17.249448Z",
-              "valid_from": "2026-12-17T17:17:17.249448Z",
+              "updated_at": "2026-12-17T18:00:07.192777Z",
+              "valid_from": "2026-12-17T18:00:07.192777Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-17T17:17:17.214041Z",
+                      "created_at": "2026-12-17T18:00:07.158230Z",
                       "first_discovery_id": null,
-                      "id": "43122a0d-7880-481a-9a9f-d3450e9d8de6",
+                      "id": "b254c8ad-90f2-49f7-90f0-c999f65415f6",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-17T17:17:17.214041Z",
+                      "last_seen_at": "2026-12-17T18:00:07.158230Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-17T17:17:17.214041Z",
-                      "valid_from": "2026-12-17T17:17:17.214041Z",
+                      "updated_at": "2026-12-17T18:00:07.158230Z",
+                      "valid_from": "2026-12-17T18:00:07.158230Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Lubelogger",
+                  "service_definition": "Grafana",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-17T17:17:17.242648Z",
+                  "created_at": "2026-12-17T18:00:07.186071Z",
                   "first_discovery_id": null,
-                  "id": "d156d6e6-ffe9-4834-bc68-eee291bceebd",
+                  "id": "bc96680a-ea9b-492c-be2e-d3f8db7a1c1e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-17T17:17:17.242648Z",
+                  "last_seen_at": "2026-12-17T18:00:07.186071Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-17T17:17:17.242648Z",
-                  "valid_from": "2026-12-17T17:17:17.242648Z",
+                  "updated_at": "2026-12-17T18:00:07.186071Z",
+                  "valid_from": "2026-12-17T18:00:07.186071Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lubelogger",
+              "service_definition": "Grafana",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-17T17:17:17.210903Z",
+                        "created_at": "2026-12-17T18:00:07.155206Z",
                         "first_discovery_id": null,
-                        "id": "92519bf2-946a-48a0-a520-e55b79d21987",
+                        "id": "8642b99d-0e91-4835-9f7d-dc09072a8373",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-17T17:17:17.210903Z",
+                        "last_seen_at": "2026-12-17T18:00:07.155206Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-17T17:17:17.210903Z",
-                        "valid_from": "2026-12-17T17:17:17.210903Z",
+                        "updated_at": "2026-12-17T18:00:07.155206Z",
+                        "valid_from": "2026-12-17T18:00:07.155206Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Lubelogger",
+                    "service_definition": "Grafana",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-17T17:17:17.214746Z",
+          "created_at": "2026-12-17T18:00:07.158923Z",
           "first_discovery_id": null,
-          "id": "c637f523-3263-4e38-8aba-8cc4c35c93c2",
+          "id": "a24d787e-70c6-423c-b216-516f0b6c7e12",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-17T17:17:17.214746Z",
+          "last_seen_at": "2026-12-17T18:00:07.158923Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-17T17:17:17.214746Z",
-          "valid_from": "2026-12-17T17:17:17.214746Z",
+          "updated_at": "2026-12-17T18:00:07.158923Z",
+          "valid_from": "2026-12-17T18:00:07.158923Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lubelogger",
+              "service_definition": "Grafana",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35914,19 +35914,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-17T17:17:17.213176Z",
+                  "created_at": "2026-12-17T18:00:07.157401Z",
                   "first_discovery_id": null,
-                  "id": "15ba15ad-ab65-41e7-a572-328bd588bb3e",
+                  "id": "e9486b9e-eeda-4305-a42c-a2adcd2d83a1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-17T17:17:17.213176Z",
+                  "last_seen_at": "2026-12-17T18:00:07.157401Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-17T17:17:17.213176Z",
-                  "valid_from": "2026-12-17T17:17:17.213176Z",
+                  "updated_at": "2026-12-17T18:00:07.157401Z",
+                  "valid_from": "2026-12-17T18:00:07.157401Z",
                   "valid_to": null
                 }
               ],
@@ -35939,7 +35939,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lubelogger",
+              "service_definition": "Grafana",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43469,19 +43469,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-17T17:17:17.191838Z",
+                        "created_at": "2026-12-17T18:00:07.136535Z",
                         "first_discovery_id": null,
-                        "id": "025bf4a8-a11f-489f-abf9-057ba987b0e6",
+                        "id": "697ef0dc-19bb-464a-beb4-0bad7bc2d8da",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-17T17:17:17.191838Z",
+                        "last_seen_at": "2026-12-17T18:00:07.136535Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-17T17:17:17.191838Z",
-                        "valid_from": "2026-12-17T17:17:17.191838Z",
+                        "updated_at": "2026-12-17T18:00:07.136535Z",
+                        "valid_from": "2026-12-17T18:00:07.136535Z",
                         "valid_to": null
                       }
                     ],
@@ -43494,7 +43494,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Lubelogger",
+                    "service_definition": "Grafana",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43831,19 +43831,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-17T17:17:17.241743Z",
+                    "created_at": "2026-12-17T18:00:07.185182Z",
                     "first_discovery_id": null,
-                    "id": "b7159e3a-114c-47ea-865f-d18962acd887",
+                    "id": "bb9db0b5-7171-4289-bcf4-3312be2fda93",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-17T17:17:17.241743Z",
+                    "last_seen_at": "2026-12-17T18:00:07.185182Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-17T17:17:17.241743Z",
-                    "valid_from": "2026-12-17T17:17:17.241743Z",
+                    "updated_at": "2026-12-17T18:00:07.185182Z",
+                    "valid_from": "2026-12-17T18:00:07.185182Z",
                     "valid_to": null
                   }
                 ],
@@ -43856,7 +43856,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Lubelogger",
+                "service_definition": "Grafana",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47209,19 +47209,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-17T17:17:17.214475Z",
+              "created_at": "2026-12-17T18:00:07.158651Z",
               "first_discovery_id": null,
-              "id": "49264bef-83f6-46ae-ac2d-b6e222be413e",
+              "id": "5d0bd3b7-706c-4924-8759-9bca71a4f945",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-17T17:17:17.214475Z",
+              "last_seen_at": "2026-12-17T18:00:07.158651Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-17T17:17:17.214475Z",
-              "valid_from": "2026-12-17T17:17:17.214475Z",
+              "updated_at": "2026-12-17T18:00:07.158651Z",
+              "valid_from": "2026-12-17T18:00:07.158651Z",
               "valid_to": null
             }
           ],
@@ -47234,7 +47234,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Lubelogger",
+          "service_definition": "Grafana",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50371,7 +50371,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "471a9dbf-608d-4283-82ca-51769a3821ea",
+                  "id": "3c23235d-9640-487c-88be-a2c9ab4237a6",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50381,23 +50381,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "adb57ad1-59de-4ab3-a364-560ca32f56f0",
+                  "id": "adacd267-e577-409e-8b74-7e145e86cde5",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "2f750356-9a13-4b64-b341-a30077cfb7d8",
+                  "id": "bd6837ef-38b2-4e24-a3e2-4d141427f873",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "cc018aca-8321-4fea-9b32-2df5f267edd4",
+                  "id": "641642b5-1698-40b5-a99b-94dc96200360",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "adb57ad1-59de-4ab3-a364-560ca32f56f0",
+                  "id": "adacd267-e577-409e-8b74-7e145e86cde5",
                   "rule": "ByHost"
                 }
               ]
@@ -50427,19 +50427,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "9df92da4-d116-4c4a-80a3-946ec2d50b0b",
+                "id": "277a199b-b72c-4541-9f0b-54a7a25f0284",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "58d24923-b71a-4782-9190-b2d3ffe7004d",
+                "id": "05e103de-ab22-433c-b65c-af8b609bf198",
                 "rule": "ByVLAN"
               },
               {
-                "id": "7c417e6a-8196-43cd-85fc-9302261b6731",
+                "id": "25d7be31-0b39-4cbb-8247-e59ba77d93bc",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "35f53d51-6b73-47a0-a0a4-a15cbdc9305f",
+                "id": "6c66a8f1-5642-4458-a56d-92e0f9d10165",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50460,7 +50460,7 @@
                 }
               },
               {
-                "id": "95db052b-27f2-4ec0-b4eb-ce0cfce8e4a1",
+                "id": "8922a36b-d966-4699-a027-134b415e8e75",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50469,19 +50469,19 @@
                 }
               },
               {
-                "id": "ea522178-d6ae-424d-82ea-60632eb5b3cc",
+                "id": "81240679-ba6c-4bfb-a8ee-257f768eb026",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ecb3efe8-6b01-463c-8def-39af12a98418",
+                "id": "117a5a0a-7acb-4d4f-83a4-8d2b9c2b30a8",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "44990264-5e80-4339-8f7b-b61479c08811",
+                "id": "67725132-4f8a-4473-829d-f2407fa99798",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e9fa2dea-d186-4bf7-8aa2-d9b8f67e4f0d",
+                "id": "f66db483-40e1-466f-8c5e-3dd5aa26e7f9",
                 "rule": "ByStack"
               }
             ]
