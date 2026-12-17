@@ -199,6 +199,9 @@ pub enum AuthOperation {
         /// The first site requested at signup. `None` for a self-hosted license buyer.
         #[serde(default)]
         site: Option<PendingSiteSetup>,
+        /// Where the signup first came from. `None` when the browser didn't know.
+        #[serde(default)]
+        first_touch: Option<crate::server::auth::r#impl::base::FirstTouch>,
     },
 
     // Api Key Auth

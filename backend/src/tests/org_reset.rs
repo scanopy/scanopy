@@ -160,6 +160,7 @@ async fn sign_up(state: &AppState, site: Option<PendingSiteSetup>) -> Uuid {
                 site,
                 use_case: UseCase::InternalIt,
                 answers: Default::default(),
+                first_touch: None,
             }),
             permissions: None,
             site_assignments: Vec::new(),

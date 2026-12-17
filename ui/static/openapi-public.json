@@ -34223,6 +34223,62 @@
           }
         }
       },
+      "FirstTouch": {
+        "type": "object",
+        "description": "The visit that first brought a signup to scanopy.net: the campaign tags on the link it\narrived from, the referring site's host, the page it landed on and when. The website and the\napp collect it, so every value is untrusted browser input until [`Self::sanitized`] runs.",
+        "properties": {
+          "campaign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_campaign` of the first visit."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_content` of the first visit."
+          },
+          "first_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the first visit happened. A value that doesn't parse reads as absent."
+          },
+          "landing_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the first page visited."
+          },
+          "medium": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_medium` of the first visit."
+          },
+          "referrer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Host of the site that referred the first visit."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_source` of the first visit."
+          }
+        }
+      },
       "ForgotPasswordRequest": {
         "type": "object",
         "required": [
@@ -47739,6 +47795,17 @@
           "organization_name"
         ],
         "properties": {
+          "first_touch": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirstTouch",
+                "description": "The visit that first brought the signup to scanopy.net, if the browser knows it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "organization_name": {
             "type": "string",
             "description": "Name for the organization created during setup."

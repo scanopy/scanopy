@@ -12597,6 +12597,30 @@ export interface components {
             /** @description Stripe SetupIntent to attach as the organization's payment method. */
             setup_intent_id: string;
         };
+        /**
+         * @description The visit that first brought a signup to scanopy.net: the campaign tags on the link it
+         *     arrived from, the referring site's host, the page it landed on and when. The website and the
+         *     app collect it, so every value is untrusted browser input until [`Self::sanitized`] runs.
+         */
+        FirstTouch: {
+            /** @description `utm_campaign` of the first visit. */
+            campaign?: string | null;
+            /** @description `utm_content` of the first visit. */
+            content?: string | null;
+            /**
+             * Format: date-time
+             * @description When the first visit happened. A value that doesn't parse reads as absent.
+             */
+            first_seen_at?: string | null;
+            /** @description Path of the first page visited. */
+            landing_path?: string | null;
+            /** @description `utm_medium` of the first visit. */
+            medium?: string | null;
+            /** @description Host of the site that referred the first visit. */
+            referrer?: string | null;
+            /** @description `utm_source` of the first visit. */
+            source?: string | null;
+        };
         ForgotPasswordRequest: {
             /**
              * Format: email
@@ -18338,6 +18362,7 @@ export interface components {
         };
         /** @description Setup request for pre-registration org/site configuration */
         SetupRequest: {
+            first_touch?: components["schemas"]["FirstTouch"] | null;
             /** @description Name for the organization created during setup. */
             organization_name: string;
             site?: components["schemas"]["SiteSetup"] | null;

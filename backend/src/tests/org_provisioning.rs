@@ -47,6 +47,7 @@ async fn sign_up(state: &AppState, email: &str) -> anyhow::Result<Uuid> {
                 }),
                 use_case: UseCase::InternalIt,
                 answers: Default::default(),
+                first_touch: None,
             }),
             permissions: None,
             site_assignments: Vec::new(),

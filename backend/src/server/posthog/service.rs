@@ -44,8 +44,19 @@ impl PosthogService {
         &self,
         event: &Event<Op>,
     ) -> Option<(String, anyhow::Result<()>)> {
+        self.capture_event_with(event, &NoExtra {}).await
+    }
+
+    /// [`Self::capture_event`] with `extra` as further top-level properties, beside the ones
+    /// every event carries. For a value consumers read at the top level rather than under
+    /// `metadata`, or a `$set_once` for the person.
+    pub async fn capture_event_with<Op: Operation>(
+        &self,
+        event: &Event<Op>,
+        extra: &impl TelemetrySafe,
+    ) -> Option<(String, anyhow::Result<()>)> {
         let properties = self.event_properties(event).await;
-        self.capture_as(&event.name(), event.attribution(), &properties)
+        self.capture_as_with(&event.name(), event.attribution(), &properties, extra)
             .await
     }
 
@@ -68,11 +79,23 @@ impl PosthogService {
         attribution: Attribution,
         properties: &EventProperties<M>,
     ) -> Option<(String, anyhow::Result<()>)> {
+        self.capture_as_with(name, attribution, properties, &NoExtra {})
+            .await
+    }
+
+    /// [`Self::capture_as`] with `extra` as further top-level properties.
+    async fn capture_as_with<M: TelemetrySafe>(
+        &self,
+        name: &str,
+        attribution: Attribution,
+        properties: &EventProperties<M>,
+        extra: &impl TelemetrySafe,
+    ) -> Option<(String, anyhow::Result<()>)> {
         let Some(distinct_id) = distinct_id(attribution, &properties.actor) else {
             tracing::debug!(event = name, "Skipping PostHog event — cannot attribute");
             return None;
         };
-        let result = self.capture(name, &distinct_id, properties).await;
+        let result = self.capture(name, &distinct_id, properties, extra).await;
         Some((distinct_id, result))
     }
 
@@ -102,8 +125,10 @@ impl PosthogService {
         name: &str,
         distinct_id: &str,
         properties: &EventProperties<M>,
+        extra: &impl TelemetrySafe,
     ) -> anyhow::Result<()> {
         let event = to_posthog_event(name, distinct_id, properties)
+            .and_then(|mut event| insert_properties(&mut event, extra).map(|()| event))
             .map_err(|e| anyhow::anyhow!("PostHog capture {name}: {e}"))?;
 
         self.send(event)
@@ -179,6 +204,10 @@ impl SubscriberFailureReporter for PosthogService {
 /// every user at the datacenter. posthog-rs 0.4's `ClientOptionsBuilder::disable_geoip` can't be
 /// used: `build()` skips the endpoint setup that reads `host`, so events would go to the default
 /// host.
+/// No top-level properties beyond the ones every event carries.
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
+struct NoExtra {}
+
 /// Where events go.
 enum Delivery {
     Send(posthog_rs::Client),

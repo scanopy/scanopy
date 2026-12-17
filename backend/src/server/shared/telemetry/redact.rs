@@ -136,13 +136,13 @@ fn classify(token: &str) -> Option<&'static str> {
     None
 }
 
-fn is_email(token: &str) -> bool {
+pub(crate) fn is_email(token: &str) -> bool {
     email_address::EmailAddress::from_str(token).is_ok()
 }
 
 /// An address, a CIDR (`10.0.0.0/8`), a zoned IPv6 (`fe80::1%eth0`), or an address with a port
 /// (`10.0.0.1:161`, `[fe80::1]:22`).
-fn is_ip(token: &str) -> bool {
+pub(crate) fn is_ip(token: &str) -> bool {
     let token = token.trim_start_matches('[').trim_end_matches(']');
     let address = token
         .split_once('%')

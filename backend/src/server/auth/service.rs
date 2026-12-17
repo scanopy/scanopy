@@ -271,6 +271,8 @@ impl AuthService {
                 org_name,
                 ref site,
                 answers,
+                // Sent with `OrgCreated` below, not stored on the org.
+                first_touch: _,
             }) => {
                 // Self-hosted org count is capped by the license's plan (the
                 // last one granted, while locked) through its
@@ -425,6 +427,7 @@ impl AuthService {
             use_case,
             site,
             answers,
+            first_touch,
         }) = provision_org
         {
             let authentication: AuthenticatedEntity = user.clone().into();
@@ -445,6 +448,7 @@ impl AuthService {
                         intents: answers.intents,
                         intent_other: answers.intent_other.into(),
                         site,
+                        first_touch,
                     },
                     authentication,
                 ))

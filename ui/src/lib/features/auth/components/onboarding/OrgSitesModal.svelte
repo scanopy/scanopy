@@ -20,6 +20,7 @@
 		sites_planningHelpLinkText
 	} from '#lib/paraglide/messages.js';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import { resolveFirstTouch } from '#lib/shared/utils/first-touch.ts';
 
 	interface Props {
 		isOpen?: boolean;
@@ -65,7 +66,8 @@
 
 			const formData: SetupRequest = {
 				organization_name: (formValues.organizationName as string).trim(),
-				site
+				site,
+				first_touch: resolveFirstTouch()
 			};
 
 			// Update store with final values
