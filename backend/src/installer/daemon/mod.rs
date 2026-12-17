@@ -378,9 +378,11 @@ fn choose_ambiguous_target(installed: &[Installed], interactive: bool) -> Result
 /// `sc stop` is asynchronous. Windows refuses to delete an image while a process still runs it, so
 /// removing the binary immediately after can fail purely on timing — a race that would otherwise
 /// fail the whole uninstall. Retry briefly rather than reporting a failure the user can fix by
-/// running the same command again a second later. A file that is already gone is a success.
-fn remove_file_when_released(path: &Path) -> std::io::Result<()> {
-    const ATTEMPTS: u32 = 10;
+/// running the same command again a second later. A file that is already gone is a success. Up to 10
+/// seconds: a server, with its database pool and listeners to close, takes longer to exit than a
+/// daemon.
+pub(crate) fn remove_file_when_released(path: &Path) -> std::io::Result<()> {
+    const ATTEMPTS: u32 = 50;
     for attempt in 0..ATTEMPTS {
         match std::fs::remove_file(path) {
             Ok(()) => return Ok(()),

@@ -12,7 +12,9 @@ use anyhow::{Context, Result};
 use clap::Args;
 
 use crate::installer::daemon::integrated_daemon;
-use crate::installer::daemon::uninstall::{remove_matching, report_disposition};
+use crate::installer::daemon::uninstall::{
+    remove_matching, remove_shared_binary, report_disposition,
+};
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 
@@ -74,6 +76,9 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
             tally.found = true;
             tally.removed = true;
         }
+        let (removed, found) = remove_shared_binary(args.purge)?;
+        tally.removed |= removed;
+        tally.found |= found;
     }
     remove_compose(&mut tally, args.purge)?;
     if cfg!(windows) {
@@ -307,7 +312,7 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
     if let Some(program_files) = std::env::var_os("ProgramFiles") {
         let exe = Path::new(&program_files).join("Scanopy").join(SERVICE_EXE);
         if exe.exists() {
-            std::fs::remove_file(&exe)
+            crate::installer::daemon::remove_file_when_released(&exe)
                 .with_context(|| format!("Failed to delete {}", exe.display()))?;
             tally.removed(&format!("Program at {}", exe.display()));
         }
