@@ -10,11 +10,11 @@ export type ConnectionStatus = 'idle' | 'waiting' | 'connected' | 'trouble';
 
 /**
  * How long `waiting` lasts before it becomes `trouble`. Install reports are paused until the Terms
- * of Service update that allows them, so the first connection is the only signal: the wait covers
- * the daemon install's own two-minute wait to connect, plus about a minute to install. With
- * reports back, this returns to 45 seconds, since a reporting install ends the wait itself.
+ * of Service update that allows them, so the first connection is the only signal: the wait matches
+ * the daemon install's own two-minute wait to connect, so the checklist opens when the CLI gives
+ * up. With reports back, this returns to 45 seconds, since a reporting install ends the wait itself.
  */
-export const CONNECTION_WAIT_MS = 3 * 60_000;
+export const CONNECTION_WAIT_MS = 2 * 60_000;
 
 /** How often a waiting flow polls for the arrival. */
 export const CONNECTION_POLL_MS = 5_000;
