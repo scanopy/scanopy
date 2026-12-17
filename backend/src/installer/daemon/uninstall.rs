@@ -51,13 +51,33 @@ pub(super) async fn run_uninstall(args: UninstallArgs) -> Result<()> {
         return Ok(());
     }
 
-    // The binary is shared by every daemon on the host, so it can only go once nothing is left to
-    // run it. Kept by default in any case; deleted only under --purge.
+    let (removed, found) = remove_shared_binary(args.purge)?;
+    removed_anything |= removed;
+    found_anything |= found;
+
+    if removed_anything {
+        println!("Scanopy daemon uninstalled.");
+    } else if found_anything {
+        println!("Nothing removed — re-run with --purge to delete the kept file(s).");
+    } else {
+        println!("Nothing to remove — no Scanopy daemon install found.");
+    }
+    Ok(())
+}
+
+/// Remove the daemon binary under `purge` once no daemon is left to run it, and report it either
+/// way. Returns `(removed, found)` like [`remove_slot`].
+///
+/// The binary is shared by every daemon on the host, so it can only go once nothing is left to
+/// run it. Kept by default in any case; deleted only under --purge.
+pub(crate) fn remove_shared_binary(purge: bool) -> Result<(bool, bool)> {
+    let mut removed_anything = false;
+    let mut found_anything = false;
     let bin_path = platform::default_bin_dir().join(BINARY_FILE_NAME);
     if bin_path.exists() {
         found_anything = true;
         let remaining = installed_daemons();
-        if args.purge && remaining.is_empty() {
+        if purge && remaining.is_empty() {
             let mut self_retired = None;
             match remove_file_when_released(&bin_path) {
                 Ok(()) => {
@@ -94,7 +114,7 @@ pub(super) async fn run_uninstall(args: UninstallArgs) -> Result<()> {
                     );
                 }
             }
-        } else if args.purge {
+        } else if purge {
             println!(
                 "Binary at {}: Kept ({} other daemon(s) still installed)",
                 bin_path.display(),
@@ -104,15 +124,7 @@ pub(super) async fn run_uninstall(args: UninstallArgs) -> Result<()> {
             report_disposition(&format!("Binary at {}", bin_path.display()), false);
         }
     }
-
-    if removed_anything {
-        println!("Scanopy daemon uninstalled.");
-    } else if found_anything {
-        println!("Nothing removed — re-run with --purge to delete the kept file(s).");
-    } else {
-        println!("Nothing to remove — no Scanopy daemon install found.");
-    }
-    Ok(())
+    Ok((removed_anything, found_anything))
 }
 
 /// Which slots an `uninstall` invocation should remove.
