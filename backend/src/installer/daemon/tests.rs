@@ -511,3 +511,39 @@ fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
     let found = integrated_daemon_among(with_daemon, vec![on_port("scanopy-daemon", None)]);
     assert!(found.is_some());
 }
+
+/// A re-run of the server install passes `--instance scanopy-integrated-daemon`, which the
+/// integrated daemon no longer matches once the server has renamed it. The re-run updates the
+/// daemon the server's settings name, rather than reading as a second daemon and asking. Without
+/// an integrated daemon, or with another selector, the selector stays as given.
+#[test]
+fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
+    use crate::server::license::install_artifacts::INTEGRATED_DAEMON_SELECTOR;
+    let integrated = Installed {
+        daemon_port: Some(60073),
+        ..installed_entry("scanopy-daemon", Some("Scanopy Integrated Daemon"))
+    };
+    let installed = vec![
+        integrated.clone(),
+        installed_entry("office", Some("Office")),
+    ];
+
+    let selector = install_selector(
+        INTEGRATED_DAEMON_SELECTOR.to_string(),
+        &installed,
+        Some(integrated.clone()),
+    );
+    let resolution = resolve_install_target(
+        &installed,
+        Some(&selector),
+        Some(INTEGRATED_DAEMON_SELECTOR),
+        None,
+    )
+    .unwrap();
+    assert_eq!(resolution, Resolution::Resolved(SlotTarget::Existing(0)));
+
+    let without = install_selector(INTEGRATED_DAEMON_SELECTOR.to_string(), &installed, None);
+    assert_eq!(without, INTEGRATED_DAEMON_SELECTOR);
+    let other = install_selector("edge-02".to_string(), &installed, Some(integrated));
+    assert_eq!(other, "edge-02");
+}

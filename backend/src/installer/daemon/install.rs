@@ -303,8 +303,11 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
 
         // Which daemon on this host is this command for? Resolved before anything is read or
         // written, since every path below hangs off the answer.
-        let selector = daemon_args.instance.take();
         let installed = installed_daemons();
+        let selector = daemon_args
+            .instance
+            .take()
+            .map(|s| install_selector(s, &installed, integrated_daemon()));
         if let Some(selector) = selector.as_deref()
             && !installed.iter().any(|i| i.matches(selector))
         {

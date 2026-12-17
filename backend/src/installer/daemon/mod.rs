@@ -611,6 +611,27 @@ pub(crate) fn integrated_daemon() -> Option<Installed> {
     integrated_daemon_among(&env, installed_daemons())
 }
 
+/// The selector an install command means. The server install names its daemon
+/// [`INTEGRATED_DAEMON_SELECTOR`], which stops matching once the daemon lands in the default slot
+/// and the server renames it; a re-run of that install then means the integrated daemon the
+/// server's settings name (`integrated`), so it updates that one instead of asking to add another.
+fn install_selector(
+    selector: String,
+    installed: &[Installed],
+    integrated: Option<Installed>,
+) -> String {
+    use crate::server::license::install_artifacts::INTEGRATED_DAEMON_SELECTOR;
+    match integrated {
+        Some(daemon)
+            if selector == INTEGRATED_DAEMON_SELECTOR
+                && !installed.iter().any(|i| i.matches(&selector)) =>
+        {
+            daemon.slot
+        }
+        _ => selector,
+    }
+}
+
 /// The daemon in `installed` on the port the server env file `env` dials its integrated daemon
 /// on. None when the server runs without one. Two daemons on one host never share a port, so a
 /// daemon installed separately is never taken for it.
