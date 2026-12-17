@@ -435,9 +435,14 @@ New-Item -ItemType Directory $src | Out-Null
 tar -xzmf "$env:USERPROFILE\scanopy-src.tgz" -C $src
 if ($LASTEXITCODE) { exit 1 }
 $bat = "$env:USERPROFILE\scanopy-local-build.bat"
+# The Build Tools installer puts them under Program Files or Program Files (x86), by version.
+$vcvars = @("${env:ProgramFiles}", "${env:ProgramFiles(x86)}") |
+    ForEach-Object { "$_\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $vcvars) { Write-Output 'No Visual Studio 2022 Build Tools on the VM.'; exit 1 }
 Set-Content -Encoding ascii $bat @"
 @echo off
-call "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" arm64_amd64 >nul || exit /b 1
+call "$vcvars" arm64_amd64 >nul || exit /b 1
 set LIB=C:\npcap-sdk\Lib\x64;%LIB%
 set CARGO_TARGET_DIR=%USERPROFILE%\scanopy-target
 set CARGO_PROFILE_DEV_DEBUG=0
