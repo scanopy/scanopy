@@ -22,17 +22,16 @@ pub mod upgrade;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
-use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
-use crate::installer::runner::{
-    Install, InstallContext, InstallStep, Platform, Reporter, StepError,
-};
+// Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
+use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
     IMAGES_ARCHIVE, InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues,
     ServerOs, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
-use crate::server::servers::handlers::ServerInstallReportRequest;
+// Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
 use crate::server::shared::outbound::{self, OutboundConnection};
 
 /// The port the server listens on. The generated install keeps the default.
@@ -82,7 +81,8 @@ pub struct ServerInstallArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
-    /// Send no install progress reports to Scanopy Cloud.
+    /// Send no install progress reports to Scanopy Cloud. The install sends none while install
+    /// reports are paused, so the flag has no effect; existing commands that carry it still run.
     #[arg(long)]
     pub disable_install_reports: bool,
     /// Install the server binary and daemon from a folder of release assets where it holds them,
@@ -270,18 +270,22 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
     let install = settings.steps();
     let mut ctx = InstallContext {
         platform: Platform::current(),
+        // Install reports paused: the install reports no progress until the Terms of Service
+        // update that allows install reports. To bring them back, restore this match and every
+        // other block marked "Install reports paused".
+        reporter: None,
         // An air-gapped server makes no outbound connections, reports included.
-        reporter: match settings.offline_folder() {
-            Some(_) => None,
-            None => install_reporter(
-                (!settings.args.disable_install_reports).then(|| ReportTo {
-                    cloud_url: settings.args.license_server_url.as_deref(),
-                    license_key: &settings.license_key,
-                    non_production: settings.args.non_production,
-                }),
-                settings.instance_id.clone(),
-            ),
-        },
+        // reporter: match settings.offline_folder() {
+        //     Some(_) => None,
+        //     None => install_reporter(
+        //         (!settings.args.disable_install_reports).then(|| ReportTo {
+        //             cloud_url: settings.args.license_server_url.as_deref(),
+        //             license_key: &settings.license_key,
+        //             non_production: settings.args.non_production,
+        //         }),
+        //         settings.instance_id.clone(),
+        //     ),
+        // },
         settings,
     };
     install.run(&mut ctx).await.map_err(|err| {
@@ -332,75 +336,78 @@ fn save_diagnostics(settings: &ServerInstall, err: &StepError) {
     diagnostics.save_and_print(&secrets.into_iter().flatten().collect::<Vec<_>>());
 }
 
-/// Where a server install or download reports: the Scanopy Cloud it fetched the setup from, with
-/// the key it fetched it with.
-pub(super) struct ReportTo<'a> {
-    cloud_url: Option<&'a str>,
-    license_key: &'a str,
-    non_production: bool,
-}
-
-/// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
-/// the command turns reports off.
-pub(super) fn install_reporter(
-    to: Option<ReportTo<'_>>,
-    instance_id: InstanceId,
-) -> Option<Box<dyn Reporter>> {
-    let to = to?;
-    let base = to
-        .cloud_url
-        .unwrap_or(CLOUD_BASE_URL)
-        .trim_end_matches('/')
-        .to_string();
-    let mut builder = outbound::client(OutboundConnection::InstallReport)
-        .with(|b| b.timeout(Duration::from_secs(15)));
-    if let Some(host) = reqwest::Url::parse(&base)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-    {
-        builder = builder.allow_host(host);
-    }
-    Some(Box::new(CloudReporter {
-        client: builder.build().ok()?,
-        url: format!("{base}/api/v1/servers/install-report"),
-        key: to.license_key.trim().to_string(),
-        non_production: to.non_production,
-        gate: Default::default(),
-        instance_id,
-    }))
-}
-
-struct CloudReporter {
-    client: outbound::Client,
-    url: String,
-    key: String,
-    non_production: bool,
-    gate: crate::installer::runner::ReportGate,
-    instance_id: InstanceId,
-}
-
-#[async_trait]
-impl Reporter for CloudReporter {
-    async fn report(&self, report: InstallReportRequest) {
-        if self.gate.closed() {
-            return;
-        }
-        let body = ServerInstallReportRequest {
-            instance_id: self.instance_id.get().copied(),
-            non_production: self.non_production,
-            report,
-        };
-        let sent = self
-            .client
-            .post(&self.url)
-            .bearer_auth(&self.key)
-            .json(&body)
-            .send()
-            .await;
-        self.gate
-            .record(sent.ok().map(|r| r.status()), "Scanopy Cloud");
-    }
-}
+// Install reports paused until the Terms of Service update that allows install reports. Restore
+// this block with the `InstallReport` outbound connection in `server/shared/outbound.rs`.
+//
+// /// Where a server install or download reports: the Scanopy Cloud it fetched the setup from, with
+// /// the key it fetched it with.
+// pub(super) struct ReportTo<'a> {
+//     cloud_url: Option<&'a str>,
+//     license_key: &'a str,
+//     non_production: bool,
+// }
+//
+// /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
+// /// the command turns reports off.
+// pub(super) fn install_reporter(
+//     to: Option<ReportTo<'_>>,
+//     instance_id: InstanceId,
+// ) -> Option<Box<dyn Reporter>> {
+//     let to = to?;
+//     let base = to
+//         .cloud_url
+//         .unwrap_or(CLOUD_BASE_URL)
+//         .trim_end_matches('/')
+//         .to_string();
+//     let mut builder = outbound::client(OutboundConnection::InstallReport)
+//         .with(|b| b.timeout(Duration::from_secs(15)));
+//     if let Some(host) = reqwest::Url::parse(&base)
+//         .ok()
+//         .and_then(|url| url.host_str().map(str::to_owned))
+//     {
+//         builder = builder.allow_host(host);
+//     }
+//     Some(Box::new(CloudReporter {
+//         client: builder.build().ok()?,
+//         url: format!("{base}/api/v1/servers/install-report"),
+//         key: to.license_key.trim().to_string(),
+//         non_production: to.non_production,
+//         gate: Default::default(),
+//         instance_id,
+//     }))
+// }
+//
+// struct CloudReporter {
+//     client: outbound::Client,
+//     url: String,
+//     key: String,
+//     non_production: bool,
+//     gate: crate::installer::runner::ReportGate,
+//     instance_id: InstanceId,
+// }
+//
+// #[async_trait]
+// impl Reporter for CloudReporter {
+//     async fn report(&self, report: InstallReportRequest) {
+//         if self.gate.closed() {
+//             return;
+//         }
+//         let body = ServerInstallReportRequest {
+//             instance_id: self.instance_id.get().copied(),
+//             non_production: self.non_production,
+//             report,
+//         };
+//         let sent = self
+//             .client
+//             .post(&self.url)
+//             .bearer_auth(&self.key)
+//             .json(&body)
+//             .send()
+//             .await;
+//         self.gate
+//             .record(sent.ok().map(|r| r.status()), "Scanopy Cloud");
+//     }
+// }
 
 /// The server runs on Linux (Compose or Debian and Ubuntu with systemd) and Windows (as a
 /// service). Compose isn't offered on Windows.

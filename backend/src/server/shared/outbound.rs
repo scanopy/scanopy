@@ -43,7 +43,10 @@ pub enum OutboundConnection {
     DnsProbe,
     InstallerDownload,
     InstallerSettings,
-    InstallReport,
+    // Install reports to Scanopy Cloud are paused until the Terms of Service update that allows
+    // install reports. Uncomment this and its spec below when `run_install` in `installer/server`
+    // passes its reporter again.
+    // InstallReport,
     BrowserAnalytics,
     BrowserStripe,
     DemoTopology,
@@ -297,21 +300,21 @@ impl OutboundConnection {
                 hosts: Hosts::Listed(&["app.scanopy.net"]),
                 csp: &[],
             },
-            InstallReport => Spec {
-                origin: Origin::Installer,
-                destination: "app.scanopy.net",
-                purpose: "Reports how far `scanopy server install` with an online license key got, \
-                          and the coded cause when a step fails, so the setup page in Scanopy \
-                          Cloud shows it. Sends the license key, the step and the cause, never \
-                          error text or hostnames. Air-gapped installs never report.",
-                cloud_only: false,
-                control: Control::DisabledBy {
-                    setting: "disable_install_reports",
-                },
-                dependency: Some(Dependency::LicenseServer),
-                hosts: Hosts::Listed(&["app.scanopy.net"]),
-                csp: &[],
-            },
+            // InstallReport => Spec {
+            //     origin: Origin::Installer,
+            //     destination: "app.scanopy.net",
+            //     purpose: "Reports how far `scanopy server install` with an online license key got, \
+            //               and the coded cause when a step fails, so the setup page in Scanopy \
+            //               Cloud shows it. Sends the license key, the step and the cause, never \
+            //               error text or hostnames. Air-gapped installs never report.",
+            //     cloud_only: false,
+            //     control: Control::DisabledBy {
+            //         setting: "disable_install_reports",
+            //     },
+            //     dependency: Some(Dependency::LicenseServer),
+            //     hosts: Hosts::Listed(&["app.scanopy.net"]),
+            //     csp: &[],
+            // },
             BrowserAnalytics => Spec {
                 origin: Origin::Browser,
                 destination: "ph.scanopy.net",

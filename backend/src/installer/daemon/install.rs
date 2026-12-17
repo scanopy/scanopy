@@ -177,7 +177,17 @@ impl DaemonInstall {
 
     /// Sends reports to the server named in the command, with the command's key, or offers them
     /// on the daemon's port for a ServerPoll server to collect. `None` when the command has no key.
+    ///
+    /// Install reports paused: `None` for every command until the Terms of Service update that
+    /// allows install reports. To bring them back, return `self.sending_reporter()`.
     pub fn reporter(&self) -> Option<Box<dyn Reporter>> {
+        None
+    }
+
+    // Install reports paused: kept compiled, and its tests running, so the reports come back by
+    // calling it from `reporter` above.
+    #[allow(dead_code)]
+    fn sending_reporter(&self) -> Option<Box<dyn Reporter>> {
         if let Some(port_report) = &self.port_report {
             return Some(Box::new(PortReporter(port_report.clone())));
         }

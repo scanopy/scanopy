@@ -48,7 +48,8 @@ pub struct ServerDownloadArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
-    /// Send no download progress reports to Scanopy Cloud.
+    /// Send no download progress reports to Scanopy Cloud. The download sends none while install
+    /// reports are paused, so the flag has no effect; existing commands that carry it still run.
     #[arg(long)]
     pub disable_install_reports: bool,
 }
@@ -285,18 +286,20 @@ fn steps() -> Install<ServerDownload> {
     }
 }
 
-/// Download an air-gapped server's files: `scanopy server download`. Reports each stage to
-/// Scanopy Cloud with the key, unless the command turns reports off.
+/// Download an air-gapped server's files: `scanopy server download`.
 pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
     let instance_id = super::InstanceId::default();
-    let reporter = super::install_reporter(
-        (!args.disable_install_reports).then(|| super::ReportTo {
-            cloud_url: args.license_server_url.as_deref(),
-            license_key: &args.license_key,
-            non_production: args.non_production,
-        }),
-        instance_id.clone(),
-    );
+    // Install reports paused until the Terms of Service update that allows install reports. This
+    // reported each stage to Scanopy Cloud with the key, unless the command turned reports off.
+    // let reporter = super::install_reporter(
+    //     (!args.disable_install_reports).then(|| super::ReportTo {
+    //         cloud_url: args.license_server_url.as_deref(),
+    //         license_key: &args.license_key,
+    //         non_production: args.non_production,
+    //     }),
+    //     instance_id.clone(),
+    // );
+    let reporter = None;
     let mut ctx = InstallContext {
         settings: ServerDownload {
             args,

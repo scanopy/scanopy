@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-16T20:50:27.677575Z",
+              "created_at": "2026-12-17T17:42:09.262647Z",
               "first_discovery_id": null,
-              "id": "08cb5da3-9a56-48ad-a61f-aba1a1b2713f",
+              "id": "2d3fa727-22dc-4dc5-b6e4-57f3a6af851f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-16T20:50:27.677575Z",
+              "last_seen_at": "2026-12-17T17:42:09.262647Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-16T20:50:27.677575Z",
-              "valid_from": "2026-12-16T20:50:27.677575Z",
+              "updated_at": "2026-12-17T17:42:09.262647Z",
+              "valid_from": "2026-12-17T17:42:09.262647Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-16T20:50:27.642298Z",
+                      "created_at": "2026-12-17T17:42:09.099791Z",
                       "first_discovery_id": null,
-                      "id": "e105facf-f4f9-4ca2-905d-1e5fe7b2851e",
+                      "id": "9ba2c609-ee44-40b1-a9e9-51e4fcf2448c",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-16T20:50:27.642298Z",
+                      "last_seen_at": "2026-12-17T17:42:09.099791Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-16T20:50:27.642298Z",
-                      "valid_from": "2026-12-16T20:50:27.642298Z",
+                      "updated_at": "2026-12-17T17:42:09.099791Z",
+                      "valid_from": "2026-12-17T17:42:09.099791Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Paperless-NGX",
+                  "service_definition": "Grafana",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-16T20:50:27.670720Z",
+                  "created_at": "2026-12-17T17:42:09.236814Z",
                   "first_discovery_id": null,
-                  "id": "2c060673-7113-42b2-97eb-ebf05d480c30",
+                  "id": "af59c03c-913a-4883-a342-237f1b0cb630",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-16T20:50:27.670720Z",
+                  "last_seen_at": "2026-12-17T17:42:09.236814Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-16T20:50:27.670720Z",
-                  "valid_from": "2026-12-16T20:50:27.670720Z",
+                  "updated_at": "2026-12-17T17:42:09.236814Z",
+                  "valid_from": "2026-12-17T17:42:09.236814Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Paperless-NGX",
+              "service_definition": "Grafana",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-16T20:50:27.639237Z",
+                        "created_at": "2026-12-17T17:42:09.086628Z",
                         "first_discovery_id": null,
-                        "id": "dcd87d0b-375a-4f34-a981-49f8d2be66b9",
+                        "id": "c4cc68b0-35d2-429d-943d-c81b93752b52",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-16T20:50:27.639237Z",
+                        "last_seen_at": "2026-12-17T17:42:09.086628Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-16T20:50:27.639237Z",
-                        "valid_from": "2026-12-16T20:50:27.639237Z",
+                        "updated_at": "2026-12-17T17:42:09.086628Z",
+                        "valid_from": "2026-12-17T17:42:09.086628Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Paperless-NGX",
+                    "service_definition": "Grafana",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-16T20:50:27.643027Z",
+          "created_at": "2026-12-17T17:42:09.102618Z",
           "first_discovery_id": null,
-          "id": "e4b2758f-57f1-4712-8911-66dc797a641a",
+          "id": "e422c15a-fd82-4103-939d-cc7f5560bd6b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-16T20:50:27.643027Z",
+          "last_seen_at": "2026-12-17T17:42:09.102618Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-16T20:50:27.643027Z",
-          "valid_from": "2026-12-16T20:50:27.643027Z",
+          "updated_at": "2026-12-17T17:42:09.102618Z",
+          "valid_from": "2026-12-17T17:42:09.102618Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Paperless-NGX",
+              "service_definition": "Grafana",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34215,6 +34215,62 @@
           }
         }
       },
+      "FirstTouch": {
+        "type": "object",
+        "description": "The visit that first brought a signup to scanopy.net: the campaign tags on the link it\narrived from, the referring site's host, the page it landed on and when. The website and the\napp collect it, so every value is untrusted browser input until [`Self::sanitized`] runs.",
+        "properties": {
+          "campaign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_campaign` of the first visit."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_content` of the first visit."
+          },
+          "first_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the first visit happened. A value that doesn't parse reads as absent."
+          },
+          "landing_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the first page visited."
+          },
+          "medium": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_medium` of the first visit."
+          },
+          "referrer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Host of the site that referred the first visit."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utm_source` of the first visit."
+          }
+        }
+      },
       "ForgotPasswordRequest": {
         "type": "object",
         "required": [
@@ -35858,19 +35914,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-16T20:50:27.641456Z",
+                  "created_at": "2026-12-17T17:42:09.095912Z",
                   "first_discovery_id": null,
-                  "id": "e49cb61a-637f-4a39-abe9-d54bafb2372a",
+                  "id": "58daddc7-b31f-4a15-988a-fd05c61ec784",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-16T20:50:27.641456Z",
+                  "last_seen_at": "2026-12-17T17:42:09.095912Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-16T20:50:27.641456Z",
-                  "valid_from": "2026-12-16T20:50:27.641456Z",
+                  "updated_at": "2026-12-17T17:42:09.095912Z",
+                  "valid_from": "2026-12-17T17:42:09.095912Z",
                   "valid_to": null
                 }
               ],
@@ -35883,7 +35939,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Paperless-NGX",
+              "service_definition": "Grafana",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43413,19 +43469,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-16T20:50:27.619981Z",
+                        "created_at": "2026-12-17T17:42:08.996696Z",
                         "first_discovery_id": null,
-                        "id": "e72f891f-461d-4f50-b2b6-de30b3ee6d0f",
+                        "id": "ec5cfc64-70eb-40ce-937b-7f629ee3138a",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-16T20:50:27.619981Z",
+                        "last_seen_at": "2026-12-17T17:42:08.996696Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-16T20:50:27.619981Z",
-                        "valid_from": "2026-12-16T20:50:27.619981Z",
+                        "updated_at": "2026-12-17T17:42:08.996696Z",
+                        "valid_from": "2026-12-17T17:42:08.996696Z",
                         "valid_to": null
                       }
                     ],
@@ -43438,7 +43494,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Paperless-NGX",
+                    "service_definition": "Grafana",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43775,19 +43831,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-16T20:50:27.669821Z",
+                    "created_at": "2026-12-17T17:42:09.230699Z",
                     "first_discovery_id": null,
-                    "id": "a0ebff54-fee6-4c17-ae5f-1f7743cdd9f3",
+                    "id": "725d3e86-c804-4299-91a4-808b1c514b51",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-16T20:50:27.669821Z",
+                    "last_seen_at": "2026-12-17T17:42:09.230699Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-16T20:50:27.669821Z",
-                    "valid_from": "2026-12-16T20:50:27.669821Z",
+                    "updated_at": "2026-12-17T17:42:09.230699Z",
+                    "valid_from": "2026-12-17T17:42:09.230699Z",
                     "valid_to": null
                   }
                 ],
@@ -43800,7 +43856,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Paperless-NGX",
+                "service_definition": "Grafana",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47153,19 +47209,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-16T20:50:27.642737Z",
+              "created_at": "2026-12-17T17:42:09.101503Z",
               "first_discovery_id": null,
-              "id": "88de7e40-a031-41a4-a0c4-5988f0e4025d",
+              "id": "d2e54147-c81e-435b-b890-1833a2d68544",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-16T20:50:27.642737Z",
+              "last_seen_at": "2026-12-17T17:42:09.101503Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-16T20:50:27.642737Z",
-              "valid_from": "2026-12-16T20:50:27.642737Z",
+              "updated_at": "2026-12-17T17:42:09.101503Z",
+              "valid_from": "2026-12-17T17:42:09.101503Z",
               "valid_to": null
             }
           ],
@@ -47178,7 +47234,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Paperless-NGX",
+          "service_definition": "Grafana",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47813,6 +47869,17 @@
           "organization_name"
         ],
         "properties": {
+          "first_touch": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirstTouch",
+                "description": "The visit that first brought the signup to scanopy.net, if the browser knows it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "organization_name": {
             "type": "string",
             "description": "Name for the organization created during setup."
@@ -50304,7 +50371,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "a30950f9-95a5-4f1f-8dfe-fdecf8f88ef5",
+                  "id": "45ec9de7-630b-4542-a42d-ddec8dc7aa07",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50314,23 +50381,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "5498e693-c087-4c38-9acf-fdf013823967",
+                  "id": "5b4a67b6-5aa2-40af-947e-76b94fdfc3a6",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "a1d2bff3-6c67-4553-b607-97832dc108bb",
+                  "id": "cd8718fc-09d1-4d8d-a00c-163d918930fe",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "757ffe6e-bcc3-4c00-9f6b-29e4ee87162d",
+                  "id": "025cd01e-9116-4e0b-971b-e470a13b22b3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "5498e693-c087-4c38-9acf-fdf013823967",
+                  "id": "5b4a67b6-5aa2-40af-947e-76b94fdfc3a6",
                   "rule": "ByHost"
                 }
               ]
@@ -50360,19 +50427,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "445d8418-c12d-4e33-abbb-4f8ed3d9c9b4",
+                "id": "d2681792-56f3-4f87-8946-7a87d9d05ed7",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "958c87eb-04fb-447e-b175-aba228d69687",
+                "id": "a8aaa640-dc17-4443-a45a-2350bd88efad",
                 "rule": "ByVLAN"
               },
               {
-                "id": "672f47e9-9fa3-41d6-94c0-8bd1f696b392",
+                "id": "7e164652-bbb9-4fc7-9cec-105938ac6fe8",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "73cf05b1-1d09-4efb-90f0-2a486fdd3e9e",
+                "id": "be9737c6-fddf-45aa-b752-98713c83074f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50393,7 +50460,7 @@
                 }
               },
               {
-                "id": "c4a32d68-02f3-4de7-a1ae-2e82a4b4a6f2",
+                "id": "aa9ddc21-7bd5-463d-bc15-c77018a30bb5",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50402,19 +50469,19 @@
                 }
               },
               {
-                "id": "cb09567d-a1be-48c4-ad7f-be0cc445a024",
+                "id": "3e89fb1c-f281-417b-a679-1f10d89966be",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "a373d305-3160-4348-bfe9-66b13e290baa",
+                "id": "d8b6136a-c4bf-46c9-8ec6-81a795c2a1e4",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "ca7024ca-c438-4b45-9188-6e465d92f4de",
+                "id": "71909936-1956-45b8-8e9c-cb7a93421348",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "b057d225-8069-4cb6-82fe-8ad2234e4921",
+                "id": "bcaf6088-810c-4168-ab7e-994842d7b2bc",
                 "rule": "ByStack"
               }
             ]

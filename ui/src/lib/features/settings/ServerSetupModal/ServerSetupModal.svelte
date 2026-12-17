@@ -912,10 +912,13 @@
 		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
 	});
 
-	function handleTimeout() {
+	function handleTimeout(reason?: 'troubleshoot') {
 		if (status !== 'waiting') return;
 		status = 'trouble';
-		trackEvent('server_setup_timeout', { method });
+		trackEvent(
+			reason === 'troubleshoot' ? 'server_setup_troubleshoot_opened' : 'server_setup_timeout',
+			{ method }
+		);
 	}
 
 	function handleOpen() {

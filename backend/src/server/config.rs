@@ -102,9 +102,12 @@ pub struct ServerCli {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     pub(crate) disable_update_check: Option<bool>,
 
-    /// Stop reporting install progress to Scanopy Cloud. With an online license key, the installer
-    /// and the server's first start send the step reached and the coded cause of a failure, so
-    /// the setup page shows it. Air-gapped installs never report.
+    /// Stop reporting install progress to Scanopy Cloud. Install reports are paused, so nothing
+    /// reports and this setting has no effect.
+    // Install reports paused until the Terms of Service update that allows install reports. Then
+    // restore: "With an online license key, the installer and the server's first start send the
+    // step reached and the coded cause of a failure, so the setup page shows it. Air-gapped
+    // installs never report."
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     pub(crate) disable_install_reports: Option<bool>,
 

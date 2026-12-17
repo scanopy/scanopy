@@ -2,8 +2,9 @@
 //! the server's release into a `daemon-bundle` folder. A daemon host with no outbound access
 //! installs from a copy of the folder, and a self-hosted server gives it to such hosts.
 //!
-//! With the daemon's key, the download reports its stages to the daemon's server, so the setup
-//! wizard shows where it stopped.
+//! With the daemon's key, the download reported its stages to the daemon's server, so the setup
+//! wizard showed where it stopped. Install reports are paused until the Terms of Service update
+//! that allows them, so `--server-url` and `--daemon-api-key` have no effect for now.
 
 use std::path::{Path, PathBuf};
 
@@ -91,6 +92,8 @@ fn steps() -> Install<DaemonDownload> {
     }
 }
 
+// Install reports paused: unused until `run_download` passes it again.
+#[allow(dead_code)]
 fn reporter(args: &DaemonDownloadArgs) -> Option<Box<dyn Reporter>> {
     super::install::server_reporter(
         args.server_url.as_deref()?,
@@ -113,7 +116,9 @@ pub async fn run_download(args: DaemonDownloadArgs) -> Result<()> {
             parent: PathBuf::from("."),
         },
         platform: Platform::current(),
-        reporter: reporter(&args),
+        // Install reports paused until the Terms of Service update that allows install reports.
+        // To bring them back, pass `reporter(&args)`.
+        reporter: None,
     };
     steps()
         .run(&mut ctx)

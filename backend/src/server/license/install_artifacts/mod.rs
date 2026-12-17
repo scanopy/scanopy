@@ -763,9 +763,11 @@ impl From<&ServerInstallSettings> for ServerCli {
             // download from the server's daemon bundle.
             disable_update_check: (settings.disable_update_check || settings.air_gapped)
                 .then_some(true),
+            // Install reports paused until the Terms of Service update that allows install
+            // reports: nothing reports, so the setting isn't rendered. Restore with the reports.
             // An air-gapped server has nowhere to report to.
-            disable_install_reports: (settings.disable_install_reports || settings.air_gapped)
-                .then_some(true),
+            // disable_install_reports: (settings.disable_install_reports || settings.air_gapped)
+            //     .then_some(true),
             disable_download_gateway: settings.disable_download_gateway.then_some(true),
             non_production: settings.non_production.then_some(true),
             ..Default::default()
@@ -920,7 +922,9 @@ fn install_args(
         license_server_url: license_server_url.map(str::to_string),
         // An air-gapped install downloads nothing and reports nothing.
         no_download_gateway: !settings.air_gapped && source == DownloadSource::Github,
-        disable_install_reports: !settings.air_gapped && settings.disable_install_reports,
+        // Install reports paused: no flag until the Terms of Service update that allows install
+        // reports. Then restore `!settings.air_gapped && settings.disable_install_reports`.
+        disable_install_reports: false,
         release_dir: None,
     }
 }
@@ -973,7 +977,9 @@ fn air_gapped_cli_commands(
         docker,
         license_server_url: license_server_url.map(str::to_string),
         no_download_gateway: source == DownloadSource::Github,
-        disable_install_reports: settings.disable_install_reports,
+        // Install reports paused: no flag until the Terms of Service update that allows install
+        // reports. Then restore `settings.disable_install_reports`.
+        disable_install_reports: false,
     };
     use crate::installer::server::download::DOWNLOAD_DIR;
     // The CLI in the copied folder reads the key, the setup and the Compose images from it, so the

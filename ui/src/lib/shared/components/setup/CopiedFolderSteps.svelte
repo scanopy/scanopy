@@ -2,9 +2,10 @@
 	import type { components } from '#lib/api/schema';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import InstallPrerequisites from './InstallPrerequisites.svelte';
-	import InstallStages from './InstallStages.svelte';
+	// Install reports paused: `InstallStages` and `installStages_downloaded` come back with them.
+	// import InstallStages from './InstallStages.svelte';
 	import {
-		installStages_downloaded,
+		// installStages_downloaded,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_airGappedRemoveDownload
 	} from '#lib/paraglide/messages.js';
@@ -18,7 +19,7 @@
 	 * The steps before an install that runs from a copied folder: what each machine needs, the
 	 * download on a machine with internet access, and copying its folder over. The install command
 	 * the caller renders after this is Step 3. Once the download is copied, the stages it reports
-	 * show under it.
+	 * show under it, except while install reports are paused.
 	 */
 	interface Props {
 		download: string;
@@ -50,15 +51,17 @@
 		copyStep,
 		removeDownload,
 		installLabel,
-		target,
-		report,
-		downloadCopied: copiedElsewhere = false,
+		// Install reports paused: `target`, `report` and `downloadCopied` show the download's
+		// stages, which come back with the reports.
+		// target,
+		// report,
+		// downloadCopied: copiedElsewhere = false,
 		onDownloadCopied
 	}: Props = $props();
 
-	let copiedHere = $state(false);
-	let downloadCopied = $derived(copiedHere || copiedElsewhere);
-	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
+	// let copiedHere = $state(false);
+	// let downloadCopied = $derived(copiedHere || copiedElsewhere);
+	// let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
 <InstallPrerequisites install={installRequires} {archCheck} {osCheck} />
@@ -70,12 +73,14 @@
 	showLineNumbers={false}
 	code={download}
 	onCopy={() => {
-		copiedHere = true;
+		// copiedHere = true; (install reports paused)
 		onDownloadCopied?.();
 	}}
 />
+<!-- Install reports paused until the Terms of Service update that allows install reports. With
+     them back, restore the download's stages, and the imports, props and `downloaded` they read.
 {#if downloadCopied}
-	<!-- The server download starts by fetching the setup; the daemon download goes straight to the files. -->
+	The server download starts by fetching the setup; the daemon download goes straight to the files.
 	<InstallStages
 		{target}
 		{report}
@@ -86,6 +91,7 @@
 		<p class="text-sm text-success">{installStages_downloaded()}</p>
 	{/if}
 {/if}
+-->
 <p class="text-sm font-medium text-primary">{copyStep}</p>
 {#if removeDownload}
 	<p class="text-sm text-secondary">{settings_serverSetup_airGappedRemoveDownload()}</p>

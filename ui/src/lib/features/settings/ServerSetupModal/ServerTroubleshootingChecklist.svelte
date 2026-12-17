@@ -117,6 +117,7 @@
 		url: docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial'),
 		description: support_serverGuideDesc()
 	}}
+	install={{ diagnose: 'scanopy server diagnose' }}
 >
 	<ChecklistItem
 		label={settings_serverSetup_checkEditionLabel()}

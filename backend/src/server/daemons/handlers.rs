@@ -942,9 +942,10 @@ async fn publish_daemon_install_emailed<P: PermissionRequirement>(
     tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
     request_body = InstallReportRequest,
     responses(
-        (status = 200, description = "Report stored", body = EmptyApiResponse),
+        (status = 200, description = "Accepted. Not stored while install reports are paused", body = EmptyApiResponse),
         (status = 400, description = "The failure belongs to another stage", body = ApiErrorResponse),
-        (status = 404, description = "Daemon not found", body = ApiErrorResponse),
+        // Install reports paused: comes back with the store.
+        // (status = 404, description = "Daemon not found", body = ApiErrorResponse),
     ),
     security(("daemon_api_key" = []))
 )]
@@ -957,14 +958,18 @@ async fn receive_install_report(
         ApiError::bad_request("The failure belongs to another stage than the one reported")
     })?;
     let entity = auth.into_entity();
-    let (Some(daemon_id), Some(site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
+    let (Some(_daemon_id), Some(_site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
         return Err(ApiError::not_authenticated());
     };
-    state
-        .services
-        .daemon_service
-        .record_install_report(daemon_id, site_id, report, entity)
-        .await?;
+    // Install reports paused until the Terms of Service update that allows install reports. An
+    // older installer that still sends one gets a success, and nothing is stored. To bring them
+    // back, restore this call.
+    // state
+    //     .services
+    //     .daemon_service
+    //     .record_install_report(daemon_id, site_id, report, entity)
+    //     .await?;
+    let _ = (state, report);
     Ok(Json(ApiResponse::success(())))
 }
 

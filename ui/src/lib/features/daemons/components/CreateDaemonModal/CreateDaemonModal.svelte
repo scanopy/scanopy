@@ -706,11 +706,15 @@
 		handleOnClose();
 	}
 
-	function handleProgressComplete() {
+	function handleProgressComplete(reason?: 'troubleshoot') {
 		if (connectionStatus === 'waiting') {
 			connectionStatus = 'trouble';
 			daemonSetupState.set({ connectionStatus: 'trouble' });
-			trackEvent('daemon_connection_timeout');
+			trackEvent(
+				reason === 'troubleshoot'
+					? 'daemon_install_troubleshoot_opened'
+					: 'daemon_connection_timeout'
+			);
 		}
 	}
 

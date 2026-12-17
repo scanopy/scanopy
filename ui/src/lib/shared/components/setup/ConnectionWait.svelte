@@ -10,8 +10,8 @@
 	 * `progressing`, it calls `onTimeout` when the install's reports say to stop waiting: at once on
 	 * a failed stage, after a stage stalls, or after `durationMs` with no report at all. The caller
 	 * owns the status: it moves to `waiting` when the user ran the command, to `connected` on
-	 * arrival, and to `trouble` from `onTimeout`. Progress is the caller's install stages, whose
-	 * running stage spins, so the view adds no spinner of its own.
+	 * arrival, and to `trouble` from `onTimeout`. The caller's `waiting` snippet shows the progress:
+	 * a spinner while install reports are paused, the install's stages once they're back.
 	 */
 	interface Props {
 		status: ConnectionStatus;
