@@ -30,6 +30,11 @@ const allowedQueryKey = (key: string) =>
 	(allowedQueryKeys ??= new Set<string>([
 		...UTM_PARAMS,
 		...CLICK_ID_PARAMS,
+		// The scanopy.net button a visitor clicked through, set by the site from its own constants.
+		'cta_source',
+		'cta_medium',
+		'cta_campaign',
+		'cta_content',
 		'modal',
 		'tab',
 		'view',

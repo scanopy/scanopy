@@ -168,6 +168,9 @@ pub struct SetupRequest {
     /// later moves to a cloud plan.
     #[serde(default)]
     pub site: Option<SiteSetup>,
+    /// The visit that first brought the signup to scanopy.net, if the browser knows it.
+    #[serde(default)]
+    pub first_touch: Option<crate::server::auth::r#impl::base::FirstTouch>,
 }
 
 /// Response from setup endpoint

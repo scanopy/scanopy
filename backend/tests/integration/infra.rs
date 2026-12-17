@@ -476,6 +476,7 @@ pub async fn setup_authenticated_user(client: &TestClient) -> Result<User, Strin
         site: Some(SiteSetup {
             name: "My Site".to_string(),
         }),
+        first_touch: None,
     };
 
     match client.setup(&setup_request).await {

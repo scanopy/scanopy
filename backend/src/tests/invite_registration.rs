@@ -287,6 +287,7 @@ async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
                 }),
                 use_case: crate::server::organizations::r#impl::base::UseCase::Other,
                 answers: Default::default(),
+                first_touch: None,
             },
         )
         .await

@@ -119,6 +119,7 @@ async fn sign_up(services: &ServiceFactory, site: Option<PendingSiteSetup>) -> U
                 site,
                 use_case: UseCase::InternalIt,
                 answers: Default::default(),
+                first_touch: None,
             }),
             permissions: None,
             site_assignments: Vec::new(),

@@ -3,7 +3,7 @@ use super::*;
 use crate::server::auth::disposable_email::is_disposable_email;
 use crate::server::auth::email_domain::{DomainCheck, check_email_domain};
 use crate::server::auth::r#impl::api::CheckEmailResponse;
-use crate::server::auth::r#impl::base::SignupAnswers;
+use crate::server::auth::r#impl::base::{FirstTouch, SignupAnswers};
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::OnboardingUseCase;
 use crate::server::organizations::r#impl::intent::{OTHER_ANSWER_MAX_CHARS, other_answer};
@@ -292,6 +292,7 @@ pub(crate) async fn setup(
         site,
         use_case: UseCase::Other,
         answers: SignupAnswers::default(),
+        first_touch: request.first_touch.and_then(FirstTouch::sanitized),
     };
 
     session

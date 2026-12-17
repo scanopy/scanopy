@@ -44,6 +44,7 @@ fn new_org() -> ProvisionOrg {
         site: None,
         use_case: UseCase::InternalIt,
         answers: Default::default(),
+        first_touch: None,
     })
 }
 
