@@ -285,8 +285,14 @@ export function clearFirstTouch() {
 	deleteCookie(FIRST_TOUCH_COOKIE);
 }
 
-/** The first touch to send with the signup, or `null` when nothing is known. */
-export function resolveFirstTouch(): FirstTouch | null {
+/**
+ * The first touch to send with the signup, or `null` when nothing is known or the visitor hasn't
+ * given analytics consent. Without consent nothing is sent, until counsel confirms that the
+ * no-consent path (link parameters and the app's own landing, sent once at signup) needs no
+ * consent. Their answer brings that path back by dropping the `analyticsConsent` check.
+ */
+export function resolveFirstTouch(analyticsConsent: boolean): FirstTouch | null {
+	if (!analyticsConsent) return null;
 	const touch = fromCookie() ?? ownFirstTouch();
 	if (!touch) return null;
 	return {

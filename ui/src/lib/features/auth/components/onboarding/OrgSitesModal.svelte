@@ -21,6 +21,7 @@
 	} from '#lib/paraglide/messages.js';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import { resolveFirstTouch } from '#lib/shared/utils/first-touch.ts';
+	import { hasAnalyticsConsent } from '#lib/shared/components/feedback/CookieConsent.svelte';
 
 	interface Props {
 		isOpen?: boolean;
@@ -67,7 +68,7 @@
 			const formData: SetupRequest = {
 				organization_name: (formValues.organizationName as string).trim(),
 				site,
-				first_touch: resolveFirstTouch()
+				first_touch: resolveFirstTouch(hasAnalyticsConsent())
 			};
 
 			// Update store with final values
