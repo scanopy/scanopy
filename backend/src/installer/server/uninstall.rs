@@ -307,7 +307,7 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
     if let Some(program_files) = std::env::var_os("ProgramFiles") {
         let exe = Path::new(&program_files).join("Scanopy").join(SERVICE_EXE);
         if exe.exists() {
-            std::fs::remove_file(&exe)
+            crate::installer::daemon::remove_file_when_released(&exe)
                 .with_context(|| format!("Failed to delete {}", exe.display()))?;
             tally.removed(&format!("Program at {}", exe.display()));
         }
