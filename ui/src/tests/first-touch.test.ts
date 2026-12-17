@@ -128,10 +128,12 @@ describe('first touch', () => {
 		});
 	});
 
-	it('records no referrer when the app was reached from scanopy.net', async () => {
-		const ft = await openApp('https://app.scanopy.net/onboarding', 'https://scanopy.net/pricing');
-		ft.captureFirstTouch();
-		ft.captureLinkedFirstTouch(false);
-		expect(ft.resolveFirstTouch()?.referrer).toBeNull();
+	it('sends no first touch for a visit straight to the app or from scanopy.net without tags', async () => {
+		for (const referrer of ['', 'https://scanopy.net/pricing']) {
+			const ft = await openApp('https://app.scanopy.net/onboarding', referrer);
+			ft.captureFirstTouch();
+			ft.captureLinkedFirstTouch(false);
+			expect(ft.resolveFirstTouch()).toBeNull();
+		}
 	});
 });

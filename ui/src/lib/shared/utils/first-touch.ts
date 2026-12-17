@@ -236,13 +236,21 @@ function externalReferrerHost(referrer: string): string | undefined {
 }
 
 /** The app's own landing snapshot, for a visitor who reached the app without passing the site. */
-function fromSnapshot(snapshot: AttributionSnapshot): SiteFirstTouch {
+/**
+ * The app's own landing as a first touch, when it came from a campaign or another site. A visit
+ * typed or bookmarked straight to the app has no first touch.
+ */
+function fromSnapshot(snapshot: AttributionSnapshot): SiteFirstTouch | null {
+	const referrer = snapshot.referrer ? externalReferrerHost(snapshot.referrer) : undefined;
+	const source = snapshot.utm_source;
+	const campaign = snapshot.utm_campaign;
+	if (!source && !campaign && !referrer) return null;
 	return {
-		source: snapshot.utm_source,
+		source,
 		medium: snapshot.utm_medium,
-		campaign: snapshot.utm_campaign,
+		campaign,
 		content: snapshot.utm_content,
-		referrer: snapshot.referrer ? externalReferrerHost(snapshot.referrer) : undefined,
+		referrer,
 		landing: snapshot.landing_path,
 		at: snapshot.ts
 	};
