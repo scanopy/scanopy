@@ -82,8 +82,15 @@ PNG or JPEG, or has no alt text.
 
 A change to Scanopy's terms is one `terms/YYYY-MM-DD.md`, named for the day it takes effect. Scanopy
 Cloud emails notice of it to every verified user who signed up before that day, once each. The
-release that ships the file sends it, and a daily sweep retries anyone the relay refused.
-Self-hosted servers never send it.
+hourly email dispatch pass sends it once the release that ships the file deploys. Self-hosted
+servers never send it.
+
+When the relay defers a send (a 4xx reply, such as SES past its sending quota), the pass stops and
+the next one sends to everyone still due. A send the relay refuses outright (a 5xx reply, such as an
+invalid or suppressed address) isn't retried: the user counts as notified. The server logs it at warn
+level as `Scheduled email not sent`, with the user's ID. In production, the SES event archive
+(`legal/` in `scanopy-email-events`) records a Bounce or Reject for an address SES accepted and
+then refused.
 
 Run `make new-terms-update` to create the file. It asks for the effective date and the documents,
 prefilling each, and checks the date against the rules below. Set `EFFECTIVE` or `DOCUMENTS` to

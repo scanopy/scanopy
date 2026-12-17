@@ -28,6 +28,7 @@ use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
 use crate::server::email::logging::LoggingEmailProvider;
+use crate::server::email::transport::EmailTransport;
 use crate::server::license::handlers::{
     create_license_key, get_current_license_key, rotate_license_key,
 };
@@ -75,9 +76,22 @@ pub(super) fn email_service_for(
     dir: &Path,
     deployment_type: DeploymentType,
 ) -> EmailService {
+    email_service_with(
+        state,
+        Box::new(LoggingEmailProvider::new(Some(dir.to_path_buf()))),
+        deployment_type,
+    )
+}
+
+/// [`email_service_for`] sending through `transport`.
+pub(super) fn email_service_with(
+    state: &AppState,
+    transport: Box<dyn EmailTransport>,
+    deployment_type: DeploymentType,
+) -> EmailService {
     let services = &state.services;
     EmailService::new(
-        Box::new(LoggingEmailProvider::new(Some(dir.to_path_buf()))),
+        transport,
         services.user_service.clone(),
         services.organization_service.clone(),
         services.host_service.clone(),
