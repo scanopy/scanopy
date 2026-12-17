@@ -17,7 +17,7 @@ import {
 	settings_serverSetup_featureAdminContactTitle,
 	settings_serverSetup_featureAdminContactWithout,
 	settings_serverSetup_featureDaemonPollDescription,
-	settings_serverSetup_featureDaemonPollLinkText,
+	common_daemonConnectionGuideLinkText,
 	settings_serverSetup_featureDaemonPollTitle,
 	settings_serverSetup_featureDaemonPollWithout,
 	settings_serverSetup_featureDownloadGatewayDescription,
@@ -115,7 +115,7 @@ export const FEATURES: Feature[] = [
 		without: () => settings_serverSetup_featureDaemonPollWithout(),
 		docs: {
 			path: '/docs/plan-your-deployment/daemons/#choosing-a-polling-mode',
-			linkText: () => settings_serverSetup_featureDaemonPollLinkText()
+			linkText: () => common_daemonConnectionGuideLinkText()
 		}
 	},
 	{

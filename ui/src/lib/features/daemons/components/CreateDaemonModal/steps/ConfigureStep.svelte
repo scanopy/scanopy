@@ -30,7 +30,7 @@
 		daemons_docsPlanning,
 		daemons_docsPlanningLinkText,
 		daemons_docsPollingMode,
-		daemons_docsPollingModeLinkText,
+		common_daemonConnectionGuideLinkText,
 		daemons_httpDaemonUrlWarning,
 		daemons_configureReachabilityFailed,
 		daemons_portReachable,
@@ -209,7 +209,7 @@
 	<DocsHint
 		text={daemons_docsPollingMode()}
 		href="https://scanopy.net/docs/plan-your-deployment/daemons/#choosing-a-polling-mode"
-		linkText={daemons_docsPollingModeLinkText()}
+		linkText={common_daemonConnectionGuideLinkText()}
 	/>
 
 	<!-- Server Poll: URL + Port side-by-side with port forwarding hint -->

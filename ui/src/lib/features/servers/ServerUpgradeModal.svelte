@@ -27,13 +27,13 @@
 		settings_serverSetup_dockerCompose,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_methodLabel,
-		settings_servers_upgradeAirGappedLabel,
+		common_airGappedRunInFolderLabel,
 		settings_servers_upgradeConfirmDesc,
 		settings_servers_upgradeConfirmTitle,
 		settings_servers_upgradeConfirmed,
 		settings_servers_upgradeIntro,
 		settings_servers_upgradeOnlineLabel,
-		settings_servers_upgradeReleaseNotes,
+		common_releaseNotes,
 		settings_servers_upgradeTitle,
 		settings_servers_upgradeYes
 	} from '#lib/paraglide/messages.js';
@@ -138,7 +138,7 @@
 					target="_blank"
 					rel="external noopener noreferrer"
 					class="text-link hover:underline"
-					>{settings_servers_upgradeReleaseNotes()}<ExternalLink class="ml-0.5 inline h-3 w-3" /></a
+					>{common_releaseNotes()}<ExternalLink class="ml-0.5 inline h-3 w-3" /></a
 				>
 			</p>
 
@@ -162,7 +162,7 @@
 					copyStep={settings_serverSetup_airGappedCopyStep()}
 					removeDownload={command.remove_download}
 					archCheck={command.arch_check}
-					installLabel={settings_servers_upgradeAirGappedLabel()}
+					installLabel={common_airGappedRunInFolderLabel()}
 					target="server"
 					report={null}
 				/>

@@ -75,7 +75,6 @@
 		type ServerOs
 	} from '#lib/features/billing/queries.ts';
 	import {
-		common_arm64,
 		common_back,
 		common_close,
 		common_configure,
@@ -85,7 +84,6 @@
 		common_install,
 		common_next,
 		common_other,
-		common_x86,
 		daemons_emailInstallCommand,
 		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
@@ -116,7 +114,7 @@
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_databasePasswordNote,
 		settings_serverSetup_airGappedComposeDescription,
-		settings_serverSetup_airGappedInstallLabel,
+		common_airGappedRunInFolderLabel,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_archLabel,
 		settings_serverSetup_methodLabel,

@@ -33,12 +33,12 @@
 		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedCopyStep,
-		settings_serverSetup_airGappedInstallLabel,
+		common_airGappedRunInFolderLabel,
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
 		settings_serverSetup_archLabel,
-		settings_serverSetup_archArm64,
-		settings_serverSetup_archX86,
+		common_aarch64,
+		common_x86_64,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
@@ -147,8 +147,8 @@
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
 	const archOptions: { value: ServerArch; label: string }[] = [
-		{ value: 'amd64', label: settings_serverSetup_archX86() },
-		{ value: 'arm64', label: settings_serverSetup_archArm64() }
+		{ value: 'amd64', label: common_x86_64() },
+		{ value: 'arm64', label: common_aarch64() }
 	];
 	const distroOptions: { value: ServerDistro; label: string }[] = [
 		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
@@ -294,7 +294,7 @@
 			removeDownload={command.removeDownload}
 			archCheck={command.archCheck}
 			osCheck={command.osCheck}
-			installLabel={settings_serverSetup_airGappedInstallLabel()}
+			installLabel={common_airGappedRunInFolderLabel()}
 			target="server"
 			{report}
 			downloadCopied={prepareCopied}
