@@ -185,10 +185,11 @@ impl DiscoveryService {
         self.finish_reaped_detached(reaped, now).await;
     }
 
-    /// End the sessions a daemon that stopped checking in was handed, as the stall sweep ends
-    /// them, so deleting the daemon is not refused on sessions it will never end. Returns once
-    /// their history is written, which references the daemon, so the delete can follow.
-    pub async fn end_sessions_of_absent_daemon(&self, daemon_id: Uuid) {
+    /// End every unfinished session of a daemon that can't confirm them (it never connected, or
+    /// stopped checking in), as the stall sweep ends them, so deleting the daemon is not refused
+    /// on sessions it will never end, and none of them outlives it in memory. Their history is
+    /// written in the background, and skipped once the daemon is deleted.
+    pub async fn end_sessions_of_inactive_daemon(&self, daemon_id: Uuid) {
         let now = crate::server::shared::clock::now();
         let reaped = {
             // The lock order documented on `DiscoveryService`.
@@ -199,7 +200,7 @@ impl DiscoveryService {
             let mut discovery_sessions = self.discovery_sessions.write().await;
 
             let ended: Vec<(Uuid, DiscoveryTerminalReason)> =
-                state::dispatched_sessions_for_daemon(&sessions, &daemon_sessions, daemon_id)
+                state::sessions_to_end_for_daemon(&sessions, &daemon_sessions, daemon_id)
                     .into_iter()
                     .map(|session_id| (session_id, DiscoveryTerminalReason::DaemonOffline))
                     .collect();
@@ -223,7 +224,7 @@ impl DiscoveryService {
             tracing::info!(
                 daemon_id = %daemon_id,
                 count = reaped.len(),
-                "Ended the sessions of a daemon that stopped checking in, to delete it"
+                "Ended the sessions of an inactive daemon, to delete it"
             );
         }
         self.finish_reaped_detached(reaped, now).await;

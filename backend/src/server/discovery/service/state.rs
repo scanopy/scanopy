@@ -344,24 +344,44 @@ pub(crate) fn daemon_has_dispatched_session(
     !dispatched_sessions_for_daemon(sessions, daemon_sessions, daemon_id).is_empty()
 }
 
+/// The sessions queued for `daemon_id` and not finished, in queue order, dispatched or not.
+fn unfinished_sessions_for_daemon<'a>(
+    sessions: &'a HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &'a HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> impl Iterator<Item = &'a DiscoveryUpdatePayload> {
+    daemon_sessions
+        .get(&daemon_id)
+        .into_iter()
+        .flatten()
+        .filter_map(|session_id| sessions.get(session_id))
+        .filter(|s| !s.phase.is_terminal())
+}
+
 /// The sessions `daemon_id` has been handed and not finished, in queue order.
 pub(crate) fn dispatched_sessions_for_daemon(
     sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
     daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
     daemon_id: Uuid,
 ) -> Vec<Uuid> {
-    daemon_sessions
-        .get(&daemon_id)
-        .into_iter()
-        .flatten()
-        .filter_map(|session_id| sessions.get(session_id))
-        .filter(|s| {
-            !s.phase.is_terminal()
-                && s.phase != DiscoveryPhase::Queued
-                && s.phase != DiscoveryPhase::Pending
-        })
+    unfinished_sessions_for_daemon(sessions, daemon_sessions, daemon_id)
+        .filter(|s| s.phase != DiscoveryPhase::Queued && s.phase != DiscoveryPhase::Pending)
         .map(|s| s.session_id)
         .collect()
+}
+
+/// Every unfinished session of `daemon_id`, last in the queue first. Reaping them in this order
+/// promotes none of them: the head is reaped last, with nothing queued behind it.
+pub(crate) fn sessions_to_end_for_daemon(
+    sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> Vec<Uuid> {
+    let mut ids: Vec<Uuid> = unfinished_sessions_for_daemon(sessions, daemon_sessions, daemon_id)
+        .map(|s| s.session_id)
+        .collect();
+    ids.reverse();
+    ids
 }
 
 /// The daemon's `Pending` sessions, in queue order: what its next work request dispatches from.
@@ -776,32 +796,29 @@ mod tests {
     /// Deleting a daemon that stopped checking in reaps the sessions it was handed, which is what
     /// refused the delete. Another daemon's running session stays.
     #[test]
-    fn reaping_an_absent_daemons_dispatched_sessions_clears_what_refused_its_delete() {
+    fn ending_an_inactive_daemons_sessions_ends_all_of_them_and_promotes_none() {
         let mut maps = Maps::default();
-        let absent = Uuid::new_v4();
+        let inactive = Uuid::new_v4();
         let other = Uuid::new_v4();
-        let running = maps.start(absent, DiscoveryPhase::Scanning);
-        maps.start(absent, DiscoveryPhase::Queued);
+        maps.start(inactive, DiscoveryPhase::Starting);
+        maps.start(inactive, DiscoveryPhase::Queued);
+        maps.start(inactive, DiscoveryPhase::Queued);
         let elsewhere = maps.start(other, DiscoveryPhase::Scanning);
 
-        let dispatched =
-            dispatched_sessions_for_daemon(&maps.sessions, &maps.daemon_sessions, absent);
-        assert_eq!(dispatched, vec![running.session_id]);
-        let ended: Vec<_> = dispatched
-            .into_iter()
-            .map(|id| (id, DiscoveryTerminalReason::DaemonOffline))
-            .collect();
-        reap(
+        let ended: Vec<_> =
+            sessions_to_end_for_daemon(&maps.sessions, &maps.daemon_sessions, inactive)
+                .into_iter()
+                .map(|id| (id, DiscoveryTerminalReason::DaemonOffline))
+                .collect();
+        let reaped = reap(
             &mut maps.borrow(),
             &ended,
             crate::server::shared::clock::now(),
         );
 
-        assert!(!daemon_has_dispatched_session(
-            &maps.sessions,
-            &maps.daemon_sessions,
-            absent
-        ));
+        assert_eq!(reaped.len(), 3);
+        assert!(reaped.iter().all(|r| r.promoted.is_none()));
+        assert!(!maps.sessions.values().any(|s| s.daemon_id == inactive));
         assert!(maps.sessions.contains_key(&elsewhere.session_id));
     }
 

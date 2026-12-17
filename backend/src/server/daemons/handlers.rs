@@ -270,19 +270,25 @@ fn active_session_error() -> ApiError {
     )
 }
 
-/// Clear the way to delete the daemons `ids`, or refuse. A daemon running a discovery session
-/// that is still checking in refuses, since cancelling the session is the user's step. A daemon
-/// that stopped checking in will never end its sessions, so they end here. Every daemon is checked
-/// before any session ends, and one the caller can't delete returns the delete's own error.
-async fn end_sessions_of_absent_daemons(
+/// Clear the way to delete the daemons `ids`, or refuse. A connected daemon that is checking in
+/// and running a discovery session refuses, since cancelling the session is the user's step. An
+/// inactive daemon (never connected, or stopped checking in) can't confirm or end its sessions,
+/// so they all end here, queued ones included. Every daemon is checked before any session ends,
+/// and one the caller can't delete returns the delete's own error.
+async fn end_sessions_of_inactive_daemons(
     state: &AppState,
     auth: &Authorized<Can<Daemon, Delete>>,
     ids: &[Uuid],
 ) -> ApiResult<()> {
     let discovery_service = &state.services.discovery_service;
-    let mut absent = Vec::new();
+    let mut inactive = Vec::new();
     for id in ids {
-        if !discovery_service.has_active_session_for_daemon(id).await {
+        let unfinished = discovery_service
+            .sessions_on_daemon(id)
+            .await
+            .iter()
+            .any(|s| !s.phase.is_terminal());
+        if !unfinished {
             continue;
         }
         let service = Daemon::get_service(state);
@@ -298,14 +304,14 @@ async fn end_sessions_of_absent_daemons(
             auth.organization_id()
                 .ok_or_else(ApiError::organization_required)?,
         )?;
-        if !DaemonHealth::inactive(&daemon.base).is_some_and(DaemonHealth::has_stopped_checking_in)
-        {
+        if DaemonHealth::inactive(&daemon.base).is_some() {
+            inactive.push(*id);
+        } else if discovery_service.has_active_session_for_daemon(id).await {
             return Err(active_session_error());
         }
-        absent.push(*id);
     }
-    for id in absent {
-        discovery_service.end_sessions_of_absent_daemon(id).await;
+    for id in inactive {
+        discovery_service.end_sessions_of_inactive_daemon(id).await;
     }
     Ok(())
 }
@@ -712,7 +718,7 @@ async fn delete_daemon(
     auth: Authorized<Can<Daemon, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    end_sessions_of_absent_daemons(&state, &auth, &[id]).await?;
+    end_sessions_of_inactive_daemons(&state, &auth, &[id]).await?;
     generated::delete(state, auth, Path(id)).await
 }
 
@@ -736,7 +742,7 @@ async fn bulk_delete_daemons(
     auth: Authorized<Can<Daemon, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    end_sessions_of_absent_daemons(&state, &auth, &ids).await?;
+    end_sessions_of_inactive_daemons(&state, &auth, &ids).await?;
     generated::bulk_delete(state, auth, ApiJson(ids)).await
 }
 
