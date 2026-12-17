@@ -185,10 +185,14 @@ impl DiscoveryService {
         self.finish_reaped_detached(reaped, now).await;
     }
 
-    /// End the sessions a daemon that stopped checking in was handed, as the stall sweep ends
-    /// them, so deleting the daemon is not refused on sessions it will never end. Returns once
-    /// their history is written, which references the daemon, so the delete can follow.
-    pub async fn end_sessions_of_absent_daemon(&self, daemon_id: Uuid) {
+    /// End every unfinished session of a daemon being deleted, as the stall sweep ends them, with
+    /// `reason`, so none outlives the daemon in memory. Their history is written in the
+    /// background, and skipped once the daemon is deleted.
+    pub async fn end_sessions_of_deleted_daemon(
+        &self,
+        daemon_id: Uuid,
+        reason: DiscoveryTerminalReason,
+    ) {
         let now = crate::server::shared::clock::now();
         let reaped = {
             // The lock order documented on `DiscoveryService`.
@@ -199,9 +203,9 @@ impl DiscoveryService {
             let mut discovery_sessions = self.discovery_sessions.write().await;
 
             let ended: Vec<(Uuid, DiscoveryTerminalReason)> =
-                state::dispatched_sessions_for_daemon(&sessions, &daemon_sessions, daemon_id)
+                state::sessions_to_end_for_daemon(&sessions, &daemon_sessions, daemon_id)
                     .into_iter()
-                    .map(|session_id| (session_id, DiscoveryTerminalReason::DaemonOffline))
+                    .map(|session_id| (session_id, reason))
                     .collect();
             let reaped = state::reap(
                 &mut SessionMaps {
@@ -223,7 +227,8 @@ impl DiscoveryService {
             tracing::info!(
                 daemon_id = %daemon_id,
                 count = reaped.len(),
-                "Ended the sessions of a daemon that stopped checking in, to delete it"
+                reason = ?reason,
+                "Ended the sessions of a daemon being deleted"
             );
         }
         self.finish_reaped_detached(reaped, now).await;
