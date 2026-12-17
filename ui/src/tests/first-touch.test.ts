@@ -82,7 +82,7 @@ describe('first touch', () => {
 		ft.captureFirstTouch();
 		ft.captureLinkedFirstTouch(false);
 
-		expect(ft.resolveFirstTouch()).toMatchObject({
+		expect(ft.resolveFirstTouch(true)).toMatchObject({
 			source: 'test',
 			campaign: 'attribution_check',
 			referrer: 'www.google.com',
@@ -105,11 +105,11 @@ describe('first touch', () => {
 
 		ft = await openApp('https://app.scanopy.net/onboarding?ft_source=other');
 		ft.captureLinkedFirstTouch(true);
-		expect(ft.resolveFirstTouch()?.source).toBe('test');
+		expect(ft.resolveFirstTouch(true)?.source).toBe('test');
 
 		ft.clearFirstTouch();
 		expect(jar.has(ft.FIRST_TOUCH_COOKIE)).toBe(false);
-		expect(ft.resolveFirstTouch()?.source).toBe('other');
+		expect(ft.resolveFirstTouch(true)?.source).toBe('other');
 	});
 
 	it("falls back to the app's own landing, keeping only an outside referrer's host", async () => {
@@ -120,7 +120,7 @@ describe('first touch', () => {
 		ft.captureFirstTouch();
 		ft.captureLinkedFirstTouch(false);
 
-		expect(ft.resolveFirstTouch()).toMatchObject({
+		expect(ft.resolveFirstTouch(true)).toMatchObject({
 			source: 'newsletter',
 			campaign: 'dec',
 			referrer: 'news.ycombinator.com',
@@ -133,7 +133,14 @@ describe('first touch', () => {
 			const ft = await openApp('https://app.scanopy.net/onboarding', referrer);
 			ft.captureFirstTouch();
 			ft.captureLinkedFirstTouch(false);
-			expect(ft.resolveFirstTouch()).toBeNull();
+			expect(ft.resolveFirstTouch(true)).toBeNull();
 		}
+	});
+
+	it('sends no first touch without analytics consent, whatever the link carried', async () => {
+		const ft = await openApp(LINK);
+		ft.captureFirstTouch();
+		ft.captureLinkedFirstTouch(false);
+		expect(ft.resolveFirstTouch(false)).toBeNull();
 	});
 });
