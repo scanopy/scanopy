@@ -361,13 +361,15 @@ WIN_HOST=
 WIN_LOCAL_DIR='C:\scanopy-local'
 
 # Its address. VMware's NAT leases it a new one now and then, so this tries each address vmnet8 has
-# leased, newest first, and takes the one where the key signs in to Windows. SCANOPY_WIN_HOST
-# skips the search.
+# leased, newest first, then each address the ARP table holds for a VMware network card (the VM on
+# a bridged or other VMware network, whose leases vmnet8 doesn't keep), and takes the one where the
+# key signs in to Windows. SCANOPY_WIN_HOST skips the search.
 win_find() {
 	if [ -n "${SCANOPY_WIN_HOST:-}" ]; then WIN_HOST=$SCANOPY_WIN_HOST; return; fi
 	local ip
 	for ip in $(awk '/^lease /{ip=$2} /^[[:space:]]+starts /{print $3, $4, ip}' \
-		/var/db/vmware/vmnet-dhcpd-vmnet8.leases 2>/dev/null | sort -r | awk '!seen[$3]++ {print $3}'); do
+		/var/db/vmware/vmnet-dhcpd-vmnet8.leases 2>/dev/null | sort -r | awk '!seen[$3]++ {print $3}') \
+		$(arp -an 2>/dev/null | awk '$4 ~ /^0:(c:29|50:56):/ {gsub(/[()]/, "", $2); print $2}'); do
 		nc -z -G 2 "$ip" 22 >/dev/null 2>&1 || continue
 		if ssh "${WIN_SSH[@]}" "$WIN_USER@$ip" 'echo $env:OS' 2>/dev/null | grep -q Windows_NT; then
 			WIN_HOST=$ip
