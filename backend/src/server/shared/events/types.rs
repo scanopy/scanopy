@@ -519,6 +519,8 @@ pub enum UpdateReason {
     UserTermsAccepted,
     /// It was emailed notice of a terms update.
     UserTermsNotified,
+    /// The relay deferred its terms notice, so the next dispatch pass sends it.
+    UserTermsNoticeDeferred,
     /// The API key was rotated.
     EntityKeyRotated,
 }
@@ -641,6 +643,7 @@ impl UpdateReason {
             Self::UserReleaseNotesSeen => "it saw the release notes".to_string(),
             Self::UserTermsAccepted => "it accepted the terms".to_string(),
             Self::UserTermsNotified => "it was emailed a terms notice".to_string(),
+            Self::UserTermsNoticeDeferred => "the relay deferred its terms notice".to_string(),
             Self::EntityKeyRotated => "the key was rotated".to_string(),
         }
     }
