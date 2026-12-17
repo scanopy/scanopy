@@ -361,13 +361,15 @@ WIN_HOST=
 WIN_LOCAL_DIR='C:\scanopy-local'
 
 # Its address. VMware's NAT leases it a new one now and then, so this tries each address vmnet8 has
-# leased, newest first, and takes the one where the key signs in to Windows. SCANOPY_WIN_HOST
-# skips the search.
+# leased, newest first, then each address the ARP table holds for a VMware network card (the VM on
+# a bridged or other VMware network, whose leases vmnet8 doesn't keep), and takes the one where the
+# key signs in to Windows. SCANOPY_WIN_HOST skips the search.
 win_find() {
 	if [ -n "${SCANOPY_WIN_HOST:-}" ]; then WIN_HOST=$SCANOPY_WIN_HOST; return; fi
 	local ip
 	for ip in $(awk '/^lease /{ip=$2} /^[[:space:]]+starts /{print $3, $4, ip}' \
-		/var/db/vmware/vmnet-dhcpd-vmnet8.leases 2>/dev/null | sort -r | awk '!seen[$3]++ {print $3}'); do
+		/var/db/vmware/vmnet-dhcpd-vmnet8.leases 2>/dev/null | sort -r | awk '!seen[$3]++ {print $3}') \
+		$(arp -an 2>/dev/null | awk '$4 ~ /^0:(c:29|50:56):/ {gsub(/[()]/, "", $2); print $2}'); do
 		nc -z -G 2 "$ip" 22 >/dev/null 2>&1 || continue
 		if ssh "${WIN_SSH[@]}" "$WIN_USER@$ip" 'echo $env:OS' 2>/dev/null | grep -q Windows_NT; then
 			WIN_HOST=$ip
@@ -433,9 +435,14 @@ New-Item -ItemType Directory $src | Out-Null
 tar -xzmf "$env:USERPROFILE\scanopy-src.tgz" -C $src
 if ($LASTEXITCODE) { exit 1 }
 $bat = "$env:USERPROFILE\scanopy-local-build.bat"
+# The Build Tools installer puts them under Program Files or Program Files (x86), by version.
+$vcvars = @("${env:ProgramFiles}", "${env:ProgramFiles(x86)}") |
+    ForEach-Object { "$_\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $vcvars) { Write-Output 'No Visual Studio 2022 Build Tools on the VM.'; exit 1 }
 Set-Content -Encoding ascii $bat @"
 @echo off
-call "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" arm64_amd64 >nul || exit /b 1
+call "$vcvars" arm64_amd64 >nul || exit /b 1
 set LIB=C:\npcap-sdk\Lib\x64;%LIB%
 set CARGO_TARGET_DIR=%USERPROFILE%\scanopy-target
 set CARGO_PROFILE_DEV_DEBUG=0
