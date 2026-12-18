@@ -26,6 +26,8 @@
 		glyph,
 		actions,
 		inline,
+		collapsed: controlledCollapsed,
+		onToggle,
 		children
 	}: {
 		/** Collapse key; persisted, shared by every node that shows this section. */
@@ -42,6 +44,12 @@
 		actions?: Snippet;
 		/** Drawn on the heading line right after the title, such as the host a link end sits on. */
 		inline?: Snippet;
+		/**
+		 * Collapse state the caller owns, such as a section that shows or hides by a saved option. Pass
+		 * it with `onToggle`; the section then leaves its persisted collapse key alone.
+		 */
+		collapsed?: boolean;
+		onToggle?: () => void;
 		children: Snippet;
 	} = $props();
 
@@ -57,7 +65,7 @@
 	let resolvedIconClass = $derived(
 		iconClass ?? (section ? inspectorSections.getColorHelper(section).icon : 'text-tertiary')
 	);
-	let collapsed = $derived($collapsedInspectorSections.has(id));
+	let collapsed = $derived(controlledCollapsed ?? $collapsedInspectorSections.has(id));
 </script>
 
 <section>
@@ -70,7 +78,7 @@
 			data-tooltip={resolvedDescription}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? common_expand() : common_collapse()}
-			onclick={() => toggleInspectorSection(id)}
+			onclick={() => (onToggle ? onToggle() : toggleInspectorSection(id))}
 		>
 			{#if collapsed}
 				<ChevronRight class="h-4 w-4 shrink-0 text-tertiary" />

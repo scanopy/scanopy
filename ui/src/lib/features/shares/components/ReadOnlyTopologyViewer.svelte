@@ -24,7 +24,7 @@
 		MINIMAP_OFFSET_PX,
 		type TopologyView
 	} from '#lib/features/topology/queries.ts';
-	import { searchOpen } from '#lib/features/topology/interactions.ts';
+	import { openSearch } from '#lib/features/topology/interactions.ts';
 	import { provideTopologySearcher } from '#lib/features/topology/search.ts';
 	import { shareTopologySearcher } from '../queries';
 	import { createTopologyKeydownHandler } from '#lib/features/topology/keyboard.ts';
@@ -206,7 +206,7 @@
 				{showMinimap}
 				sidebarCollapsed={true}
 				onOpenShortcuts={() => (shortcutsHelpOpen = true)}
-				onOpenSearch={() => searchOpen.set(true)}
+				onOpenSearch={openSearch}
 			/>
 			<SearchOverlay />
 			<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} readonly={true} />

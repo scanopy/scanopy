@@ -160,10 +160,37 @@ export interface FocusableFlow {
 	getInternalNode: (id: string) => AdoptedNode | undefined;
 }
 
-/** Move the camera onto the given nodes: search matches, Focus buttons, the F shortcut. */
+/**
+ * The least a focus frames, in graph units: a 250px element card with about a card and a gap of
+ * its neighbors on each side, and the header of the container it sits in.
+ *
+ * Framing the node alone filled the screen with one card, at the flow's zoom ceiling. A floor on
+ * the framed area, rather than a zoom cap, keeps `focusNodes` to the `fitBounds` call every caller
+ * already passes (`fitBounds` takes no per-call ceiling, and a cap needs the pane size). At usual
+ * pane sizes a single card lands between zoom 0.6 and 0.85, above `DETAIL_ZOOM`, so it stays in
+ * full detail.
+ */
+export const FOCUS_MIN_EXTENT = { width: 1000, height: 650 };
+
+/** `bounds`, grown about its center to at least `FOCUS_MIN_EXTENT` on each axis. */
+export function focusFrame(bounds: Rect): Rect {
+	const width = Math.max(bounds.width, FOCUS_MIN_EXTENT.width);
+	const height = Math.max(bounds.height, FOCUS_MIN_EXTENT.height);
+	return {
+		x: bounds.x - (width - bounds.width) / 2,
+		y: bounds.y - (height - bounds.height) / 2,
+		width,
+		height
+	};
+}
+
+/**
+ * Move the camera onto the given nodes: search matches, Focus buttons, multi-select focus, the
+ * focus after a view change and the Z shortcut. The one place a focus sets its zoom.
+ */
 export function focusNodes(flow: FocusableFlow, ids: readonly string[]): void {
 	const bounds = boundsOfAdoptedNodes(ids, flow.getInternalNode);
-	if (bounds) void flow.fitBounds(bounds, { padding: 0.5, duration: 300 });
+	if (bounds) void flow.fitBounds(focusFrame(bounds), { padding: 0.5, duration: 300 });
 }
 
 /** The outermost container a node sits in, or the node itself when it sits in none. */
