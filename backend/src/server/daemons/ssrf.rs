@@ -28,6 +28,10 @@ pub(crate) fn is_private_ip(addr: &IpAddr) -> bool {
                 || ip.is_documentation()
                 // CGNAT / shared address space: 100.64.0.0/10
                 || (o[0] == 100 && (o[1] & 0xC0) == 0x40)
+                // Cloud metadata endpoints outside the link-local range: Azure's wire server
+                // (168.63.129.16) and Oracle Cloud's legacy metadata address (192.0.0.192)
+                || o == [168, 63, 129, 16]
+                || o == [192, 0, 0, 192]
         }
         IpAddr::V6(ip) => {
             let first = ip.segments()[0];
@@ -200,6 +204,8 @@ mod tests {
             "255.255.255.255",                      // broadcast
             "100.64.0.1",                           // CGNAT / shared 100.64.0.0/10
             "100.127.255.254",                      // CGNAT upper edge
+            "168.63.129.16",                        // Azure wire server / metadata
+            "192.0.0.192",                          // Oracle Cloud legacy metadata
             "::1",                                  // IPv6 loopback
             "::",                                   // IPv6 unspecified
             "fc00::1",                              // IPv6 ULA fc00::/7
