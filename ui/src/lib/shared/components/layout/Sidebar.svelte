@@ -77,6 +77,7 @@
 				component: any;
 				subTabIds?: string[];
 				subTabDefs?: SubTab[];
+				fullBleed?: boolean;
 			}>
 		>([]),
 		showSettings = $bindable(false),
@@ -96,6 +97,8 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
+			/** The tab fills the content area edge to edge, without the page padding. */
+			fullBleed?: boolean;
 		}>;
 		showSettings?: boolean;
 		settingsInitialTab?: string;
@@ -203,6 +206,8 @@
 		icon: IconComponent;
 		entityType?: EntityDiscriminants; // Links this nav item to an entity type via entityUIConfig
 		component?: Component;
+		/** The tab fills the content area edge to edge, its own bars set against the frame. */
+		fullBleed?: boolean;
 		position?: 'main' | 'bottom';
 		/** A bottom item drawn as an icon button, in one row with the others, its label the tooltip. */
 		iconOnly?: boolean;
@@ -238,7 +243,8 @@
 			label: TAB_LABELS[entityUIConfig.Topology!.tabId],
 			icon: entities.getIconComponent('Topology'),
 			entityType: 'Topology',
-			component: TopologyTab
+			component: TopologyTab,
+			fullBleed: true
 		},
 		Site: {
 			id: entityUIConfig.Site!.tabId,
@@ -430,6 +436,7 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
+			fullBleed?: boolean;
 		}> = [];
 
 		// Helper to extract tabs from an item and its children
@@ -446,7 +453,7 @@
 					});
 				}
 			} else if (item.component) {
-				tabs.push({ id: item.id, component: item.component });
+				tabs.push({ id: item.id, component: item.component, fullBleed: item.fullBleed });
 			}
 			// Also extract tabs from children
 			if (item.children) {

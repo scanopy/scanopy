@@ -154,7 +154,7 @@
 
 {#if topology}
 	<!-- ph-sensitive: the map labels every node with its name and addresses. -->
-	<div class="ph-sensitive relative h-[calc(100dvh_-_var(--app-banner-height,0px)_-_120px)] w-full">
+	<div class="ph-sensitive relative h-full w-full">
 		<BaseTopologyViewer
 			bind:this={baseViewer}
 			{topology}
@@ -162,6 +162,7 @@
 			showControls={true}
 			{editMode}
 			{sidebarCollapsed}
+			docked
 			onToggleEditMode={null}
 			onNodeDragStop={handleNodeDragStop}
 			onReconnect={handleReconnect}

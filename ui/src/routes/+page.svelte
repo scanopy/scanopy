@@ -225,6 +225,7 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
+			fullBleed?: boolean;
 		}>
 	>([]);
 	// The tabs a license-plan org opens on Cloud, from its plan. Null for every other org.
@@ -560,7 +561,9 @@
 			them and only main scrolls.
 		-->
 			<main class="relative min-w-0 flex-1 overflow-auto">
-				<div class="p-4 [&_.sticky]:sticky [&_.sticky]:top-0">
+				<!-- Each tab carries the page padding, except a full-bleed one (the topology), which sets its
+				     own bars against the frame. -->
+				<div class="[&_.sticky]:sticky [&_.sticky]:top-0">
 					<!--
 					Programmatically render all tabs based on sidebar config.
 
@@ -584,14 +587,18 @@
 								<div
 									class={!tab.subTabIds.includes(activeTab)
 										? 'relative h-0 overflow-hidden contain-[paint]'
-										: ''}
+										: 'p-4'}
 								>
 									<ContentSubTabs tabs={tab.subTabDefs} bind:activeTab />
 								</div>
 							{:else}
 								<div
 									data-tab={tab.id}
-									class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
+									class={activeTab !== tab.id
+										? 'relative h-0 overflow-hidden contain-[paint]'
+										: tab.fullBleed
+											? ''
+											: 'p-4'}
 								>
 									<RegionBoundary region={`tab:${tab.id}`}>
 										<tab.component isActive={activeTab === tab.id} />
@@ -600,14 +607,18 @@
 							{/if}
 						{/each}
 					{:else if licenseHomeTab}
-						<RegionBoundary region={`tab:${activeTab}`}>
-							<licenseHomeTab.component isActive={true} />
-						</RegionBoundary>
+						<div class="p-4">
+							<RegionBoundary region={`tab:${activeTab}`}>
+								<licenseHomeTab.component isActive={true} />
+							</RegionBoundary>
+						</div>
 					{:else if isSelfHostedPlanLocked}
-						<CloudPlanRequired
-							page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}
-							onSetUpServer={openLicenseLanding}
-						/>
+						<div class="p-4">
+							<CloudPlanRequired
+								page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}
+								onSetUpServer={openLicenseLanding}
+							/>
+						</div>
 					{/if}
 				</div>
 			</main>
