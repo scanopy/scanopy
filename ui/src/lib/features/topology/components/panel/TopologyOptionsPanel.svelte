@@ -7,24 +7,39 @@
 		previewEdges,
 		topologyOptions,
 		editingDependencyId,
-		OPTIONS_PANEL_WIDTH_PX
+		OPTIONS_PANEL_WIDTH_PX,
+		MINIMAP_HEIGHT_PX,
+		updateTopologyOptions
 	} from '../../queries';
 	import type { RenderableTopology } from '../../types/base';
 	import { get } from 'svelte/store';
-	import { ChevronLeft, ChevronRight, Filter, LayoutGrid, Eye } from '@lucide/svelte';
+	import {
+		ChevronLeft,
+		ChevronRight,
+		Filter,
+		LayoutGrid,
+		Eye,
+		Map as MapIcon
+	} from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
 	import FocusActions from './inspectors/shared/FocusActions.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
+	import TopologySearch from '../visualization/TopologySearch.svelte';
+	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
+	import { searchOpen, isExporting } from '../../interactions';
 	import {
 		topology_collapsePanel,
 		topology_expandPanel,
 		common_filters,
 		common_layout,
 		common_display,
-		topology_tutorialPanelHint
+		topology_tutorialPanelHint,
+		common_minimap,
+		topology_minimizeMinimap,
+		topology_expandMinimap
 	} from '#lib/paraglide/messages.js';
 
 	type OptionsTab = 'filter' | 'layout' | 'visual';
@@ -81,7 +96,21 @@
 		}
 	});
 
+	// The search shortcut and the canvas search button open the pane to reach the search.
+	$effect(() => {
+		if ($searchOpen) optionsPanelExpanded.set(true);
+	});
+
 	let showingOptions = $derived(!$selectedNode && !$selectedEdge && multiSelectedNodes.length < 2);
+
+	/** The minimap fills the pane's width inside its padding. */
+	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
+
+	let minimapShown = $derived($topologyOptions.local.show_minimap);
+
+	function setMinimapShown(shown: boolean) {
+		updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: shown } }));
+	}
 </script>
 
 <!-- Floating Panel. ph-sensitive: the inspector shows the selected node's names and addresses. -->
@@ -91,11 +120,19 @@
 		: 'z-10'} {$optionsPanelExpanded ? '' : 'w-auto'}"
 	style={$optionsPanelExpanded ? `width: ${OPTIONS_PANEL_WIDTH_PX}px` : ''}
 >
-	<div class="card-static card p-0 shadow-lg">
+	<!-- A column: the search and tabs, the content that scrolls, then the minimap. Its height leaves
+	     room for the page header and the canvas's bottom bar. -->
+	<div
+		class="card-static card flex flex-col p-0 shadow-lg"
+		style={$optionsPanelExpanded
+			? `max-height: calc(100dvh - var(--app-banner-height, 0px) - ${isTutorial ? 180 : 198}px);`
+			: ''}
+	>
 		{#if $optionsPanelExpanded}
-			<!-- Header with collapse button and tabs -->
-			<div class="flex items-end">
-				{#if !isTutorial}
+			{#if !isTutorial}
+				<!-- The collapse caret, then the search. Above the tabs and the inspector, so a picked result
+				     stays listed beside the inspector it opened. -->
+				<div class="flex shrink-0 items-start">
 					<button
 						class="btn-icon shrink-0 rounded-xl p-3"
 						onclick={() => optionsPanelExpanded.set(false)}
@@ -103,7 +140,13 @@
 					>
 						<ChevronLeft class="h-5 w-5 text-secondary" />
 					</button>
-				{/if}
+					<div class="min-w-0 flex-1 py-1.5 pr-3">
+						<TopologySearch placement="panel" />
+					</div>
+				</div>
+			{/if}
+			<!-- Tabs, or the inspector's focus controls -->
+			<div class="flex shrink-0 items-end">
 				{#if showingOptions && !isTutorial}
 					<div class="flex flex-1">
 						{#each tabs as tab (tab.id)}
@@ -120,9 +163,9 @@
 						{/each}
 					</div>
 				{:else if !isTutorial}
-					<!-- The inspector's focus controls sit where the option tabs do, centred on the collapse caret.
-					     No rule under them: it is there for the tabs to sit on. -->
-					<div class="flex flex-1 items-center justify-end self-stretch pr-3">
+					<!-- The inspector's focus controls sit where the option tabs do. No rule under them: it is
+					     there for the tabs to sit on. -->
+					<div class="flex flex-1 items-center justify-end self-stretch px-3 pt-1">
 						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
 							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
 						{/if}
@@ -131,14 +174,7 @@
 			</div>
 
 			<!-- Content area -->
-			<div
-				class="overflow-y-auto p-3"
-				style="max-height: calc(100dvh - var(--app-banner-height, 0px) - {isTutorial
-					? 180
-					: $topologyOptions.local.show_minimap
-						? 350
-						: 242}px);"
-			>
+			<div class="min-h-0 flex-1 overflow-y-auto p-3">
 				{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
 					{@const editingDep = $editingDependencyId
 						? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ?? null)
@@ -181,6 +217,33 @@
 					</RegionBoundary>
 				{/if}
 			</div>
+
+			{#if !isTutorial && !$isExporting}
+				<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
+				     the same option as the Display tab's minimap toggle. -->
+				<div class="shrink-0 border-t border-gray-300 px-3 py-2 dark:border-gray-700">
+					<button
+						type="button"
+						class="flex w-full items-center gap-1.5 text-left text-sm font-medium text-secondary hover:text-primary"
+						aria-expanded={minimapShown}
+						aria-label={minimapShown ? topology_minimizeMinimap() : topology_expandMinimap()}
+						onclick={() => setMinimapShown(!minimapShown)}
+					>
+						<ChevronRight
+							class="h-4 w-4 shrink-0 text-tertiary transition-transform {minimapShown
+								? 'rotate-90'
+								: ''}"
+						/>
+						<MapIcon class="h-4 w-4 shrink-0 text-tertiary" />
+						{common_minimap()}
+					</button>
+					{#if minimapShown}
+						<div class="pt-2">
+							<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
+						</div>
+					{/if}
+				</div>
+			{/if}
 		{:else if !isTutorial}
 			<!-- Collapsed toggle button - just the chevron -->
 			<button

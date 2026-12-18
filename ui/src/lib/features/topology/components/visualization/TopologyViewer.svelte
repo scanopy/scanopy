@@ -11,11 +11,10 @@
 		// when reviving.
 	} from '../../queries';
 	import { type TopologyEdge, type RenderableTopology } from '../../types/base';
-	import { searchOpen } from '../../interactions';
+	import { openSearch } from '../../interactions';
 	import { editModeEnabled } from '../../state';
 	import { createTopologyKeydownHandler } from '../../keyboard';
 	import BaseTopologyViewer from './BaseTopologyViewer.svelte';
-	import SearchOverlay from './SearchOverlay.svelte';
 	import ShortcutsHelpOverlay from './ShortcutsHelpOverlay.svelte';
 	import { onDestroy } from 'svelte';
 
@@ -167,9 +166,8 @@
 			onNodeDragStop={handleNodeDragStop}
 			onReconnect={handleReconnect}
 			onOpenShortcuts={() => (shortcutsHelpOpen = true)}
-			onOpenSearch={() => searchOpen.set(true)}
+			onOpenSearch={openSearch}
 		/>
-		<SearchOverlay />
 		<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} />
 	</div>
 {/if}

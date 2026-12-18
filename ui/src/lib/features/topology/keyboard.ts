@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import type { Node } from '@xyflow/svelte';
-import { searchOpen, clearSearch } from './interactions';
+import { searchOpen, clearSearch, openSearch } from './interactions';
 import { clearSelection, type SelectionStores } from './selection';
 import type BaseTopologyViewer from './components/visualization/BaseTopologyViewer.svelte';
 import { isFindShortcut } from '#lib/features/search/results.ts';
@@ -41,7 +41,7 @@ export function createTopologyKeydownHandler(handlers: KeyboardShortcutHandlers)
 
 		if (isFindShortcut(event)) {
 			event.preventDefault();
-			searchOpen.set(true);
+			openSearch();
 			return;
 		}
 

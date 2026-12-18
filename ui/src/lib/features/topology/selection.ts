@@ -52,9 +52,17 @@ export function useSelectionStores(): SelectionStores {
 	};
 }
 
-export function selectNode(node: Node, stores: SelectionStores = defaultStores) {
+/**
+ * Select one node. Selecting from the canvas ends a search; a pick from the search's own results
+ * (`keepSearch`) leaves it open, so the list stays beside the inspector.
+ */
+export function selectNode(
+	node: Node,
+	stores: SelectionStores = defaultStores,
+	{ keepSearch = false }: { keepSearch?: boolean } = {}
+) {
 	cancelDependencyEdit();
-	clearSearch();
+	if (!keepSearch) clearSearch();
 	stores.selectedNode.set(node);
 	stores.selectedEdge.set(null);
 	stores.selectedNodes.set([]);

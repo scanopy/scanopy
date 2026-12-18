@@ -2,8 +2,6 @@
 	import { writable, derived, get } from 'svelte/store';
 	import {
 		SvelteFlow,
-		MiniMap,
-		Panel,
 		Background,
 		BackgroundVariant,
 		useNodesInitialized,
@@ -23,9 +21,7 @@
 		topology_parseFailed,
 		topology_detailSimplified,
 		topology_updatedDuringScan,
-		common_refresh,
-		topology_minimizeMinimap,
-		topology_expandMinimap
+		common_refresh
 	} from '#lib/paraglide/messages.js';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import { getViewportForBounds, type Rect } from '@xyflow/system';
@@ -51,14 +47,12 @@
 	} from '../../viewport-fit';
 	import '@xyflow/svelte/dist/style.css';
 	import './topology-viewer.css';
-	import { Minimize2, Map as MapIcon } from '@lucide/svelte';
-	import TopologySidebarButton from './TopologySidebarButton.svelte';
+	import TopologyMinimap from './TopologyMinimap.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
 	import {
 		baseFlowEdges,
 		topologyOptions,
 		optionsPanelExpanded,
-		updateTopologyOptions,
 		editingDependencyId,
 		OPTIONS_PANEL_FITVIEW_PADDING_PX,
 		MINIMAP_WIDTH_PX,
@@ -134,7 +128,6 @@
 	} from '../../selection';
 	import { onMount, tick, setContext, untrack } from 'svelte';
 	import { writable as svelteWritable } from 'svelte/store';
-	import { themeStore } from '#lib/shared/stores/theme.svelte.ts';
 	import { containerTypes } from '#lib/shared/stores/metadata.ts';
 
 	// Pipeline imports
@@ -185,7 +178,7 @@
 		isEmbed = false,
 		hideAttribution = false,
 		showBranding = false,
-		showMinimap = undefined,
+		showMinimap = false,
 		onNodeDragStop = null,
 		onReconnect = null,
 		onOpenShortcuts = null,
@@ -200,7 +193,8 @@
 		isEmbed?: boolean;
 		hideAttribution?: boolean;
 		showBranding?: boolean;
-		showMinimap?: boolean | undefined;
+		/** A share or embed's floating minimap. The app draws its own in the options pane. */
+		showMinimap?: boolean;
 		onNodeDragStop?: ((node: Node) => void) | null;
 		onReconnect?: ((edge: Edge, newConnection: Connection) => void) | null;
 		onOpenShortcuts?: (() => void) | null;
@@ -291,11 +285,6 @@
 		return viewportFor(bounds, ABSOLUTE_MIN_ZOOM).zoom;
 	}
 
-	/** Show or minimize the minimap: the option the options panel's minimap toggle sets. */
-	function setMinimapShown(shown: boolean) {
-		updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: shown } }));
-	}
-
 	/**
 	 * Returns fitView padding that accounts for overlays (options panel, minimap).
 	 *
@@ -306,8 +295,7 @@
 	 * and picks the direction (left or bottom) that requires the smallest shift.
 	 */
 	function getFitViewPadding(): import('@xyflow/system').Padding {
-		const minimapVisible =
-			showMinimap !== undefined ? showMinimap : get(topologyOptions).local.show_minimap;
+		const minimapVisible = showMinimap;
 		const hasPanel = get(optionsPanelExpanded);
 
 		if (!hasPanel && !minimapVisible) return 0.2;
@@ -1971,48 +1959,11 @@
 			/>
 		{/if}
 
-		{#if (showMinimap !== undefined ? showMinimap : $topologyOptions.local.show_minimap) && !$isExporting}
-			<MiniMap
-				position="bottom-left"
-				width={MINIMAP_WIDTH_PX}
-				height={MINIMAP_HEIGHT_PX}
-				bgColor={themeStore.resolvedTheme === 'dark' ? '#1f2937' : '#ffffff'}
-				nodeColor={themeStore.resolvedTheme === 'dark' ? '#6b7280' : '#9ca3af'}
-				maskColor={themeStore.resolvedTheme === 'dark'
-					? 'rgba(17, 24, 39, 0.7)'
-					: 'rgba(243, 244, 246, 0.7)'}
-				maskStrokeColor={themeStore.resolvedTheme === 'dark' ? '#374151' : '#d1d5db'}
-			/>
+		{#if showMinimap && !$isExporting}
+			<TopologyMinimap width={MINIMAP_WIDTH_PX} height={MINIMAP_HEIGHT_PX} />
 		{/if}
 
 		<LinkSpeedLegend />
-
-		{#if showMinimap === undefined && !$isExporting}
-			<!-- Minimize and expand write the same option as the options panel's minimap toggle. While
-			     minimized the minimap is a single button in its corner; while shown, the minimize
-			     button sits inside its top-right corner. -->
-			<Panel position="bottom-left">
-				{#if $topologyOptions.local.show_minimap}
-					<button
-						type="button"
-						class="minimap-minimize flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
-						style="transform: translate({MINIMAP_WIDTH_PX - 28}px, {-(MINIMAP_HEIGHT_PX - 28)}px);"
-						title={topology_minimizeMinimap()}
-						aria-label={topology_minimizeMinimap()}
-						onclick={() => setMinimapShown(false)}
-					>
-						<Minimize2 class="h-3.5 w-3.5" />
-					</button>
-				{:else}
-					<TopologySidebarButton
-						title={topology_expandMinimap()}
-						onclick={() => setMinimapShown(true)}
-					>
-						{#snippet icon()}<MapIcon class="h-4 w-4" />{/snippet}
-					</TopologySidebarButton>
-				{/if}
-			</Panel>
-		{/if}
 
 		{#if loadProgressShown || detailHidden || heldUpdatePending}
 			<!--

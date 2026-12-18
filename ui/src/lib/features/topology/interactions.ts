@@ -125,6 +125,18 @@ export const searchMatchContainerMap = writable<Map<string, string[]>>(new Map()
 // Navigation-ready list: element IDs for visible matches, container IDs for collapsed matches
 export const searchNavigableNodeIds = writable<string[]>([]);
 
+/** The id of the topology search input, in the options pane or the share viewer's floating bar. */
+export const TOPOLOGY_SEARCH_INPUT_ID = 'topology-search';
+
+/**
+ * Open the topology search and put the cursor in its input. Focusing here, not on the store's
+ * change, also covers a search that is already open: the store does not notify an unchanged value.
+ */
+export function openSearch() {
+	searchOpen.set(true);
+	requestAnimationFrame(() => document.getElementById(TOPOLOGY_SEARCH_INPUT_ID)?.focus());
+}
+
 // Special sentinel value for "Untagged" pseudo-tag
 export const UNTAGGED_SENTINEL = '__untagged__';
 
@@ -1337,6 +1349,14 @@ export function recomputeSearchNavigation(
 	collapsed: Set<string>,
 	nodes: TopologyNode[]
 ) {
+	// No matches and none listed: the always-mounted pane search would otherwise republish empties on
+	// every topology or collapse change.
+	if (
+		matchNodeIds.length === 0 &&
+		get(searchNavigableNodeIds).length === 0 &&
+		get(searchMatchContainerMap).size === 0
+	)
+		return;
 	if (matchNodeIds.length === 0 || collapsed.size === 0) {
 		searchMatchContainerMap.set(new Map());
 		searchNavigableNodeIds.set(matchNodeIds);
