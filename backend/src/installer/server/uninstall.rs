@@ -443,12 +443,18 @@ fn windows_postgres_dir() -> PathBuf {
 /// data folder, whose superuser password the install never kept, and a later install would find
 /// that cluster and fail to create its role in it.
 fn remove_windows_postgres(dir: &Path) -> Result<()> {
-    let status = Command::new(dir.join("uninstall-postgresql.exe"))
+    // Its output says the data folder stays, which the deletion below makes untrue, so it shows
+    // only when it fails.
+    let out = Command::new(dir.join("uninstall-postgresql.exe"))
         .args(["--mode", "unattended"])
-        .status()
+        .output()
         .context("Failed to run the PostgreSQL uninstaller")?;
-    if !status.success() {
-        anyhow::bail!("The PostgreSQL uninstaller failed ({status})");
+    if !out.status.success() {
+        anyhow::bail!(
+            "The PostgreSQL uninstaller failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout).trim()
+        );
     }
     // It can return before its service is gone, and the folder stays locked until then.
     let service_registered = || {
