@@ -26,7 +26,7 @@ endif
 help:
 	@echo "Scanopy Development Commands"
 	@echo ""
-	@echo "  make db             - Set up, reset, migrate, seed or dump the dev database; asks which [DO=]"
+	@echo "  make db             - Set up, reset, migrate or dump the dev database; asks which [DO=]"
 	@echo "  make dev-server     - Start the dev server; asks whether test machines connect to it [TEST_MACHINES=1]"
 	@echo "  make dev-ui         - Start ui"
 	@echo "  make dev-daemon     - Start daemon dev environment"
