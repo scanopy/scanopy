@@ -25761,19 +25761,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-18T19:13:43.193544Z",
+              "created_at": "2026-12-18T20:24:22.467082Z",
               "first_discovery_id": null,
-              "id": "bd74204e-c8bb-4194-adb2-86d5a583873c",
+              "id": "b10806ff-c978-4c0d-934a-fabc4fd964dc",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T19:13:43.193544Z",
+              "last_seen_at": "2026-12-18T20:24:22.467082Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T19:13:43.193544Z",
-              "valid_from": "2026-12-18T19:13:43.193544Z",
+              "updated_at": "2026-12-18T20:24:22.467082Z",
+              "valid_from": "2026-12-18T20:24:22.467082Z",
               "valid_to": null
             }
           },
@@ -27320,15 +27320,14 @@
                 "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                 "readOnly": true
               },
-              "network_tier": {
+              "network_tier_tag_id": {
                 "type": [
-                  "integer",
+                  "string",
                   "null"
                 ],
-                "format": "int32",
-                "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                "readOnly": true,
-                "minimum": 0
+                "format": "uuid",
+                "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                "readOnly": true
               },
               "os": {
                 "oneOf": [
@@ -27692,19 +27691,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-18T19:13:43.127120Z",
+                      "created_at": "2026-12-18T20:24:22.424899Z",
                       "first_discovery_id": null,
-                      "id": "ec114cb8-f5c4-4c12-b712-797cda25484f",
+                      "id": "5e398440-bd06-4b37-a186-db4f515b7e9a",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-18T19:13:43.127120Z",
+                      "last_seen_at": "2026-12-18T20:24:22.424899Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-18T19:13:43.127120Z",
-                      "valid_from": "2026-12-18T19:13:43.127120Z",
+                      "updated_at": "2026-12-18T20:24:22.424899Z",
+                      "valid_from": "2026-12-18T20:24:22.424899Z",
                       "valid_to": null
                     }
                   ],
@@ -27717,7 +27716,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Lansweeper",
+                  "service_definition": "mongo-express",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -29703,19 +29702,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T19:13:43.182Z",
+                  "created_at": "2026-12-18T20:24:22.459400Z",
                   "first_discovery_id": null,
-                  "id": "e5d8f02c-410c-4e0b-85f4-896926da359c",
+                  "id": "de0a5ed6-fb7a-4fa0-8456-551f8148ccaf",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T19:13:43.182Z",
+                  "last_seen_at": "2026-12-18T20:24:22.459400Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T19:13:43.182Z",
-                  "valid_from": "2026-12-18T19:13:43.182Z",
+                  "updated_at": "2026-12-18T20:24:22.459400Z",
+                  "valid_from": "2026-12-18T20:24:22.459400Z",
                   "valid_to": null
                 }
               ],
@@ -29728,7 +29727,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lansweeper",
+              "service_definition": "mongo-express",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -32919,15 +32918,14 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
-                "network_tier": {
+                "network_tier_tag_id": {
                   "type": [
-                    "integer",
+                    "string",
                     "null"
                   ],
-                  "format": "int32",
-                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                  "readOnly": true,
-                  "minimum": 0
+                  "format": "uuid",
+                  "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                  "readOnly": true
                 },
                 "os": {
                   "oneOf": [
@@ -33291,19 +33289,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T19:13:43.123504Z",
+                        "created_at": "2026-12-18T20:24:22.421424Z",
                         "first_discovery_id": null,
-                        "id": "9a0ea7db-05bf-49a8-9dd7-d4dc2ce1005b",
+                        "id": "07125aef-f746-4a10-bac8-54fad7f47b32",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T19:13:43.123504Z",
+                        "last_seen_at": "2026-12-18T20:24:22.421424Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T19:13:43.123504Z",
-                        "valid_from": "2026-12-18T19:13:43.123504Z",
+                        "updated_at": "2026-12-18T20:24:22.421424Z",
+                        "valid_from": "2026-12-18T20:24:22.421424Z",
                         "valid_to": null
                       }
                     ],
@@ -33316,7 +33314,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Lansweeper",
+                    "service_definition": "mongo-express",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -34618,19 +34616,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-18T19:13:43.127894Z",
+          "created_at": "2026-12-18T20:24:22.425657Z",
           "first_discovery_id": null,
-          "id": "051d0bc6-3ba4-48e0-925e-6a7fc2f6bf9a",
+          "id": "1f8c21de-393e-4d9f-8791-15709a01833b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-18T19:13:43.127894Z",
+          "last_seen_at": "2026-12-18T20:24:22.425657Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-18T19:13:43.127894Z",
-          "valid_from": "2026-12-18T19:13:43.127894Z",
+          "updated_at": "2026-12-18T20:24:22.425657Z",
+          "valid_from": "2026-12-18T20:24:22.425657Z",
           "valid_to": null
         }
       },
@@ -35817,7 +35815,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lansweeper",
+              "service_definition": "mongo-express",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -44797,15 +44795,14 @@
             "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
             "readOnly": true
           },
-          "network_tier": {
+          "network_tier_tag_id": {
             "type": [
-              "integer",
+              "string",
               "null"
             ],
-            "format": "int32",
-            "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-            "readOnly": true,
-            "minimum": 0
+            "format": "uuid",
+            "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+            "readOnly": true
           },
           "os": {
             "oneOf": [
@@ -45169,19 +45166,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T19:13:43.126133Z",
+                  "created_at": "2026-12-18T20:24:22.423984Z",
                   "first_discovery_id": null,
-                  "id": "5dcd7852-489b-4de8-92c0-017bd28fc31b",
+                  "id": "8befb0b2-51cc-4df7-8aea-20c9dae6cd1f",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T19:13:43.126133Z",
+                  "last_seen_at": "2026-12-18T20:24:22.423984Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T19:13:43.126133Z",
-                  "valid_from": "2026-12-18T19:13:43.126133Z",
+                  "updated_at": "2026-12-18T20:24:22.423984Z",
+                  "valid_from": "2026-12-18T20:24:22.423984Z",
                   "valid_to": null
                 }
               ],
@@ -45194,7 +45191,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Lansweeper",
+              "service_definition": "mongo-express",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -52436,15 +52433,14 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
-                "network_tier": {
+                "network_tier_tag_id": {
                   "type": [
-                    "integer",
+                    "string",
                     "null"
                   ],
-                  "format": "int32",
-                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                  "readOnly": true,
-                  "minimum": 0
+                  "format": "uuid",
+                  "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                  "readOnly": true
                 },
                 "os": {
                   "oneOf": [
@@ -52808,19 +52804,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T19:13:43.097813Z",
+                        "created_at": "2026-12-18T20:24:22.399059Z",
                         "first_discovery_id": null,
-                        "id": "bba6fe16-5735-49ea-934c-dcebc72b4c2a",
+                        "id": "10cfe5a1-a3fb-4fe0-8ce9-f8df387fa8e3",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T19:13:43.097813Z",
+                        "last_seen_at": "2026-12-18T20:24:22.399059Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T19:13:43.097813Z",
-                        "valid_from": "2026-12-18T19:13:43.097813Z",
+                        "updated_at": "2026-12-18T20:24:22.399059Z",
+                        "valid_from": "2026-12-18T20:24:22.399059Z",
                         "valid_to": null
                       }
                     ],
@@ -52833,7 +52829,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Lansweeper",
+                    "service_definition": "mongo-express",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -53170,19 +53166,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-18T19:13:43.180669Z",
+                    "created_at": "2026-12-18T20:24:22.458409Z",
                     "first_discovery_id": null,
-                    "id": "af111615-e170-42fe-9fe4-5477961270ef",
+                    "id": "70bf4c47-0f08-4042-b129-db2db97b58d9",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-18T19:13:43.180669Z",
+                    "last_seen_at": "2026-12-18T20:24:22.458409Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-18T19:13:43.180669Z",
-                    "valid_from": "2026-12-18T19:13:43.180669Z",
+                    "updated_at": "2026-12-18T20:24:22.458409Z",
+                    "valid_from": "2026-12-18T20:24:22.458409Z",
                     "valid_to": null
                   }
                 ],
@@ -53195,7 +53191,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Lansweeper",
+                "service_definition": "mongo-express",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -56548,19 +56544,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-18T19:13:43.127597Z",
+              "created_at": "2026-12-18T20:24:22.425367Z",
               "first_discovery_id": null,
-              "id": "37e3cee8-c86e-46e7-a614-72432aa02dd6",
+              "id": "569b7609-a0ef-48c9-a592-4ba11d84efc2",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T19:13:43.127597Z",
+              "last_seen_at": "2026-12-18T20:24:22.425367Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T19:13:43.127597Z",
-              "valid_from": "2026-12-18T19:13:43.127597Z",
+              "updated_at": "2026-12-18T20:24:22.425367Z",
+              "valid_from": "2026-12-18T20:24:22.425367Z",
               "valid_to": null
             }
           ],
@@ -56573,7 +56569,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Lansweeper",
+          "service_definition": "mongo-express",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -59537,15 +59533,14 @@
                   ]
                 }
               },
-              "network_tier": {
+              "network_tier_tag_id": {
                 "type": [
-                  "integer",
+                  "string",
                   "null"
                 ],
-                "format": "int32",
-                "description": "This host's row in the tiered L2 map, 1 at the top, from this topology's own\n`host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].",
-                "readOnly": true,
-                "minimum": 0
+                "format": "uuid",
+                "description": "The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own\n`host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].",
+                "readOnly": true
               },
               "root_bridge_host_id": {
                 "type": [
@@ -59756,7 +59751,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "1e9383fd-bb8e-403c-8ea0-19aa91dfb2e2",
+                  "id": "4de01f60-fc2b-48e7-a753-2785972b691a",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -59766,23 +59761,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "669b635b-e805-4c3b-be56-fe4d2b6623d3",
+                  "id": "917fbb63-f0b9-4399-9d91-c5508ac7fa01",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "ae79b6ae-dc1b-4271-ab17-f28e2e21303d",
+                  "id": "657fe415-56bf-47d1-aa5a-4b2a3c77d77a",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "9620f885-b2dc-431e-b9a4-5ce3130f8ab7",
+                  "id": "6e04fdc4-d586-42c9-8692-522906af28c6",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "669b635b-e805-4c3b-be56-fe4d2b6623d3",
+                  "id": "917fbb63-f0b9-4399-9d91-c5508ac7fa01",
                   "rule": "ByHost"
                 }
               ]
@@ -59812,19 +59807,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "53dfe7ed-4652-475e-af23-0e47cb14d82a",
+                "id": "11210bc0-fd26-4807-b4db-8bae076c6b6d",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "60622ec4-661d-4417-a723-cc774e9cd119",
+                "id": "cb563752-5539-4da7-8f1a-f8726bba6c0f",
                 "rule": "ByVLAN"
               },
               {
-                "id": "54709666-e0ea-4029-8760-d74b4d76c713",
+                "id": "285b9bb8-f91c-4a42-8a58-21381b2130c9",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c7879b18-773c-403f-abcb-2564c98c5600",
+                "id": "fa0be1b3-9a15-4b71-9a41-215e5ecc646e",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -59845,7 +59840,7 @@
                 }
               },
               {
-                "id": "0af51be5-38df-42cd-8a0f-fd3e9b4bb3df",
+                "id": "594328ae-b9d5-4c6f-9046-ea6e307e9017",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -59854,19 +59849,19 @@
                 }
               },
               {
-                "id": "1ad8704e-b117-482f-b215-2559e8725360",
+                "id": "ac1fd98a-89fd-4287-9946-778ba1f8a893",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "218cb1ae-c0e7-4712-87c1-96ab4b32f541",
+                "id": "89869449-669b-44a9-aa90-6f85686c3a20",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "76bab281-f8a2-42fd-b47a-fb0df0df493f",
+                "id": "3857fa9f-6395-476d-a015-94131a4ce517",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e888bdaf-e2fb-413e-aff8-b2516ec5bf9b",
+                "id": "29ac9eed-e738-4375-8899-bcbdbdde2c6a",
                 "rule": "ByStack"
               }
             ]
