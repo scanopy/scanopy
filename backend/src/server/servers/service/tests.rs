@@ -777,7 +777,7 @@ async fn confirming_an_air_gapped_upgrade_clears_outdated() {
             std::slice::from_ref(server),
             LIMITS,
             Some(&latest),
-            Utc::now(),
+            crate::server::shared::clock::now(),
         )
     };
 

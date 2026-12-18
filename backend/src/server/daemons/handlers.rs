@@ -1890,7 +1890,7 @@ mod reachability_tests {
                 open.push(stream);
             }
         });
-        let client = reqwest::Client::builder()
+        let client = crate::server::shared::outbound::local_client()
             .timeout(std::time::Duration::from_millis(500))
             .build()
             .unwrap();
@@ -1910,7 +1910,7 @@ mod reachability_tests {
                 drop(stream);
             }
         });
-        let client = reqwest::Client::builder()
+        let client = crate::server::shared::outbound::local_client()
             .timeout(std::time::Duration::from_secs(5))
             .build()
             .unwrap();
@@ -1935,7 +1935,7 @@ mod reachability_tests {
                     .await;
             }
         });
-        let client = reqwest::Client::builder()
+        let client = crate::server::shared::outbound::local_client()
             .timeout(std::time::Duration::from_secs(2))
             .build()
             .unwrap();

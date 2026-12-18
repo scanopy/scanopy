@@ -435,12 +435,15 @@ async fn a_trial_with_a_scheduled_cancellation_changes_plan_in_place() {
     assert!(no_hosted_page_requested(&log));
 }
 
+/// A plan, and how an org on it lapsed.
+type LapsedOrg = (BillingPlan, fn(&mut Organization));
+
 /// With no trial available and no way to pay, the picker is refused and Stripe is asked to
 /// create nothing, for a license org that lapsed and for a cloud org that lapsed to Free.
 #[tokio::test]
 async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
     let (state, _db) = test_state_with_email_dir(None).await;
-    let lapsed: [(BillingPlan, fn(&mut Organization)); 2] = [
+    let lapsed: [LapsedOrg; 2] = [
         (get_self_hosted_standard_plan(), |org| {
             org.base.plan = get_self_hosted_standard_plan();
             org.base.plan_status = Some(PlanStatus::Cancelled);
@@ -478,7 +481,7 @@ async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
 #[tokio::test]
 async fn an_org_that_paid_before_gets_a_paid_subscription_and_no_trial() {
     let (state, _db) = test_state_with_email_dir(None).await;
-    let lapsed: [(BillingPlan, fn(&mut Organization)); 2] = [
+    let lapsed: [LapsedOrg; 2] = [
         (get_self_hosted_standard_plan(), |org| {
             org.base.plan = get_self_hosted_standard_plan();
             org.base.plan_status = Some(PlanStatus::Cancelled);

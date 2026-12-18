@@ -135,11 +135,7 @@ impl Email for SelfHostedLicenseEnded<'_> {
         Body::new()
             .content(content)
             .cta(
-                if self.defaulted {
-                    links::SETTINGS_BILLING
-                } else {
-                    links::SETTINGS_BILLING
-                },
+                links::SETTINGS_BILLING,
                 if self.defaulted {
                     "Pay invoice"
                 } else {

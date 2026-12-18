@@ -21,6 +21,8 @@ pub struct LoginRegisterParams {
     pub invited_as: Option<EmailAddress>,
 }
 
+// Built once per sign-up and never stored, so `New` carrying the whole setup costs nothing.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 pub enum ProvisionOrg {
     New(PendingSetup),

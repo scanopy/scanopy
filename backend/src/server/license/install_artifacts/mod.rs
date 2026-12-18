@@ -441,7 +441,9 @@ pub struct ServerInstallCommand {
 /// A command to run on the server, and what it prints when the server matches the setup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HostCheck {
+    /// The command to run on the server.
     pub command: String,
+    /// What the command prints on a server that matches the setup.
     pub expected: String,
 }
 

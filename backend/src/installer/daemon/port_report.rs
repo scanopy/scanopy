@@ -305,7 +305,9 @@ mod tests {
         };
         PortReporter(port_report.clone()).report(failed).await;
 
-        let response = reqwest::Client::new()
+        let response = crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap()
             .get(format!(
                 "http://127.0.0.1:{port}{DAEMON_INSTALL_REPORT_PATH}"
             ))

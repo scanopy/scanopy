@@ -42,6 +42,7 @@
 		onDownloadCopied?: () => void;
 	}
 
+	// eslint-disable-next-line svelte/no-unused-props -- install reports paused: `target`, `report` and `downloadCopied` come back with them
 	let {
 		download,
 		windows,

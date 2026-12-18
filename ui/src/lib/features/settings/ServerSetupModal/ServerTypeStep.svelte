@@ -62,7 +62,6 @@
 		onChangePlan: () => void;
 	} = $props();
 
-	let airGapped = $derived(deployment === 'Offline');
 	let orgPlanType = $derived(org?.plan?.type ?? null);
 	let rate = $derived(org?.plan?.rate ?? 'Year');
 	let plans = $derived(selfHostedPlans(purchasablePlans, rate));

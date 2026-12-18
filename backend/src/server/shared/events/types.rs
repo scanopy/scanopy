@@ -129,6 +129,9 @@ impl Eq for EmailAndToken {}
     Serialize,
     Deserialize,
 ))]
+// `OrgCreated` carries the signup's first touch. An org is created once, so boxing it to shrink every
+// other auth event isn't worth the indirection at each construction site.
+#[allow(clippy::large_enum_variant)]
 pub enum AuthOperation {
     // User Auth
     Register {

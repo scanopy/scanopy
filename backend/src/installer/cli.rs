@@ -19,6 +19,9 @@ pub struct Cli {
     pub target: Target,
 }
 
+// `Server` carries the server subcommands and dwarfs `Daemon`; boxing it is incompatible with
+// clap's Subcommand derive, and the enum is built once at parse time.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum Target {
     /// Install, upgrade and manage the Scanopy daemons on this host.

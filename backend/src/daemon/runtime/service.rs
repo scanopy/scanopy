@@ -695,12 +695,6 @@ impl DaemonRuntimeService {
         Err(anyhow::anyhow!("Registration failed: {}", e))
     }
 
-    /// Announce daemon startup to the server.
-    ///
-    /// Called on every daemon boot (not just first registration) to:
-    /// - Report daemon version to server
-    /// - Receive server capabilities and deprecation warnings
-    /// - Update last_seen timestamp
     /// Report that the last run crashed, as an install report on this daemon.
     // Install reports paused: unused until startup calls it again.
     #[allow(dead_code)]
@@ -722,6 +716,12 @@ impl DaemonRuntimeService {
         }
     }
 
+    /// Announce daemon startup to the server.
+    ///
+    /// Called on every daemon boot (not just first registration) to:
+    /// - Report daemon version to server
+    /// - Receive server capabilities and deprecation warnings
+    /// - Update last_seen timestamp
     pub async fn announce_startup(&self, daemon_id: Uuid) -> Result<()> {
         let path = format!("/api/daemons/{}/startup", daemon_id);
 

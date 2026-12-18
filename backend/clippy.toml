@@ -14,7 +14,6 @@ disallowed-methods = [
     { path = "lettre::AsyncSmtpTransport::builder_dangerous", reason = "use server::shared::outbound::smtp_relay, so every outbound connection is cataloged" },
     { path = "stripe::Client::new", reason = "use server::shared::outbound::stripe_client, so every outbound connection is cataloged" },
     { path = "stripe::ClientBuilder::new", reason = "use server::shared::outbound::stripe_client, so every outbound connection is cataloged" },
-    { path = "posthog_rs::client", reason = "use server::shared::outbound::posthog_client, so every outbound connection is cataloged" },
 ]
 disallowed-macros = [
     { path = "metrics::counter", reason = "record through server::metrics::counter, whose labels must be MetricLabel, so no request, device or user text becomes a Grafana label" },

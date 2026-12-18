@@ -207,16 +207,16 @@ pub async fn check_remote(
         .await
         .map_err(|e| (NetworkProblem::from_transport(&e), error_chain(&e)))?;
 
-    if let Some(skew) = clock_skew(&response) {
-        if skew > MAX_CLOCK_SKEW {
-            return Err((
-                NetworkProblem::CertificateDates,
-                format!(
-                    "this host's clock is {} minutes away from the server's",
-                    skew.as_secs() / 60
-                ),
-            ));
-        }
+    if let Some(skew) = clock_skew(&response)
+        && skew > MAX_CLOCK_SKEW
+    {
+        return Err((
+            NetworkProblem::CertificateDates,
+            format!(
+                "this host's clock is {} minutes away from the server's",
+                skew.as_secs() / 60
+            ),
+        ));
     }
 
     let status = response.status();

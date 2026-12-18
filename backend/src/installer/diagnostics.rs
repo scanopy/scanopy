@@ -104,7 +104,7 @@ impl Diagnostics {
         let target: &'static str = self.target.into();
         let name = format!(
             "scanopy-{target}-diagnostics-{}.txt",
-            chrono::Utc::now().format("%Y%m%d-%H%M%S")
+            crate::server::shared::clock::now().format("%Y%m%d-%H%M%S")
         );
         let text = self.render(secrets);
         let here = std::env::current_dir()?.join(&name);
