@@ -27,7 +27,11 @@ impl DaemonService {
             interfaced_subnet_storage,
             client: TrustedCaBundle::apply(
                 trusted_ca,
-                crate::server::shared::outbound::local_client().timeout(Duration::from_secs(10)),
+                crate::server::daemons::ssrf::daemon_client_builder(
+                    crate::server::shared::outbound::local_client()
+                        .timeout(Duration::from_secs(10)),
+                    daemon_urls,
+                ),
             )
             .build()
             .expect("Failed to create HTTP client"),
