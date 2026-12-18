@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-18T14:45:02.448247Z",
+             *       "created_at": "2026-12-18T15:07:06.005215Z",
              *       "first_discovery_id": null,
-             *       "id": "4070713d-9ac6-4fd7-8255-44feb254603b",
+             *       "id": "f42c8124-2eec-474e-ad8b-05e9cc8d8436",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-18T14:45:02.448247Z",
+             *       "last_seen_at": "2026-12-18T15:07:06.005215Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-18T14:45:02.448247Z",
-             *       "valid_from": "2026-12-18T14:45:02.448247Z",
+             *       "updated_at": "2026-12-18T15:07:06.005215Z",
+             *       "valid_from": "2026-12-18T15:07:06.005215Z",
              *       "valid_to": null
              *     }
              */
@@ -5604,6 +5604,12 @@ export interface components {
              *       ],
              *       "last_discovery_id": null,
              *       "last_seen_at": "2026-01-15T10:30:00Z",
+             *       "mac_vendors": [
+             *         {
+             *           "mac_address": "DE:AD:BE:EF:CA:FE",
+             *           "vendor": null
+             *         }
+             *       ],
              *       "management_url_source": "Unspecified",
              *       "manufacturer_source": "Unspecified",
              *       "model_source": "Unspecified",
@@ -5663,19 +5669,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-18T14:45:02.406512Z",
+             *               "created_at": "2026-12-18T15:07:05.852443Z",
              *               "first_discovery_id": null,
-             *               "id": "5ba3dd9a-cfe4-4803-8c32-95f06b2a9e44",
+             *               "id": "be21d5cd-a839-4106-a691-90407cf309f7",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-18T14:45:02.406512Z",
+             *               "last_seen_at": "2026-12-18T15:07:05.852443Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-18T14:45:02.406512Z",
-             *               "valid_from": "2026-12-18T14:45:02.406512Z",
+             *               "updated_at": "2026-12-18T15:07:05.852443Z",
+             *               "valid_from": "2026-12-18T15:07:05.852443Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5694,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "SolarWinds Orion",
+             *           "service_definition": "Radicale",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5820,6 +5826,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -6963,19 +6974,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-18T14:45:02.440509Z",
+             *           "created_at": "2026-12-18T15:07:05.976984Z",
              *           "first_discovery_id": null,
-             *           "id": "0807cb7f-922d-4d7e-8596-b89c3336dfea",
+             *           "id": "20f6a217-d740-4ded-b30c-6663405d8a09",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-18T14:45:02.440509Z",
+             *           "last_seen_at": "2026-12-18T15:07:05.976984Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-18T14:45:02.440509Z",
-             *           "valid_from": "2026-12-18T14:45:02.440509Z",
+             *           "updated_at": "2026-12-18T15:07:05.976984Z",
+             *           "valid_from": "2026-12-18T15:07:05.976984Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6988,7 +6999,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "SolarWinds Orion",
+             *       "service_definition": "Radicale",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8570,6 +8581,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -9065,19 +9081,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-18T14:45:02.407251Z",
+         *       "created_at": "2026-12-18T15:07:05.855241Z",
          *       "first_discovery_id": null,
-         *       "id": "cbbce764-a069-45ab-90d1-11956449aa65",
+         *       "id": "46c04c32-b131-4593-b7a4-cdbe041da5be",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-18T14:45:02.407251Z",
+         *       "last_seen_at": "2026-12-18T15:07:05.855241Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-18T14:45:02.407251Z",
-         *       "valid_from": "2026-12-18T14:45:02.407251Z",
+         *       "updated_at": "2026-12-18T15:07:05.855241Z",
+         *       "valid_from": "2026-12-18T15:07:05.855241Z",
          *       "valid_to": null
          *     }
          */
@@ -9577,7 +9593,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "Radicale",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13083,6 +13099,12 @@ export interface components {
          *       ],
          *       "last_discovery_id": null,
          *       "last_seen_at": "2026-01-15T10:30:00Z",
+         *       "mac_vendors": [
+         *         {
+         *           "mac_address": "DE:AD:BE:EF:CA:FE",
+         *           "vendor": null
+         *         }
+         *       ],
          *       "management_url_source": "Unspecified",
          *       "manufacturer_source": "Unspecified",
          *       "model_source": "Unspecified",
@@ -13142,19 +13164,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-18T14:45:02.405614Z",
+         *               "created_at": "2026-12-18T15:07:05.849163Z",
          *               "first_discovery_id": null,
-         *               "id": "b2684757-03fa-4634-9575-81f6a817bca9",
+         *               "id": "3b14589e-8d58-4f82-862c-98bde02976e9",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-18T14:45:02.405614Z",
+         *               "last_seen_at": "2026-12-18T15:07:05.849163Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-18T14:45:02.405614Z",
-         *               "valid_from": "2026-12-18T14:45:02.405614Z",
+         *               "updated_at": "2026-12-18T15:07:05.849163Z",
+         *               "valid_from": "2026-12-18T15:07:05.849163Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13167,7 +13189,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "Radicale",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13299,6 +13321,11 @@ export interface components {
              *     the version-history columns are not.
              */
             last_seen_at: string;
+            /**
+             * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+             *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+             */
+            mac_vendors?: components["schemas"]["MacVendor"][];
             /** @description Link to the host's own management interface. */
             management_url?: string | null;
             /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -15459,6 +15486,11 @@ export interface components {
             mac_address?: string;
             mac_address_source?: components["schemas"]["AttributeSource"];
         };
+        /** @description The IEEE assignment holder associated with one MAC address. */
+        MacVendor: {
+            mac_address: string;
+            vendor?: string | null;
+        };
         /**
          * @description What discarding a device's malformed neighbour records cost it.
          *
@@ -16287,6 +16319,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -18119,19 +18156,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-18T14:45:02.406966Z",
+         *           "created_at": "2026-12-18T15:07:05.854211Z",
          *           "first_discovery_id": null,
-         *           "id": "904d5183-366d-432d-b189-d2c6beec54f9",
+         *           "id": "cc9249f8-0f23-4fbf-997d-91f04eed7c0f",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-18T14:45:02.406966Z",
+         *           "last_seen_at": "2026-12-18T15:07:05.854211Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-18T14:45:02.406966Z",
-         *           "valid_from": "2026-12-18T14:45:02.406966Z",
+         *           "updated_at": "2026-12-18T15:07:05.854211Z",
+         *           "valid_from": "2026-12-18T15:07:05.854211Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18144,7 +18181,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "SolarWinds Orion",
+         *       "service_definition": "Radicale",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19606,7 +19643,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "1971bac1-25ad-463a-8b8b-1723f6632e1b",
+             *           "id": "b2eba97f-d453-4030-a742-f3c3b31b1a3d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19616,23 +19653,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "87382242-f8ad-4e34-813b-5d64f963d677",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "e41a7590-41d0-49a2-8e13-5bbb52febdc1",
+             *           "id": "51e501eb-fb7a-40d7-9682-cd2cc9f0b2f3",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "efdc87aa-edf1-4493-8c0a-3bbcd9ed106d",
+             *           "id": "8d6151bc-22ee-4c8e-99f6-f3276dffbbf5",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "87382242-f8ad-4e34-813b-5d64f963d677",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19646,19 +19683,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "3816de70-45ce-4de8-8352-ff7129192b11",
+             *         "id": "7c8af2c6-daff-476b-80af-5b1c99ef9baa",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d9d006f4-ebc7-4887-ac46-97fc315bdfd4",
+             *         "id": "106b5c6b-02d3-49e2-856a-679fd1186526",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "a601fa93-d543-4baf-88a8-d6ae762841e4",
+             *         "id": "3fd7a8af-0342-46d1-8d17-af8a56f77c21",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b8dadee6-e5f1-49d9-b457-44bcfb765530",
+             *         "id": "1935bdf6-b580-41e5-a4a7-53725cb28d6e",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19679,7 +19716,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "1dfb64a9-1280-4c10-9f62-6e504c13ad4b",
+             *         "id": "56f9bc59-4389-44c7-b172-c9d77773da5a",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19688,19 +19725,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "4418a282-337c-411d-9911-00d1e831a5fa",
+             *         "id": "f6e1517a-5073-495c-8962-d3fba188ab01",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fd610b43-9c80-46bc-81bc-5772d568cd00",
+             *         "id": "b017d831-0b78-49c3-a04c-b5314b608fa8",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "10447122-97c9-4bab-82e7-da296347c6bb",
+             *         "id": "b725a77a-3441-47e1-884a-e7cb9ecbd901",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "5bb8e916-e386-414b-a947-fc947bd33338",
+             *         "id": "af0bd128-cc05-4fd5-b734-10b1d7af5b66",
              *         "rule": "ByStack"
              *       }
              *     ]

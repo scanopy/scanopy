@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-18T14:45:02.559249Z",
+              "created_at": "2026-12-18T15:07:06.428549Z",
               "first_discovery_id": null,
-              "id": "2614c882-b60c-4b0c-8f84-6e63cdf274a4",
+              "id": "c82c7ac9-83d3-4e92-bc4a-9b957abd3a41",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T14:45:02.559249Z",
+              "last_seen_at": "2026-12-18T15:07:06.428549Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T14:45:02.559249Z",
-              "valid_from": "2026-12-18T14:45:02.559249Z",
+              "updated_at": "2026-12-18T15:07:06.428549Z",
+              "valid_from": "2026-12-18T15:07:06.428549Z",
               "valid_to": null
             }
           },
@@ -18112,6 +18112,14 @@
                 "format": "date-time",
                 "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
               },
+              "mac_vendors": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MacVendor",
+                  "readOnly": true
+                },
+                "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+              },
               "management_url": {
                 "type": [
                   "string",
@@ -18452,6 +18460,12 @@
               ],
               "last_discovery_id": null,
               "last_seen_at": "2026-01-15T10:30:00Z",
+              "mac_vendors": [
+                {
+                  "mac_address": "DE:AD:BE:EF:CA:FE",
+                  "vendor": null
+                }
+              ],
               "management_url_source": "Unspecified",
               "manufacturer_source": "Unspecified",
               "model_source": "Unspecified",
@@ -18511,19 +18525,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-18T14:45:02.521773Z",
+                      "created_at": "2026-12-18T15:07:06.283605Z",
                       "first_discovery_id": null,
-                      "id": "97baa293-ea7d-4a60-9a21-0a73b91e76be",
+                      "id": "33fbc161-dcd4-433a-9869-b28250d16a6a",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-18T14:45:02.521773Z",
+                      "last_seen_at": "2026-12-18T15:07:06.283605Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-18T14:45:02.521773Z",
-                      "valid_from": "2026-12-18T14:45:02.521773Z",
+                      "updated_at": "2026-12-18T15:07:06.283605Z",
+                      "valid_from": "2026-12-18T15:07:06.283605Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18550,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "SolarWinds Orion",
+                  "service_definition": "Radicale",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20536,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T14:45:02.551682Z",
+                  "created_at": "2026-12-18T15:07:06.399513Z",
                   "first_discovery_id": null,
-                  "id": "8939fa90-719a-4141-970d-93b71ac337b0",
+                  "id": "f2eb9806-d53d-4bd1-96ba-38d9f1efc1ad",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T14:45:02.551682Z",
+                  "last_seen_at": "2026-12-18T15:07:06.399513Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T14:45:02.551682Z",
-                  "valid_from": "2026-12-18T14:45:02.551682Z",
+                  "updated_at": "2026-12-18T15:07:06.399513Z",
+                  "valid_from": "2026-12-18T15:07:06.399513Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20561,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Radicale",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23683,6 +23697,14 @@
                   "format": "date-time",
                   "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
                 },
+                "mac_vendors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MacVendor",
+                    "readOnly": true
+                  },
+                  "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+                },
                 "management_url": {
                   "type": [
                     "string",
@@ -24023,6 +24045,12 @@
                 ],
                 "last_discovery_id": null,
                 "last_seen_at": "2026-01-15T10:30:00Z",
+                "mac_vendors": [
+                  {
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "vendor": null
+                  }
+                ],
                 "management_url_source": "Unspecified",
                 "manufacturer_source": "Unspecified",
                 "model_source": "Unspecified",
@@ -24082,19 +24110,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T14:45:02.518523Z",
+                        "created_at": "2026-12-18T15:07:06.268958Z",
                         "first_discovery_id": null,
-                        "id": "16788eff-d4da-4be5-9632-941b0fd470b4",
+                        "id": "dbbbe4c5-6c41-4ebc-b3b0-8c72af437670",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T14:45:02.518523Z",
+                        "last_seen_at": "2026-12-18T15:07:06.268958Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T14:45:02.518523Z",
-                        "valid_from": "2026-12-18T14:45:02.518523Z",
+                        "updated_at": "2026-12-18T15:07:06.268958Z",
+                        "valid_from": "2026-12-18T15:07:06.268958Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24135,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "SolarWinds Orion",
+                    "service_definition": "Radicale",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25437,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-18T14:45:02.522513Z",
+          "created_at": "2026-12-18T15:07:06.286125Z",
           "first_discovery_id": null,
-          "id": "c69b0c2a-1ca1-44b3-934b-97b02b06cab4",
+          "id": "98dbaa59-a98c-49f9-9949-b7852072f1ca",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-18T14:45:02.522513Z",
+          "last_seen_at": "2026-12-18T15:07:06.286125Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-18T14:45:02.522513Z",
-          "valid_from": "2026-12-18T14:45:02.522513Z",
+          "updated_at": "2026-12-18T15:07:06.286125Z",
+          "valid_from": "2026-12-18T15:07:06.286125Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26636,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Radicale",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35517,6 +35545,14 @@
             "format": "date-time",
             "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
           },
+          "mac_vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MacVendor",
+              "readOnly": true
+            },
+            "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+          },
           "management_url": {
             "type": [
               "string",
@@ -35857,6 +35893,12 @@
           ],
           "last_discovery_id": null,
           "last_seen_at": "2026-01-15T10:30:00Z",
+          "mac_vendors": [
+            {
+              "mac_address": "DE:AD:BE:EF:CA:FE",
+              "vendor": null
+            }
+          ],
           "management_url_source": "Unspecified",
           "manufacturer_source": "Unspecified",
           "model_source": "Unspecified",
@@ -35916,19 +35958,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T14:45:02.520876Z",
+                  "created_at": "2026-12-18T15:07:06.280118Z",
                   "first_discovery_id": null,
-                  "id": "28042835-d8d0-40f9-a789-7dae7566edc1",
+                  "id": "42568435-c92a-4629-a7b2-81aa3d19eb72",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T14:45:02.520876Z",
+                  "last_seen_at": "2026-12-18T15:07:06.280118Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T14:45:02.520876Z",
-                  "valid_from": "2026-12-18T14:45:02.520876Z",
+                  "updated_at": "2026-12-18T15:07:06.280118Z",
+                  "valid_from": "2026-12-18T15:07:06.280118Z",
                   "valid_to": null
                 }
               ],
@@ -35941,7 +35983,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Radicale",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -41342,6 +41384,24 @@
           }
         }
       },
+      "MacVendor": {
+        "type": "object",
+        "description": "The IEEE assignment holder associated with one MAC address.",
+        "required": [
+          "mac_address"
+        ],
+        "properties": {
+          "mac_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "MalformedNeighbourConsequence": {
         "type": "string",
         "description": "What discarding a device's malformed neighbour records cost it.\n\nA slot value rather than two codes per reason: losing every link and losing some of them is a\ndifference in severity, not in failure mode, and the metric asks about mode. Splitting it into\ncodes would double the enum to say something the operator reads in one clause.",
@@ -43072,6 +43132,14 @@
                   "format": "date-time",
                   "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
                 },
+                "mac_vendors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MacVendor",
+                    "readOnly": true
+                  },
+                  "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+                },
                 "management_url": {
                   "type": [
                     "string",
@@ -43412,6 +43480,12 @@
                 ],
                 "last_discovery_id": null,
                 "last_seen_at": "2026-01-15T10:30:00Z",
+                "mac_vendors": [
+                  {
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "vendor": null
+                  }
+                ],
                 "management_url_source": "Unspecified",
                 "manufacturer_source": "Unspecified",
                 "model_source": "Unspecified",
@@ -43471,19 +43545,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T14:45:02.498724Z",
+                        "created_at": "2026-12-18T15:07:06.190544Z",
                         "first_discovery_id": null,
-                        "id": "202a4d36-a5bf-4df7-a87b-a8e3bfa9dd26",
+                        "id": "3b1339fb-ae1a-4c3e-8822-a434758a7ce8",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T14:45:02.498724Z",
+                        "last_seen_at": "2026-12-18T15:07:06.190544Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T14:45:02.498724Z",
-                        "valid_from": "2026-12-18T14:45:02.498724Z",
+                        "updated_at": "2026-12-18T15:07:06.190544Z",
+                        "valid_from": "2026-12-18T15:07:06.190544Z",
                         "valid_to": null
                       }
                     ],
@@ -43496,7 +43570,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "SolarWinds Orion",
+                    "service_definition": "Radicale",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43833,19 +43907,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-18T14:45:02.550759Z",
+                    "created_at": "2026-12-18T15:07:06.395287Z",
                     "first_discovery_id": null,
-                    "id": "deefdee4-9407-4b51-9664-2154a1123182",
+                    "id": "99571891-50d7-4594-89a5-0ffb02eb4913",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-18T14:45:02.550759Z",
+                    "last_seen_at": "2026-12-18T15:07:06.395287Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-18T14:45:02.550759Z",
-                    "valid_from": "2026-12-18T14:45:02.550759Z",
+                    "updated_at": "2026-12-18T15:07:06.395287Z",
+                    "valid_from": "2026-12-18T15:07:06.395287Z",
                     "valid_to": null
                   }
                 ],
@@ -43858,7 +43932,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "SolarWinds Orion",
+                "service_definition": "Radicale",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47211,19 +47285,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-18T14:45:02.522230Z",
+              "created_at": "2026-12-18T15:07:06.285142Z",
               "first_discovery_id": null,
-              "id": "4295ad87-6cf7-48db-b8d4-d8db5731bdbc",
+              "id": "fd0edf27-84c5-4b63-9239-be0605e4123c",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T14:45:02.522230Z",
+              "last_seen_at": "2026-12-18T15:07:06.285142Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T14:45:02.522230Z",
-              "valid_from": "2026-12-18T14:45:02.522230Z",
+              "updated_at": "2026-12-18T15:07:06.285142Z",
+              "valid_from": "2026-12-18T15:07:06.285142Z",
               "valid_to": null
             }
           ],
@@ -47236,7 +47310,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "SolarWinds Orion",
+          "service_definition": "Radicale",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50373,7 +50447,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "e9387079-1cac-4644-b577-bdfe0294de20",
+                  "id": "c3a122cf-d529-4b4f-baf0-262c74efba17",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50383,23 +50457,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "21bde76b-ec6f-403a-befd-fd6468dd5e99",
+                  "id": "20a25142-1db8-48c1-b3b8-668cbf95a7fb",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "93879d7b-f8e8-45e7-ab5f-6be9b23ef589",
+                  "id": "35456712-a378-4afb-97d4-4bf2af2cf182",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "eb3ea323-1710-4a7c-a433-904934f08a4f",
+                  "id": "76255b54-9860-465d-8d1f-c0522baa85c6",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "21bde76b-ec6f-403a-befd-fd6468dd5e99",
+                  "id": "20a25142-1db8-48c1-b3b8-668cbf95a7fb",
                   "rule": "ByHost"
                 }
               ]
@@ -50429,19 +50503,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "e6cd87f2-e1c0-450f-8a5b-796c06cbc9e8",
+                "id": "9f50745e-1b1c-4bc9-ab7a-34eb2c9f4dc8",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "483a1416-e60b-4f27-8274-b1a988b0e40f",
+                "id": "6144aa94-96b4-440d-82cc-331a7c205404",
                 "rule": "ByVLAN"
               },
               {
-                "id": "34fef1e6-e9f6-4651-9759-c1f54ec89d13",
+                "id": "776db6ff-9242-465f-a2f9-fd553a03f75f",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c529ec36-0e40-4737-a62e-2eb35a935c2b",
+                "id": "4da13652-3c38-4b71-b448-613c9ca6136a",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50462,7 +50536,7 @@
                 }
               },
               {
-                "id": "de5e3c5c-bb64-4d9a-b5aa-a20f9d895669",
+                "id": "6bdf582a-af8e-4160-9447-b93959484571",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50471,19 +50545,19 @@
                 }
               },
               {
-                "id": "547c8f0b-1480-4256-9712-c77375a62b40",
+                "id": "1de7b819-1150-4c62-a817-bc649014969e",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f49f8fa3-4922-42df-ac89-9b8194bae253",
+                "id": "d11b1aee-ce83-46ae-946e-e928894bdd76",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "dc91913c-a992-4da3-9a2a-811bbe96540f",
+                "id": "e598ab3e-4493-4289-9991-a4acfa4ea224",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "0ef0d902-d819-4646-be19-432e480d0206",
+                "id": "f2754ea0-a0ba-4425-bffd-fa6803a23efb",
                 "rule": "ByStack"
               }
             ]
