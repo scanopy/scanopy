@@ -63,10 +63,12 @@
 		common_clearAll,
 		topology_filtersApplyToView,
 		topology_layoutHelp,
+		common_layout,
 		topology_displayHelp,
 		topology_nFiltersApplied,
 		topology_clearSectionFilters
 	} from '#lib/paraglide/messages.js';
+	import InspectorSection from '../inspectors/shared/InspectorSection.svelte';
 
 	type EntityType = components['schemas']['EntityDiscriminants'];
 
@@ -74,7 +76,7 @@
 		activeTab,
 		renderableTopology
 	}: {
-		activeTab: 'filter' | 'layout' | 'visual';
+		activeTab: 'filter' | 'visual';
 		/** Enriched bundle for the active view — site- and snapshot-scoped. */
 		renderableTopology: RenderableTopology | undefined;
 	} = $props();
@@ -786,18 +788,8 @@
 			{/if}
 		{/each}
 	</div>
-{:else if activeTab === 'layout'}
-	<!-- Sort and group -->
-	<div class="space-y-3">
-		<p class="text-xs text-tertiary">{topology_layoutHelp()}</p>
-		<ElementSortSelect
-			disabled={!editState.isEditable}
-			disabledReason={editState.isEditable ? '' : getOptionDisabledTooltip()}
-		/>
-		<GroupingRuleEditor />
-	</div>
 {:else if activeTab === 'visual'}
-	<!-- Visual Options -->
+	<!-- How the map draws: the display options, then its layout (sort and group) in its own section -->
 	<div class="space-y-3">
 		<p class="text-xs text-tertiary">{topology_displayHelp()}</p>
 		<EdgeColoringSelect />
@@ -834,5 +826,18 @@
 				{/if}
 			{/each}
 		{/each}
+		<InspectorSection
+			id="options:layout"
+			title={common_layout()}
+			description={topology_layoutHelp()}
+		>
+			<div class="space-y-3">
+				<ElementSortSelect
+					disabled={!editState.isEditable}
+					disabledReason={editState.isEditable ? '' : getOptionDisabledTooltip()}
+				/>
+				<GroupingRuleEditor />
+			</div>
+		</InspectorSection>
 	</div>
 {/if}

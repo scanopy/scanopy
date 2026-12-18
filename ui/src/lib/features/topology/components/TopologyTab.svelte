@@ -822,47 +822,29 @@
 			<!-- Top bar, on the sidebar's rhythm: its 38px controls sit centered, level with the sidebar's
 			     logo row (16px down), and it ends where the sidebar's search begins (16px below the logo
 			     row), so the pane's tabs below line up with the search box. It is cut in two on the pane's
-			     columns: the topology's own actions over the pane, as wide as it, their rule continuing the
-			     pane's right border; the site, snapshot and view over the canvas. Both start at the pane's
-			     12px content inset. -->
+			     columns, both halves starting at the pane's 12px content inset. Over the pane, as wide as
+			     it with its rule continuing the pane's right border: the view, which the pane's filters,
+			     layout and display apply to. Over the canvas: what is drawn (site and snapshot), the
+			     canvas controls, then the topology's actions at the right end. -->
 			<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
-				{#if currentTopology}
+				{#if sitesData.length > 0}
 					<div
-						class="flex shrink-0 items-start gap-2 border-r border-(--color-border) px-3 pt-4 transition-all duration-300"
+						class="flex shrink-0 items-start border-r border-(--color-border) px-3 pt-4 transition-all duration-300"
 						style={paneBesideBar && $optionsPanelExpanded
 							? `width: ${OPTIONS_PANEL_WIDTH_PX}px`
 							: ''}
 					>
-						<ExportButton onclick={() => openModal('topology-export')} />
-						<!-- A share always renders the LIVE view (the backend builds the share
-						     graph from live entities + options), so the button stays available
-						     while viewing a snapshot; the share modal shows an inline notice
-						     clarifying that a share captures the live view, not the snapshot. -->
-						{#if can('Share', 'Write', currentTopologyRow?.site_id)}
-							<button
-								class="btn-secondary toolbar-control"
-								onclick={() => openModal('topology-share')}
-								title={common_share()}
-							>
-								<Share2 class="h-5 w-5" />
-							</button>
-						{/if}
-						{#if !isReadOnly && $selectedSnapshotId == null}
-							<button
-								class="btn-secondary toolbar-control"
-								onclick={handleTakeSnapshot}
-								disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
-								aria-label={topology_takeSnapshot()}
-								data-tooltip={topology_takeSnapshot()}
-								use:tooltip
-							>
-								<Camera class="h-5 w-5" />
-								{#if !snapshotsEnabled}
-									<!-- The button names the action; the badge only marks it as an upgrade. -->
-									<Tag {...upgradeTagProps()} title={null} />
-								{/if}
-							</button>
-						{/if}
+						<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
+							<RichSelect
+								label=""
+								toolbar
+								selectedValue={$activeView}
+								displayComponent={SimpleOptionDisplay}
+								onSelect={handleViewChange}
+								options={viewOptions}
+								minWidth="14rem"
+							/>
+						</div>
 					</div>
 				{/if}
 
@@ -904,8 +886,6 @@
 							maxWidth="16rem"
 						/>
 
-						<div class="card-divider-v h-[38px]"></div>
-
 						<RichSelect
 							label=""
 							toolbar
@@ -930,21 +910,44 @@
 						{/if}
 
 						<div class="card-divider-v h-[38px]"></div>
+					{/if}
+					<!-- The canvas controls: expand and collapse, shortcuts, fit -->
+					<div bind:this={canvasControlsSlot} class="flex shrink-0"></div>
 
-						<div bind:this={viewSwitcherEl}>
-							<RichSelect
-								label=""
-								toolbar
-								selectedValue={$activeView}
-								displayComponent={SimpleOptionDisplay}
-								onSelect={handleViewChange}
-								options={viewOptions}
-								minWidth="14rem"
-							/>
+					{#if currentTopology}
+						<div class="ml-auto flex shrink-0 items-center gap-2">
+							<ExportButton onclick={() => openModal('topology-export')} />
+							<!-- A share always renders the LIVE view (the backend builds the share
+						     graph from live entities + options), so the button stays available
+						     while viewing a snapshot; the share modal shows an inline notice
+						     clarifying that a share captures the live view, not the snapshot. -->
+							{#if can('Share', 'Write', currentTopologyRow?.site_id)}
+								<button
+									class="btn-secondary toolbar-control"
+									onclick={() => openModal('topology-share')}
+									title={common_share()}
+								>
+									<Share2 class="h-5 w-5" />
+								</button>
+							{/if}
+							{#if !isReadOnly && $selectedSnapshotId == null}
+								<button
+									class="btn-secondary toolbar-control"
+									onclick={handleTakeSnapshot}
+									disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
+									aria-label={topology_takeSnapshot()}
+									data-tooltip={topology_takeSnapshot()}
+									use:tooltip
+								>
+									<Camera class="h-5 w-5" />
+									{#if !snapshotsEnabled}
+										<!-- The button names the action; the badge only marks it as an upgrade. -->
+										<Tag {...upgradeTagProps()} title={null} />
+									{/if}
+								</button>
+							{/if}
 						</div>
 					{/if}
-					<!-- The canvas controls (expand and collapse, shortcuts, fit, zoom), at the bar's right end -->
-					<div bind:this={canvasControlsSlot} class="ml-auto flex shrink-0"></div>
 				</div>
 			</div>
 
