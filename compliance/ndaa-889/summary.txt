@@ -1,4 +1,4 @@
 check-889.sh: allowed exception — @rolldown/binding-openharmony-arm64@1.2.19 (pkg:npm/%40rolldown/binding-openharmony-arm64@1.2.19)
-check-889.sh: scanned 10003 component(s) across 3 SBOM(s) against 21 pattern(s)
+check-889.sh: scanned 10005 component(s) across 3 SBOM(s) against 21 pattern(s)
 check-889.sh: 1 allowed exception(s) suppressed
 check-889.sh: PASS — no NDAA Section 889 prohibited components found
