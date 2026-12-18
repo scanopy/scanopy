@@ -9,6 +9,7 @@
 	import SearchInput from '#lib/shared/components/forms/input/SearchInput.svelte';
 	import { views } from '#lib/shared/stores/metadata.ts';
 	import { onDestroy, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { useSvelteFlow } from '@xyflow/svelte';
 	import {
 		searchMatchNodeIds,
@@ -16,6 +17,7 @@
 		searchOpen,
 		searchNavigableNodeIds,
 		searchMatchContainerMap,
+		searchMatchGroups,
 		updateSearchFilter,
 		recomputeSearchNavigation,
 		clearSearch,
@@ -122,14 +124,24 @@
 	// Once the search is gone (the pane collapsed), its matches stop fading the canvas.
 	onDestroy(clearSearch);
 
+	/** A match drawn inside a collapsed container is reached through that container. */
+	let hiddenIn = $derived.by(() => {
+		const out = new SvelteMap<string, string>();
+		for (const [container, ids] of $searchMatchContainerMap) {
+			for (const id of ids) out.set(id, container);
+		}
+		return out;
+	});
+
 	/** Make `index` (wrapped) the current match and move the camera onto it. */
 	function focusMatch(index: number): string | undefined {
 		const ids = $searchNavigableNodeIds;
 		if (ids.length === 0) return undefined;
 		const wrapped = ((index % ids.length) + ids.length) % ids.length;
 		searchActiveIndex.set(wrapped);
-		focusNode(ids[wrapped]);
-		return ids[wrapped];
+		const target = hiddenIn.get(ids[wrapped]) ?? ids[wrapped];
+		focusNode(target);
+		return target;
 	}
 
 	/**
@@ -142,12 +154,17 @@
 		if (node) selectNode(node, selectionStores, { keepSearch: true });
 	}
 
+	/**
+	 * Keys anywhere in the search: the input, or a row the pointer picked, which takes the focus.
+	 * Enter picks the current match from the input only; on a button it presses that button.
+	 */
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();
 			handleClear();
-		} else if (event.key === 'Enter') {
+			inputEl?.focus();
+		} else if (event.key === 'Enter' && event.target === inputEl) {
 			event.preventDefault();
 			pickMatch($searchActiveIndex);
 		} else if (event.key === 'ArrowDown') {
@@ -179,77 +196,80 @@
 	}
 </script>
 
-<form.Field name="query">
-	{#snippet children(field)}
-		<SearchInput
-			{field}
-			value={query}
-			id={TOPOLOGY_SEARCH_INPUT_ID}
-			bind:inputEl
-			inset={placement === 'floating'}
-			placeholder={topology_searchPlaceholder({
-				entities: formatEntityLabel(viewEntityTypes($activeView)),
-				view: views.getName($activeView) ?? $activeView
-			})}
-			shortcut={findShortcut}
-			onInput={handleInput}
-			onClear={placement === 'panel' ? handleClear : undefined}
-			clearShortcut={placement === 'panel' ? 'Esc' : undefined}
-			onkeydown={handleKeydown}
-		>
-			{#snippet trailing()}
-				{#if placement === 'floating'}
-					<button class="btn-icon p-0.5" onclick={handleClear} aria-label={common_close()}>
-						<X class="h-4 w-4" />
-					</button>
-				{/if}
-			{/snippet}
-		</SearchInput>
-	{/snippet}
-</form.Field>
-
-{#if query}
-	<div
-		class="flex items-center justify-between gap-2 pt-1.5 {placement === 'floating' ? 'px-4' : ''}"
-	>
-		<span class="text-xs whitespace-nowrap text-tertiary">
-			{#if $searchNavigableNodeIds.length === 0}
-				{topology_searchNoMatches()}
-			{:else}
-				{topology_searchMatchCount({
-					current: String($searchActiveIndex + 1),
-					total: String($searchNavigableNodeIds.length)
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div onkeydown={handleKeydown}>
+	<form.Field name="query">
+		{#snippet children(field)}
+			<SearchInput
+				{field}
+				value={query}
+				id={TOPOLOGY_SEARCH_INPUT_ID}
+				bind:inputEl
+				inset={placement === 'floating'}
+				placeholder={topology_searchPlaceholder({
+					entities: formatEntityLabel(viewEntityTypes($activeView)),
+					view: views.getName($activeView) ?? $activeView
 				})}
-			{/if}
-		</span>
-		<div class="flex items-center gap-0.5">
-			<button
-				class="btn-icon p-0.5"
-				onclick={() => focusMatch($searchActiveIndex - 1)}
-				disabled={$searchNavigableNodeIds.length === 0}
-				aria-label={common_previous()}
+				shortcut={findShortcut}
+				onInput={handleInput}
+				onClear={placement === 'panel' ? handleClear : undefined}
+				clearShortcut={placement === 'panel' ? 'Esc' : undefined}
 			>
-				<ChevronUp class="h-4 w-4" />
-			</button>
-			<button
-				class="btn-icon p-0.5"
-				onclick={() => focusMatch($searchActiveIndex + 1)}
-				disabled={$searchNavigableNodeIds.length === 0}
-				aria-label={common_next()}
-			>
-				<ChevronDown class="h-4 w-4" />
-			</button>
+				{#snippet trailing()}
+					{#if placement === 'floating'}
+						<button class="btn-icon p-0.5" onclick={handleClear} aria-label={common_close()}>
+							<X class="h-4 w-4" />
+						</button>
+					{/if}
+				{/snippet}
+			</SearchInput>
+		{/snippet}
+	</form.Field>
+
+	{#if query}
+		<div
+			class="flex items-center justify-between gap-2 pt-1.5 {placement === 'floating'
+				? 'px-4'
+				: ''}"
+		>
+			<span class="text-xs whitespace-nowrap text-tertiary">
+				{#if $searchNavigableNodeIds.length === 0}
+					{topology_searchNoMatches()}
+				{:else}
+					{topology_searchMatchCount({
+						current: String($searchActiveIndex + 1),
+						total: String($searchNavigableNodeIds.length)
+					})}
+				{/if}
+			</span>
+			<div class="flex items-center gap-0.5">
+				<button
+					class="btn-icon p-0.5"
+					onclick={() => focusMatch($searchActiveIndex - 1)}
+					disabled={$searchNavigableNodeIds.length === 0}
+					aria-label={common_previous()}
+				>
+					<ChevronUp class="h-4 w-4" />
+				</button>
+				<button
+					class="btn-icon p-0.5"
+					onclick={() => focusMatch($searchActiveIndex + 1)}
+					disabled={$searchNavigableNodeIds.length === 0}
+					aria-label={common_next()}
+				>
+					<ChevronDown class="h-4 w-4" />
+				</button>
+			</div>
 		</div>
-	</div>
-	{#if $searchNavigableNodeIds.length > 0}
-		<div class={placement === 'floating' ? 'px-1 pb-1' : ''}>
-			<TopologySearchResults
-				ids={$searchNavigableNodeIds}
-				activeIndex={$searchActiveIndex}
-				{topology}
-				containerMatches={$searchMatchContainerMap}
-				onPick={pickMatch}
-			/>
-		</div>
+		{#if $searchNavigableNodeIds.length > 0}
+			<div class={placement === 'floating' ? 'px-1 pb-1' : ''}>
+				<TopologySearchResults
+					groups={$searchMatchGroups}
+					activeIndex={$searchActiveIndex}
+					{topology}
+					onPick={pickMatch}
+				/>
+			</div>
+		{/if}
 	{/if}
-{/if}
+</div>

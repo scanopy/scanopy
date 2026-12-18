@@ -2,7 +2,7 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { CircleDashedCheck, Pencil, TagPlus, Trash2 } from '@lucide/svelte';
+	import { CircleDashedCheck, Crosshair, Pencil, TagPlus, Trash2 } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_delete, common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
@@ -76,6 +76,9 @@
 	);
 	let onEntityDelete = $derived(contextFields?.onEntityDelete as (() => void) | undefined);
 	let onEntityConfirm = $derived(contextFields?.onEntityConfirm as (() => void) | undefined);
+	// Moves the camera onto the entity, labeled by the caller (the topology search's picked result).
+	let onEntityFocus = $derived(contextFields?.onEntityFocus as (() => void) | undefined);
+	let entityFocusLabel = $derived((contextFields?.entityFocusLabel as string | undefined) ?? '');
 	let entityConfirmLabel = $derived(
 		(contextFields?.entityConfirmLabel as string | undefined) ?? ''
 	);
@@ -207,8 +210,23 @@
 			{/if}
 		</div>
 
-		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete || onEntityConfirm}
+		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete || onEntityConfirm || onEntityFocus}
 			<div class="flex shrink-0 items-center gap-0.5">
+				{#if onEntityFocus}
+					<button
+						type="button"
+						class="btn-icon p-1"
+						use:tooltip
+						data-tooltip={entityFocusLabel}
+						aria-label={entityFocusLabel}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityFocus?.();
+						}}
+					>
+						<Crosshair class="h-3.5 w-3.5" />
+					</button>
+				{/if}
 				{#if onEntityConfirm}
 					<button
 						type="button"

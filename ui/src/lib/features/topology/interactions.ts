@@ -122,8 +122,10 @@ export const searchActiveIndex = writable<number>(0);
 export const searchOpen = writable<boolean>(false);
 // Map: collapsed container ID → matched element IDs inside it
 export const searchMatchContainerMap = writable<Map<string, string[]>>(new Map());
-// Navigation-ready list: element IDs for visible matches, container IDs for collapsed matches
+// The order the arrows step through the matches: grouped by outermost container
 export const searchNavigableNodeIds = writable<string[]>([]);
+// The matches grouped under their outermost container, for the results list
+export const searchMatchGroups = writable<SearchMatchGroup[]>([]);
 
 /** The id of the topology search input, in the options pane or the share viewer's floating bar. */
 export const TOPOLOGY_SEARCH_INPUT_ID = 'topology-search';
@@ -1340,9 +1342,58 @@ export function updateSearchFilter(
 	endPublish();
 }
 
+/** The matches inside one outermost container, as the search's results list groups them. */
+export interface SearchMatchGroup {
+	/** The outermost container the matches sit in, or `null` for matches drawn in none. */
+	containerId: string | null;
+	/** The container itself matched (its header, or the entity it stands for): a result of its own. */
+	containerMatched: boolean;
+	/** The matched nodes inside it, in match order. */
+	ids: string[];
+}
+
 /**
- * Recompute navigation list by resolving matches against collapse state.
- * Replaces element IDs inside collapsed containers with their outermost collapsed ancestor.
+ * Group matches under the outermost container each sits in, whatever the collapse state: the
+ * results list draws one heading per group, and the arrows step through the groups in order.
+ */
+export function groupSearchMatches(
+	matchNodeIds: readonly string[],
+	parentMap: ReadonlyMap<string, string>,
+	containerIds: ReadonlySet<string>
+): SearchMatchGroup[] {
+	const groups = new Map<string | null, SearchMatchGroup>();
+	const groupOf = (key: string | null) => {
+		let group = groups.get(key);
+		if (!group) {
+			group = { containerId: key, containerMatched: false, ids: [] };
+			groups.set(key, group);
+		}
+		return group;
+	};
+	for (const id of matchNodeIds) {
+		const seen = new Set([id]);
+		let root = id;
+		for (let p = parentMap.get(root); p && !seen.has(p); p = parentMap.get(root)) {
+			seen.add(p);
+			root = p;
+		}
+		if (root !== id) groupOf(root).ids.push(id);
+		else if (containerIds.has(id)) groupOf(id).containerMatched = true;
+		else groupOf(null).ids.push(id);
+	}
+	return [...groups.values()];
+}
+
+/** The order the arrows step through: each group's container (when it matched), then its matches. */
+export function searchStepOrder(groups: readonly SearchMatchGroup[]): string[] {
+	return groups.flatMap((g) =>
+		g.containerMatched && g.containerId ? [g.containerId, ...g.ids] : g.ids
+	);
+}
+
+/**
+ * Group the matches for the results list and the arrows, and map each collapsed container to the
+ * matches hidden inside it (its "found inside" count, and where the camera goes for one of them).
  */
 export function recomputeSearchNavigation(
 	matchNodeIds: string[],
@@ -1357,38 +1408,36 @@ export function recomputeSearchNavigation(
 		get(searchMatchContainerMap).size === 0
 	)
 		return;
-	if (matchNodeIds.length === 0 || collapsed.size === 0) {
+	if (matchNodeIds.length === 0) {
+		searchMatchGroups.set([]);
 		searchMatchContainerMap.set(new Map());
-		searchNavigableNodeIds.set(matchNodeIds);
+		searchNavigableNodeIds.set([]);
 		return;
 	}
 
 	const parentMap = buildFullParentMap(nodes);
-	const containerMap = new Map<string, string[]>();
-	const navigable: string[] = [];
-	const seenContainers = new Set<string>();
+	const containerIds = new Set(nodes.filter((n) => n.node_type === 'Container').map((n) => n.id));
+	const groups = groupSearchMatches(matchNodeIds, parentMap, containerIds);
+	const order = searchStepOrder(groups);
 
-	for (const id of matchNodeIds) {
-		const ancestor = resolveCollapsedAncestor(id, collapsed, parentMap);
-		if (ancestor) {
+	const containerMap = new Map<string, string[]>();
+	if (collapsed.size > 0) {
+		for (const id of matchNodeIds) {
+			const ancestor = resolveCollapsedAncestor(id, collapsed, parentMap);
+			if (!ancestor || ancestor === id) continue;
 			if (!containerMap.has(ancestor)) containerMap.set(ancestor, []);
 			containerMap.get(ancestor)!.push(id);
-			if (!seenContainers.has(ancestor)) {
-				seenContainers.add(ancestor);
-				navigable.push(ancestor);
-			}
-		} else {
-			navigable.push(id);
 		}
 	}
 
+	searchMatchGroups.set(groups);
 	searchMatchContainerMap.set(containerMap);
-	searchNavigableNodeIds.set(navigable);
+	searchNavigableNodeIds.set(order);
 
-	// Clamp active index if navigable list shrank
+	// Clamp active index if the list shrank
 	const currentIndex = get(searchActiveIndex);
-	if (navigable.length > 0 && currentIndex >= navigable.length) {
-		searchActiveIndex.set(navigable.length - 1);
+	if (order.length > 0 && currentIndex >= order.length) {
+		searchActiveIndex.set(order.length - 1);
 	}
 }
 
@@ -1402,6 +1451,7 @@ export function clearSearch() {
 	searchOpen.set(false);
 	searchMatchContainerMap.set(new Map());
 	searchNavigableNodeIds.set([]);
+	searchMatchGroups.set([]);
 }
 
 /**

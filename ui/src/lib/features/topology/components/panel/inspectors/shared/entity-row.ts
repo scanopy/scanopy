@@ -12,7 +12,8 @@ import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confi
 import {
 	hosts_resolveFirst,
 	hosts_resolveUnconfirmed,
-	subnets_resolveRange
+	subnets_resolveRange,
+	topology_focusNode
 } from '#lib/paraglide/messages.js';
 
 /**
@@ -30,6 +31,10 @@ export interface EntityRowContext {
 	onEntityConfirm?: () => void;
 	/** The confirm icon's tooltip and accessible name. */
 	entityConfirmLabel?: string;
+	/** Moves the camera onto the entity; an icon before the others. */
+	onEntityFocus?: () => void;
+	/** The focus icon's tooltip and accessible name. */
+	entityFocusLabel?: string;
 	/** The entity's own description, shown as text. It is edited in the entity's editor. */
 	entityDescription: string | null;
 	/** The section's heading already shows the entity's glyph. */
@@ -149,6 +154,8 @@ export function entityRowContext(
 		nameOnly?: boolean;
 		/** The inspector's selection, its name in the primary text color. */
 		role?: 'selection';
+		/** Draws a Focus icon with the row's other controls. */
+		onFocus?: () => void;
 	} = {}
 ): EntityRowContext {
 	// Only the entity the inspector is about is edited here; every other row is shown read-only.
@@ -167,6 +174,8 @@ export function entityRowContext(
 		onEntityDelete: editable ? row?.remove : undefined,
 		onEntityConfirm: editable ? row?.confirm?.run : undefined,
 		entityConfirmLabel: editable ? row?.confirm?.label : undefined,
+		onEntityFocus: opts.onFocus,
+		entityFocusLabel: opts.onFocus ? topology_focusNode() : undefined,
 		entityDescription: (row?.entity.description as string | null | undefined) ?? null,
 		hideIcon: !!opts.subject,
 		hideSubtitle: !!opts.nameOnly,
