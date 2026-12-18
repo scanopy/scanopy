@@ -275,6 +275,25 @@ const DECISIONS: Record<string, TabDecisions> = {
 			tags: { ...SHARED_ARRAY, filter: { param: 'tag_ids' } }
 		}
 	},
+	'servers/ServersTab.svelte': {
+		listPath: '/api/v1/servers',
+		columns: {
+			name: IDENTITY,
+			status: server('statuses'),
+			non_production: server('non_production'),
+			key_type: server('key_types'),
+			server_version: server('versions'),
+			last_seen_at: DATE,
+			created_at: DATE,
+			updated_at: DATE,
+			// Registry columns the tab doesn't list, hidden by default. None is a ServerOrderField.
+			first_seen_at: none('Not an order field of the servers list; Created orders by age'),
+			entitlement_expires_at: none(
+				'Not an order field of the servers list; Last check-in orders by when it renews'
+			),
+			last_seen_ip: none('Near-unique per server, and not an order field of the servers list')
+		}
+	},
 	'daemon_api_keys/components/ApiKeyTab.svelte': {
 		listPath: '/api/v1/daemon-api-keys',
 		columns: {
