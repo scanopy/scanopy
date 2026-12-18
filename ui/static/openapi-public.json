@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-17T18:00:07.192777Z",
+              "created_at": "2026-12-18T02:06:58.233635Z",
               "first_discovery_id": null,
-              "id": "86c7d728-cacd-4dcc-89fc-361ca74471ba",
+              "id": "54b924f2-04c2-448d-a816-ad301dedbe0f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-17T18:00:07.192777Z",
+              "last_seen_at": "2026-12-18T02:06:58.233635Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-17T18:00:07.192777Z",
-              "valid_from": "2026-12-17T18:00:07.192777Z",
+              "updated_at": "2026-12-18T02:06:58.233635Z",
+              "valid_from": "2026-12-18T02:06:58.233635Z",
               "valid_to": null
             }
           },
@@ -18511,19 +18511,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-17T18:00:07.158230Z",
+                      "created_at": "2026-12-18T02:06:58.197979Z",
                       "first_discovery_id": null,
-                      "id": "b254c8ad-90f2-49f7-90f0-c999f65415f6",
+                      "id": "cfb0c0a7-46fe-4555-b6b2-b743a26ad936",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-17T18:00:07.158230Z",
+                      "last_seen_at": "2026-12-18T02:06:58.197979Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-17T18:00:07.158230Z",
-                      "valid_from": "2026-12-17T18:00:07.158230Z",
+                      "updated_at": "2026-12-18T02:06:58.197979Z",
+                      "valid_from": "2026-12-18T02:06:58.197979Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18536,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Grafana",
+                  "service_definition": "Veeam",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20522,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-17T18:00:07.186071Z",
+                  "created_at": "2026-12-18T02:06:58.226785Z",
                   "first_discovery_id": null,
-                  "id": "bc96680a-ea9b-492c-be2e-d3f8db7a1c1e",
+                  "id": "510728c7-c5a9-4d7e-818e-6929194b16c1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-17T18:00:07.186071Z",
+                  "last_seen_at": "2026-12-18T02:06:58.226785Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-17T18:00:07.186071Z",
-                  "valid_from": "2026-12-17T18:00:07.186071Z",
+                  "updated_at": "2026-12-18T02:06:58.226785Z",
+                  "valid_from": "2026-12-18T02:06:58.226785Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20547,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Grafana",
+              "service_definition": "Veeam",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24082,19 +24082,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-17T18:00:07.155206Z",
+                        "created_at": "2026-12-18T02:06:58.194876Z",
                         "first_discovery_id": null,
-                        "id": "8642b99d-0e91-4835-9f7d-dc09072a8373",
+                        "id": "997b2ecf-0305-4bc7-aea6-47353fdff05f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-17T18:00:07.155206Z",
+                        "last_seen_at": "2026-12-18T02:06:58.194876Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-17T18:00:07.155206Z",
-                        "valid_from": "2026-12-17T18:00:07.155206Z",
+                        "updated_at": "2026-12-18T02:06:58.194876Z",
+                        "valid_from": "2026-12-18T02:06:58.194876Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24107,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Grafana",
+                    "service_definition": "Veeam",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25409,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-17T18:00:07.158923Z",
+          "created_at": "2026-12-18T02:06:58.198680Z",
           "first_discovery_id": null,
-          "id": "a24d787e-70c6-423c-b216-516f0b6c7e12",
+          "id": "e48005e0-cd01-4ad6-bb57-271155ce5ec2",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-17T18:00:07.158923Z",
+          "last_seen_at": "2026-12-18T02:06:58.198680Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-17T18:00:07.158923Z",
-          "valid_from": "2026-12-17T18:00:07.158923Z",
+          "updated_at": "2026-12-18T02:06:58.198680Z",
+          "valid_from": "2026-12-18T02:06:58.198680Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26608,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Grafana",
+              "service_definition": "Veeam",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35914,19 +35914,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-17T18:00:07.157401Z",
+                  "created_at": "2026-12-18T02:06:58.197134Z",
                   "first_discovery_id": null,
-                  "id": "e9486b9e-eeda-4305-a42c-a2adcd2d83a1",
+                  "id": "07feffc8-fc40-40a7-9e0a-cb04b0a6f8a9",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-17T18:00:07.157401Z",
+                  "last_seen_at": "2026-12-18T02:06:58.197134Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-17T18:00:07.157401Z",
-                  "valid_from": "2026-12-17T18:00:07.157401Z",
+                  "updated_at": "2026-12-18T02:06:58.197134Z",
+                  "valid_from": "2026-12-18T02:06:58.197134Z",
                   "valid_to": null
                 }
               ],
@@ -35939,7 +35939,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Grafana",
+              "service_definition": "Veeam",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37176,7 +37176,7 @@
           {
             "type": "object",
             "title": "DatabaseInstallFailed",
-            "description": "PostgreSQL couldn't be installed from the system's package manager.",
+            "description": "The local database step failed: PostgreSQL couldn't be installed, or the scanopy database\ncouldn't be created in it.",
             "required": [
               "type"
             ],
@@ -43469,19 +43469,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-17T18:00:07.136535Z",
+                        "created_at": "2026-12-18T02:06:58.175629Z",
                         "first_discovery_id": null,
-                        "id": "697ef0dc-19bb-464a-beb4-0bad7bc2d8da",
+                        "id": "fd1c303d-a6d3-46af-a766-4110ab1ddc63",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-17T18:00:07.136535Z",
+                        "last_seen_at": "2026-12-18T02:06:58.175629Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-17T18:00:07.136535Z",
-                        "valid_from": "2026-12-17T18:00:07.136535Z",
+                        "updated_at": "2026-12-18T02:06:58.175629Z",
+                        "valid_from": "2026-12-18T02:06:58.175629Z",
                         "valid_to": null
                       }
                     ],
@@ -43494,7 +43494,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Grafana",
+                    "service_definition": "Veeam",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43831,19 +43831,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-17T18:00:07.185182Z",
+                    "created_at": "2026-12-18T02:06:58.225869Z",
                     "first_discovery_id": null,
-                    "id": "bb9db0b5-7171-4289-bcf4-3312be2fda93",
+                    "id": "dc430562-34ce-4b75-8408-9586ef0abbec",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-17T18:00:07.185182Z",
+                    "last_seen_at": "2026-12-18T02:06:58.225869Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-17T18:00:07.185182Z",
-                    "valid_from": "2026-12-17T18:00:07.185182Z",
+                    "updated_at": "2026-12-18T02:06:58.225869Z",
+                    "valid_from": "2026-12-18T02:06:58.225869Z",
                     "valid_to": null
                   }
                 ],
@@ -43856,7 +43856,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Grafana",
+                "service_definition": "Veeam",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47209,19 +47209,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-17T18:00:07.158651Z",
+              "created_at": "2026-12-18T02:06:58.198407Z",
               "first_discovery_id": null,
-              "id": "5d0bd3b7-706c-4924-8759-9bca71a4f945",
+              "id": "82d1bf2e-118d-4d63-9900-270d7b9b4257",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-17T18:00:07.158651Z",
+              "last_seen_at": "2026-12-18T02:06:58.198407Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-17T18:00:07.158651Z",
-              "valid_from": "2026-12-17T18:00:07.158651Z",
+              "updated_at": "2026-12-18T02:06:58.198407Z",
+              "valid_from": "2026-12-18T02:06:58.198407Z",
               "valid_to": null
             }
           ],
@@ -47234,7 +47234,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Grafana",
+          "service_definition": "Veeam",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50371,7 +50371,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "3c23235d-9640-487c-88be-a2c9ab4237a6",
+                  "id": "0746ce3d-eddf-4bc7-99d0-7f2898afa00b",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50381,23 +50381,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "adacd267-e577-409e-8b74-7e145e86cde5",
+                  "id": "b9054df8-da77-4986-944a-91cc724582de",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "bd6837ef-38b2-4e24-a3e2-4d141427f873",
+                  "id": "4980be78-e290-4d4a-9705-bfbcfbfff33a",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "641642b5-1698-40b5-a99b-94dc96200360",
+                  "id": "96dcaf26-dfcf-45a7-8f8b-27f1b51b15e0",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "adacd267-e577-409e-8b74-7e145e86cde5",
+                  "id": "b9054df8-da77-4986-944a-91cc724582de",
                   "rule": "ByHost"
                 }
               ]
@@ -50427,19 +50427,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "277a199b-b72c-4541-9f0b-54a7a25f0284",
+                "id": "88fcdda7-6749-41a2-b5bd-7d75b0a0bafa",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "05e103de-ab22-433c-b65c-af8b609bf198",
+                "id": "e9e1014f-e3aa-43c9-b83c-244ecdf20e88",
                 "rule": "ByVLAN"
               },
               {
-                "id": "25d7be31-0b39-4cbb-8247-e59ba77d93bc",
+                "id": "375fe04e-e8ee-427a-a36d-71458a644f9b",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "6c66a8f1-5642-4458-a56d-92e0f9d10165",
+                "id": "4a837fd3-d9fa-45f1-b8d3-3c05f3e1fa1a",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50460,7 +50460,7 @@
                 }
               },
               {
-                "id": "8922a36b-d966-4699-a027-134b415e8e75",
+                "id": "4f743746-3692-49d0-99d6-9cc15cdbacf6",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50469,19 +50469,19 @@
                 }
               },
               {
-                "id": "81240679-ba6c-4bfb-a8ee-257f768eb026",
+                "id": "c501805c-478e-4de1-94f5-66bc95698eeb",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "117a5a0a-7acb-4d4f-83a4-8d2b9c2b30a8",
+                "id": "e371c63a-c362-4625-9906-3e7285b15d8e",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "67725132-4f8a-4473-829d-f2407fa99798",
+                "id": "a5c30051-30fc-4407-893e-bd1f02f0b27e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "f66db483-40e1-466f-8c5e-3dd5aa26e7f9",
+                "id": "51055656-4ce6-45a7-a5c1-820d3bb20b87",
                 "rule": "ByStack"
               }
             ]
