@@ -38,11 +38,13 @@
 	} = $props();
 
 	let id = $derived(row.field.id);
-	let speeds = $derived(
-		id === 'speed_bps'
-			? ((subject as { speed_bps?: number[] }).speed_bps ?? []).map(formatBitsPerSecond)
-			: []
-	);
+	// A speed per end (a link's), read as one value or a mismatch note. A single port's speed is
+	// one number and takes the plain path.
+	let speeds = $derived.by(() => {
+		if (!row.field.many || row.field.format.type !== 'BitsPerSecond') return [];
+		const value = (subject as Record<string, unknown>)[id];
+		return Array.isArray(value) ? value.map((v) => formatBitsPerSecond(Number(v))) : [];
+	});
 	let seenAt = $derived(
 		id === 'neighbor_seen_at'
 			? ((subject as { neighbor_seen_at?: string | null }).neighbor_seen_at ?? null)
