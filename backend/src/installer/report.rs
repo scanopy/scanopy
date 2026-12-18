@@ -170,7 +170,8 @@ pub enum InstallFailure {
     /// The copied folder was downloaded for another architecture or OS release than this server.
     #[schema(title = "FolderMismatch")]
     FolderMismatch,
-    /// PostgreSQL couldn't be installed from the system's package manager.
+    /// The local database step failed: PostgreSQL couldn't be installed, or the scanopy database
+    /// couldn't be created in it.
     #[schema(title = "DatabaseInstallFailed")]
     DatabaseInstallFailed,
     /// PostgreSQL refused the configured credentials.
@@ -578,7 +579,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "The folder was downloaded for another server. Pick this server's architecture and OS in the setup, then run the download again."
             }
             DatabaseInstallFailed => {
-                "PostgreSQL couldn't be installed. Install PostgreSQL yourself, or use the Docker Compose method."
+                "PostgreSQL couldn't be set up on this server. Fix the error the install printed, or run the setup again with an existing database chosen."
             }
             DatabaseAuth => {
                 "PostgreSQL rejected the database password. Check the password in the install command."

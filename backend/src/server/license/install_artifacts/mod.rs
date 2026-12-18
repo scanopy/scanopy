@@ -1259,6 +1259,8 @@ mod windows;
 
 /// The Windows server binary's release asset, which the air-gapped download saves under the same name.
 pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
+/// The PostgreSQL service a Windows install with a local database registers.
+pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub(crate) use linux::postgresql_packages_script;
 use linux::*;
 pub(crate) use windows::in_powershell;
