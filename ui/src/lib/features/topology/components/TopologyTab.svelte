@@ -48,7 +48,6 @@
 		showViewSwitcherHint,
 		showDependencyTutorial,
 		hiddenEntityTypesIn,
-		optionsPanelExpanded,
 		OPTIONS_PANEL_WIDTH_PX,
 		type TopologyView
 	} from '../queries';
@@ -299,7 +298,6 @@
 	});
 
 	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
-	let paneBesideBar = $derived(topologyAccess && !!currentTopology);
 	let canvasControlsSlot = $state<HTMLElement | null>(null);
 
 	// Expose the enriched topology to descendant inspectors via context. They
@@ -829,10 +827,8 @@
 			<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
 				{#if sitesData.length > 0}
 					<div
-						class="flex shrink-0 items-start border-r border-(--color-border) px-3 pt-4 transition-all duration-300"
-						style={paneBesideBar && $optionsPanelExpanded
-							? `width: ${OPTIONS_PANEL_WIDTH_PX}px`
-							: ''}
+						class="flex shrink-0 items-start border-r border-(--color-border) px-3 pt-4"
+						style="width: {OPTIONS_PANEL_WIDTH_PX}px"
 					>
 						<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
 							<RichSelect
