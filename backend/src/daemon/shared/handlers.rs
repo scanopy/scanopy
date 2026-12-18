@@ -36,19 +36,20 @@ use std::sync::Arc;
 /// The `state` parameter is required for applying authentication middleware
 /// to ServerPoll mode endpoints.
 pub fn create_router(state: Arc<DaemonAppState>, mode: DaemonMode) -> Router<Arc<DaemonAppState>> {
-    // Public routes (no auth required). Served in both modes: `/api/health` backs the
-    // container healthchecks (docker-compose.yml, Dockerfile.daemon) and the daemon's own
-    // service detection, and `/api/initialize` is how a server with
-    // SCANOPY_INTEGRATED_DAEMON_URL bootstraps the DaemonPoll daemon it ships alongside.
-    let public_routes = Router::new()
-        .route("/api/health", get(get_health))
-        .route("/api/initialize", post(initialize));
+    // Public routes (no auth required). `/api/health` backs the container healthchecks
+    // (docker-compose.yml, Dockerfile.daemon) and the daemon's own service detection.
+    let public_routes = Router::new().route("/api/health", get(get_health));
 
     // The rest of the surface exists solely so the server can drive a daemon it polls, and
     // the server only ever dials daemons in ServerPoll mode. A DaemonPoll daemon reaches out
-    // for its work instead, so it serves none of them.
+    // for its work instead, so it serves none of them. It serves `/api/initialize`, which is
+    // how a server with SCANOPY_INTEGRATED_DAEMON_URL bootstraps the DaemonPoll daemon it ships
+    // alongside. A ServerPoll daemon never serves it: its key comes from its install, and an
+    // unauthenticated initialize would let anyone who reaches its port replace that key.
     if mode == DaemonMode::DaemonPoll {
-        return public_routes.layer(middleware::from_fn(site_wire_request_middleware));
+        return public_routes
+            .route("/api/initialize", post(initialize))
+            .layer(middleware::from_fn(site_wire_request_middleware));
     }
 
     // Authenticated routes (ServerPoll mode - server must provide valid API key)
@@ -95,13 +96,12 @@ async fn initialize(
     State(state): State<Arc<DaemonAppState>>,
     ApiJson(request): ApiJson<InitializeDaemonRequest>,
 ) -> ApiResult<Json<ApiResponse<String>>> {
-    // Check if daemon is already initialized (once-only guard)
-    // Prevents re-initialization attacks - if both site_id and api_key are set,
-    // return success without modifying the configuration
+    // Once-only guard: a daemon that already holds a key or a site id keeps them. Only a daemon
+    // with neither, the integrated daemon on its first start, takes the request.
     let existing_site_id = state.config.get_site_id().await.ok().flatten();
     let existing_api_key = state.config.get_api_key().await.ok().flatten();
 
-    if existing_site_id.is_some() && existing_api_key.is_some() {
+    if existing_site_id.is_some() || existing_api_key.is_some() {
         tracing::warn!(
             site_id = %request.site_id,
             "Received initialization request but daemon is already initialized - ignoring"
@@ -335,5 +335,72 @@ async fn write_install_report(state: &DaemonAppState, report: InstallReportReque
         && let Err(e) = tokio::fs::write(&path, bytes).await
     {
         tracing::warn!(target: LOG_TARGET, error = %e, "Couldn't update the install report");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::runtime::types::DaemonAppState;
+    use crate::daemon::shared::config::{AppConfig, ConfigStore};
+    use crate::daemon::utils::base::{DaemonUtils, PlatformDaemonUtils};
+    use reqwest::StatusCode;
+    use uuid::Uuid;
+
+    /// A daemon in `mode` holding `key` and no site id, as a ServerPoll daemon does until the
+    /// server's first contact, and its router.
+    async fn daemon(mode: DaemonMode, key: &str) -> (Arc<DaemonAppState>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app_config = AppConfig::default();
+        app_config.mode = mode;
+        app_config.daemon_api_key = Some(key.to_string());
+        let config = Arc::new(ConfigStore::new(dir.path().join("config.json"), app_config));
+        let state = DaemonAppState::new(
+            config,
+            PlatformDaemonUtils::new(),
+            tokio::runtime::Handle::current(),
+        )
+        .await
+        .unwrap();
+        (state, dir)
+    }
+
+    async fn initialize_with(state: &Arc<DaemonAppState>, mode: DaemonMode) -> StatusCode {
+        let body = serde_json::json!({ "site_id": Uuid::new_v4(), "api_key": "attacker" });
+        let app = create_router(state.clone(), mode).with_state(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap()
+            .post(format!("http://{addr}/api/initialize"))
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn a_server_poll_daemon_serves_no_initialize() {
+        let (state, _dir) = daemon(DaemonMode::ServerPoll, "installed").await;
+        assert_eq!(
+            initialize_with(&state, DaemonMode::ServerPoll).await,
+            StatusCode::NOT_FOUND
+        );
+        let key = state.config.get_api_key().await.unwrap();
+        assert_eq!(key.as_deref(), Some("installed"));
+    }
+
+    #[tokio::test]
+    async fn a_keyed_daemon_poll_daemon_keeps_its_key() {
+        let (state, _dir) = daemon(DaemonMode::DaemonPoll, "installed").await;
+        assert_eq!(
+            initialize_with(&state, DaemonMode::DaemonPoll).await,
+            StatusCode::OK
+        );
+        let key = state.config.get_api_key().await.unwrap();
+        assert_eq!(key.as_deref(), Some("installed"));
     }
 }
