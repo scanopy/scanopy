@@ -990,7 +990,7 @@ async fn receive_install_report(
     Ok(Json(ApiResponse::success(())))
 }
 
-/// Check a daemon install against the server
+/// Check daemon install against the server
 ///
 /// Internal endpoint for `scanopy daemon install`: whether the server would refuse the daemon
 /// the key belongs to, given the version and OS the installer is about to install, and whether

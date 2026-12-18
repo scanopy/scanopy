@@ -63,6 +63,10 @@ const CONTROL_EXEMPT: &[(&str, &str)] = &[
         "/api/v1/user-api-keys/{id}",
         "only the key's own user reads it, and the demo key belongs to the demo login",
     ),
+    (
+        "/api/v1/servers/{id}/upgrade",
+        "refused to an organization whose plan has no license key, and the probe seeds Cloud orgs",
+    ),
 ];
 
 /// Routes that take no authorization: auth flows, webhooks and public reads.
@@ -686,6 +690,7 @@ async fn statuses_on_site_keyed_routes(
             || daemon_only(operation)
             || PUBLIC.iter().any(|prefix| path.starts_with(prefix))
             || ORG_ROLE_ROUTES.contains(&format!("{method} {path}").as_str())
+            || SITELESS_ROUTES.contains(&format!("{method} {path}").as_str())
         {
             continue;
         }
@@ -743,6 +748,10 @@ async fn statuses_on_site_keyed_routes(
 
 /// Routes on a site-keyed entity that the organization role answers for.
 const ORG_ROLE_ROUTES: &[&str] = &["post /api/v1/sites"];
+
+/// Routes on a site-keyed entity whose request names no site or row, so the caller's role on any
+/// site answers for them.
+const SITELESS_ROUTES: &[&str] = &["post /api/v1/daemons/test-reachability"];
 
 /// A user with Viewer on one site and Admin on another, set through `set_access`, gets on each site
 /// what a user holding that role everywhere gets there, on every site-keyed route.

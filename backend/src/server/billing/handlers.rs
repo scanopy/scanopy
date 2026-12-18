@@ -64,7 +64,7 @@ async fn get_billing_plans(
     }
 }
 
-/// Choose a plan
+/// Choose plan
 ///
 /// Starts a trial, changes the plan in place, or starts a paid subscription, in the app. Refuses
 /// when a payment method is needed and none is on file.

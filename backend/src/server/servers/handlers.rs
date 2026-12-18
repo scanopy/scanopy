@@ -349,7 +349,7 @@ pub async fn get_server_upgrade(
     })))
 }
 
-/// Confirm an air-gapped server upgrade
+/// Confirm air-gapped server upgrade
 ///
 /// After running the upgrade on an air-gapped server, the user said it runs the new release. An
 /// air-gapped server never contacts Scanopy, so this records the release the upgrade offered as the

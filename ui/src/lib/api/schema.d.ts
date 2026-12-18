@@ -386,7 +386,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Choose a plan
+         * Choose plan
          * @description Starts a trial, changes the plan in place, or starts a paid subscription, in the app. Refuses
          *     when a payment method is needed and none is on file.
          */
@@ -735,7 +735,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check a daemon install against the server
+         * Check daemon install against the server
          * @description Internal endpoint for `scanopy daemon install`: whether the server would refuse the daemon
          *     the key belongs to, given the version and OS the installer is about to install, and whether
          *     that daemon has connected. Changes nothing.
@@ -3252,7 +3252,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm an air-gapped server upgrade
+         * Confirm air-gapped server upgrade
          * @description After running the upgrade on an air-gapped server, the user said it runs the new release. An
          *     air-gapped server never contacts Scanopy, so this records the release the upgrade offered as the
          *     server's version, which clears its Outdated status.
