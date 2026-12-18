@@ -254,8 +254,11 @@
 
 			{#if !isTutorial && !$isExporting}
 				<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
-			     the same option as the Display tab's minimap toggle. -->
-				<div class="shrink-0 border-t border-(--color-border) bg-(--color-topology-bg) px-3 py-2">
+			     the same option as the Display tab's minimap toggle. The heading keeps the pane's color;
+			     below it, the section is the canvas's color edge to edge, the same as the minimap. -->
+				<div
+					class="shrink-0 border-t border-(--color-border) px-3 {minimapShown ? 'pt-2' : 'py-2'}"
+				>
 					<InspectorSection
 						id="minimap"
 						icon={MapIcon}
@@ -264,7 +267,7 @@
 						onToggle={() => setMinimapShown(!minimapShown)}
 						guide={false}
 					>
-						<div class="flex justify-center">
+						<div class="-mx-3 flex justify-center bg-(--color-topology-bg) py-3">
 							<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
 						</div>
 					</InspectorSection>

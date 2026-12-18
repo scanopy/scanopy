@@ -813,11 +813,11 @@
 		<!-- Fills the content area edge to edge (the tab is full-bleed): the top bar and the options pane
 		     are part of the app frame, like the sidebar and banners, and the canvas is the content. -->
 		<div class="flex flex-col" style="height: calc(100dvh - var(--app-banner-height, 0px))">
-			<!-- Top bar, on the sidebar's rhythm: its controls line up with the sidebar's logo row (38px,
-			     16px down), and it ends where the sidebar's search begins, so the pane's tabs below line
-			     up with the search box. -->
+			<!-- Top bar, on the sidebar's rhythm: its 38px controls sit centered, level with the sidebar's
+			     logo row (16px down), and it ends where the sidebar's search begins (16px below the logo
+			     row), so the pane's tabs below line up with the search box. -->
 			<div
-				class="flex h-[62px] shrink-0 items-start justify-evenly gap-2 border-b border-(--color-border) bg-(--color-bg-sidebar) px-2 pt-4"
+				class="flex h-[70px] shrink-0 items-start justify-evenly gap-2 border-b border-(--color-border) bg-(--color-bg-sidebar) px-2 pt-4"
 			>
 				{#if currentTopology}
 					<div class="flex items-center gap-2">
