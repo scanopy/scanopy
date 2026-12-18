@@ -1,5 +1,7 @@
 use crate::server::shared::attribution::AttributeSource;
-use crate::server::shared::types::entity_field::{EntityField, FieldGroup, Hop, MetadataFixture};
+use crate::server::shared::types::entity_field::{
+    EntityField, FieldFormat, FieldGroup, Hop, MetadataFixture,
+};
 use crate::server::{
     dependencies::r#impl::types::DependencyTypeDiscriminants,
     shared::{
@@ -389,6 +391,14 @@ pub enum EdgeType {
         target_entity_id: Uuid,
         /// Neighbour-discovery protocol the link was learned from.
         protocol: DiscoveryProtocol,
+        /// Each end's reported speed, the source's first; one entry when only one end reports.
+        /// Filled when the topology is built (`TopologyData::stamp_link_facts`).
+        #[serde(default)]
+        speed_bps: Vec<i64>,
+        /// When a scan last saw the neighbor record behind this link, the earliest of the two
+        /// ends' records. Filled when the topology is built.
+        #[serde(default)]
+        neighbor_seen_at: Option<chrono::DateTime<chrono::Utc>>,
     },
     /// Port-to-device adjacency: the neighbour on a port resolved to a host, but not to one of
     /// its ports (a locally-assigned port id that matches nothing, a neighbour entry carrying no
@@ -737,6 +747,11 @@ const PHYSICAL_LINK_FIELDS: &[EntityField] = &[
         ))])
         .summary(),
     PROTOCOL,
+    EntityField::new("speed_bps", "Speed", FieldGroup::Network)
+        .format(FieldFormat::BitsPerSecond)
+        .many(),
+    EntityField::new("neighbor_seen_at", "Neighbor Report", FieldGroup::Network)
+        .format(FieldFormat::Timestamp),
 ];
 const NEIGHBOR_LINK_FIELDS: &[EntityField] = &[
     EntityField::new("source_host_id", "From Host", FieldGroup::Relationships)

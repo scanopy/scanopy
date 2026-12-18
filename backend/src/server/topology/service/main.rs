@@ -736,6 +736,7 @@ impl TopologyService {
         );
         Self::apply_server_metadata_filters(&mut data, options, &filter_ctx);
         data.stamp_filter_values(&filter_ctx);
+        data.stamp_interface_neighbors();
         if let Some(bundle) = tag_hidden_bundle {
             data.hidden_by_tag = Self::hidden_by_tag_per_view(&bundle, options, views);
         }
@@ -753,6 +754,7 @@ impl TopologyService {
             .collect();
         data.nodes = nodes;
         data.edges = edges;
+        data.stamp_link_facts();
         // Rows for the views laid out by tier. Read from the filtered bundle, so a host the
         // filters removed is not anyone's parent.
         if views
@@ -766,6 +768,7 @@ impl TopologyService {
                 tags: &data.tags,
                 network_tier_group_id: data.network_tier_group_id,
             });
+            data.stamp_host_tiers();
         }
         tracing::debug!(
             ?views,

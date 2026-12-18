@@ -1,6 +1,7 @@
 import { getFieldKey, type DisplayConfig, type FieldConfig } from '../types';
 import { fieldGroups } from '#lib/shared/stores/metadata.ts';
 import { isSortableField } from '../controls/sorting';
+import { mergeStoredOrder, moveIdTo } from '#lib/shared/utils/stored-order.ts';
 
 /**
  * A table column, derived from the field that already describes this data.
@@ -259,49 +260,10 @@ export function reconcileColumnState<T>(
 	};
 }
 
-/**
- * A stored order folded onto the ids that exist now: ids no longer in `defaults` are dropped, and
- * an id the stored order never knew about goes straight after its nearest default-order
- * predecessor, wherever the user has since moved that one. Its default index would mean nothing
- * in an order the user rearranged.
- */
-function mergeStoredOrder(defaults: string[], stored: string[] | undefined): string[] {
-	const known = new Set(defaults);
-	const order = (stored ?? []).filter((id) => known.has(id));
-	const placed = new Set(order);
-
-	defaults.forEach((id, index) => {
-		if (placed.has(id)) return;
-		const anchor = defaults
-			.slice(0, index)
-			.reverse()
-			.find((candidate) => placed.has(candidate));
-		order.splice(anchor === undefined ? 0 : order.indexOf(anchor) + 1, 0, id);
-		placed.add(id);
-	});
-	return order;
-}
-
 /** The headings in `groupOrder` the user can move: those with a movable column. */
 export function movableGroups<T>(groupOrder: string[], columns: EntityColumn<T>[]): string[] {
 	const keys = new Set(columns.filter(isMovableColumn).map(columnSectionKey));
 	return groupOrder.filter((key) => keys.has(key));
-}
-
-/** Drop a heading before or after another one. */
-export function moveGroupTo(
-	groupOrder: string[],
-	key: string,
-	targetKey: string,
-	position: 'before' | 'after'
-): string[] {
-	if (key === targetKey || !groupOrder.includes(key) || !groupOrder.includes(targetKey)) {
-		return groupOrder;
-	}
-	const without = groupOrder.filter((candidate) => candidate !== key);
-	const targetIndex = without.indexOf(targetKey);
-	without.splice(position === 'before' ? targetIndex : targetIndex + 1, 0, key);
-	return without;
 }
 
 /**
@@ -318,7 +280,7 @@ export function moveGroup(
 	const index = movable.indexOf(key);
 	const target = movable[index + delta];
 	if (index === -1 || target === undefined) return groupOrder;
-	return moveGroupTo(groupOrder, key, target, delta < 0 ? 'before' : 'after');
+	return moveIdTo(groupOrder, key, target, delta < 0 ? 'before' : 'after');
 }
 
 /**
@@ -354,12 +316,8 @@ export function moveColumnTo<T>(
 	position: 'before' | 'after'
 ): string[] {
 	const movable = new Set(movableIds(order, columns));
-	if (id === targetId || !movable.has(id) || !movable.has(targetId)) return order;
-
-	const without = order.filter((candidate) => candidate !== id);
-	const targetIndex = without.indexOf(targetId);
-	without.splice(position === 'before' ? targetIndex : targetIndex + 1, 0, id);
-	return without;
+	if (!movable.has(id) || !movable.has(targetId)) return order;
+	return moveIdTo(order, id, targetId, position);
 }
 
 /** The ids in `order` the user can move, in that order. */

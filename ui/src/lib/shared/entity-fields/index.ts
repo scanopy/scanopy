@@ -21,7 +21,7 @@ export type EntityField = components['schemas']['EntityField'];
 export type FieldFormat = components['schemas']['FieldFormat'];
 export type Hop = components['schemas']['Hop'];
 export type EntityType = components['schemas']['EntityDiscriminants'];
-type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
+export type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
 type HostOs = Parameters<typeof hostOsLabel>[0];
 
 type Obj = Record<string, unknown>;

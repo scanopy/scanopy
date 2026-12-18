@@ -99,6 +99,8 @@ pub struct HostService {
     organization_service: Arc<OrganizationService>,
     event_bus: Arc<EventBus>,
     entity_tag_service: Arc<EntityTagService>,
+    /// Reads the Network Tier tags, for the tier rows the host list computes.
+    tag_service: Arc<crate::server::tags::service::TagService>,
     /// Reads the scan warnings that say which scan found an unconfirmed host.
     warning_service: Arc<crate::server::discovery_warnings::service::DiscoveryWarningService>,
 }
@@ -231,6 +233,7 @@ mod same_device;
 mod self_report;
 mod stale_ports;
 pub(crate) mod subnet_vlans;
+mod tiers;
 mod topology;
 mod update;
 mod virtualization_tree;

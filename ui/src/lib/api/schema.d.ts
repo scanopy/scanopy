@@ -5841,6 +5841,12 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: int32
+                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
+                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 */
+                readonly network_tier?: number | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -5855,6 +5861,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -5902,6 +5913,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -8591,6 +8607,12 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: int32
+                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
+                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 */
+                readonly network_tier?: number | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -8605,6 +8627,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -8652,6 +8679,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -12043,6 +12075,12 @@ export interface components {
         } | {
             /** @enum {string} */
             edge_type: "PhysicalLink";
+            /**
+             * Format: date-time
+             * @description When a scan last saw the neighbor record behind this link, the earliest of the two
+             *     ends' records. Filled when the topology is built.
+             */
+            neighbor_seen_at?: string | null;
             /** @description Neighbour-discovery protocol the link was learned from. */
             protocol: components["schemas"]["DiscoveryProtocol"];
             /**
@@ -12050,6 +12088,11 @@ export interface components {
              * @description Interface at one end of the cable.
              */
             source_entity_id: string;
+            /**
+             * @description Each end's reported speed, the source's first; one entry when only one end reports.
+             *     Filled when the topology is built (`TopologyService::stamp_link_facts`).
+             */
+            speed_bps?: number[];
             /**
              * Format: uuid
              * @description Interface at the other end.
@@ -13320,6 +13363,12 @@ export interface components {
              *     caller.
              */
             readonly name_source?: components["schemas"]["AttributeSource"];
+            /**
+             * Format: int32
+             * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
+             *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+             */
+            readonly network_tier?: number | null;
             readonly os: components["schemas"]["HostOs"] | null;
             /**
              * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -13334,6 +13383,11 @@ export interface components {
              *     host. Read-only.
              */
             reported_by_host_ids?: string[];
+            /**
+             * Format: uuid
+             * @description The spanning tree's root bridge, for a host spanning tree placed.
+             */
+            readonly root_bridge_host_id?: string | null;
             /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
             readonly serial_number?: string | null;
             /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -13381,6 +13435,11 @@ export interface components {
              * @description When this record was last modified.
              */
             updated_at: string;
+            /**
+             * Format: uuid
+             * @description The host this one hangs under in its site's tiered L2 map.
+             */
+            readonly upstream_host_id?: string | null;
             /**
              * Format: int32
              * @description How many hosts sit above this one in its virtualization chain.
@@ -16308,6 +16367,12 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: int32
+                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
+                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 */
+                readonly network_tier?: number | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -16322,6 +16387,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -16369,6 +16439,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -19512,6 +19587,22 @@ export interface components {
             filter_values?: {
                 [key: string]: string;
             };
+            /**
+             * Format: int32
+             * @description This host's row in the tiered L2 map, 1 at the top, from this topology's own
+             *     `host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].
+             */
+            readonly network_tier?: number | null;
+            /**
+             * Format: uuid
+             * @description The spanning tree's root bridge, for a host spanning tree placed.
+             */
+            readonly root_bridge_host_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The host this one hangs under in the tiered L2 map.
+             */
+            readonly upstream_host_id?: string | null;
         };
         /**
          * @description An [`Interface`] as the topology bundle ships it: the domain row plus its metadata filter
@@ -19529,6 +19620,10 @@ export interface components {
             filter_values?: {
                 [key: string]: string;
             };
+            /** @description The devices at the far end: a far port's device, or a device whose port isn't known. */
+            neighbor_host_ids?: string[];
+            /** @description The far ports of this interface's resolved neighbors. */
+            neighbor_interface_ids?: string[];
         };
         /** @description Viewer settings. `hide_edge_types` and `tag_filter` are per view; the rest apply to every view. */
         TopologyLocalOptions: {

@@ -521,6 +521,35 @@ pub struct InterfaceNeighborRow {
     pub source: AttributeSource,
 }
 
+/// Each interface's resolved neighbors from `rows`, keyed by the local interface: the far ports,
+/// and the devices at the far end (a far port's device through `host_of`, or a device whose port
+/// isn't known), each listed once in row order.
+pub fn neighbors_by_interface(
+    rows: &[InterfaceNeighborRow],
+    host_of: impl Fn(Uuid) -> Option<Uuid>,
+) -> std::collections::HashMap<Uuid, (Vec<Uuid>, Vec<Uuid>)> {
+    let mut out: std::collections::HashMap<Uuid, (Vec<Uuid>, Vec<Uuid>)> =
+        std::collections::HashMap::new();
+    for row in rows {
+        let (ports, devices) = out.entry(row.interface_id).or_default();
+        let device = match row.neighbor {
+            Neighbor::Interface(id) => {
+                if !ports.contains(&id) {
+                    ports.push(id);
+                }
+                host_of(id)
+            }
+            Neighbor::Host(id) => Some(id),
+        };
+        if let Some(device) = device
+            && !devices.contains(&device)
+        {
+            devices.push(device);
+        }
+    }
+    out
+}
+
 impl From<&InterfaceNeighborInterface> for InterfaceNeighborRow {
     fn from(row: &InterfaceNeighborInterface) -> Self {
         Self {
@@ -813,5 +842,46 @@ mod manual_warning_tests {
     #[test]
     fn an_unread_forwarding_table_raises_no_warning() {
         assert!(warnings_for(vec![row(AP, AttributeSource::Manual)], false, None).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod neighbors_by_interface_tests {
+    use super::*;
+
+    const LOCAL: Uuid = Uuid::from_u128(1);
+    const SWITCH: Uuid = Uuid::from_u128(2);
+    const PHONE: Uuid = Uuid::from_u128(3);
+    const SWITCH_P1: Uuid = Uuid::from_u128(10);
+    const SWITCH_P2: Uuid = Uuid::from_u128(11);
+    const UNOWNED_PORT: Uuid = Uuid::from_u128(12);
+
+    fn row(neighbor: Neighbor) -> InterfaceNeighborRow {
+        InterfaceNeighborRow {
+            id: Uuid::new_v4(),
+            interface_id: LOCAL,
+            neighbor,
+            neighbor_seen_at: None,
+            source: AttributeSource::Manual,
+        }
+    }
+
+    /// Two far ports on one switch name the switch once; a device known without its port is
+    /// still a device; a far port whose device isn't loaded is a port with no device.
+    #[test]
+    fn lists_each_far_port_and_device_once() {
+        let rows = [
+            row(Neighbor::Interface(SWITCH_P1)),
+            row(Neighbor::Interface(SWITCH_P2)),
+            row(Neighbor::Interface(SWITCH_P1)),
+            row(Neighbor::Host(PHONE)),
+            row(Neighbor::Interface(UNOWNED_PORT)),
+        ];
+        let by_interface = neighbors_by_interface(&rows, |id| {
+            (id == SWITCH_P1 || id == SWITCH_P2).then_some(SWITCH)
+        });
+        let (ports, devices) = &by_interface[&LOCAL];
+        assert_eq!(ports, &vec![SWITCH_P1, SWITCH_P2, UNOWNED_PORT]);
+        assert_eq!(devices, &vec![SWITCH, PHONE]);
     }
 }

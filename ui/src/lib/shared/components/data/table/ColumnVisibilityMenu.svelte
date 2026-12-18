@@ -9,9 +9,9 @@
 		moveColumnTo,
 		movableGroups,
 		moveGroup,
-		moveGroupTo,
 		type EntityColumn
 	} from './columns';
+	import { moveIdTo } from '#lib/shared/utils/stored-order.ts';
 	import {
 		common_dragToReorderColumn,
 		common_columnPinnedFirst,
@@ -204,7 +204,7 @@
 		if (!draggingSection) return;
 		event.preventDefault();
 		if (sectionDropTarget) {
-			const next = moveGroupTo(
+			const next = moveIdTo(
 				groupOrder,
 				draggingSection,
 				sectionDropTarget.key,

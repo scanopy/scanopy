@@ -42,3 +42,18 @@ pub enum TierSource {
     #[schema(title = "LinkDistance")]
     LinkDistance,
 }
+
+impl HostTier {
+    /// The row as a person counts it, 1 at the top.
+    pub fn network_tier(&self) -> u32 {
+        self.rank + 1
+    }
+
+    /// The spanning tree's root bridge, for a host spanning tree placed.
+    pub fn root_bridge_host_id(&self) -> Option<Uuid> {
+        match self.source {
+            TierSource::SpanningTree { root_host_id, .. } => root_host_id,
+            TierSource::Tag { .. } | TierSource::LinkDistance => None,
+        }
+    }
+}
