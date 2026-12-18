@@ -90,7 +90,9 @@
 			{:else if Icon}
 				<Icon class="h-4 w-4 shrink-0 {resolvedIconClass}" />
 			{/if}
-			<span class="truncate text-sm font-semibold text-primary">{resolvedTitle}</span>
+			{#if resolvedTitle}
+				<span class="truncate text-sm font-semibold text-primary">{resolvedTitle}</span>
+			{/if}
 			{#if count !== undefined}
 				<span
 					class="bg-surface-secondary shrink-0 rounded-full px-1.5 text-xs text-tertiary tabular-nums"
