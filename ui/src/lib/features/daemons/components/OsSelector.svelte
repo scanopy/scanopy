@@ -40,7 +40,7 @@
 		osDisabled?: boolean;
 		/** The OSes offered, in order. The server setup offers only those the server runs on. */
 		osOptions?: DaemonOS[];
-		/** Show the oldest release of the selected OS that this install runs on. */
+		/** Show, in each OS button, the oldest release of that OS this install runs on. */
 		minimumOsTarget?: components['schemas']['InstallTarget'];
 	}
 
@@ -62,9 +62,13 @@
 		minimumOsTarget
 	}: Props = $props();
 
-	let minimumOs = $derived(minimumOsTarget ? minimumOsText(selectedOS, minimumOsTarget) : null);
-
-	let osOptions = $derived(osOrder.map((id) => ({ id, label: osLabel(id) })));
+	let osOptions = $derived(
+		osOrder.map((id) => ({
+			id,
+			label: osLabel(id),
+			minimum: minimumOsTarget ? minimumOsText(id, minimumOsTarget) : null
+		}))
+	);
 
 	let linuxMethodOptions = $derived([
 		{ value: 'binary', label: common_binary() },
@@ -90,25 +94,32 @@
 			{@render afterLabel?.()}
 		</div>
 		<div class="mt-2 flex items-center justify-between gap-2">
-			<div class="flex items-center gap-2">
+			<div class="flex {minimumOsTarget ? 'items-stretch' : 'items-center'} gap-2">
 				{#each osOptions as option (option.id)}
+					<!-- With floors, each button is a card: the OS, then the oldest release it runs on. -->
 					<button
 						type="button"
-						class="btn-secondary flex items-center gap-1.5 {selectedOS === option.id
+						class="btn-secondary {option.minimum
+							? 'w-44 flex-col items-start justify-start gap-1 text-left'
+							: 'flex items-center gap-1.5'} {selectedOS === option.id
 							? 'ring-primary ring-2'
 							: ''}"
 						aria-pressed={selectedOS === option.id}
 						disabled={osDisabled}
 						onclick={() => onOsSelect(option.id)}
 					>
-						<OsIcon os={option.id} class="h-4 w-4 shrink-0" />
-						{option.label}
+						<span class="flex items-center gap-1.5">
+							<OsIcon os={option.id} class="h-4 w-4 shrink-0" />
+							{option.label}
+						</span>
+						{#if option.minimum}
+							<span class="text-xs font-normal text-tertiary">{option.minimum}</span>
+						{/if}
 					</button>
 				{/each}
 			</div>
 			{@render afterButtons?.()}
 		</div>
-		{@render minimumOsLine()}
 	</div>
 
 	<!-- OS Selector: Mobile layout -->
@@ -122,7 +133,9 @@
 				onchange={(e) => onOsSelect(e.currentTarget.value as DaemonOS)}
 			>
 				{#each osOptions as option (option.id)}
-					<option value={option.id}>{option.label}</option>
+					<option value={option.id}
+						>{option.minimum ? `${option.label} (${option.minimum})` : option.label}</option
+					>
 				{/each}
 			</select>
 			{@render afterButtons?.()}
@@ -132,24 +145,16 @@
 				{@render afterLabel()}
 			</div>
 		{/if}
-		{@render minimumOsLine()}
 	</div>
-{:else if afterLabel || afterButtons || minimumOs}
+{:else if afterLabel || afterButtons}
 	<!-- OS chosen elsewhere: keep the caller's hint and buttons on their own row. -->
 	<div class="flex items-center justify-between gap-2">
 		<div>
 			{@render afterLabel?.()}
-			{@render minimumOsLine()}
 		</div>
 		{@render afterButtons?.()}
 	</div>
 {/if}
-
-{#snippet minimumOsLine()}
-	{#if minimumOs}
-		<p class="mt-1.5 text-xs text-tertiary">{minimumOs}</p>
-	{/if}
-{/snippet}
 
 {#snippet dockerPopover()}
 	<OptionDocsPopover

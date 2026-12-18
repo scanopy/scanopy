@@ -248,8 +248,8 @@ export function minimumOsVersions(os: DaemonOS, target: InstallTarget): MinimumO
 }
 
 /**
- * The oldest release of `os` a `target` install runs on, as one sentence. `null` when no build is
- * published.
+ * The oldest release of `os` a `target` install runs on, short enough for the OS button. `null` when
+ * no build is published.
  */
 export function minimumOsText(os: DaemonOS, target: InstallTarget): string | null {
 	const floors = minimumOsVersions(os, target);
