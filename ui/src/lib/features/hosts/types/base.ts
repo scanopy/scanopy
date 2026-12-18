@@ -29,7 +29,7 @@ export type Host = components['schemas']['Host'] &
 		| 'virtualization_depth'
 		| 'reported_by_host_ids'
 		| 'found_by_discovery_id'
-		| 'network_tier'
+		| 'network_tier_tag_id'
 		| 'upstream_host_id'
 		| 'root_bridge_host_id'
 	>;

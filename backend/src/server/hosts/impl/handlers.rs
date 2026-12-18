@@ -73,7 +73,10 @@ impl CrudHandlers for Host {
             .map(|host| {
                 let mut root = serde_json::to_value(host)?;
                 if let (Some(tier), Some(object)) = (tiers.get(&host.id), root.as_object_mut()) {
-                    object.insert("network_tier".into(), tier.network_tier().into());
+                    object.insert(
+                        "network_tier_tag_id".into(),
+                        serde_json::to_value(tier.tag_id)?,
+                    );
                     object.insert(
                         "upstream_host_id".into(),
                         serde_json::to_value(tier.parent_host_id)?,

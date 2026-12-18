@@ -2447,7 +2447,7 @@
 	"meta_entities_Host_field_manufacturer_label": "Manufacturer",
 	"meta_entities_Host_field_model_label": "Model",
 	"meta_entities_Host_field_name_label": "Name",
-	"meta_entities_Host_field_network_tier_label": "Network Tier",
+	"meta_entities_Host_field_network_tier_tag_id_label": "Network Tier",
 	"meta_entities_Host_field_os_family_label": "Operating System",
 	"meta_entities_Host_field_ports_label": "Ports",
 	"meta_entities_Host_field_presented_by_label": "Presented By",

@@ -1064,11 +1064,12 @@ pub struct HostResponse {
     #[serde(default)]
     #[schema(read_only)]
     pub virtualization_depth: u32,
-    /// The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
-    /// links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+    /// The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+    /// whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+    /// tag names, and in an as-of read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(read_only)]
-    pub network_tier: Option<u32>,
+    pub network_tier_tag_id: Option<Uuid>,
     /// The host this one hangs under in its site's tiered L2 map.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(read_only)]

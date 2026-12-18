@@ -384,7 +384,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				virtualization_parent_host_id: 'virtualized_by',
 				virtualization_root_host_id: 'virtualized_by',
 				virtualization_depth: 'virtualized_by',
-				network_tier: 'network_tier',
+				network_tier_tag_id: 'network_tier_tag_id',
 				upstream_host_id: 'upstream_host_id',
 				root_bridge_host_id: 'root_bridge_host_id',
 				...FOUND_BY,

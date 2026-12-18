@@ -5842,11 +5842,12 @@ export interface components {
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
                 /**
-                 * Format: int32
-                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
-                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
                  */
-                readonly network_tier?: number | null;
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -8608,11 +8609,12 @@ export interface components {
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
                 /**
-                 * Format: int32
-                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
-                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
                  */
-                readonly network_tier?: number | null;
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -13364,11 +13366,12 @@ export interface components {
              */
             readonly name_source?: components["schemas"]["AttributeSource"];
             /**
-             * Format: int32
-             * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
-             *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+             * Format: uuid
+             * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+             *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+             *     tag names, and in an as-of read.
              */
-            readonly network_tier?: number | null;
+            readonly network_tier_tag_id?: string | null;
             readonly os: components["schemas"]["HostOs"] | null;
             /**
              * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -16368,11 +16371,12 @@ export interface components {
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
                 /**
-                 * Format: int32
-                 * @description The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's
-                 *     links (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
                  */
-                readonly network_tier?: number | null;
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -19588,11 +19592,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
-             * Format: int32
-             * @description This host's row in the tiered L2 map, 1 at the top, from this topology's own
-             *     `host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].
+             * Format: uuid
+             * @description The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own
+             *     `host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].
              */
-            readonly network_tier?: number | null;
+            readonly network_tier_tag_id?: string | null;
             /**
              * Format: uuid
              * @description The spanning tree's root bridge, for a host spanning tree placed.

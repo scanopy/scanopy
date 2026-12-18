@@ -42,7 +42,7 @@ impl HostResponse {
             virtualization_root_host_id: _,
             virtualization_depth: _,
             // Derived from the site's links; nothing to carry back in.
-            network_tier: _,
+            network_tier_tag_id: _,
             upstream_host_id: _,
             root_bridge_host_id: _,
             hidden: _,
@@ -277,7 +277,7 @@ impl HostResponse {
             virtualization_parent_host_id: None,
             virtualization_root_host_id: None,
             virtualization_depth: 0,
-            network_tier: None,
+            network_tier_tag_id: None,
             upstream_host_id: None,
             root_bridge_host_id: None,
             hidden: false,

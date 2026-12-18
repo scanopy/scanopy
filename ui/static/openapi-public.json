@@ -18167,15 +18167,14 @@
                 "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                 "readOnly": true
               },
-              "network_tier": {
+              "network_tier_tag_id": {
                 "type": [
                   "integer",
                   "null"
                 ],
-                "format": "int32",
-                "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                "readOnly": true,
-                "minimum": 0
+                "format": "uuid",
+                "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                "readOnly": true
               },
               "os": {
                 "oneOf": [
@@ -23766,15 +23765,14 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
-                "network_tier": {
+                "network_tier_tag_id": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "format": "int32",
-                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                  "readOnly": true,
-                  "minimum": 0
+                  "format": "uuid",
+                  "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                  "readOnly": true
                 },
                 "os": {
                   "oneOf": [
@@ -35644,15 +35642,14 @@
             "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
             "readOnly": true
           },
-          "network_tier": {
+          "network_tier_tag_id": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int32",
-            "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-            "readOnly": true,
-            "minimum": 0
+            "format": "uuid",
+            "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+            "readOnly": true
           },
           "os": {
             "oneOf": [
@@ -43227,15 +43224,14 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
-                "network_tier": {
+                "network_tier_tag_id": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "format": "int32",
-                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
-                  "readOnly": true,
-                  "minimum": 0
+                  "format": "uuid",
+                  "description": "The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the\nwhole site's links (`topology::service::tiers`). `None` for a host with no links, a row no\ntag names, and in an as-of read.",
+                  "readOnly": true
                 },
                 "os": {
                   "oneOf": [
@@ -50328,15 +50324,14 @@
                   ]
                 }
               },
-              "network_tier": {
+              "network_tier_tag_id": {
                 "type": [
                   "integer",
                   "null"
                 ],
-                "format": "int32",
-                "description": "This host's row in the tiered L2 map, 1 at the top, from this topology's own\n`host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].",
-                "readOnly": true,
-                "minimum": 0
+                "format": "uuid",
+                "description": "The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own\n`host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].",
+                "readOnly": true
               },
               "root_bridge_host_id": {
                 "type": [

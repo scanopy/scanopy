@@ -62,11 +62,11 @@ pub struct TopologyHost {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(read_only)]
     pub filter_values: BTreeMap<MetadataFilterType, String>,
-    /// This host's row in the tiered L2 map, 1 at the top, from this topology's own
-    /// `host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].
+    /// The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own
+    /// `host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(read_only)]
-    pub network_tier: Option<u32>,
+    pub network_tier_tag_id: Option<Uuid>,
     /// The host this one hangs under in the tiered L2 map.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(read_only)]
@@ -140,7 +140,7 @@ impl From<Interface> for TopologyInterface {
 impl TopologyHost {
     /// Set the host's row in the tiered map, its upstream host and its root bridge from `tier`.
     pub fn place_in_tier(&mut self, tier: Option<&HostTier>) {
-        self.network_tier = tier.map(HostTier::network_tier);
+        self.network_tier_tag_id = tier.and_then(|t| t.tag_id);
         self.upstream_host_id = tier.and_then(|t| t.parent_host_id);
         self.root_bridge_host_id = tier.and_then(HostTier::root_bridge_host_id);
     }
@@ -189,7 +189,7 @@ impl TopologyHost {
                     display_name,
                     device_type,
                     filter_values: BTreeMap::new(),
-                    network_tier: None,
+                    network_tier_tag_id: None,
                     upstream_host_id: None,
                     root_bridge_host_id: None,
                 }
