@@ -61,10 +61,13 @@ impl CrudHandlers for Host {
 
     /// Each host with its site's tier row, upstream host and root bridge, as the list shows them.
     async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
-        let mut site_ids: Vec<Uuid> = items.iter().map(|h| h.base.site_id).collect();
-        site_ids.sort();
-        site_ids.dedup();
-        let tiers = state.services.host_service.site_tiers(&site_ids).await?;
+        let tiers = state
+            .services
+            .host_service
+            .site_tiers(items.iter().map(|h| h.base.site_id))
+            .await?;
+        // Only the tier keys: a `TopologyHost` wrapper would add a device type and title worked
+        // out without the host's services and addresses.
         items
             .iter()
             .map(|host| {

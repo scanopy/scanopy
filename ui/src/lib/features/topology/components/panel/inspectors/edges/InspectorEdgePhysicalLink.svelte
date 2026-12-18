@@ -21,7 +21,6 @@
 	}: {
 		edge?: Edge;
 		sourceEntityId?: string;
-		targetEntityId?: string;
 		protocol?: components['schemas']['DiscoveryProtocol'];
 		/** What the edge stands for, for a link no protocol describes. */
 		description?: string;

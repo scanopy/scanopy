@@ -137,6 +137,10 @@
 	);
 	let rows = $derived(described ? sortRows(described.rows, order) : []);
 	let reordered = $derived(!!described && described.key in $inspectorRowOrders);
+	// A host's tier in the topology's own (filtered) layout, drawn as a chip in its tier row.
+	let tier = $derived(
+		!edge && resolved?.entityType === 'Host' ? tierField(resolved.entity.id, topology) : null
+	);
 
 	// Tell the selection's row which values the rows show, so it leaves out a tag repeating one.
 	// Before the DOM updates, so the row never paints the duplicate.
@@ -163,7 +167,6 @@
 
 	/** A host's tier chip names a Network Tier tag the host holds, which its row then leaves out. */
 	function tierLabels(): string[] {
-		const tier = described ? tierField((described.subject as { id: string }).id, topology) : null;
 		return tier?.tagged ? [tier.chip.label] : [];
 	}
 
@@ -252,7 +255,13 @@
 					<!-- One field that fails to draw shows its own error state; the panel's other rows stay. -->
 					<RegionBoundary region={`inspector:field:${row.field.id}`}>
 						<InfoRow label={row.label}>
-							<FieldValue {row} subject={described?.subject ?? {}} {topology} site={edge?.site} />
+							<FieldValue
+								{row}
+								subject={described?.subject ?? {}}
+								{topology}
+								{tier}
+								site={edge?.site}
+							/>
 						</InfoRow>
 					</RegionBoundary>
 				</div>

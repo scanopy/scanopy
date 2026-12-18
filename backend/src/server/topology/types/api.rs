@@ -138,6 +138,13 @@ impl From<Interface> for TopologyInterface {
 }
 
 impl TopologyHost {
+    /// Set the host's row in the tiered map, its upstream host and its root bridge from `tier`.
+    pub fn place_in_tier(&mut self, tier: Option<&HostTier>) {
+        self.network_tier = tier.map(HostTier::network_tier);
+        self.upstream_host_id = tier.and_then(|t| t.parent_host_id);
+        self.root_bridge_host_id = tier.and_then(HostTier::root_bridge_host_id);
+    }
+
     /// Title every host in the bundle against the bundle's own addresses.
     ///
     /// Groups the addresses by host first. [`TopologyContext::get_ip_addresses_for_host`] answers
@@ -347,10 +354,7 @@ impl TopologyData {
     /// registry's host fields read them off the host. Run after `host_tiers` is filled.
     pub fn stamp_host_tiers(&mut self) {
         for host in &mut self.hosts {
-            let tier = self.host_tiers.get(&host.host.id);
-            host.network_tier = tier.map(HostTier::network_tier);
-            host.upstream_host_id = tier.and_then(|t| t.parent_host_id);
-            host.root_bridge_host_id = tier.and_then(HostTier::root_bridge_host_id);
+            host.place_in_tier(self.host_tiers.get(&host.host.id));
         }
     }
 
@@ -380,6 +384,17 @@ impl TopologyData {
             .iter()
             .filter_map(|i| i.interface.base.speed_bps.map(|s| (i.interface.id, s)))
             .collect();
+        // The link is recorded on one side, so either end's row can be it: key on the unordered
+        // pair, keeping the earliest time.
+        let pair = |a: Uuid, b: Uuid| if a < b { (a, b) } else { (b, a) };
+        let mut seen: HashMap<(Uuid, Uuid), chrono::DateTime<chrono::Utc>> = HashMap::new();
+        for row in &self.neighbours {
+            if let (Neighbor::Interface(far), Some(at)) = (row.neighbor, row.neighbor_seen_at) {
+                seen.entry(pair(row.interface_id, far))
+                    .and_modify(|t| *t = (*t).min(at))
+                    .or_insert(at);
+            }
+        }
         for edges in self.edges.values_mut() {
             for edge in edges {
                 let EdgeType::PhysicalLink {
@@ -397,17 +412,7 @@ impl TopologyData {
                     .iter()
                     .filter_map(|id| speed.get(id).copied())
                     .collect();
-                // The link is recorded on one side, so either end's row can be it.
-                *neighbor_seen_at = self
-                    .neighbours
-                    .iter()
-                    .filter(|n| {
-                        (n.interface_id == source && n.neighbor == Neighbor::Interface(target))
-                            || (n.interface_id == target
-                                && n.neighbor == Neighbor::Interface(source))
-                    })
-                    .filter_map(|n| n.neighbor_seen_at)
-                    .min();
+                *neighbor_seen_at = seen.get(&pair(source, target)).copied();
             }
         }
     }

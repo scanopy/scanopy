@@ -78,7 +78,6 @@
 			props: (edge, data) => ({
 				edge,
 				sourceEntityId: data.source_entity_id,
-				targetEntityId: data.target_entity_id,
 				protocol: data.protocol
 			})
 		},
@@ -96,7 +95,6 @@
 			props: (edge, data) => ({
 				edge,
 				sourceEntityId: data.source_entity_id,
-				targetEntityId: data.target_entity_id,
 				description: topology_wirelessLinkDescription()
 			})
 		},
