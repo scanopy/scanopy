@@ -608,6 +608,8 @@ impl EdgeBuilder {
                         source_entity_id: source_entry.id,
                         target_entity_id: target_entry.id,
                         protocol,
+                        speed_bps: Vec::new(),
+                        neighbor_seen_at: None,
                     },
                     label,
                     source_handle: EdgeHandle::Bottom,
@@ -785,6 +787,8 @@ impl EdgeBuilder {
                         source_entity_id: port.id,
                         target_entity_id: target_port.id,
                         protocol: DiscoveryProtocol::ForwardingTable,
+                        speed_bps: Vec::new(),
+                        neighbor_seen_at: None,
                     }
                 };
                 edges.push(Edge {

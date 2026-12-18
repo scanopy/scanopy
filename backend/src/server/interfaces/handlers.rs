@@ -8,16 +8,21 @@ use uuid::Uuid;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
 use crate::server::config::AppState;
 use crate::server::hosts::r#impl::base::Host;
-use crate::server::interface_neighbors::r#impl::base::InterfaceNeighbours;
+use crate::server::interface_neighbors::r#impl::base::{
+    InterfaceNeighbours, neighbors_by_interface,
+};
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
+use std::collections::HashMap;
 
+#[async_trait::async_trait]
 impl CrudHandlers for Interface {
     type Service = InterfaceService;
     type FilterQuery = HostChildQuery;
@@ -25,6 +30,56 @@ impl CrudHandlers for Interface {
 
     fn get_service(state: &AppState) -> &Self::Service {
         &state.services.interface_service
+    }
+
+    /// Each interface with its resolved neighbors: the far ports and the devices at the far end.
+    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
+        let mut site_ids: Vec<Uuid> = items.iter().map(|i| i.base.site_id).collect();
+        site_ids.sort();
+        site_ids.dedup();
+        let mut rows = Vec::new();
+        for site_id in site_ids {
+            rows.extend(
+                state
+                    .services
+                    .interface_neighbor_service
+                    .resolved_for_site(site_id, None)
+                    .await?,
+            );
+        }
+        // The far ports' devices, for ports that aren't among `items`.
+        let mut far: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|r| r.neighbor.interface_id())
+            .collect();
+        far.sort();
+        far.dedup();
+        let host_of: HashMap<Uuid, Uuid> = state
+            .services
+            .interface_service
+            .get_all(StorableFilter::<Interface>::new_from_entity_ids(&far).live())
+            .await?
+            .into_iter()
+            .chain(items.iter().cloned())
+            .map(|i| (i.id, i.base.host_id))
+            .collect();
+        let neighbors = neighbors_by_interface(&rows, |id| host_of.get(&id).copied());
+        items
+            .iter()
+            .map(|interface| {
+                let mut root = serde_json::to_value(interface)?;
+                if let (Some((ports, devices)), Some(object)) =
+                    (neighbors.get(&interface.id), root.as_object_mut())
+                {
+                    object.insert(
+                        "neighbor_interface_ids".into(),
+                        serde_json::to_value(ports)?,
+                    );
+                    object.insert("neighbor_host_ids".into(), serde_json::to_value(devices)?);
+                }
+                Ok(root)
+            })
+            .collect()
     }
 }
 

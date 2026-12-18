@@ -193,6 +193,8 @@ mod tests {
                 .map(|i| TopologyInterface {
                     interface: i.clone(),
                     filter_values: Default::default(),
+                    neighbor_interface_ids: Vec::new(),
+                    neighbor_host_ids: Vec::new(),
                 })
                 .collect(),
             ..Default::default()

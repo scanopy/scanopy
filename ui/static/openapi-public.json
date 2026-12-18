@@ -18167,6 +18167,16 @@
                 "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                 "readOnly": true
               },
+              "network_tier": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                "readOnly": true,
+                "minimum": 0
+              },
               "os": {
                 "oneOf": [
                   {
@@ -18199,6 +18209,15 @@
                   "readOnly": true
                 },
                 "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+              },
+              "root_bridge_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                "readOnly": true
               },
               "serial_number": {
                 "type": [
@@ -18315,6 +18334,15 @@
                 "type": "string",
                 "format": "date-time",
                 "description": "When this record was last modified."
+              },
+              "upstream_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The host this one hangs under in its site's tiered L2 map.",
+                "readOnly": true
               },
               "virtualization_depth": {
                 "type": "integer",
@@ -23738,6 +23766,16 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
+                "network_tier": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                  "readOnly": true,
+                  "minimum": 0
+                },
                 "os": {
                   "oneOf": [
                     {
@@ -23770,6 +23808,15 @@
                     "readOnly": true
                   },
                   "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+                },
+                "root_bridge_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                  "readOnly": true
                 },
                 "serial_number": {
                   "type": [
@@ -23886,6 +23933,15 @@
                   "type": "string",
                   "format": "date-time",
                   "description": "When this record was last modified."
+                },
+                "upstream_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host this one hangs under in its site's tiered L2 map.",
+                  "readOnly": true
                 },
                 "virtualization_depth": {
                   "type": "integer",
@@ -32878,6 +32934,14 @@
                   "PhysicalLink"
                 ]
               },
+              "neighbor_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When a scan last saw the neighbor record behind this link, the earliest of the two\nends' records. Filled when the topology is built."
+              },
               "protocol": {
                 "$ref": "#/components/schemas/DiscoveryProtocol",
                 "description": "Neighbour-discovery protocol the link was learned from."
@@ -32886,6 +32950,14 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "Interface at one end of the cable."
+              },
+              "speed_bps": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "Each end's reported speed, the source's first; one entry when only one end reports.\nFilled when the topology is built (`TopologyService::stamp_link_facts`)."
               },
               "target_entity_id": {
                 "type": "string",
@@ -35572,6 +35644,16 @@
             "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
             "readOnly": true
           },
+          "network_tier": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+            "readOnly": true,
+            "minimum": 0
+          },
           "os": {
             "oneOf": [
               {
@@ -35604,6 +35686,15 @@
               "readOnly": true
             },
             "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+          },
+          "root_bridge_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+            "readOnly": true
           },
           "serial_number": {
             "type": [
@@ -35720,6 +35811,15 @@
             "type": "string",
             "format": "date-time",
             "description": "When this record was last modified."
+          },
+          "upstream_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The host this one hangs under in its site's tiered L2 map.",
+            "readOnly": true
           },
           "virtualization_depth": {
             "type": "integer",
@@ -43127,6 +43227,16 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
+                "network_tier": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                  "readOnly": true,
+                  "minimum": 0
+                },
                 "os": {
                   "oneOf": [
                     {
@@ -43159,6 +43269,15 @@
                     "readOnly": true
                   },
                   "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+                },
+                "root_bridge_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                  "readOnly": true
                 },
                 "serial_number": {
                   "type": [
@@ -43275,6 +43394,15 @@
                   "type": "string",
                   "format": "date-time",
                   "description": "When this record was last modified."
+                },
+                "upstream_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host this one hangs under in its site's tiered L2 map.",
+                  "readOnly": true
                 },
                 "virtualization_depth": {
                   "type": "integer",
@@ -50199,6 +50327,34 @@
                     }
                   ]
                 }
+              },
+              "network_tier": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "This host's row in the tiered L2 map, 1 at the top, from this topology's own\n`host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].",
+                "readOnly": true,
+                "minimum": 0
+              },
+              "root_bridge_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                "readOnly": true
+              },
+              "upstream_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The host this one hangs under in the tiered L2 map.",
+                "readOnly": true
               }
             }
           }
@@ -50241,6 +50397,24 @@
                     }
                   ]
                 }
+              },
+              "neighbor_host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "readOnly": true
+                },
+                "description": "The devices at the far end: a far port's device, or a device whose port isn't known."
+              },
+              "neighbor_interface_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "readOnly": true
+                },
+                "description": "The far ports of this interface's resolved neighbors."
               }
             }
           }

@@ -384,6 +384,9 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				virtualization_parent_host_id: 'virtualized_by',
 				virtualization_root_host_id: 'virtualized_by',
 				virtualization_depth: 'virtualized_by',
+				network_tier: 'network_tier',
+				upstream_host_id: 'upstream_host_id',
+				root_bridge_host_id: 'root_bridge_host_id',
 				...FOUND_BY,
 				// Each source is explained in its value's tooltip (`getSource`, or `OsTag` for OS).
 				chassis_id_source: 'chassis_id',

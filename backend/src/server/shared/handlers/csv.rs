@@ -10,7 +10,7 @@ use crate::server::{
         entities::{ChangeTriggersTopologyStaleness, Entity as EntityEnum},
         extractors::Query,
         services::{
-            entity_fields::{ServiceSource, entities_csv},
+            entity_fields::{ServiceSource, build_entity_csv},
             traits::CrudService,
         },
         types::api::{ApiError, ApiResult},
@@ -64,7 +64,16 @@ where
         reader: &auth.entity,
         organization_id: scope.organization_id,
     };
-    let csv_data = entities_csv(&source, T::ENTITY_TYPE, &entities)
+    let roots = T::csv_roots(&state, &entities).await.map_err(|e| {
+        tracing::error!(
+            entity_type = T::table_name(),
+            user_id = ?user_id,
+            error = %e,
+            "Failed to read computed fields for CSV export"
+        );
+        ApiError::internal_error(&e.to_string())
+    })?;
+    let csv_data = build_entity_csv(&source, T::ENTITY_TYPE, &roots)
         .await
         .map_err(|e| {
             tracing::error!(

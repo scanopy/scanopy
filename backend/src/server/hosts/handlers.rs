@@ -26,7 +26,7 @@ use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
 };
 use crate::server::shared::services::{
-    entity_fields::{ServiceSource, entities_csv, validate_references},
+    entity_fields::{ServiceSource, build_entity_csv, entities_csv, validate_references},
     traits::CrudService,
 };
 use crate::server::shared::storage::traits::Entity;
@@ -1520,7 +1520,10 @@ async fn export_hosts_zip(
     };
     let csv_error =
         |e: anyhow::Error| ApiError::internal_error(&format!("Failed to build CSV: {e}"));
-    let hosts_csv = entities_csv(&source, EntityDiscriminants::Host, &hosts)
+    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts)
+        .await
+        .map_err(csv_error)?;
+    let hosts_csv = build_entity_csv(&source, EntityDiscriminants::Host, &host_roots)
         .await
         .map_err(csv_error)?;
     let ip_addresses_csv = entities_csv(&source, EntityDiscriminants::IPAddress, &ip_addresses)
@@ -1532,9 +1535,13 @@ async fn export_hosts_zip(
     let services_csv = entities_csv(&source, EntityDiscriminants::Service, &services)
         .await
         .map_err(csv_error)?;
-    let interfaces_csv = entities_csv(&source, EntityDiscriminants::Interface, &interfaces)
+    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces)
         .await
         .map_err(csv_error)?;
+    let interfaces_csv =
+        build_entity_csv(&source, EntityDiscriminants::Interface, &interface_roots)
+            .await
+            .map_err(csv_error)?;
 
     let zip_data = zip_archive(&[
         ("hosts.csv", &hosts_csv),

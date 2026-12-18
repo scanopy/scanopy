@@ -172,11 +172,16 @@
 	const discoveryRunsQuery = useDiscoveriesByIds(() =>
 		discoveryRunIds(hostsQuery.data?.items ?? [])
 	);
-	// The hosts that head a virtualization tree on this page but sit on another, so the group
-	// header can name them.
-	const virtualizationRootsQuery = useHostsByIds(() =>
-		missingRootIds(hostsQuery.data?.items ?? [])
-	);
+	// Hosts this page names but lists on another: the heads of its virtualization trees, so the
+	// group header can name them, and the hosts above its hosts in the tiered map.
+	const namedHostsQuery = useHostsByIds(() => {
+		const hosts = hostsQuery.data?.items ?? [];
+		const present = new Set(hosts.map((h) => h.id));
+		const tierHosts = hosts
+			.flatMap((h) => [h.upstream_host_id, h.root_bridge_host_id])
+			.filter((id): id is string => !!id && !present.has(id));
+		return [...new Set([...missingRootIds(hosts), ...tierHosts])];
+	});
 
 	// Mutations
 	const createHostMutation = useCreateHostMutation();
@@ -196,8 +201,8 @@
 	let servicesData = $derived(servicesQuery.data ?? []);
 	let presentingInterfacesData = $derived(presentingInterfacesQuery.data ?? []);
 	let discoveryRunsData = $derived(discoveryRunsQuery.data ?? []);
-	let virtualizationRoots = $derived(
-		new Map([...hostsData, ...(virtualizationRootsQuery.data ?? [])].map((h) => [h.id, h]))
+	let namedHosts = $derived(
+		new Map([...hostsData, ...(namedHostsQuery.data ?? [])].map((h) => [h.id, h]))
 	);
 	const servicesCacheQuery = useServicesCacheQuery();
 	let allServicesData = $derived(servicesCacheQuery.data ?? []);
@@ -339,7 +344,8 @@
 				...new Map([...interfacesData, ...presentingInterfacesData].map((i) => [i.id, i])).values()
 			],
 			Service: [...new Map([...allServicesData, ...servicesData].map((s) => [s.id, s])).values()],
-			Site: sitesData
+			Site: sitesData,
+			Host: [...namedHosts.values()]
 		})
 	);
 
@@ -357,7 +363,7 @@
 			sites: () => sitesData,
 			tags: () => tagsData,
 			discoveryRuns: () => discoveryRunsData,
-			virtualizationRoots: () => virtualizationRoots,
+			virtualizationRoots: () => namedHosts,
 			hostIPAddresses,
 			siteValues: () => hostValuesQuery.data?.site_id,
 			virtualizedByValues: () => hostValuesQuery.data?.virtualized_by,

@@ -1,19 +1,13 @@
 <script lang="ts">
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
-	import {
-		common_link,
-		common_protocol,
-		topology_neighborLinkPortsUnknown
-	} from '#lib/paraglide/messages.js';
+	import { common_link, topology_neighborLinkPortsUnknown } from '#lib/paraglide/messages.js';
 	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
-	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import EdgeEnds from '../shared/EdgeEnds.svelte';
-	import FieldRows from '../shared/FieldRows.svelte';
+	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import { inspectorEditState } from '../shared/inspector-scope';
 	import type { Edge } from '@xyflow/svelte';
@@ -69,11 +63,9 @@
 			iconClass={edgeTypes.getColorHelper(edgeType).icon}
 			description={linkDescription || null}
 		>
-			<FieldRows>
-				<InfoRow label={common_protocol()}>
-					<Tag {...discoveryProtocols.getTag(protocol)} />
-				</InfoRow>
-			</FieldRows>
+			{#if edge && topology}
+				<EntityDetailRows edge={{ edgeType, data: edge.data ?? {} }} {topology} />
+			{/if}
 		</InspectorSection>
 	{/if}
 

@@ -1,18 +1,10 @@
 <script lang="ts">
 	import EdgeEnds from '../shared/EdgeEnds.svelte';
-	import FieldRows from '../shared/FieldRows.svelte';
+	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
-	import {
-		common_link,
-		common_protocol,
-		common_speed,
-		topology_neighborEvidence,
-		topology_speedMismatchNote
-	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
-	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import { common_link } from '#lib/paraglide/messages.js';
+	import { edgeTypes } from '#lib/shared/stores/metadata.ts';
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
@@ -20,13 +12,10 @@
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { neighborEvidenceTag } from '#lib/shared/utils/freshness.ts';
-	import { formatBitsPerSecond, formatRelativeTime } from '#lib/shared/utils/formatting.ts';
 
 	let {
 		edge,
 		sourceEntityId,
-		targetEntityId,
 		protocol,
 		description
 	}: {
@@ -50,56 +39,25 @@
 	const editStateOf = inspectorEditState();
 	let editState = $derived(editStateOf());
 
-	// Derive Interface and Host data
-	let sourceInterface = $derived(topology?.interfaces.find((e) => e.id === sourceEntityId));
-	let targetInterface = $derived(topology?.interfaces.find((e) => e.id === targetEntityId));
-	// Each end's reported speed, formatted. Shown as one when the ends agree or only one reports.
-	let sourceSpeed = $derived(
-		sourceInterface?.speed_bps ? formatBitsPerSecond(sourceInterface.speed_bps) : null
-	);
-	let targetSpeed = $derived(
-		targetInterface?.speed_bps ? formatBitsPerSecond(targetInterface.speed_bps) : null
-	);
-
-	// When the adjacency itself was last reported, as opposed to when its ports were last observed
-	// — the two diverge the moment a neighbour record stops arriving, and the ports go on being
-	// seen every scan. Labelled "Neighbor report" rather than "Last seen" for exactly that reason:
-	// on a link, "last seen" reads as a claim about the port, which is the confusion this row
-	// exists to end. Shown whether or not it is stale, so the timestamp is reachable here even
-	// where the edge label (and its chip) was stripped.
-	//
-	// GH #701: `neighbor_seen_at` moved off `Interface` onto the per-adjacency `InterfaceNeighborRow`
-	// — a port can resolve to several neighbours now, so "the row for this edge" is the one naming
-	// the *other* endpoint specifically, not a generic per-interface value. Checked from both
-	// directions since a link is recorded on one side and either endpoint's row could be it.
+	// The link's ends share a site, whose staleness window says how fresh its neighbor report is.
 	const sitesQuery = useSitesQuery();
-	let evidenceRow = $derived(
-		(topology?.neighbours ?? [])
-			.filter(
-				(n) =>
-					((n.interface_id === sourceEntityId && n.neighbor.id === targetEntityId) ||
-						(n.interface_id === targetEntityId && n.neighbor.id === sourceEntityId)) &&
-					n.neighbor.type === 'Interface'
-			)
-			.filter((n) => n.neighbor_seen_at)
-			.sort((a, b) => (a.neighbor_seen_at! < b.neighbor_seen_at! ? -1 : 1))[0]
-	);
-	let evidenceInterface = $derived(
-		evidenceRow ? topology?.interfaces.find((i) => i.id === evidenceRow!.interface_id) : undefined
-	);
-	let evidenceSite = $derived(
-		(sitesQuery.data ?? []).find((n) => n.id === evidenceInterface?.site_id)
-	);
-	let evidenceTag = $derived(evidenceRow ? neighborEvidenceTag(evidenceRow, evidenceSite) : null);
+	let siteId = $derived(topology?.interfaces.find((i) => i.id === sourceEntityId)?.site_id);
+	let site = $derived((sitesQuery.data ?? []).find((s) => s.id === siteId));
 
-	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'PhysicalLink');
+	let data = $derived(
+		(edge?.data ?? {}) as TopologyEdge & {
+			speed_bps?: number[];
+			neighbor_seen_at?: string | null;
+		}
+	);
+	let edgeType = $derived(data.edge_type ?? 'PhysicalLink');
 	let hasLinkFacts = $derived(
-		!!protocol || !!evidenceRow?.neighbor_seen_at || !!sourceSpeed || !!targetSpeed
+		!!protocol || !!data.neighbor_seen_at || (data.speed_bps?.length ?? 0) > 0
 	);
 </script>
 
 <div class="space-y-4">
-	{#if hasLinkFacts}
+	{#if hasLinkFacts && edge && topology}
 		<InspectorSection
 			id="edge:PhysicalLink:link"
 			title={common_link()}
@@ -107,32 +65,7 @@
 			iconClass={edgeTypes.getColorHelper(edgeType).icon}
 			description={description ?? null}
 		>
-			<FieldRows>
-				{#if protocol}
-					<InfoRow label={common_protocol()}>
-						<Tag {...discoveryProtocols.getTag(protocol)} />
-					</InfoRow>
-				{/if}
-				{#if evidenceRow?.neighbor_seen_at}
-					<InfoRow label={topology_neighborEvidence()}>
-						<span class="inline-flex items-center gap-1.5 text-sm text-primary">
-							{formatRelativeTime(evidenceRow.neighbor_seen_at)}
-							{#if evidenceTag}
-								<Tag {...evidenceTag} pill />
-							{/if}
-						</span>
-					</InfoRow>
-				{/if}
-				{#if sourceSpeed || targetSpeed}
-					<InfoRow label={common_speed()}>
-						<span class="text-sm text-primary">
-							{sourceSpeed && targetSpeed && sourceSpeed !== targetSpeed
-								? topology_speedMismatchNote({ source: sourceSpeed, target: targetSpeed })
-								: (sourceSpeed ?? targetSpeed)}
-						</span>
-					</InfoRow>
-				{/if}
-			</FieldRows>
+			<EntityDetailRows edge={{ edgeType, data, site }} {topology} />
 		</InspectorSection>
 	{/if}
 

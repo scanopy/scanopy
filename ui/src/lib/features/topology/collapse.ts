@@ -17,7 +17,7 @@ import { browser } from '$app/env';
 import type { TopologyEdge, TopologyNode } from './types/base';
 import type { ContainerTypeMetadata } from '#lib/shared/stores/metadata.ts';
 import { isDisabledEdge } from './layout/edge-classification';
-import { persistedSet, toggleInSet } from '#lib/shared/stores/persisted-set.ts';
+import { persistedSet, toggleInSet } from '#lib/shared/stores/persisted.ts';
 
 // ---------------------------------------------------------------------------
 // Types
