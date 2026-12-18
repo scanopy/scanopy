@@ -431,8 +431,6 @@
 		}
 	});
 
-	let viewColorStyle = $derived(views.getColorHelper($activeView));
-
 	let setup = $derived(organizationQuery.data?.setup ?? []);
 	let daemonConnected = $derived(organizationQuery.data?.daemon_connected ?? false);
 	let hasCompletedFirstDiscovery = $derived(setup.includes('RunFirstScan'));
@@ -815,10 +813,11 @@
 		<!-- Fills the content area edge to edge (the tab is full-bleed): the top bar and the options pane
 		     are part of the app frame, like the sidebar and banners, and the canvas is the content. -->
 		<div class="flex flex-col" style="height: calc(100dvh - var(--app-banner-height, 0px))">
-			<!-- Top bar. Its bottom rule takes the active view's color. -->
+			<!-- Top bar, on the sidebar's rhythm: its controls line up with the sidebar's logo row (38px,
+			     16px down), and it ends where the sidebar's search begins, so the pane's tabs below line
+			     up with the search box. -->
 			<div
-				class="flex shrink-0 items-center justify-evenly gap-2 bg-(--color-bg-sidebar) px-2 py-2"
-				style="border-bottom: 2px solid {viewColorStyle.rgb}; transition: border-color 0.3s ease;"
+				class="flex h-[62px] shrink-0 items-start justify-evenly gap-2 border-b border-(--color-border) bg-(--color-bg-sidebar) px-2 pt-4"
 			>
 				{#if currentTopology}
 					<div class="flex items-center gap-2">
@@ -829,16 +828,16 @@
 						     clarifying that a share captures the live view, not the snapshot. -->
 						{#if can('Share', 'Write', currentTopologyRow?.site_id)}
 							<button
-								class="btn-secondary"
+								class="btn-secondary toolbar-control"
 								onclick={() => openModal('topology-share')}
 								title={common_share()}
 							>
-								<Share2 class="my-1 h-5 w-5" />
+								<Share2 class="h-5 w-5" />
 							</button>
 						{/if}
 						{#if !isReadOnly && $selectedSnapshotId == null}
 							<button
-								class="btn-secondary"
+								class="btn-secondary toolbar-control"
 								onclick={handleTakeSnapshot}
 								disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
 								aria-label={topology_takeSnapshot()}
@@ -855,7 +854,7 @@
 					</div>
 
 					{#if !isReadOnly}
-						<div class="card-divider-v self-stretch"></div>
+						<div class="card-divider-v h-[38px]"></div>
 						{#if activeSession}
 							{@const estimate = activeSession.estimated_remaining_secs}
 							<div
@@ -877,7 +876,7 @@
 									<span class="text-[10px]">Estimating...</span>
 								{/if}
 							</div>
-							<div class="card-divider-v self-stretch"></div>
+							<div class="card-divider-v h-[38px]"></div>
 						{/if}
 					{/if}
 				{/if}
@@ -885,6 +884,7 @@
 				{#if sitesData.length > 0}
 					<RichSelect
 						label=""
+						toolbar
 						selectedValue={$selectedSiteId ?? ''}
 						displayComponent={SiteDisplay}
 						onSelect={handleSiteChange}
@@ -892,10 +892,11 @@
 						maxWidth="16rem"
 					/>
 
-					<div class="card-divider-v self-stretch"></div>
+					<div class="card-divider-v h-[38px]"></div>
 
 					<RichSelect
 						label=""
+						toolbar
 						selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
 						displayComponent={snapshotDisplayWithLive}
 						onSelect={handleSnapshotChange}
@@ -906,21 +907,22 @@
 					{#if !isReadOnly}
 						{#if $selectedSnapshotId}
 							<button
-								class="btn-danger"
+								class="btn-danger toolbar-control"
 								onclick={handleDeleteSnapshot}
 								disabled={deleteSnapshotMutation.isPending}
 								title={common_delete()}
 							>
-								<Trash2 class="my-1 h-5 w-5" />
+								<Trash2 class="h-5 w-5" />
 							</button>
 						{/if}
 					{/if}
 
-					<div class="card-divider-v self-stretch"></div>
+					<div class="card-divider-v h-[38px]"></div>
 
 					<div bind:this={viewSwitcherEl}>
 						<RichSelect
 							label=""
+							toolbar
 							selectedValue={$activeView}
 							displayComponent={SimpleOptionDisplay}
 							onSelect={handleViewChange}

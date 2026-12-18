@@ -32,6 +32,7 @@
 		minWidth = null,
 		maxWidth = null,
 		fitToContent = false,
+		toolbar = false,
 		onSearchChange = null,
 		onLoadMore = null,
 		hasMore = false,
@@ -68,6 +69,9 @@
 		 *  Uses a hidden CSS-grid sizer so the trigger never collapses below — or
 		 *  grows beyond — what the longest label needs. */
 		fitToContent?: boolean;
+		/** In a toolbar row: the trigger takes the row's height (`toolbar-control`) and shows the
+		 *  selected option on one line, without its description. The list still shows descriptions. */
+		toolbar?: boolean;
 		/** Server-side search. When set, typing is passed here (throttled) instead of filtering
 		 *  `options` locally: the caller owns the result set, and a local filter over one loaded
 		 *  page would miss every match on the pages not yet fetched. */
@@ -299,7 +303,9 @@
 		bind:this={triggerElement}
 		type="button"
 		onclick={handleToggle}
-		class="select-trigger flex w-full items-center justify-between rounded-md px-3 py-2 text-primary phone:min-h-11
+		class="select-trigger flex w-full items-center justify-between rounded-md px-3 {toolbar
+			? 'toolbar-control'
+			: 'py-2'} text-primary phone:min-h-11
            {fitToContent ? 'col-start-1 row-start-1' : ''}
            {error ? 'border-red-500' : ''}
            {disabled || options.length == 0 ? 'cursor-not-allowed opacity-50' : ''}"
@@ -310,7 +316,9 @@
 	>
 		<div class="flex min-w-0 flex-1 items-center gap-3">
 			{#if selectedItem}
-				{@const context = getOptionContext(selectedItem, 0)}
+				{@const context = toolbar
+					? { ...getOptionContext(selectedItem, 0), hideSubtitle: true }
+					: getOptionContext(selectedItem, 0)}
 				<ListSelectItem
 					{context}
 					item={selectedItem}

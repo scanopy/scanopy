@@ -40,7 +40,9 @@
 		ABSOLUTE_MIN_ZOOM,
 		DEFAULT_MIN_ZOOM,
 		boundsOfNodes,
+		fitDrawnNodes,
 		focusNodes,
+		pendingFocus,
 		isAtFit,
 		zoomFloorFor,
 		type ViewportTransform
@@ -98,7 +100,9 @@
 		expandedInlineGroups,
 		stepExpand,
 		stepCollapse,
-		nextEffectiveLevel
+		nextEffectiveLevel,
+		expandAncestors,
+		buildFullParentMap
 	} from '../../collapse';
 	import type { CollapseLevel } from '../../collapse';
 	import {
@@ -944,6 +948,18 @@
 	collapsedContainers.subscribe(() => {
 		if (storesInitialized) deferTriggerLoad('collapsed');
 	});
+	// A focus on nodes inside collapsed containers opens them; the layout that follows runs the
+	// focus once it has rendered (end of `loadTopologyData`). With nothing to open, it runs now.
+	$effect(() => {
+		const focus = $pendingFocus;
+		if (!focus) return;
+		untrack(() => {
+			if (expandAncestors(focus.ids, buildFullParentMap(topology.nodes))) return;
+			pendingFocus.set(null);
+			fitDrawnNodes({ fitBounds, getInternalNode }, focus.ids);
+			focus.then?.();
+		});
+	});
 	expandedBundles.subscribe(() => {
 		if (storesInitialized) triggerLoad('bundles');
 	});
@@ -1542,6 +1558,20 @@
 				result: layoutToStore.result
 			});
 			distrustedLayoutKeys.delete(layoutKey);
+		}
+
+		// A focus that opened containers: run it once this layout is on screen and draws its nodes.
+		// A run that started before the containers opened leaves it for the run they trigger.
+		if (get(pendingFocus) && !isStale()) {
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					const focus = get(pendingFocus);
+					if (!focus || focus.ids.some((id) => !getInternalNode(id))) return;
+					pendingFocus.set(null);
+					fitDrawnNodes({ fitBounds, getInternalNode }, focus.ids);
+					focus.then?.();
+				})
+			);
 		}
 
 		const isFirstRender = layoutState.lastRenderedTopoKey === '';
