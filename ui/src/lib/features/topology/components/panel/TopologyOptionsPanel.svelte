@@ -252,9 +252,13 @@
 				{#if !isTutorial && !$isExporting}
 					<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
 			     the same option as the Display tab's minimap toggle. The heading keeps the pane's color;
-			     below it, the section is the canvas's color edge to edge, the same as the minimap. -->
+			     below it, the section is the canvas's color edge to edge, the same as the minimap. The heading's
+			     14px padding around its 20px line makes it 48px, so collapsed, its rule lines up with the rule
+			     over the sidebar's bottom icons. -->
 					<div
-						class="shrink-0 border-t border-(--color-border) px-3 {minimapShown ? 'pt-2' : 'py-2'}"
+						class="shrink-0 border-t border-(--color-border) px-3 {minimapShown
+							? 'pt-3.5'
+							: 'py-3.5'}"
 					>
 						<InspectorSection
 							id="minimap"

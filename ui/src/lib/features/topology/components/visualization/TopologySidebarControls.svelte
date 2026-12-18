@@ -72,11 +72,12 @@
 	title: string,
 	Icon: typeof Expand,
 	shortcut?: string,
-	disabled = false
+	disabled = false,
+	join = ''
 )}
 	<button
 		type="button"
-		class="btn-secondary toolbar-control gap-1.5 px-2.5"
+		class="btn-secondary toolbar-control gap-1.5 px-2.5 {join}"
 		{onclick}
 		{disabled}
 		aria-label={title}
@@ -103,9 +104,22 @@
 				'E'
 			)}
 		{/if}
-		<div class="flex items-center gap-1.5">
-			{@render barButton(onStepExpand, collapseLevelTooltipExpand, Expand, ']', expandDisabled)}
-			<span class="w-4 text-center text-xs font-semibold text-tertiary tabular-nums">
+		<!-- One segmented control: expand, the level it steps, collapse. The border is the group's, so a
+		     disabled end fades its icon, not the outline. -->
+		<div
+			class="flex items-stretch overflow-hidden rounded-md border border-gray-300 dark:border-gray-700"
+		>
+			{@render barButton(
+				onStepExpand,
+				collapseLevelTooltipExpand,
+				Expand,
+				']',
+				expandDisabled,
+				'h-[36px] rounded-none border-0'
+			)}
+			<span
+				class="flex min-w-8 items-center justify-center border-x border-gray-300 px-2 text-xs font-semibold text-secondary tabular-nums dark:border-gray-700"
+			>
 				{collapseLevel}
 			</span>
 			{@render barButton(
@@ -113,7 +127,8 @@
 				collapseLevelTooltipCollapse,
 				Shrink,
 				'[',
-				collapseDisabled
+				collapseDisabled,
+				'h-[36px] rounded-none border-0'
 			)}
 		</div>
 		{#if onOpenShortcuts}
