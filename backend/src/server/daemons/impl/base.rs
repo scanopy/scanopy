@@ -762,7 +762,7 @@ mod os_floor {
 
     /// The subsystem version the binary's PE header records, which the Windows loader enforces.
     /// Also requires the C runtime to be linked in, since nothing installs the VC++ runtime.
-    fn windows_floor(data: &[u8]) -> Version {
+    fn windows_floor(name: &str, data: &[u8]) -> Version {
         let file = PeFile64::parse(data).expect("a PE32+ file");
         let header = file.nt_headers().optional_header();
         let vc_runtime = file
@@ -771,11 +771,11 @@ mod os_floor {
             .iter()
             .map(|import| String::from_utf8_lossy(import.library()).to_lowercase())
             .find(|library| library.starts_with("vcruntime"));
-        assert_eq!(vc_runtime, None, "imports the VC++ runtime");
+        assert_eq!(vc_runtime, None, "{name} imports the VC++ runtime");
         assert_eq!(
             header.major_operating_system_version(),
             header.major_subsystem_version(),
-            "OS and subsystem versions differ"
+            "{name}: OS and subsystem versions differ"
         );
         Version::new(
             u64::from(header.major_subsystem_version()),
@@ -827,7 +827,7 @@ mod os_floor {
                 let recorded = match os {
                     DaemonOs::MacOS => macos_floor(&data),
                     DaemonOs::FreeBsd => freebsd_floor(&data),
-                    DaemonOs::Windows => windows_floor(&data),
+                    DaemonOs::Windows => windows_floor(&name, &data),
                     DaemonOs::Linux => unreachable!("Linux is filtered out"),
                 };
                 match target {

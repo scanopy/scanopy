@@ -388,7 +388,7 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
     steps()
         .run(&mut ctx)
         .await
-        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server)))?;
+        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server, &[])))?;
     // The Scanopy setup asks an air-gapped server's owner which release this line names.
     match running_release().await {
         Some(release) => println!(

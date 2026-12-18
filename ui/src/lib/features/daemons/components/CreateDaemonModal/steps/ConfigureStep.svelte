@@ -266,7 +266,13 @@
 	{/if}
 
 	<div class="space-y-2">
-		<OsSelector {selectedOS} {onOsSelect} showMethods={false} osDisabled={osLocked} />
+		<OsSelector
+			{selectedOS}
+			{onOsSelect}
+			showMethods={false}
+			osDisabled={osLocked}
+			minimumOsTarget="daemon"
+		/>
 		<p class="text-xs text-muted">{osLocked ? daemons_osLocked() : daemons_osHelp()}</p>
 	</div>
 </div>

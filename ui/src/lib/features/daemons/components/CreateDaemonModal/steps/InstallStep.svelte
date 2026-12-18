@@ -515,7 +515,6 @@
 				{selectedOS}
 				onOsSelect={handleOsSelect}
 				showOs={false}
-				minimumOsTarget="daemon"
 				controls={onOfflineChange && (bundle || onCopiedFolderChange) ? internetAccess : undefined}
 				{linuxMethod}
 				onLinuxMethodChange={(method) => onLinuxMethodChange?.(method)}
