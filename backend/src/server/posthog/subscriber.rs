@@ -622,7 +622,7 @@ mod tests {
     };
     use serde_json::{Value, json};
 
-    /// What PostHog receives: properties, plus the `$groups` posthog-rs adds from `add_group`.
+    /// What PostHog receives: properties, plus the groups `add_group` sends as `$groups`.
     fn wire(
         name: &str,
         properties: &crate::server::shared::events::EventProperties<

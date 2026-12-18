@@ -1,4 +1,5 @@
 use crate::server::metrics::dependency::{Dependency, observe};
+use crate::server::posthog::client::{PosthogClient, PosthogEvent};
 use crate::server::{
     auth::middleware::auth::ActorProperties,
     shared::{
@@ -22,12 +23,11 @@ pub struct PosthogService {
 }
 
 impl PosthogService {
-    pub async fn new(api_key: String, site_service: Arc<SiteService>) -> Self {
-        let client = crate::server::shared::outbound::posthog_client(&api_key).await;
-        Self {
-            delivery: Delivery::Send(client),
+    pub fn new(api_key: String, site_service: Arc<SiteService>) -> anyhow::Result<Self> {
+        Ok(Self {
+            delivery: Delivery::Send(PosthogClient::new(api_key)?),
             site_service,
-        }
+        })
     }
 
     /// `posthog_test_mode`: every event is logged as it would be sent, and none is sent.
@@ -101,7 +101,7 @@ impl PosthogService {
 
     /// Deliver `event` without a location, retrying twice. Counted once, with the final outcome.
     /// In test mode, log it instead.
-    async fn send(&self, event: posthog_rs::Event) -> Result<(), posthog_rs::Error> {
+    async fn send(&self, event: PosthogEvent) -> anyhow::Result<()> {
         let event = without_location(event)?;
         let client = match &self.delivery {
             Delivery::Send(client) => client,
@@ -110,13 +110,13 @@ impl PosthogService {
                 return Ok(());
             }
         };
-        let attempts = (|| async { client.capture(event.clone()).await }).retry(
+        let attempts = (|| async { client.capture(&event).await }).retry(
             ExponentialBuilder::default()
                 .with_min_delay(Duration::from_millis(100))
                 .with_max_delay(Duration::from_millis(500))
                 .with_max_times(2),
         );
-        observe(Dependency::Posthog, attempts).await
+        Ok(observe(Dependency::Posthog, attempts).await?)
     }
 
     /// Send an event, retrying twice. Returns the last error once the retries run out.
@@ -186,7 +186,7 @@ impl SubscriberFailureReporter for PosthogService {
             None => None,
         };
         let result = match subscriber_failure_event(&failure, organization_id) {
-            Ok(event) => self.send(event).await.map_err(anyhow::Error::from),
+            Ok(event) => self.send(event).await,
             Err(e) => Err(e),
         };
         if let Err(e) = result {
@@ -199,30 +199,26 @@ impl SubscriberFailureReporter for PosthogService {
     }
 }
 
-/// `event` with no IP and no GeoIP lookup. Without an explicit `$ip`, PostHog records the
-/// server's own address and derives `$geoip_*` event and person properties from it, which place
-/// every user at the datacenter. posthog-rs 0.4's `ClientOptionsBuilder::disable_geoip` can't be
-/// used: `build()` skips the endpoint setup that reads `host`, so events would go to the default
-/// host.
 /// No top-level properties beyond the ones every event carries.
 #[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct NoExtra {}
 
 /// Where events go.
 enum Delivery {
-    Send(posthog_rs::Client),
+    Send(PosthogClient),
     /// `posthog_test_mode`: to the log.
     Log,
 }
 
 /// The event as JSON, exactly as it would be sent.
-fn test_mode_line(event: &posthog_rs::Event) -> String {
+fn test_mode_line(event: &PosthogEvent) -> String {
     serde_json::to_string(event).unwrap_or_else(|e| format!("unserializable event: {e}"))
 }
 
-pub(crate) fn without_location(
-    mut event: posthog_rs::Event,
-) -> Result<posthog_rs::Event, posthog_rs::Error> {
+/// `event` with no IP and no GeoIP lookup. Without an explicit `$ip`, PostHog records the
+/// server's own address and derives `$geoip_*` event and person properties from it, which place
+/// every user at the datacenter.
+pub(crate) fn without_location(mut event: PosthogEvent) -> serde_json::Result<PosthogEvent> {
     event.insert_prop("$ip", serde_json::Value::Null)?;
     event.insert_prop("$geoip_disable", true)?;
     Ok(event)
@@ -232,7 +228,7 @@ pub(crate) fn without_location(
 /// properties in their telemetry form ([`to_telemetry_value`]), so redacted and withheld fields
 /// never reach PostHog as they are stored.
 fn insert_properties(
-    event: &mut posthog_rs::Event,
+    event: &mut PosthogEvent,
     properties: &(impl TelemetrySafe + ?Sized),
 ) -> anyhow::Result<()> {
     let serde_json::Value::Object(props) = to_telemetry_value(properties)? else {
@@ -255,8 +251,8 @@ struct IdentifyProperties<'a, P: TelemetrySafe> {
 pub(crate) fn identify_event(
     distinct_id: &str,
     properties: &impl TelemetrySafe,
-) -> anyhow::Result<posthog_rs::Event> {
-    let mut event = posthog_rs::Event::new("$identify", distinct_id);
+) -> anyhow::Result<PosthogEvent> {
+    let mut event = PosthogEvent::new("$identify", distinct_id);
     insert_properties(&mut event, &IdentifyProperties { set: properties })?;
     Ok(event)
 }
@@ -277,9 +273,9 @@ pub(crate) fn group_identify_event(
     group_type: &'static str,
     group_key: Uuid,
     properties: &impl TelemetrySafe,
-) -> anyhow::Result<posthog_rs::Event> {
+) -> anyhow::Result<PosthogEvent> {
     let distinct_id = format!("group:{group_key}");
-    let mut event = posthog_rs::Event::new("$groupidentify", &distinct_id);
+    let mut event = PosthogEvent::new("$groupidentify", &distinct_id);
     insert_properties(
         &mut event,
         &GroupIdentifyProperties {
@@ -334,7 +330,7 @@ struct ExceptionProperties<'a> {
 pub(crate) fn subscriber_failure_event(
     failure: &SubscriberFailure,
     organization_id: Option<Uuid>,
-) -> anyhow::Result<posthog_rs::Event> {
+) -> anyhow::Result<PosthogEvent> {
     let outcome: &'static str = failure.outcome.into();
     let reason: &'static str = failure.reason.into();
     let (subscriber, event_type) = failure
@@ -344,11 +340,11 @@ pub(crate) fn subscriber_failure_event(
 
     let mut event = match organization_id {
         Some(id) => {
-            let mut event = posthog_rs::Event::new("$exception".to_string(), format!("org:{id}"));
+            let mut event = PosthogEvent::new("$exception".to_string(), format!("org:{id}"));
             event.add_group("organization", &id.to_string());
             event
         }
-        None => posthog_rs::Event::new_anon("$exception"),
+        None => PosthogEvent::new_anon("$exception"),
     };
     let organization_ids = failure
         .organizations
@@ -399,8 +395,8 @@ pub(crate) fn to_posthog_event<M: TelemetrySafe>(
     name: &str,
     distinct_id: &str,
     properties: &EventProperties<M>,
-) -> anyhow::Result<posthog_rs::Event> {
-    let mut event = posthog_rs::Event::new(name, distinct_id);
+) -> anyhow::Result<PosthogEvent> {
+    let mut event = PosthogEvent::new(name, distinct_id);
     insert_properties(&mut event, properties)?;
     if let Some(organization_id) = properties.actor.organization_id {
         event.add_group("organization", &organization_id.to_string());
@@ -514,7 +510,7 @@ mod tests {
     }
 
     /// Checks the JSON that is sent, which is also the line test mode logs.
-    fn assert_clean(event: posthog_rs::Event) {
+    fn assert_clean(event: PosthogEvent) {
         let sent = test_mode_line(&event);
         for value in POISON {
             assert!(!sent.contains(value), "{value} reached PostHog: {sent}");

@@ -251,20 +251,6 @@ impl ClassifyFailure for StripeError {
     }
 }
 
-/// posthog-rs reports a 401 as `Connection("Unexpected HTTP status 401: ...")`, so a wrong
-/// PostHog key counts as `connect`.
-impl ClassifyFailure for posthog_rs::Error {
-    fn outcome(&self) -> DependencyOutcome {
-        match self {
-            posthog_rs::Error::RateLimit => DependencyOutcome::RateLimited,
-            posthog_rs::Error::BadRequest(_) => DependencyOutcome::Rejected,
-            posthog_rs::Error::ServerError { .. } => DependencyOutcome::ServerError,
-            posthog_rs::Error::Connection(_) => DependencyOutcome::Connect,
-            _ => DependencyOutcome::InvalidResponse,
-        }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

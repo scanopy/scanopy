@@ -665,13 +665,6 @@ pub fn stripe_client(secret: &str) -> stripe::ClientBuilder {
     stripe::ClientBuilder::new(secret)
 }
 
-/// The PostHog client for [`OutboundConnection::ServerAnalytics`].
-#[allow(clippy::disallowed_methods)]
-pub async fn posthog_client(api_key: &str) -> posthog_rs::Client {
-    let options = posthog_rs::ClientOptions::from((api_key, "https://ph.scanopy.net"));
-    posthog_rs::client(options).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
