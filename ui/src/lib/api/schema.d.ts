@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-18T14:45:02.448247Z",
+             *       "created_at": "2026-12-18T19:13:43.193544Z",
              *       "first_discovery_id": null,
-             *       "id": "4070713d-9ac6-4fd7-8255-44feb254603b",
+             *       "id": "bd74204e-c8bb-4194-adb2-86d5a583873c",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-18T14:45:02.448247Z",
+             *       "last_seen_at": "2026-12-18T19:13:43.193544Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-18T14:45:02.448247Z",
-             *       "valid_from": "2026-12-18T14:45:02.448247Z",
+             *       "updated_at": "2026-12-18T19:13:43.193544Z",
+             *       "valid_from": "2026-12-18T19:13:43.193544Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-18T14:45:02.406512Z",
+             *               "created_at": "2026-12-18T19:13:43.127120Z",
              *               "first_discovery_id": null,
-             *               "id": "5ba3dd9a-cfe4-4803-8c32-95f06b2a9e44",
+             *               "id": "ec114cb8-f5c4-4c12-b712-797cda25484f",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-18T14:45:02.406512Z",
+             *               "last_seen_at": "2026-12-18T19:13:43.127120Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-18T14:45:02.406512Z",
-             *               "valid_from": "2026-12-18T14:45:02.406512Z",
+             *               "updated_at": "2026-12-18T19:13:43.127120Z",
+             *               "valid_from": "2026-12-18T19:13:43.127120Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "SolarWinds Orion",
+             *           "service_definition": "Lansweeper",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6979,19 +6979,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-18T14:45:02.440509Z",
+             *           "created_at": "2026-12-18T19:13:43.182Z",
              *           "first_discovery_id": null,
-             *           "id": "0807cb7f-922d-4d7e-8596-b89c3336dfea",
+             *           "id": "e5d8f02c-410c-4e0b-85f4-896926da359c",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-18T14:45:02.440509Z",
+             *           "last_seen_at": "2026-12-18T19:13:43.182Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-18T14:45:02.440509Z",
-             *           "valid_from": "2026-12-18T14:45:02.440509Z",
+             *           "updated_at": "2026-12-18T19:13:43.182Z",
+             *           "valid_from": "2026-12-18T19:13:43.182Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7004,7 +7004,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "SolarWinds Orion",
+             *       "service_definition": "Lansweeper",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9097,19 +9097,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-18T14:45:02.407251Z",
+         *       "created_at": "2026-12-18T19:13:43.127894Z",
          *       "first_discovery_id": null,
-         *       "id": "cbbce764-a069-45ab-90d1-11956449aa65",
+         *       "id": "051d0bc6-3ba4-48e0-925e-6a7fc2f6bf9a",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-18T14:45:02.407251Z",
+         *       "last_seen_at": "2026-12-18T19:13:43.127894Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-18T14:45:02.407251Z",
-         *       "valid_from": "2026-12-18T14:45:02.407251Z",
+         *       "updated_at": "2026-12-18T19:13:43.127894Z",
+         *       "valid_from": "2026-12-18T19:13:43.127894Z",
          *       "valid_to": null
          *     }
          */
@@ -9609,7 +9609,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "Lansweeper",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12090,7 +12090,7 @@ export interface components {
             source_entity_id: string;
             /**
              * @description Each end's reported speed, the source's first; one entry when only one end reports.
-             *     Filled when the topology is built (`TopologyService::stamp_link_facts`).
+             *     Filled when the topology is built (`TopologyData::stamp_link_facts`).
              */
             speed_bps?: number[];
             /**
@@ -13185,19 +13185,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-18T14:45:02.405614Z",
+         *               "created_at": "2026-12-18T19:13:43.126133Z",
          *               "first_discovery_id": null,
-         *               "id": "b2684757-03fa-4634-9575-81f6a817bca9",
+         *               "id": "5dcd7852-489b-4de8-92c0-017bd28fc31b",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-18T14:45:02.405614Z",
+         *               "last_seen_at": "2026-12-18T19:13:43.126133Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-18T14:45:02.405614Z",
-         *               "valid_from": "2026-12-18T14:45:02.405614Z",
+         *               "updated_at": "2026-12-18T19:13:43.126133Z",
+         *               "valid_from": "2026-12-18T19:13:43.126133Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13210,7 +13210,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "Lansweeper",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13998,6 +13998,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "os_mismatch";
+        } | {
+            /** @enum {string} */
+            type: "os_below_minimum";
         } | {
             /** @enum {string} */
             type: "connect_timeout";
@@ -15695,6 +15698,22 @@ export interface components {
          * @enum {string}
          */
         MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types";
+        /**
+         * @description One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
+         *     wizard and the website's docs table read.
+         */
+        MinimumOsVersion: {
+            arch: components["schemas"]["ServerArch"];
+            /** @description The version as its release is named: "11", "10.12", "3.2". */
+            short: string;
+            target: components["schemas"]["InstallTarget"];
+            /** @description The oldest supported version, compared with the running OS's. */
+            version: string;
+            /** @description Windows only: the oldest client release the floor covers. */
+            windows_client?: string | null;
+            /** @description Windows only: the oldest server release the floor covers. */
+            windows_server?: string | null;
+        };
         /**
          * @description The Windows MSI install method. The MSI itself is a static release asset the UI links to; only
          *     the per-daemon pre-fill data is tenant-specific.
@@ -18194,19 +18213,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-18T14:45:02.406966Z",
+         *           "created_at": "2026-12-18T19:13:43.127597Z",
          *           "first_discovery_id": null,
-         *           "id": "904d5183-366d-432d-b189-d2c6beec54f9",
+         *           "id": "37e3cee8-c86e-46e7-a614-72432aa02dd6",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-18T14:45:02.406966Z",
+         *           "last_seen_at": "2026-12-18T19:13:43.127597Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-18T14:45:02.406966Z",
-         *           "valid_from": "2026-12-18T14:45:02.406966Z",
+         *           "updated_at": "2026-12-18T19:13:43.127597Z",
+         *           "valid_from": "2026-12-18T19:13:43.127597Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18219,7 +18238,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "SolarWinds Orion",
+         *       "service_definition": "Lansweeper",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19701,7 +19720,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "1971bac1-25ad-463a-8b8b-1723f6632e1b",
+             *           "id": "1e9383fd-bb8e-403c-8ea0-19aa91dfb2e2",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19711,23 +19730,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "669b635b-e805-4c3b-be56-fe4d2b6623d3",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "e41a7590-41d0-49a2-8e13-5bbb52febdc1",
+             *           "id": "ae79b6ae-dc1b-4271-ab17-f28e2e21303d",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "efdc87aa-edf1-4493-8c0a-3bbcd9ed106d",
+             *           "id": "9620f885-b2dc-431e-b9a4-5ce3130f8ab7",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "669b635b-e805-4c3b-be56-fe4d2b6623d3",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19741,19 +19760,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "3816de70-45ce-4de8-8352-ff7129192b11",
+             *         "id": "53dfe7ed-4652-475e-af23-0e47cb14d82a",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d9d006f4-ebc7-4887-ac46-97fc315bdfd4",
+             *         "id": "60622ec4-661d-4417-a723-cc774e9cd119",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "a601fa93-d543-4baf-88a8-d6ae762841e4",
+             *         "id": "54709666-e0ea-4029-8760-d74b4d76c713",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b8dadee6-e5f1-49d9-b457-44bcfb765530",
+             *         "id": "c7879b18-773c-403f-abcb-2564c98c5600",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19774,7 +19793,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "1dfb64a9-1280-4c10-9f62-6e504c13ad4b",
+             *         "id": "0af51be5-38df-42cd-8a0f-fd3e9b4bb3df",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19783,19 +19802,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "4418a282-337c-411d-9911-00d1e831a5fa",
+             *         "id": "1ad8704e-b117-482f-b215-2559e8725360",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fd610b43-9c80-46bc-81bc-5772d568cd00",
+             *         "id": "218cb1ae-c0e7-4712-87c1-96ab4b32f541",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "10447122-97c9-4bab-82e7-da296347c6bb",
+             *         "id": "76bab281-f8a2-42fd-b47a-fb0df0df493f",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "5bb8e916-e386-414b-a947-fc947bd33338",
+             *         "id": "e888bdaf-e2fb-413e-aff8-b2516ec5bf9b",
              *         "rule": "ByStack"
              *       }
              *     ]

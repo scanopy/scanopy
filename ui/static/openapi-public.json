@@ -16608,19 +16608,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-18T14:45:02.559249Z",
+              "created_at": "2026-12-18T19:13:43.370168Z",
               "first_discovery_id": null,
-              "id": "2614c882-b60c-4b0c-8f84-6e63cdf274a4",
+              "id": "f07b4869-c7ce-4722-80c5-200f431f554d",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T14:45:02.559249Z",
+              "last_seen_at": "2026-12-18T19:13:43.370168Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T14:45:02.559249Z",
-              "valid_from": "2026-12-18T14:45:02.559249Z",
+              "updated_at": "2026-12-18T19:13:43.370168Z",
+              "valid_from": "2026-12-18T19:13:43.370168Z",
               "valid_to": null
             }
           },
@@ -18167,6 +18167,16 @@
                 "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                 "readOnly": true
               },
+              "network_tier": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                "readOnly": true,
+                "minimum": 0
+              },
               "os": {
                 "oneOf": [
                   {
@@ -18199,6 +18209,15 @@
                   "readOnly": true
                 },
                 "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+              },
+              "root_bridge_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                "readOnly": true
               },
               "serial_number": {
                 "type": [
@@ -18315,6 +18334,15 @@
                 "type": "string",
                 "format": "date-time",
                 "description": "When this record was last modified."
+              },
+              "upstream_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The host this one hangs under in its site's tiered L2 map.",
+                "readOnly": true
               },
               "virtualization_depth": {
                 "type": "integer",
@@ -18511,19 +18539,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-18T14:45:02.521773Z",
+                      "created_at": "2026-12-18T19:13:43.294788Z",
                       "first_discovery_id": null,
-                      "id": "97baa293-ea7d-4a60-9a21-0a73b91e76be",
+                      "id": "6a6d2e14-5814-4525-b14b-114b723d4c58",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-18T14:45:02.521773Z",
+                      "last_seen_at": "2026-12-18T19:13:43.294788Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-18T14:45:02.521773Z",
-                      "valid_from": "2026-12-18T14:45:02.521773Z",
+                      "updated_at": "2026-12-18T19:13:43.294788Z",
+                      "valid_from": "2026-12-18T19:13:43.294788Z",
                       "valid_to": null
                     }
                   ],
@@ -18536,7 +18564,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "SolarWinds Orion",
+                  "service_definition": "Lansweeper",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20522,19 +20550,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T14:45:02.551682Z",
+                  "created_at": "2026-12-18T19:13:43.345786Z",
                   "first_discovery_id": null,
-                  "id": "8939fa90-719a-4141-970d-93b71ac337b0",
+                  "id": "1b8fd78d-1ed2-42f4-bdb2-51533265dc39",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T14:45:02.551682Z",
+                  "last_seen_at": "2026-12-18T19:13:43.345786Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T14:45:02.551682Z",
-                  "valid_from": "2026-12-18T14:45:02.551682Z",
+                  "updated_at": "2026-12-18T19:13:43.345786Z",
+                  "valid_from": "2026-12-18T19:13:43.345786Z",
                   "valid_to": null
                 }
               ],
@@ -20547,7 +20575,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Lansweeper",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23738,6 +23766,16 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
+                "network_tier": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                  "readOnly": true,
+                  "minimum": 0
+                },
                 "os": {
                   "oneOf": [
                     {
@@ -23770,6 +23808,15 @@
                     "readOnly": true
                   },
                   "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+                },
+                "root_bridge_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                  "readOnly": true
                 },
                 "serial_number": {
                   "type": [
@@ -23886,6 +23933,15 @@
                   "type": "string",
                   "format": "date-time",
                   "description": "When this record was last modified."
+                },
+                "upstream_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host this one hangs under in its site's tiered L2 map.",
+                  "readOnly": true
                 },
                 "virtualization_depth": {
                   "type": "integer",
@@ -24082,19 +24138,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T14:45:02.518523Z",
+                        "created_at": "2026-12-18T19:13:43.290350Z",
                         "first_discovery_id": null,
-                        "id": "16788eff-d4da-4be5-9632-941b0fd470b4",
+                        "id": "558870ca-010b-4779-b5e6-9cbc838308de",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T14:45:02.518523Z",
+                        "last_seen_at": "2026-12-18T19:13:43.290350Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T14:45:02.518523Z",
-                        "valid_from": "2026-12-18T14:45:02.518523Z",
+                        "updated_at": "2026-12-18T19:13:43.290350Z",
+                        "valid_from": "2026-12-18T19:13:43.290350Z",
                         "valid_to": null
                       }
                     ],
@@ -24107,7 +24163,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "SolarWinds Orion",
+                    "service_definition": "Lansweeper",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25409,19 +25465,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-18T14:45:02.522513Z",
+          "created_at": "2026-12-18T19:13:43.295566Z",
           "first_discovery_id": null,
-          "id": "c69b0c2a-1ca1-44b3-934b-97b02b06cab4",
+          "id": "8a4082ab-bb5b-4dca-a4a2-835d41993f9f",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-18T14:45:02.522513Z",
+          "last_seen_at": "2026-12-18T19:13:43.295566Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-18T14:45:02.522513Z",
-          "valid_from": "2026-12-18T14:45:02.522513Z",
+          "updated_at": "2026-12-18T19:13:43.295566Z",
+          "valid_from": "2026-12-18T19:13:43.295566Z",
           "valid_to": null
         }
       },
@@ -26608,7 +26664,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Lansweeper",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -32878,6 +32934,14 @@
                   "PhysicalLink"
                 ]
               },
+              "neighbor_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When a scan last saw the neighbor record behind this link, the earliest of the two\nends' records. Filled when the topology is built."
+              },
               "protocol": {
                 "$ref": "#/components/schemas/DiscoveryProtocol",
                 "description": "Neighbour-discovery protocol the link was learned from."
@@ -32886,6 +32950,14 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "Interface at one end of the cable."
+              },
+              "speed_bps": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "description": "Each end's reported speed, the source's first; one entry when only one end reports.\nFilled when the topology is built (`TopologyData::stamp_link_facts`)."
               },
               "target_entity_id": {
                 "type": "string",
@@ -35572,6 +35644,16 @@
             "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
             "readOnly": true
           },
+          "network_tier": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+            "readOnly": true,
+            "minimum": 0
+          },
           "os": {
             "oneOf": [
               {
@@ -35604,6 +35686,15 @@
               "readOnly": true
             },
             "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+          },
+          "root_bridge_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+            "readOnly": true
           },
           "serial_number": {
             "type": [
@@ -35720,6 +35811,15 @@
             "type": "string",
             "format": "date-time",
             "description": "When this record was last modified."
+          },
+          "upstream_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The host this one hangs under in its site's tiered L2 map.",
+            "readOnly": true
           },
           "virtualization_depth": {
             "type": "integer",
@@ -35916,19 +36016,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T14:45:02.520876Z",
+                  "created_at": "2026-12-18T19:13:43.293794Z",
                   "first_discovery_id": null,
-                  "id": "28042835-d8d0-40f9-a789-7dae7566edc1",
+                  "id": "324772e4-78b1-407d-909f-65d9388d7ae0",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T14:45:02.520876Z",
+                  "last_seen_at": "2026-12-18T19:13:43.293794Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T14:45:02.520876Z",
-                  "valid_from": "2026-12-18T14:45:02.520876Z",
+                  "updated_at": "2026-12-18T19:13:43.293794Z",
+                  "valid_from": "2026-12-18T19:13:43.293794Z",
                   "valid_to": null
                 }
               ],
@@ -35941,7 +36041,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "SolarWinds Orion",
+              "service_definition": "Lansweeper",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43183,6 +43283,16 @@
                   "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
                   "readOnly": true
                 },
+                "network_tier": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "The host's row in its site's tiered L2 map, 1 at the top, worked out from the whole site's\nlinks (`topology::service::tiers`). `None` for a host with no links, and in an as-of read.",
+                  "readOnly": true,
+                  "minimum": 0
+                },
                 "os": {
                   "oneOf": [
                     {
@@ -43215,6 +43325,15 @@
                     "readOnly": true
                   },
                   "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+                },
+                "root_bridge_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                  "readOnly": true
                 },
                 "serial_number": {
                   "type": [
@@ -43331,6 +43450,15 @@
                   "type": "string",
                   "format": "date-time",
                   "description": "When this record was last modified."
+                },
+                "upstream_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host this one hangs under in its site's tiered L2 map.",
+                  "readOnly": true
                 },
                 "virtualization_depth": {
                   "type": "integer",
@@ -43527,19 +43655,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T14:45:02.498724Z",
+                        "created_at": "2026-12-18T19:13:43.265473Z",
                         "first_discovery_id": null,
-                        "id": "202a4d36-a5bf-4df7-a87b-a8e3bfa9dd26",
+                        "id": "05ab7c8c-335f-4df8-ae31-3ab593511ca7",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T14:45:02.498724Z",
+                        "last_seen_at": "2026-12-18T19:13:43.265473Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T14:45:02.498724Z",
-                        "valid_from": "2026-12-18T14:45:02.498724Z",
+                        "updated_at": "2026-12-18T19:13:43.265473Z",
+                        "valid_from": "2026-12-18T19:13:43.265473Z",
                         "valid_to": null
                       }
                     ],
@@ -43552,7 +43680,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "SolarWinds Orion",
+                    "service_definition": "Lansweeper",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -43889,19 +44017,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-18T14:45:02.550759Z",
+                    "created_at": "2026-12-18T19:13:43.341235Z",
                     "first_discovery_id": null,
-                    "id": "deefdee4-9407-4b51-9664-2154a1123182",
+                    "id": "2335ee6c-c706-4672-97f5-16952de20dc3",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-18T14:45:02.550759Z",
+                    "last_seen_at": "2026-12-18T19:13:43.341235Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-18T14:45:02.550759Z",
-                    "valid_from": "2026-12-18T14:45:02.550759Z",
+                    "updated_at": "2026-12-18T19:13:43.341235Z",
+                    "valid_from": "2026-12-18T19:13:43.341235Z",
                     "valid_to": null
                   }
                 ],
@@ -43914,7 +44042,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "SolarWinds Orion",
+                "service_definition": "Lansweeper",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47267,19 +47395,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-18T14:45:02.522230Z",
+              "created_at": "2026-12-18T19:13:43.295275Z",
               "first_discovery_id": null,
-              "id": "4295ad87-6cf7-48db-b8d4-d8db5731bdbc",
+              "id": "f88f0480-74a7-49e6-a523-700a490cbf41",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T14:45:02.522230Z",
+              "last_seen_at": "2026-12-18T19:13:43.295275Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T14:45:02.522230Z",
-              "valid_from": "2026-12-18T14:45:02.522230Z",
+              "updated_at": "2026-12-18T19:13:43.295275Z",
+              "valid_from": "2026-12-18T19:13:43.295275Z",
               "valid_to": null
             }
           ],
@@ -47292,7 +47420,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "SolarWinds Orion",
+          "service_definition": "Lansweeper",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50255,6 +50383,34 @@
                     }
                   ]
                 }
+              },
+              "network_tier": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "This host's row in the tiered L2 map, 1 at the top, from this topology's own\n`host_tiers`. `None` for a host with no links. See [`HostTier::network_tier`].",
+                "readOnly": true,
+                "minimum": 0
+              },
+              "root_bridge_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The spanning tree's root bridge, for a host spanning tree placed.",
+                "readOnly": true
+              },
+              "upstream_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The host this one hangs under in the tiered L2 map.",
+                "readOnly": true
               }
             }
           }
@@ -50297,6 +50453,24 @@
                     }
                   ]
                 }
+              },
+              "neighbor_host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "readOnly": true
+                },
+                "description": "The devices at the far end: a far port's device, or a device whose port isn't known."
+              },
+              "neighbor_interface_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "readOnly": true
+                },
+                "description": "The far ports of this interface's resolved neighbors."
               }
             }
           }
@@ -50429,7 +50603,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "e9387079-1cac-4644-b577-bdfe0294de20",
+                  "id": "abef9f14-2cd0-452a-b27c-f06203df588f",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50439,23 +50613,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "21bde76b-ec6f-403a-befd-fd6468dd5e99",
+                  "id": "e4cde06f-d37a-448a-82b6-436b8f7c5c06",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "93879d7b-f8e8-45e7-ab5f-6be9b23ef589",
+                  "id": "79b75bc6-1531-4a9c-8082-d0e0b2436660",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "eb3ea323-1710-4a7c-a433-904934f08a4f",
+                  "id": "550c4bf3-e6e9-4e60-8e33-883781dc6f75",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "21bde76b-ec6f-403a-befd-fd6468dd5e99",
+                  "id": "e4cde06f-d37a-448a-82b6-436b8f7c5c06",
                   "rule": "ByHost"
                 }
               ]
@@ -50485,19 +50659,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "e6cd87f2-e1c0-450f-8a5b-796c06cbc9e8",
+                "id": "29e91e51-ecf2-4971-a591-587365a4e071",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "483a1416-e60b-4f27-8274-b1a988b0e40f",
+                "id": "6b6db614-c45b-46c1-9a30-12d634fa6fa7",
                 "rule": "ByVLAN"
               },
               {
-                "id": "34fef1e6-e9f6-4651-9759-c1f54ec89d13",
+                "id": "963678d2-3f2b-43e0-aef2-60759b432713",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c529ec36-0e40-4737-a62e-2eb35a935c2b",
+                "id": "54fb4e9e-7f23-4256-a47d-2f64a62605f7",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50518,7 +50692,7 @@
                 }
               },
               {
-                "id": "de5e3c5c-bb64-4d9a-b5aa-a20f9d895669",
+                "id": "6f2403c7-1b1a-4883-927f-6e285c556379",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50527,19 +50701,19 @@
                 }
               },
               {
-                "id": "547c8f0b-1480-4256-9712-c77375a62b40",
+                "id": "9715c76c-4c35-4488-8cbb-9f1e1197ac42",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f49f8fa3-4922-42df-ac89-9b8194bae253",
+                "id": "020047df-be18-4adb-8342-17c4ba72ee59",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "dc91913c-a992-4da3-9a2a-811bbe96540f",
+                "id": "f12e740d-43d8-430e-aaa6-dd8bdad3e057",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "0ef0d902-d819-4646-be19-432e480d0206",
+                "id": "c01f09f6-6c48-4acf-896f-db33cbaa1763",
                 "rule": "ByStack"
               }
             ]
