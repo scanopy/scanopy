@@ -149,7 +149,7 @@
 		     border, open toward it, so it reads as part of the pane and leaves the tab row its width.
 		     Collapsed, it stays on the canvas's edge. -->
 		<button
-			class="absolute top-0 left-full flex h-11 w-5 items-center justify-center rounded-br-md border-r border-b border-(--color-border) bg-(--color-bg-sidebar) text-secondary hover:text-primary"
+			class="absolute top-0 left-full flex h-9 w-5 items-center justify-center border-r border-b-2 border-r-(--color-border) border-b-gray-300 bg-(--color-bg-sidebar) text-secondary hover:text-primary dark:border-b-gray-700"
 			onclick={() => optionsPanelExpanded.set(!$optionsPanelExpanded)}
 			aria-label={$optionsPanelExpanded ? topology_collapsePanel() : topology_expandPanel()}
 			aria-expanded={$optionsPanelExpanded}
