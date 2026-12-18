@@ -26,6 +26,7 @@
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
 	import FocusActions from './inspectors/shared/FocusActions.svelte';
+	import InspectorSection from './inspectors/shared/InspectorSection.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import TopologySearch from '../visualization/TopologySearch.svelte';
 	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
@@ -38,8 +39,7 @@
 		common_display,
 		topology_tutorialPanelHint,
 		common_minimap,
-		topology_minimizeMinimap,
-		topology_expandMinimap
+		topology_showMinimapHelp
 	} from '#lib/paraglide/messages.js';
 
 	type OptionsTab = 'filter' | 'layout' | 'visual';
@@ -103,8 +103,11 @@
 
 	let showingOptions = $derived(!$selectedNode && !$selectedEdge && multiSelectedNodes.length < 2);
 
-	/** The minimap fills the pane's width inside its padding. */
-	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
+	/**
+	 * The minimap fills the pane's width inside its padding (12px a side) and the section's indent
+	 * (`InspectorSection` draws its body 22px in, behind its guide line).
+	 */
+	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24 - 22;
 
 	let minimapShown = $derived($topologyOptions.local.show_minimap);
 
@@ -222,26 +225,16 @@
 				<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
 				     the same option as the Display tab's minimap toggle. -->
 				<div class="shrink-0 border-t border-gray-300 px-3 py-2 dark:border-gray-700">
-					<button
-						type="button"
-						class="flex w-full items-center gap-1.5 text-left text-sm font-medium text-secondary hover:text-primary"
-						aria-expanded={minimapShown}
-						aria-label={minimapShown ? topology_minimizeMinimap() : topology_expandMinimap()}
-						onclick={() => setMinimapShown(!minimapShown)}
+					<InspectorSection
+						id="minimap"
+						title={common_minimap()}
+						icon={MapIcon}
+						description={topology_showMinimapHelp()}
+						collapsed={!minimapShown}
+						onToggle={() => setMinimapShown(!minimapShown)}
 					>
-						<ChevronRight
-							class="h-4 w-4 shrink-0 text-tertiary transition-transform {minimapShown
-								? 'rotate-90'
-								: ''}"
-						/>
-						<MapIcon class="h-4 w-4 shrink-0 text-tertiary" />
-						{common_minimap()}
-					</button>
-					{#if minimapShown}
-						<div class="pt-2">
-							<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
-						</div>
-					{/if}
+						<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
+					</InspectorSection>
 				</div>
 			{/if}
 		{:else if !isTutorial}
