@@ -393,6 +393,8 @@ jsonschema = { version = "0.46", default-features = false }
 figment = { version = "0.10", features = ["test"] }
 # Paused time, so a test can run the installer's 30-second heartbeat without waiting for it.
 tokio = { version = "1.0", features = ["test-util"] }
+# Reads the OS floor a release binary records, for the release workflow's floor check.
+object = { version = "0.37", default-features = false, features = ["read", "std"] }
 
 [features]
 generate-fixtures = []

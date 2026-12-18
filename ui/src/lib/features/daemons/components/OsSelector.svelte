@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { osLabel, type DaemonOS } from '../utils';
+	import { minimumOsText, osLabel, type DaemonOS } from '../utils';
+	import type { components } from '#lib/api/schema';
 	import OsIcon from './OsIcon.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import OptionDocsPopover from './OptionDocsPopover.svelte';
@@ -39,6 +40,8 @@
 		osDisabled?: boolean;
 		/** The OSes offered, in order. The server setup offers only those the server runs on. */
 		osOptions?: DaemonOS[];
+		/** Show the oldest release of the selected OS that this install runs on. */
+		minimumOsTarget?: components['schemas']['InstallTarget'];
 	}
 
 	let {
@@ -55,8 +58,11 @@
 		showOs = true,
 		showMethods = true,
 		osDisabled = false,
-		osOptions: osOrder = ['linux', 'macos', 'windows', 'freebsd']
+		osOptions: osOrder = ['linux', 'macos', 'windows', 'freebsd'],
+		minimumOsTarget
 	}: Props = $props();
+
+	let minimumOs = $derived(minimumOsTarget ? minimumOsText(selectedOS, minimumOsTarget) : null);
 
 	let osOptions = $derived(osOrder.map((id) => ({ id, label: osLabel(id) })));
 
@@ -102,6 +108,7 @@
 			</div>
 			{@render afterButtons?.()}
 		</div>
+		{@render minimumOsLine()}
 	</div>
 
 	<!-- OS Selector: Mobile layout -->
@@ -125,14 +132,24 @@
 				{@render afterLabel()}
 			</div>
 		{/if}
+		{@render minimumOsLine()}
 	</div>
-{:else if afterLabel || afterButtons}
+{:else if afterLabel || afterButtons || minimumOs}
 	<!-- OS chosen elsewhere: keep the caller's hint and buttons on their own row. -->
 	<div class="flex items-center justify-between gap-2">
-		<div>{@render afterLabel?.()}</div>
+		<div>
+			{@render afterLabel?.()}
+			{@render minimumOsLine()}
+		</div>
 		{@render afterButtons?.()}
 	</div>
 {/if}
+
+{#snippet minimumOsLine()}
+	{#if minimumOs}
+		<p class="mt-1.5 text-xs text-tertiary">{minimumOs}</p>
+	{/if}
+{/snippet}
 
 {#snippet dockerPopover()}
 	<OptionDocsPopover

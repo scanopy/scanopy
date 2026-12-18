@@ -11,7 +11,11 @@ import {
 	common_freebsd,
 	common_linux,
 	common_macos,
-	common_windows
+	common_windows,
+	daemons_minimumOs_freebsd,
+	daemons_minimumOs_linux,
+	daemons_minimumOs_macos,
+	daemons_minimumOs_windows
 } from '#lib/paraglide/messages.js';
 
 /**
@@ -230,6 +234,45 @@ export function osLabel(os: DaemonOS): string {
 			return common_windows();
 		case 'freebsd':
 			return common_freebsd();
+	}
+}
+
+type InstallTarget = components['schemas']['InstallTarget'];
+export type MinimumOsVersion = components['schemas']['MinimumOsVersion'];
+
+/** The floors `DaemonOs::minimum_version` states for `os` and `target` in `daemon-os.json`. */
+export function minimumOsVersions(os: DaemonOS, target: InstallTarget): MinimumOsVersion[] {
+	const metadata = daemonOsMetadata.find((entry) => entry.id === os)?.metadata as
+		{ minimum_versions?: MinimumOsVersion[] } | undefined;
+	return (metadata?.minimum_versions ?? []).filter((floor) => floor.target === target);
+}
+
+/**
+ * The oldest release of `os` a `target` install runs on, as one sentence. `null` when no build is
+ * published.
+ */
+export function minimumOsText(os: DaemonOS, target: InstallTarget): string | null {
+	const floors = minimumOsVersions(os, target);
+	const amd64 = floors.find((floor) => floor.arch === 'amd64');
+	const arm64 = floors.find((floor) => floor.arch === 'arm64');
+	switch (os) {
+		case 'linux':
+			return amd64 && arm64
+				? daemons_minimumOs_linux({ amd64: amd64.short, arm64: arm64.short })
+				: null;
+		case 'macos':
+			return amd64 && arm64
+				? daemons_minimumOs_macos({ intel: amd64.short, appleSilicon: arm64.short })
+				: null;
+		case 'windows':
+			return amd64?.windows_client && amd64.windows_server
+				? daemons_minimumOs_windows({
+						client: amd64.windows_client,
+						server: amd64.windows_server
+					})
+				: null;
+		case 'freebsd':
+			return amd64 ? daemons_minimumOs_freebsd({ version: amd64.short }) : null;
 	}
 }
 

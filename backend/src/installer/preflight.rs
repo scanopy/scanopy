@@ -10,9 +10,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
+use crate::daemon::utils::host_os::running_os_version;
 use crate::installer::network::{NetworkProblem, error_chain};
-use crate::installer::report::{InstallFailure, InstallStage};
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{InstallContext, InstallStep, StepError};
+use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::license::install_artifacts::ServerArch;
 
 /// The install runs as root or Administrator.
 pub struct Elevated;
@@ -87,6 +90,57 @@ impl<S: Send, F: Fn(&S) -> u16 + Send + Sync> InstallStep<S> for PortFree<F> {
         }
         Ok(())
     }
+}
+
+/// The host runs at least the oldest OS release Scanopy supports for this install. Warns and
+/// continues below it: an older release may still work, and the user decides.
+pub struct OsVersionSupported {
+    pub target: InstallTarget,
+}
+
+#[async_trait]
+impl<S: Send> InstallStep<S> for OsVersionSupported {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the operating system version"
+    }
+    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
+        let os = DaemonOs::current();
+        let Some(floor) =
+            ServerArch::current().and_then(|arch| os.minimum_version(arch, self.target))
+        else {
+            return Ok(());
+        };
+        let Some(running) = running_os_version() else {
+            println!(
+                "    Couldn't read this host's OS version. Scanopy supports {} or later.",
+                os.release_name(self.target, &floor)
+            );
+            return Ok(());
+        };
+        match below_minimum(os, self.target, &running, &floor) {
+            Some(detail) => Err(StepError::warning(InstallFailure::OsBelowMinimum, detail)),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Why `running` is below the `target` floor on `os`, naming both, or `None` when it isn't.
+fn below_minimum(
+    os: DaemonOs,
+    target: InstallTarget,
+    running: &semver::Version,
+    floor: &semver::Version,
+) -> Option<String> {
+    (running < floor).then(|| {
+        format!(
+            "this host runs {} {running}, and Scanopy supports {} or later. The install continues.",
+            os.version_subject(),
+            os.release_name(target, floor)
+        )
+    })
 }
 
 /// What `docker` and `docker compose` answered on this host.
@@ -244,6 +298,44 @@ fn clock_skew(response: &reqwest::Response) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_release_below_the_stated_floor_warns_and_the_warning_names_both() {
+        let v = semver::Version::new;
+        let linux = DaemonOs::Linux
+            .minimum_version(ServerArch::Amd64, InstallTarget::Daemon)
+            .unwrap();
+        let below = v(linux.major, linux.minor.saturating_sub(1), 0);
+        let detail = below_minimum(DaemonOs::Linux, InstallTarget::Daemon, &below, &linux)
+            .expect("an older kernel warns");
+        assert!(detail.contains(&below.to_string()), "{detail}");
+        for at_or_above in [
+            linux.clone(),
+            v(linux.major, linux.minor, 9),
+            v(linux.major + 3, 0, 0),
+        ] {
+            assert_eq!(
+                below_minimum(DaemonOs::Linux, InstallTarget::Daemon, &at_or_above, &linux),
+                None
+            );
+        }
+
+        // Windows Server 2016 (build 14393) runs the daemon, but is below the server's floor.
+        let server_2016 = v(10, 0, 14393);
+        for (target, warns) in [
+            (InstallTarget::Daemon, false),
+            (InstallTarget::Server, true),
+        ] {
+            let floor = DaemonOs::Windows
+                .minimum_version(ServerArch::Amd64, target)
+                .unwrap();
+            assert_eq!(
+                below_minimum(DaemonOs::Windows, target, &server_2016, &floor).is_some(),
+                warns,
+                "{target:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_bound_port_is_in_use() {

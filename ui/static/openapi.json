@@ -46506,6 +46506,22 @@
           },
           {
             "type": "object",
+            "title": "OsBelowMinimum",
+            "description": "The host runs an OS release older than the minimum this install supports. Only warns: the\ninstall continues.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "os_below_minimum"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "ConnectTimeout",
             "description": "The daemon started but didn't connect to its server in time.",
             "required": [
@@ -50878,6 +50894,46 @@
           "permissions",
           "credential_types"
         ]
+      },
+      "MinimumOsVersion": {
+        "type": "object",
+        "description": "One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install\nwizard and the website's docs table read.",
+        "required": [
+          "target",
+          "arch",
+          "version",
+          "short"
+        ],
+        "properties": {
+          "arch": {
+            "$ref": "#/components/schemas/ServerArch"
+          },
+          "short": {
+            "type": "string",
+            "description": "The version as its release is named: \"11\", \"10.12\", \"3.2\"."
+          },
+          "target": {
+            "$ref": "#/components/schemas/InstallTarget"
+          },
+          "version": {
+            "type": "string",
+            "description": "The oldest supported version, compared with the running OS's."
+          },
+          "windows_client": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Windows only: the oldest client release the floor covers."
+          },
+          "windows_server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Windows only: the oldest server release the floor covers."
+          }
+        }
       },
       "MsiInstall": {
         "type": "object",

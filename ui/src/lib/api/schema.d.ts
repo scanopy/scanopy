@@ -13941,6 +13941,9 @@ export interface components {
             type: "os_mismatch";
         } | {
             /** @enum {string} */
+            type: "os_below_minimum";
+        } | {
+            /** @enum {string} */
             type: "connect_timeout";
         } | {
             /** @description The daemon started, and every attempt to reach its server failed for this reason. */
@@ -15636,6 +15639,22 @@ export interface components {
          * @enum {string}
          */
         MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types";
+        /**
+         * @description One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
+         *     wizard and the website's docs table read.
+         */
+        MinimumOsVersion: {
+            arch: components["schemas"]["ServerArch"];
+            /** @description The version as its release is named: "11", "10.12", "3.2". */
+            short: string;
+            target: components["schemas"]["InstallTarget"];
+            /** @description The oldest supported version, compared with the running OS's. */
+            version: string;
+            /** @description Windows only: the oldest client release the floor covers. */
+            windows_client?: string | null;
+            /** @description Windows only: the oldest server release the floor covers. */
+            windows_server?: string | null;
+        };
         /**
          * @description The Windows MSI install method. The MSI itself is a static release asset the UI links to; only
          *     the per-daemon pre-fill data is tenant-specific.

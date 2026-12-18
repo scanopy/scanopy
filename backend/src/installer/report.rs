@@ -204,6 +204,10 @@ pub enum InstallFailure {
     /// The daemon runs on another OS than it was set up for.
     #[schema(title = "OsMismatch")]
     OsMismatch,
+    /// The host runs an OS release older than the minimum this install supports. Only warns: the
+    /// install continues.
+    #[schema(title = "OsBelowMinimum")]
+    OsBelowMinimum,
     /// The daemon started but didn't connect to its server in time.
     #[schema(title = "ConnectTimeout")]
     ConnectTimeout,
@@ -243,6 +247,7 @@ impl InstallFailure {
             KeyRejected,
             VersionTooOld,
             OsMismatch,
+            OsBelowMinimum,
             ConnectTimeout,
             ServerCantReach,
         ];
@@ -269,7 +274,8 @@ impl InstallFailure {
             | Unreachable(_)
             | KeyRejected
             | VersionTooOld
-            | OsMismatch => InstallStage::Preflight,
+            | OsMismatch
+            | OsBelowMinimum => InstallStage::Preflight,
             SettingsMissing | FolderMismatch => InstallStage::Settings,
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
@@ -487,7 +493,7 @@ impl EntityMetadataProvider for InstallFailure {
         match self {
             CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
-            UnsupportedPlatform | OsMismatch | FolderMismatch => Icon::Cpu,
+            UnsupportedPlatform | OsMismatch | OsBelowMinimum | FolderMismatch => Icon::Cpu,
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
@@ -532,6 +538,7 @@ impl TypeMetadataProvider for InstallFailure {
             KeyRejected => "Key rejected",
             VersionTooOld => "Version too old",
             OsMismatch => "Wrong operating system",
+            OsBelowMinimum => "Operating system too old",
             ConnectTimeout => "Didn't connect",
             DaemonCantReach(_) => "Can't reach the server",
             ServerCantReach => "Server can't reach the daemon",
@@ -610,6 +617,9 @@ impl TypeMetadataProvider for InstallFailure {
             }
             OsMismatch => {
                 "It was set up for another operating system. Set it up again for this one."
+            }
+            OsBelowMinimum => {
+                "This host runs an older OS release than Scanopy supports. The install continues, but Scanopy may fail to start or misbehave. Upgrade the OS, or install on a host that meets the minimum."
             }
             ConnectTimeout => {
                 "The daemon started but didn't connect to the server. Check the host can reach the server, then check the daemon's log."

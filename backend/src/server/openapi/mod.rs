@@ -197,6 +197,9 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         // codes fixture's untyped `TypeMetadata.metadata`; the warning report types its command
         // builder from here.
         SnmpCheck,
+        // Each OS's oldest supported release. Travels in `daemon-os.json`'s untyped
+        // `TypeMetadata.metadata`; the install wizard types its floor line from here.
+        crate::server::daemons::r#impl::base::MinimumOsVersion,
         // Referenced by the install-command query parameter, so it needs a registered schema.
         InstallCommandType,
         // The subnet list and get-by-id body. Inlined into the generic envelopes, so registered by

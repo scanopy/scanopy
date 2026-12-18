@@ -1116,10 +1116,95 @@ jobs:
           path: postgresql-packages/
           retention-days: 1
 
+  # The wizard, the installer's preflight and the docs state each OS floor from
+  # DaemonOs::minimum_version. These two jobs fail the release when a built binary disagrees,
+  # for example after a toolchain or SDK bump moves the macOS minimum.
+  check-os-floors:
+    name: Check OS Floors Recorded in Binaries
+    runs-on: ubuntu-latest
+    needs: [build-binaries, build-server-windows]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pull latest changes
+        run: |
+          git fetch origin ${{ github.event.release.target_commitish }}
+          git reset --hard origin/${{ github.event.release.target_commitish }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          key: os-floors
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
+      - name: Download the macOS, Windows and FreeBSD binaries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: scanopy-*{darwin,windows,freebsd}-*
+          path: release-binaries/
+          merge-multiple: true
+
+      # Reads the minimum OS each binary records (Mach-O minos, FreeBSD ABI note, PE subsystem
+      # version) and compares it with the stated floor. Linux binaries record none: the next job
+      # boots their kernel instead.
+      - name: Compare recorded floors with the stated ones
+        working-directory: backend
+        env:
+          SCANOPY_RELEASE_ARTIFACTS: ${{ github.workspace }}/release-binaries
+        run: cargo test --lib os_floor -- --ignored
+
+  linux-kernel-floor:
+    name: Run Linux Binaries on the Floor Kernel (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    needs: [test-and-update-fixtures, build-binaries, build-server-binaries]
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            qemu: qemu-system-x86
+          - arch: arm64
+            qemu: qemu-system-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pull latest changes
+        run: |
+          git fetch origin ${{ github.event.release.target_commitish }}
+          git reset --hard origin/${{ github.event.release.target_commitish }}
+
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.qemu }} cpio jq
+
+      - name: Download the Linux binaries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: scanopy-*linux-${{ matrix.arch }}
+          path: release-binaries/
+          merge-multiple: true
+
+      - name: Download generated UI fixtures
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-fixtures
+          path: fixtures/
+
+      - name: Boot the floor kernel and run the binaries
+        run: backend/scripts/kernel-floor-boot-test.sh ${{ matrix.arch }} release-binaries fixtures/daemon-os.json
+
   upload-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests, save-image-archives, package-postgresql]
+    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests, save-image-archives, package-postgresql, check-os-floors, linux-kernel-floor]
     permissions:
       contents: write
 
