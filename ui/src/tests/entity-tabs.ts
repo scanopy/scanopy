@@ -519,6 +519,36 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				subjects: excluded("The Issue column's chips")
 			})
 		]
+	},
+	'servers/ServersTab.svelte': {
+		schemas: [
+			decide('ServerSummary', {
+				created_at: 'created_at',
+				entitlement_expires_at: 'entitlement_expires_at',
+				first_seen_at: 'first_seen_at',
+				key_type: 'key_type',
+				last_seen_at: 'last_seen_at',
+				last_seen_ip: 'last_seen_ip',
+				name: 'name',
+				non_production: 'non_production',
+				server_version: 'server_version',
+				updated_at: 'updated_at',
+				// Name falls back to the instance id on a server with no name.
+				instance_id: 'name',
+				// Status renders one state per server, its server-derived `health` (`ServerHealth::of`):
+				// the install report before a check-in, confirmed running on an offline key, and the
+				// slot order behind Over limit.
+				health: 'status',
+				install_report: 'status',
+				confirmed_running: 'status',
+				active_since: 'status',
+				id: ID,
+				organization_id: ORGANIZATION,
+				install_settings: excluded(
+					'Inputs `scanopy server install` reads; the Show install command action opens them'
+				)
+			})
+		]
 	}
 };
 
