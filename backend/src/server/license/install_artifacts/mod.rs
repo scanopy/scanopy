@@ -240,8 +240,14 @@ impl ServerArch {
         format!("scanopy-compose-images-{}.tar", self.slug())
     }
 
+    /// The architecture this binary was built for, or `None` for one Scanopy doesn't publish.
+    pub fn current() -> Option<Self> {
+        use strum::IntoEnumIterator;
+        Self::iter().find(|arch| arch.uname() == std::env::consts::ARCH)
+    }
+
     /// The suffix of the published binary and the Docker platform.
-    fn slug(self) -> &'static str {
+    pub(crate) fn slug(self) -> &'static str {
         match self {
             Self::Amd64 => "amd64",
             Self::Arm64 => "arm64",

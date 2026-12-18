@@ -5013,6 +5013,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.37.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "oci-spec"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6912,6 +6921,7 @@ dependencies = [
  "net-route",
  "netdev",
  "oauth2",
+ "object",
  "oci-spec",
  "onc-rpc",
  "openidconnect",

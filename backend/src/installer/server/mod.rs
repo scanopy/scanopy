@@ -21,7 +21,9 @@ pub mod upgrade;
 
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
-use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
+use crate::installer::preflight::{
+    DockerReady, Elevated, OsVersionSupported, PortFree, ServiceManagerPresent,
+};
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
@@ -220,8 +222,13 @@ impl ServerInstall {
     }
 
     fn steps(&self) -> Install<Self> {
-        let mut steps: Vec<Box<dyn InstallStep<Self>>> =
-            vec![Box::new(Elevated), Box::new(SupportedHost)];
+        let mut steps: Vec<Box<dyn InstallStep<Self>>> = vec![
+            Box::new(Elevated),
+            Box::new(SupportedHost),
+            Box::new(OsVersionSupported {
+                target: InstallTarget::Server,
+            }),
+        ];
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {

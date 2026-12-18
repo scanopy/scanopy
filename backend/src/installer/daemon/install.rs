@@ -118,6 +118,9 @@ impl DaemonInstall {
     pub fn steps(&self) -> Install<Self> {
         let mut steps: Vec<Box<dyn InstallStep<Self>>> = vec![
             Box::new(Elevated),
+            Box::new(preflight::OsVersionSupported {
+                target: InstallTarget::Daemon,
+            }),
             Box::new(ResolveTarget),
             Box::new(DaemonPortFree),
         ];

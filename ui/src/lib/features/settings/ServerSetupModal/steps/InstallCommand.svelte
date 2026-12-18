@@ -196,6 +196,7 @@
 		selectedOS={os}
 		onOsSelect={(value) => onOsSelect(value as ServerOs)}
 		showMethods={false}
+		minimumOsTarget="server"
 	/>
 	{#if !windows}
 		<div class="space-y-2">
