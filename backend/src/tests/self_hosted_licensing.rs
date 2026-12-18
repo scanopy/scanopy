@@ -250,19 +250,20 @@ async fn a_second_production_server_is_refused_and_a_non_production_one_admitted
         })
     );
 
+    let checked_in_at = reload(&state, org.id).await.base.license_checkin_at;
+    assert!(checked_in_at.is_some());
+
     assert_eq!(
         check_in(&state, key.clone(), second, Some(false))
             .await
             .unwrap_err(),
         StatusCode::FORBIDDEN
     );
-    assert!(
-        reload(&state, org.id)
-            .await
-            .base
-            .notifications
-            .license_over_instance_limit
-    );
+    let after_refusal = reload(&state, org.id).await;
+    assert!(after_refusal.base.notifications.license_over_instance_limit);
+    // The refused server didn't check in: the org's check-in time is the
+    // admitted server's.
+    assert_eq!(after_refusal.base.license_checkin_at, checked_in_at);
 
     let still_admitted = check_in(&state, key.clone(), first, Some(false))
         .await

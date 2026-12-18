@@ -203,13 +203,10 @@ pub async fn get_entitlement(
             .get(SERVER_VERSION_HEADER)
             .and_then(|v| v.to_str().ok()),
     );
-    service
-        .record_license_check_in(organization_id, now, server_version.clone())
-        .await?;
     let check_in = CheckIn {
         organization_id,
         instance_id: request.instance_id,
-        server_version,
+        server_version: server_version.clone(),
         ip: Some(ip),
         non_production: request.non_production,
         at: now,
@@ -241,6 +238,12 @@ pub async fn get_entitlement(
             },
         ));
     }
+
+    // Only an entitled check-in counts as the key checking in: a refused one
+    // must not stamp the org's check-in time or fire `license_activated`.
+    service
+        .record_license_check_in(organization_id, now, server_version)
+        .await?;
 
     let entitlement = issuer
         .mint_entitlement(&organization, now)
