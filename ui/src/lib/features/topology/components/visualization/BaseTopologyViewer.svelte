@@ -190,7 +190,8 @@
 		onOpenSearch = null,
 		editMode = false,
 		onToggleEditMode = null,
-		sidebarCollapsed = false
+		sidebarCollapsed = false,
+		controlsTarget = null
 	}: {
 		topology: RenderableTopology;
 		readonly?: boolean;
@@ -212,6 +213,8 @@
 		editMode?: boolean;
 		onToggleEditMode?: (() => void) | null;
 		sidebarCollapsed?: boolean;
+		/** Where the canvas controls go instead of the canvas's top-right corner: the app's top bar. */
+		controlsTarget?: HTMLElement | null;
 	} = $props();
 
 	// Create a context store for the topology so child nodes can access it.
@@ -1993,6 +1996,7 @@
 				collapseLevel={$collapseLevel}
 				{collapseLevelTooltipExpand}
 				{collapseLevelTooltipCollapse}
+				target={controlsTarget}
 			/>
 		{/if}
 

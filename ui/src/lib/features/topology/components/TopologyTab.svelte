@@ -48,6 +48,8 @@
 		showViewSwitcherHint,
 		showDependencyTutorial,
 		hiddenEntityTypesIn,
+		optionsPanelExpanded,
+		OPTIONS_PANEL_WIDTH_PX,
 		type TopologyView
 	} from '../queries';
 	import {
@@ -295,6 +297,10 @@
 			$activeView
 		);
 	});
+
+	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
+	let paneBesideBar = $derived(topologyAccess && !!currentTopology);
+	let canvasControlsSlot = $state<HTMLElement | null>(null);
 
 	// Expose the enriched topology to descendant inspectors via context. They
 	// resolve it through `useTopology()` and read entity arrays off it.
@@ -815,12 +821,18 @@
 		<div class="flex flex-col" style="height: calc(100dvh - var(--app-banner-height, 0px))">
 			<!-- Top bar, on the sidebar's rhythm: its 38px controls sit centered, level with the sidebar's
 			     logo row (16px down), and it ends where the sidebar's search begins (16px below the logo
-			     row), so the pane's tabs below line up with the search box. -->
-			<div
-				class="flex h-[70px] shrink-0 items-start justify-evenly gap-2 border-b border-(--color-border) bg-(--color-bg-sidebar) px-2 pt-4"
-			>
+			     row), so the pane's tabs below line up with the search box. It is cut in two on the pane's
+			     columns: the topology's own actions over the pane, as wide as it, their rule continuing the
+			     pane's right border; the site, snapshot and view over the canvas. Both start at the pane's
+			     12px content inset. -->
+			<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
 				{#if currentTopology}
-					<div class="flex items-center gap-2">
+					<div
+						class="flex shrink-0 items-start gap-2 border-r border-(--color-border) px-3 pt-4 transition-all duration-300"
+						style={paneBesideBar && $optionsPanelExpanded
+							? `width: ${OPTIONS_PANEL_WIDTH_PX}px`
+							: ''}
+					>
 						<ExportButton onclick={() => openModal('topology-export')} />
 						<!-- A share always renders the LIVE view (the backend builds the share
 						     graph from live entities + options), so the button stays available
@@ -852,13 +864,14 @@
 							</button>
 						{/if}
 					</div>
+				{/if}
 
-					{#if !isReadOnly}
-						<div class="card-divider-v h-[38px]"></div>
+				<div class="flex min-w-0 flex-1 items-start gap-3 px-3 pt-4">
+					{#if currentTopology && !isReadOnly}
 						{#if activeSession}
 							{@const estimate = activeSession.estimated_remaining_secs}
 							<div
-								class="flex cursor-default flex-col items-center {discoveryColor.icon}"
+								class="flex h-[38px] cursor-default flex-col items-center justify-center {discoveryColor.icon}"
 								data-tooltip={!hasCompletedFirstDiscovery && hasEmail
 									? common_firstDiscoveryEmailHint()
 									: ''}
@@ -879,58 +892,60 @@
 							<div class="card-divider-v h-[38px]"></div>
 						{/if}
 					{/if}
-				{/if}
 
-				{#if sitesData.length > 0}
-					<RichSelect
-						label=""
-						toolbar
-						selectedValue={$selectedSiteId ?? ''}
-						displayComponent={SiteDisplay}
-						onSelect={handleSiteChange}
-						options={sitesData}
-						maxWidth="16rem"
-					/>
-
-					<div class="card-divider-v h-[38px]"></div>
-
-					<RichSelect
-						label=""
-						toolbar
-						selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
-						displayComponent={snapshotDisplayWithLive}
-						onSelect={handleSnapshotChange}
-						options={snapshotOptions}
-						fitToContent
-					/>
-
-					{#if !isReadOnly}
-						{#if $selectedSnapshotId}
-							<button
-								class="btn-danger toolbar-control"
-								onclick={handleDeleteSnapshot}
-								disabled={deleteSnapshotMutation.isPending}
-								title={common_delete()}
-							>
-								<Trash2 class="h-5 w-5" />
-							</button>
-						{/if}
-					{/if}
-
-					<div class="card-divider-v h-[38px]"></div>
-
-					<div bind:this={viewSwitcherEl}>
+					{#if sitesData.length > 0}
 						<RichSelect
 							label=""
 							toolbar
-							selectedValue={$activeView}
-							displayComponent={SimpleOptionDisplay}
-							onSelect={handleViewChange}
-							options={viewOptions}
-							minWidth="22rem"
+							selectedValue={$selectedSiteId ?? ''}
+							displayComponent={SiteDisplay}
+							onSelect={handleSiteChange}
+							options={sitesData}
+							maxWidth="16rem"
 						/>
-					</div>
-				{/if}
+
+						<div class="card-divider-v h-[38px]"></div>
+
+						<RichSelect
+							label=""
+							toolbar
+							selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
+							displayComponent={snapshotDisplayWithLive}
+							onSelect={handleSnapshotChange}
+							options={snapshotOptions}
+							fitToContent
+						/>
+
+						{#if !isReadOnly}
+							{#if $selectedSnapshotId}
+								<button
+									class="btn-danger toolbar-control"
+									onclick={handleDeleteSnapshot}
+									disabled={deleteSnapshotMutation.isPending}
+									title={common_delete()}
+								>
+									<Trash2 class="h-5 w-5" />
+								</button>
+							{/if}
+						{/if}
+
+						<div class="card-divider-v h-[38px]"></div>
+
+						<div bind:this={viewSwitcherEl}>
+							<RichSelect
+								label=""
+								toolbar
+								selectedValue={$activeView}
+								displayComponent={SimpleOptionDisplay}
+								onSelect={handleViewChange}
+								options={viewOptions}
+								minWidth="14rem"
+							/>
+						</div>
+					{/if}
+					<!-- The canvas controls (expand and collapse, shortcuts, fit, zoom), at the bar's right end -->
+					<div bind:this={canvasControlsSlot} class="ml-auto flex shrink-0"></div>
+				</div>
 			</div>
 
 			{#if $showViewSwitcherHint && viewSwitcherEl}
@@ -979,7 +994,12 @@
 						/>
 					{/if}
 					<div class="relative min-w-0 flex-1" id="topology-view-area">
-						<TopologyViewer bind:this={topologyViewer} topology={currentTopology} {isActive} />
+						<TopologyViewer
+							bind:this={topologyViewer}
+							topology={currentTopology}
+							{isActive}
+							controlsTarget={canvasControlsSlot}
+						/>
 						{#if !topologyAccess}
 							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
 						     then over the org's own diagram, shrouded. -->
