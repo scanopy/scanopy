@@ -345,7 +345,8 @@
 			],
 			Service: [...new Map([...allServicesData, ...servicesData].map((s) => [s.id, s])).values()],
 			Site: sitesData,
-			Host: [...namedHosts.values()]
+			Host: [...namedHosts.values()],
+			Tag: tagsData
 		})
 	);
 
