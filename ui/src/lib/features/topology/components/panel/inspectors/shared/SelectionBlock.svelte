@@ -30,6 +30,7 @@
 		displayComponent,
 		context = {},
 		showOwner = true,
+		onFocus,
 		children
 	}: {
 		topology: RenderableTopology;
@@ -44,6 +45,8 @@
 		context?: Record<string, unknown>;
 		/** False where the owner is drawn elsewhere: a link end names its host on the heading line. */
 		showOwner?: boolean;
+		/** Draws a Focus icon on the entity's row, beside its edit and tag controls. */
+		onFocus?: () => void;
 		/** The entity's field rows. */
 		children?: Snippet;
 	} = $props();
@@ -75,7 +78,7 @@
 			() => sitesQuery.data ?? [],
 			entityType
 		)(entity as Parameters<ReturnType<typeof rowStatusBadges>>[0]),
-		...entityRowContext(editState, topology, row, { nameOnly: true, role: 'selection' })
+		...entityRowContext(editState, topology, row, { nameOnly: true, role: 'selection', onFocus })
 	});
 
 	// The chip's glyph, which the line to the entity drops from.

@@ -16,6 +16,7 @@
 		common_networkTier,
 		common_upstream,
 		common_utilization,
+		topology_focusNode,
 		topology_tier_rootBridge
 	} from '#lib/paraglide/messages.js';
 	import { views } from '#lib/shared/stores/metadata.ts';
@@ -32,6 +33,11 @@
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import FocusHostButton from '../shared/FocusHostButton.svelte';
 	import { tierField } from './tier-field';
+	import { useSvelteFlow } from '@xyflow/svelte';
+	import { Crosshair } from '@lucide/svelte';
+	import { searchOpen } from '#lib/features/topology/interactions.ts';
+	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 
 	/**
 	 * The selection, drawn the same way in every view and for every entity type: the entity it
@@ -63,6 +69,10 @@
 	// `node` turns null when the selection clears, before the panel unmounts this section.
 	let subject = $derived(node ? nodeEntity(node.data as TopologyNode, topology) : null);
 	let containerTitle = $derived(containerContext?.title ?? null);
+
+	const flow = useSvelteFlow();
+	// A result picked from the search carries its own Focus button: the pane's top keeps the tabs.
+	let onFocus = $derived($searchOpen && node ? () => focusNodes(flow, [node.id]) : undefined);
 
 	// A view that groups services by what they do leaves out where they listen.
 	let showNetworkDetail = $derived(
@@ -155,6 +165,7 @@
 	<SelectionBlock
 		{topology}
 		{editState}
+		{onFocus}
 		entityType={subject.entityType}
 		entity={subject.entity}
 		{context}
@@ -173,7 +184,21 @@
 	</SelectionBlock>
 {:else if containerTitle}
 	<div class="space-y-2">
-		<p class="text-sm font-medium text-primary">{containerTitle}</p>
+		<div class="flex items-center gap-1">
+			<p class="min-w-0 flex-1 truncate text-sm font-medium text-primary">{containerTitle}</p>
+			{#if onFocus}
+				<button
+					type="button"
+					class="btn-icon p-1"
+					use:tooltip
+					data-tooltip={topology_focusNode()}
+					aria-label={topology_focusNode()}
+					onclick={onFocus}
+				>
+					<Crosshair class="h-3.5 w-3.5" />
+				</button>
+			{/if}
+		</div>
 		<EntityDetailRows {node} {topology} {sections} />
 	</div>
 {/if}
