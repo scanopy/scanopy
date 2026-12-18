@@ -213,6 +213,18 @@ exec /usr/bin/curl "\$@"
 WRAPPER
 }
 
+# Builds the UI the server embeds, unless no file it builds from is newer than the last build. A
+# rebuild rewrites every file in ui/build, which makes cargo recompile the server crate.
+build_ui() {
+	if [ -f "$ROOT/ui/build/index.html" ] && [ -z "$(find "$ROOT/ui" "$ROOT/messages" "$ROOT/backend/THIRD-PARTY-NOTICES.txt" \
+		\( -name node_modules -o -name build -o -name .svelte-kit -o -name paraglide -o -name tests -o -name tests-support \) -prune \
+		-o -type f -newer "$ROOT/ui/build/index.html" -print -quit)" ]; then
+		echo "The UI build is current."
+		return
+	fi
+	(cd "$ROOT/ui" && ${SCANOPY_BUILD_WRAPPER:-} npm run build)
+}
+
 # Builds from this checkout and loads them into the stand-in: the scanopy CLI always, and whichever
 # of the daemon, the server binary and the server image are picked. The Linux binaries build on this
 # Mac in one `cargo zigbuild` run under the build wrapper, as static musl builds for the stand-in's
@@ -253,7 +265,7 @@ load() {
 	local server=false
 	if $server_binary || $server_image; then server=true; fi
 	if $server; then
-		(cd "$root/ui" && $wrap npm run build)
+		build_ui
 	fi
 
 	local bins="--bin scanopy" features="" out="$root/backend/target/install-test/$target/debug"
@@ -422,7 +434,7 @@ win_load() {
 		esac
 	done
 	if $server; then
-		(cd "$ROOT/ui" && ${SCANOPY_BUILD_WRAPPER:-} npm run build)
+		build_ui
 	fi
 
 	local stage paths=(backend cli.ps1) bins="--bin scanopy"
