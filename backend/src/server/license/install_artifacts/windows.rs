@@ -94,8 +94,15 @@ if ($Written) {{ $DbPassword = $Written.Matches[0].Groups[1].Value }}
 if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
   $DbPassword = New-Secret
   $Superuser = New-Secret
-  $Setup = Start-Process -FilePath .\{POSTGRES_INSTALLER} -ArgumentList '--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --superpassword', $Superuser -Wait -PassThru
-  if ($Setup.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Setup.ExitCode)" }}
+  $Setup = New-Object System.Diagnostics.ProcessStartInfo
+  $Setup.FileName = (Resolve-Path .\{POSTGRES_INSTALLER}).Path
+  $Setup.Arguments = "--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --superpassword $Superuser"
+  $Setup.UseShellExecute = $false
+  ## Over OpenSSH a workgroup machine's USERDOMAIN is WORKGROUP, which the installer can't resolve to an account, so it fails writing its temp files
+  if (-not (Get-CimInstance Win32_ComputerSystem).PartOfDomain) {{ $Setup.EnvironmentVariables['USERDOMAIN'] = $env:COMPUTERNAME }}
+  $Installer = [System.Diagnostics.Process]::Start($Setup)
+  $Installer.WaitForExit()
+  if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
   & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword'" -c "CREATE DATABASE scanopy OWNER scanopy"
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
