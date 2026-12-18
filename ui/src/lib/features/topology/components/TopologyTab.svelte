@@ -836,6 +836,22 @@
 								<Share2 class="my-1 h-5 w-5" />
 							</button>
 						{/if}
+						{#if !isReadOnly && $selectedSnapshotId == null}
+							<button
+								class="btn-secondary"
+								onclick={handleTakeSnapshot}
+								disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
+								aria-label={topology_takeSnapshot()}
+								data-tooltip={topology_takeSnapshot()}
+								use:tooltip
+							>
+								<Camera class="h-5 w-5" />
+								{#if !snapshotsEnabled}
+									<!-- The button names the action; the badge only marks it as an upgrade. -->
+									<Tag {...upgradeTagProps()} title={null} />
+								{/if}
+							</button>
+						{/if}
 					</div>
 
 					{#if !isReadOnly}
@@ -886,23 +902,6 @@
 						options={snapshotOptions}
 						fitToContent
 					/>
-
-					{#if !isReadOnly && $selectedSnapshotId == null}
-						<button
-							class="btn-secondary"
-							onclick={handleTakeSnapshot}
-							disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
-							aria-label={topology_takeSnapshot()}
-							data-tooltip={topology_takeSnapshot()}
-							use:tooltip
-						>
-							<Camera class="h-5 w-5" />
-							{#if !snapshotsEnabled}
-								<!-- The button names the action; the badge only marks it as an upgrade. -->
-								<Tag {...upgradeTagProps()} title={null} />
-							{/if}
-						</button>
-					{/if}
 
 					{#if !isReadOnly}
 						{#if $selectedSnapshotId}
