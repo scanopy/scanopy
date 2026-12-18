@@ -1,27 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { daemonOsIds, minimumOsText, minimumOsVersions } from '#lib/features/daemons/utils.ts';
+import { daemonOsIds, minimumOsLines, minimumOsVersions } from '#lib/features/daemons/utils.ts';
 
-describe('minimumOsText', () => {
-	it('names every floor the fixture states, for each OS and install target', () => {
+describe('minimumOsLines', () => {
+	it('gives each floor the fixture states its own line, for each OS and install target', () => {
 		for (const os of daemonOsIds) {
 			for (const target of ['daemon', 'server'] as const) {
-				const floors = minimumOsVersions(os, target);
-				const text = minimumOsText(os, target);
-				if (floors.length === 0) {
-					expect(text, `${os} ${target}`).toBeNull();
-					continue;
-				}
-				expect(text, `${os} ${target}`).not.toBeNull();
-				for (const floor of floors) {
+				const lines = minimumOsLines(os, target);
+				for (const floor of minimumOsVersions(os, target)) {
 					const names =
 						os === 'windows' ? [floor.windows_client, floor.windows_server] : [floor.short];
-					for (const name of names) expect(text, `${os} ${target}`).toContain(name);
+					for (const name of names) {
+						expect(
+							lines.filter((line) => line.includes(name ?? '')),
+							`${os} ${target} ${name}`
+						).toHaveLength(1);
+					}
 				}
 			}
 		}
 	});
 
 	it('states a daemon floor for every OS a daemon installs on', () => {
-		for (const os of daemonOsIds) expect(minimumOsText(os, 'daemon'), os).not.toBeNull();
+		for (const os of daemonOsIds) expect(minimumOsLines(os, 'daemon'), os).not.toHaveLength(0);
 	});
 });

@@ -188,17 +188,18 @@
 	);
 </script>
 
-<!-- Every choice in one row, each under a noun label like the OS selector's. It wraps when the
-     modal is narrow. -->
-<div class="flex flex-wrap items-start gap-x-6 gap-y-4">
-	<OsSelector
-		osOptions={SERVER_OSES}
-		selectedOS={os}
-		onOsSelect={(value) => onOsSelect(value as ServerOs)}
-		showMethods={false}
-		minimumOsTarget="server"
-	/>
-	{#if !windows}
+<OsSelector
+	osOptions={SERVER_OSES}
+	selectedOS={os}
+	onOsSelect={(value) => onOsSelect(value as ServerOs)}
+	showMethods={false}
+	minimumOsTarget="server"
+/>
+<!-- The OS cards are taller than the other choices, so they take their own line. The other
+     choices share one row, each under a noun label like the OS selector's, wrapping when the modal
+     is narrow. -->
+{#if !windows}
+	<div class="flex flex-wrap items-start gap-x-6 gap-y-4">
 		<div class="space-y-2">
 			<p class="text-sm font-medium text-secondary">{settings_serverSetup_methodLabel()}</p>
 			<SegmentedControl
@@ -246,8 +247,8 @@
 				</div>
 			{/if}
 		{/if}
-	{/if}
-</div>
+	</div>
+{/if}
 {#if windows}
 	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
 {/if}

@@ -12,10 +12,11 @@ import {
 	common_linux,
 	common_macos,
 	common_windows,
-	daemons_minimumOs_freebsd,
-	daemons_minimumOs_linux,
-	daemons_minimumOs_macos,
-	daemons_minimumOs_windows
+	daemons_minimumOs_linuxAmd64,
+	daemons_minimumOs_linuxArm64,
+	daemons_minimumOs_macosAppleSilicon,
+	daemons_minimumOs_macosIntel,
+	daemons_minimumOs_release
 } from '#lib/paraglide/messages.js';
 
 /**
@@ -248,32 +249,29 @@ export function minimumOsVersions(os: DaemonOS, target: InstallTarget): MinimumO
 }
 
 /**
- * The oldest release of `os` a `target` install runs on, short enough for the OS button. `null` when
- * no build is published.
+ * The oldest release of `os` a `target` install runs on, one line per architecture (one per
+ * edition on Windows), short enough for the OS button. Empty when no build is published.
  */
-export function minimumOsText(os: DaemonOS, target: InstallTarget): string | null {
-	const floors = minimumOsVersions(os, target);
-	const amd64 = floors.find((floor) => floor.arch === 'amd64');
-	const arm64 = floors.find((floor) => floor.arch === 'arm64');
-	switch (os) {
-		case 'linux':
-			return amd64 && arm64
-				? daemons_minimumOs_linux({ amd64: amd64.short, arm64: arm64.short })
-				: null;
-		case 'macos':
-			return amd64 && arm64
-				? daemons_minimumOs_macos({ intel: amd64.short, appleSilicon: arm64.short })
-				: null;
-		case 'windows':
-			return amd64?.windows_client && amd64.windows_server
-				? daemons_minimumOs_windows({
-						client: amd64.windows_client,
-						server: amd64.windows_server
-					})
-				: null;
-		case 'freebsd':
-			return amd64 ? daemons_minimumOs_freebsd({ version: amd64.short }) : null;
-	}
+export function minimumOsLines(os: DaemonOS, target: InstallTarget): string[] {
+	return minimumOsVersions(os, target).flatMap((floor) => {
+		const version = floor.short;
+		switch (os) {
+			case 'linux':
+				return floor.arch === 'amd64'
+					? [daemons_minimumOs_linuxAmd64({ version })]
+					: [daemons_minimumOs_linuxArm64({ version })];
+			case 'macos':
+				return floor.arch === 'amd64'
+					? [daemons_minimumOs_macosIntel({ version })]
+					: [daemons_minimumOs_macosAppleSilicon({ version })];
+			case 'windows':
+				return [floor.windows_client, floor.windows_server]
+					.filter((release) => release != null)
+					.map((release) => daemons_minimumOs_release({ release }));
+			case 'freebsd':
+				return [daemons_minimumOs_release({ release: version })];
+		}
+	});
 }
 
 /** Every OS a daemon can report. Fixture ids are `DaemonOs` names, emitted from that enum, so
