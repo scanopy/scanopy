@@ -25,9 +25,9 @@
 		style="position: static; margin: 0;"
 		bgColor="var(--color-topology-bg)"
 		nodeColor={dark ? '#6b7280' : '#9ca3af'}
-		maskColor={dark ? 'rgba(0, 0, 0, 0.35)' : 'rgba(100, 116, 139, 0.18)'}
-		maskStrokeColor={dark ? '#9ca3af' : '#475569'}
-		maskStrokeWidth={2}
+		maskColor={dark ? 'rgba(0, 0, 0, 0.18)' : 'rgba(100, 116, 139, 0.09)'}
+		maskStrokeColor={dark ? '#6b7280' : '#64748b'}
+		maskStrokeWidth={1.5}
 	/>
 {:else}
 	<MiniMap
