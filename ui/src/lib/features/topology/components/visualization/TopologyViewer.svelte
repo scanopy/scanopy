@@ -21,10 +21,13 @@
 	// Props for callbacks from parent
 	let {
 		topology,
-		isActive = false
+		isActive = false,
+		controlsTarget = null
 	}: {
 		topology: RenderableTopology | null | undefined;
 		isActive?: boolean;
+		/** The top bar's slot the canvas controls render into. */
+		controlsTarget?: HTMLElement | null;
 	} = $props();
 
 	// Layout-override mutations are DISABLED — node position / edge handle
@@ -168,6 +171,7 @@
 			onReconnect={handleReconnect}
 			onOpenShortcuts={() => (shortcutsHelpOpen = true)}
 			onOpenSearch={openSearch}
+			{controlsTarget}
 		/>
 		<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} />
 	</div>

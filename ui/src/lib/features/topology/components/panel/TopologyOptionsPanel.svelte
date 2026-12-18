@@ -49,9 +49,9 @@
 
 	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
 		{ id: 'filter', label: common_filters(), icon: Filter },
+		{ id: 'search', label: common_search(), icon: Search },
 		{ id: 'layout', label: common_layout(), icon: LayoutGrid },
-		{ id: 'visual', label: common_display(), icon: Eye },
-		{ id: 'search', label: common_search(), icon: Search }
+		{ id: 'visual', label: common_display(), icon: Eye }
 	];
 
 	let {

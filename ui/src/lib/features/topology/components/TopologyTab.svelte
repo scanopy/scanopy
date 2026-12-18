@@ -300,6 +300,7 @@
 
 	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
 	let paneBesideBar = $derived(topologyAccess && !!currentTopology);
+	let canvasControlsSlot = $state<HTMLElement | null>(null);
 
 	// Expose the enriched topology to descendant inspectors via context. They
 	// resolve it through `useTopology()` and read entity arrays off it.
@@ -938,10 +939,12 @@
 								displayComponent={SimpleOptionDisplay}
 								onSelect={handleViewChange}
 								options={viewOptions}
-								minWidth="22rem"
+								minWidth="14rem"
 							/>
 						</div>
 					{/if}
+					<!-- The canvas controls (expand and collapse, shortcuts, fit, zoom), at the bar's right end -->
+					<div bind:this={canvasControlsSlot} class="ml-auto flex shrink-0"></div>
 				</div>
 			</div>
 
@@ -991,7 +994,12 @@
 						/>
 					{/if}
 					<div class="relative min-w-0 flex-1" id="topology-view-area">
-						<TopologyViewer bind:this={topologyViewer} topology={currentTopology} {isActive} />
+						<TopologyViewer
+							bind:this={topologyViewer}
+							topology={currentTopology}
+							{isActive}
+							controlsTarget={canvasControlsSlot}
+						/>
 						{#if !topologyAccess}
 							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
 						     then over the org's own diagram, shrouded. -->
