@@ -28,6 +28,7 @@
 	import { shortcutLabel } from '#lib/shared/utils/shortcuts.ts';
 	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 
 	let {
 		editMode = false,
@@ -64,12 +65,6 @@
 
 	const { zoomIn, zoomOut } = useSvelteFlow();
 	const findShortcut = shortcutLabel('F');
-
-	/** Moves the row into the top bar's slot, and out again when the viewer goes. */
-	function moveInto(node: HTMLElement, slot: HTMLElement) {
-		slot.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 </script>
 
 {#snippet barButton(
