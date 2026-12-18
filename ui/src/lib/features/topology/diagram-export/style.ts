@@ -96,7 +96,10 @@ export function classColor(
 const gray = (shade: number) => tailwindHex('gray', shade) ?? '#808080';
 
 export interface DiagramPalette {
-	/** `--color-topology-bg` */
+	/**
+	 * The exported canvas: the frame's tone (`--color-bg-sidebar`). In the app the canvas is a step
+	 * darker (`--color-topology-bg`), set back from the frame around it; an export has no frame.
+	 */
 	canvas: string;
 	/** `--color-topology-node-bg` */
 	node: string;
