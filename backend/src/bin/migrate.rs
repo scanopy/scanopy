@@ -1,4 +1,4 @@
-//! Standalone migration runner used by `make migrate-db` / `make dev-fresh`.
+//! Standalone migration runner used by `make db DO=migrate` / `make dev-fresh`.
 //!
 //! Uses the same `apply_migrations` path the server's startup uses so that
 //! `-- no-transaction` migrations (e.g. `CREATE INDEX CONCURRENTLY`) work

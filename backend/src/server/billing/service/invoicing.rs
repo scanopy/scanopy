@@ -120,16 +120,20 @@ impl BillingService {
                 self.finalize_latest_invoice(subscription.id.as_str())
                     .await?;
 
-                // A lapsed org is read-only until something says otherwise,
-                // and only `CheckoutCompleted` implies Active: `InvoiceIssued`
-                // cannot, because it fires on renewals too. The subscription
-                // webhook publishes the same event, but waiting for it leaves
-                // the buyer looking at a locked app with their invoice already
-                // sent, so say it here as well. Publishing after finalizing
-                // means an invoice that could not be issued never grants
-                // anything, and applying it writes only on a difference, so
-                // the webhook arriving later changes nothing.
-                if organization.is_lapsed() {
+                // An org with no live subscription has none on its row until
+                // something says otherwise, and only `CheckoutCompleted`
+                // implies Active: `InvoiceIssued` cannot, because it fires on
+                // renewals too. The subscription webhook publishes the same
+                // event, but waiting for it leaves a lapsed org looking at a
+                // locked app with its invoice already sent, and leaves an org
+                // that never subscribed with no status, so a license key
+                // requested before the webhook lands starts a trial whose
+                // own update cancels this subscription as a duplicate. So say
+                // it here as well. Publishing after finalizing means an
+                // invoice that could not be issued never grants anything, and
+                // applying it writes only on a difference, so the webhook
+                // arriving later changes nothing.
+                if !organization.has_live_subscription() {
                     self.organization_service
                         .apply_billing(
                             organization_id,
@@ -205,7 +209,7 @@ impl BillingService {
             .await?)
     }
 
-    /// Invoice billing state for the License tab: collection method, PO
+    /// Invoice billing state for the Billing tab: collection method, PO
     /// number, the unpaid invoice, and an open quote.
     pub async fn invoice_billing_status(
         &self,
@@ -304,6 +308,64 @@ impl BillingService {
         )
     }
 
+    /// ONE-SHOT (remove next release, with the call in `bin/server.rs`): fill
+    /// `license_unpaid_from` for invoice-billed license orgs whose sent
+    /// invoice was already open when the column was added. The billing
+    /// mirror sets it only on `InvoiceIssued`, so without this those orgs'
+    /// air-gapped expiry warning and plan-change lock would read the
+    /// provisional date until their next invoice. Reads the same open
+    /// invoices the mint does, and writes only an empty column, so running it
+    /// at every boot this release is harmless. One org's Stripe failure is
+    /// logged and skipped.
+    pub async fn fill_license_unpaid_from(&self) -> Result<usize, Error> {
+        let organizations = self
+            .organization_service
+            .get_all(StorableFilter::<Organization>::new())
+            .await?;
+        let mut filled = 0;
+        for organization in organizations.into_iter().filter(|organization| {
+            organization.base.bills_by_invoice
+                && organization.base.license_unpaid_from.is_none()
+                && organization.base.plan.license_plan().is_some()
+        }) {
+            let Some(customer_id) = organization
+                .base
+                .stripe_customer_id
+                .clone()
+                .map(CustomerId::from)
+            else {
+                continue;
+            };
+            let unpaid_from =
+                match license_invoices(&self.stripe, &customer_id, InvoiceStatus::Open).await {
+                    // The mirror records sent invoices only; match it.
+                    Ok(invoices) => invoices
+                        .iter()
+                        .map(BillingInvoice::from)
+                        .filter(|invoice| invoice.provisional_paid_through().is_some())
+                        .filter_map(|invoice| invoice.license_unpaid_from())
+                        .min(),
+                    Err(error) => {
+                        tracing::warn!(
+                            organization_id = %organization.id,
+                            error = %error,
+                            "Could not read open invoices to fill license_unpaid_from"
+                        );
+                        continue;
+                    }
+                };
+            if let Some(unpaid_from) = unpaid_from
+                && self
+                    .organization_service
+                    .fill_license_unpaid_from(organization.id, unpaid_from)
+                    .await?
+            {
+                filled += 1;
+            }
+        }
+        Ok(filled)
+    }
+
     /// Accept the open quote: Stripe creates the invoiced subscription from
     /// it, and the subscription webhook retires any trial subscription.
     pub async fn accept_quote(&self, organization_id: Uuid) -> Result<String, Error> {
@@ -316,6 +378,17 @@ impl BillingService {
             .open_quote(&customer_id)
             .await?
             .ok_or_else(|| refused("There is no open quote to accept"))?;
+
+        // A quote names the plan it was priced for, which a plan change since can have left
+        // behind. Accepting it is a plan change too, so it follows the same rules.
+        let quote_plan = quote
+            .subscription_data
+            .metadata
+            .as_ref()
+            .and_then(|metadata| StripeSubscriptionMetadata::from_stripe(metadata).plan);
+        if let Some(reason) = quote_acceptance_refusal(&organization, quote_plan) {
+            return Err(refused(reason));
+        }
 
         // The PO number the customer already carries is what the invoice
         // prints; `update_po_number` is the single writer, so accepting does
@@ -350,6 +423,40 @@ impl BillingService {
             .ok_or_else(|| refused("There is no open quote to cancel"))?;
         CancelQuote::new(quote.id).send(&self.stripe).await?;
         Ok(())
+    }
+
+    /// Bring the open quote along with a plan change. A quote names the plan it was priced for,
+    /// and accepting one for a plan the org has left is refused, so the change reissues it for
+    /// `plan` from the billing details already on the customer, or withdraws it when `plan` is a
+    /// cloud plan, which is not invoiced. Says what it did, for the change's message.
+    pub(crate) async fn carry_quote_to_plan(
+        &self,
+        organization: &Organization,
+        plan: BillingPlan,
+        base_price: &Price,
+    ) -> Result<Option<String>, Error> {
+        let Some(customer_id) = organization
+            .base
+            .stripe_customer_id
+            .clone()
+            .map(CustomerId::from)
+        else {
+            return Ok(None);
+        };
+        let Some(quote) = self.open_quote(&customer_id).await? else {
+            return Ok(None);
+        };
+        if plan.license_plan().is_none() {
+            CancelQuote::new(quote.id).send(&self.stripe).await?;
+            return Ok(Some("Your quote is withdrawn.".to_string()));
+        }
+        // `create_quote` cancels the open one before it issues the new one.
+        self.create_quote(organization.id, &customer_id, plan, base_price)
+            .await?;
+        Ok(Some(format!(
+            "Your quote is reissued for {}. Download it from the Billing tab.",
+            plan.name()
+        )))
     }
 
     /// The open quote rendered as a PDF. Stripe serves it from its files host
@@ -483,7 +590,7 @@ impl BillingService {
                 },
                 BillingOperation::InvoiceFinalizationFailed {
                     invoice: snapshot,
-                    reason,
+                    reason: reason.into(),
                 },
                 AuthenticatedEntity::System,
             ))
@@ -1041,7 +1148,7 @@ pub(super) fn resumed_term_end(
 fn defaulted_license_invoices(open: &[BillingInvoice], as_of: DateTime<Utc>) -> Vec<String> {
     open.iter()
         .filter(|invoice| invoice.due_date.is_some_and(|due| due < as_of))
-        .map(|invoice| invoice.stripe_invoice_id.clone())
+        .map(|invoice| invoice.stripe_invoice_id.0.clone())
         .collect()
 }
 
@@ -1089,6 +1196,39 @@ fn plan_to_invoice(
     Ok(plan)
 }
 
+/// Why the org can't accept a quote for `quote_plan` now, or `None` when it can. A quote for
+/// the org's own plan, or one that names no plan, is always accepted. A quote for another plan is
+/// refused while an air-gapped key holds the org to its plan, and while the org has a live
+/// subscription, since accepting it would replace that plan with one the buyer moved away from.
+fn quote_acceptance_refusal(
+    organization: &Organization,
+    quote_plan: Option<BillingPlan>,
+) -> Option<String> {
+    let quote_plan = quote_plan?;
+    let current = organization.base.plan;
+    if quote_plan.name() == current.name() {
+        return None;
+    }
+    if let Some(until) = organization.air_gapped_plan_change_blocked_until(quote_plan) {
+        return Some(format!(
+            "This quote is for {}, and your air-gapped key covers {} until {}. Request a new \
+             quote for {}.",
+            quote_plan.name(),
+            current.name(),
+            until.format("%B %-d, %Y"),
+            current.name()
+        ));
+    }
+    organization.has_live_subscription().then(|| {
+        format!(
+            "This quote is for {}, and you're on {}. Request a new quote for {}.",
+            quote_plan.name(),
+            current.name(),
+            current.name()
+        )
+    })
+}
+
 /// A request the buyer can correct, returned as 400 rather than 500.
 fn refused(message: impl Into<String>) -> Error {
     ValidationError::new(message).into()
@@ -1119,16 +1259,16 @@ mod tests {
     fn licensed_invoice(collection: InvoiceCollection, licensed: bool) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
-            stripe_invoice_id: "in_test".to_string(),
+            stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
-            currency: "usd".to_string(),
+            currency: "usd".to_string().into(),
             created_at: now,
             period_start: now,
             period_end: now,
             billing_reason: BillingReason::SubscriptionCycle,
             line_items: vec![
                 crate::server::billing::types::base::BillingInvoiceLineItem {
-                    description: None,
+                    description: None.into(),
                     amount_cents: 400_000,
                     period_start: now,
                     period_end: now + chrono::Duration::days(365),
@@ -1136,14 +1276,15 @@ mod tests {
                         get_self_hosted_standard_plan().stripe_product_id()
                     } else {
                         get_enterprise_plan().stripe_product_id()
-                    }),
+                    })
+                    .into(),
                 },
             ],
-            invoice_pdf: None,
-            hosted_invoice_url: None,
+            invoice_pdf: None.into(),
+            hosted_invoice_url: None.into(),
             collection,
             due_date: Some(now + chrono::Duration::days(30)),
-            po_number: None,
+            po_number: None.into(),
             amount_due_cents: 400_000,
             total_cents: 400_000,
         }
@@ -1197,7 +1338,7 @@ mod tests {
         // what the caller passes: every timestamp here is one Stripe reported.
         let cancelled_at = crate::server::shared::clock::now();
         let with = |id: &str, due: Option<DateTime<Utc>>| BillingInvoice {
-            stripe_invoice_id: id.to_string(),
+            stripe_invoice_id: id.to_string().into(),
             due_date: due,
             ..licensed_invoice(InvoiceCollection::SendInvoice, true)
         };
@@ -1327,5 +1468,35 @@ mod tests {
         // Cloud and Enterprise both reach here only by direct API call.
         assert!(plan_to_invoice(false, None, Some(get_enterprise_plan()), &purchasable()).is_err());
         assert!(plan_to_invoice(true, Some(get_free_plan()), None, &purchasable()).is_err());
+    }
+
+    /// A Standard quote raised before the org moved to Plus for an air-gapped key would move it
+    /// back to Standard under a Plus key, skipping the lock. A quote for the org's own plan, or one
+    /// on a lapsed org with no key holding it, is accepted.
+    #[test]
+    fn a_quote_for_another_plan_is_refused_while_a_plan_or_key_holds_the_org() {
+        let now = crate::server::shared::clock::now();
+        let mut org = Organization::default();
+        org.base.plan = get_self_hosted_plus_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(now + chrono::Duration::days(20));
+
+        let standard = Some(get_self_hosted_standard_plan());
+        let refusal = quote_acceptance_refusal(&org, standard).unwrap();
+        assert!(refusal.contains("air-gapped"), "{refusal}");
+        assert_eq!(
+            quote_acceptance_refusal(&org, Some(get_self_hosted_plus_plan())),
+            None
+        );
+        assert_eq!(quote_acceptance_refusal(&org, None), None);
+
+        // An online key holds nothing, but the live trial is on Plus.
+        org.base.license_key_type = Some(LicenseKeyType::Online);
+        assert!(quote_acceptance_refusal(&org, standard).is_some());
+
+        // Lapsed, with no key current: the quote is how it comes back, on any plan.
+        org.base.plan_status = Some(PlanStatus::Cancelled);
+        assert_eq!(quote_acceptance_refusal(&org, standard), None);
     }
 }

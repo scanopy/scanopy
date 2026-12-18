@@ -54,6 +54,7 @@ pub mod bulk_settle;
 pub mod cloud_setup;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
+pub mod daemon_install_reports;
 pub mod daemon_poll_writes;
 pub mod daemon_report_scope;
 pub mod default_credentials;
@@ -100,6 +101,7 @@ pub mod lldp_resolution;
 pub mod org_provisioning;
 pub mod org_reset;
 pub mod organization_writes;
+pub mod plan_choice;
 pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
@@ -523,6 +525,7 @@ pub fn daemon(site_id: &Uuid, host_id: &Uuid) -> Daemon {
         standby: false,
         standby_cleared_at: None,
         os: None,
+        install_report: None,
     })
 }
 

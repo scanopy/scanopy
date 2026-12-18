@@ -63,10 +63,10 @@ export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
 };
 
 /**
- * Params the shell reads once and clears itself (an OAuth error, a billing redirect). Never
+ * Params the shell reads once and clears itself (an OAuth error, a login token). Never
  * stripped, and never handed to a list as one of its own.
  */
-export const SHELL_KEYS: readonly string[] = ['error', 'login_method', 'token', 'billing_flow'];
+export const SHELL_KEYS: readonly string[] = ['error', 'login_method', 'token'];
 
 const STATIC_KEYS = new Set(Object.values(URL_SCOPES).flatMap((scope) => scope.keys));
 

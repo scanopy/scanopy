@@ -14,15 +14,12 @@ use crate::server::shared::types::api::{
 };
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
-    license::{
-        instances::{
-            InstanceLimits,
-            service::{CheckIn, RecordedCheckIn},
-        },
-        online::InstanceUsage,
-        operation::LicenseOperation,
-    },
+    license::{online::InstanceUsage, operation::LicenseOperation},
     organizations::r#impl::intent::SignupIntent,
+    servers::{
+        r#impl::slots::InstanceLimits,
+        service::{CheckIn, RecordedCheckIn},
+    },
     setup::types::SetupItemDiscriminants,
     shared::{
         entities::ChangeTriggersTopologyStaleness,
@@ -34,6 +31,7 @@ use crate::server::{
 };
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -410,11 +408,19 @@ pub struct OrganizationBase {
     /// its version checks in.
     #[serde(skip)]
     pub license_server_version: Option<Version>,
+    /// Start of the earliest license period an open send-invoice invoice
+    /// bills for - internal, not exposed to API. Set by `InvoiceIssued`,
+    /// cleared when that invoice is paid or voided. While it is set,
+    /// `license_paid_through` holds the invoice's provisional date, which an
+    /// air-gapped key minted once the subscription is past due does not reach
+    /// ([`Organization::air_gapped_key_paid_through`]).
+    #[serde(skip)]
+    pub license_unpaid_from: Option<DateTime<Utc>>,
     /// The date this org's air-gapped key stays current until, or `None` when
     /// it holds an online key or that date has passed.
     ///
-    /// Computed on read from `license_key_type` and `license_paid_through`,
-    /// never stored. It carries the one fact the UI needs, that the org cannot
+    /// Computed on read from `license_key_type`, `license_paid_through` and
+    /// `license_unpaid_from`, never stored. It carries the one fact the UI needs, that the org cannot
     /// change plan yet, without exposing `license_key_type`, which stays
     /// internal. See [`Organization::air_gapped_key_current_until`].
     #[serde(default)]
@@ -449,6 +455,13 @@ impl Organization {
         self.base.setup.contains(&item_type)
     }
 
+    /// Whether a license-plan org's InstallServer step is done without reading its servers:
+    /// recorded, or its key has checked in.
+    pub fn install_server_step_done(&self) -> bool {
+        self.has_setup(SetupItemDiscriminants::InstallServer)
+            || self.base.license_checkin_at.is_some()
+    }
+
     /// Whether the org has a way to pay its next invoice: a card on file, or a
     /// subscription billed by sent invoice. Payment prompts and the paths that
     /// check Stripe for a card both read this, so neither asks an
@@ -465,6 +478,22 @@ impl Organization {
         self.base.plan.is_stripe_managed()
             && self.base.plan_status
                 == Some(crate::server::billing::types::base::PlanStatus::Cancelled)
+    }
+
+    /// Whether the org holds a paid subscription now, in any state but lapsed: the one the plan
+    /// picker changes in place rather than replacing.
+    pub fn has_live_subscription(&self) -> bool {
+        self.base.plan_status.is_some() && !self.base.plan.is_free() && !self.is_lapsed()
+    }
+
+    /// Whether the org can start a trial: it has never trialed and never held a paid
+    /// subscription, cloud or license. A cloud plan that ended lands on Free with
+    /// `last_downgrade_from_plan` set; a license plan that ended keeps its plan and a status.
+    /// The plan picker, the first license key and the app's trial offers all follow this.
+    pub fn trial_available(&self) -> bool {
+        let held_paid_plan = (self.base.plan_status.is_some() && !self.base.plan.is_free())
+            || self.base.last_downgrade_from_plan.is_some();
+        self.base.trial_end_date.is_none() && !held_paid_plan
     }
 
     /// Whether the org is inside its trial at `now`. A trial with a cancellation scheduled is
@@ -497,15 +526,41 @@ impl Organization {
             || self.base.license_checkin_at.is_some()
     }
 
+    /// The paid-through date an air-gapped key minted now carries, given
+    /// `unpaid_from`, the start of the earliest period an open invoice bills
+    /// for. While an invoice is open, `license_paid_through` holds its
+    /// provisional date (due date plus `INVOICE_PAYMENT_GRACE_DAYS`), the same
+    /// date an online key's entitlement runs to, so an invoice that isn't
+    /// overdue yet gets a key to that date. Once the subscription is past due,
+    /// a key cannot be taken back after it is minted, so a new one stops where
+    /// the unpaid period starts. The mint passes Stripe's value;
+    /// [`Self::air_gapped_key_current_until`] and
+    /// [`Self::airgap_key_expiring`] pass the row's `license_unpaid_from`.
+    pub fn air_gapped_key_paid_through(
+        &self,
+        unpaid_from: Option<DateTime<Utc>>,
+    ) -> Option<DateTime<Utc>> {
+        match (self.base.license_paid_through, unpaid_from) {
+            (Some(paid_through), Some(unpaid_from))
+                if self.base.plan_status == Some(PlanStatus::PastDue) =>
+            {
+                Some(paid_through.min(unpaid_from))
+            }
+            (paid_through, _) => paid_through,
+        }
+    }
+
     /// The date an air-gapped key stays current until, when the org holds one.
     ///
     /// An air-gapped key validates offline and carries its own expiry, so
     /// while this is `Some` the organization is committed to the plan it
     /// bought: it cannot switch back to an online key, and it cannot move to
     /// another license plan ([`Self::air_gapped_plan_change_blocked_until`]).
-    /// Both refusals read this, so the two rules cannot drift apart.
+    /// Both refusals read this, so the two rules cannot drift apart. It is the
+    /// date the key itself carries, so an open invoice does not hold the org
+    /// past its key.
     pub fn air_gapped_key_current_until(&self) -> Option<DateTime<Utc>> {
-        let paid_through = self.base.license_paid_through?;
+        let paid_through = self.air_gapped_key_paid_through(self.base.license_unpaid_from)?;
         (self.base.license_key_type == Some(crate::server::license::types::LicenseKeyType::Offline)
             && crate::server::shared::clock::now() < paid_through)
             .then_some(paid_through)
@@ -651,11 +706,12 @@ impl Organization {
     /// The end of the paid period of the org's air-gapped key, when it falls
     /// within [`AIRGAP_EXPIRY_WARNING_DAYS`] after `now`: the window the
     /// air-gapped expiry email warns in. `None` off a license plan and for an
-    /// online key.
+    /// online key. Read through [`Self::air_gapped_key_paid_through`], so an
+    /// open renewal invoice does not move the warning past the key's end.
     pub fn airgap_key_expiring(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
         use crate::server::license::types::LicenseKeyType;
 
-        let paid_through = self.base.license_paid_through?;
+        let paid_through = self.air_gapped_key_paid_through(self.base.license_unpaid_from)?;
         let window = now..now + chrono::Duration::days(AIRGAP_EXPIRY_WARNING_DAYS);
         (self.base.plan.license_plan().is_some()
             && self.base.license_key_type == Some(LicenseKeyType::Offline)
@@ -842,6 +898,40 @@ mod tests {
         assert!(!with(Some(PlanStatus::Active), past).is_in_trial(now));
         assert!(!with(Some(PlanStatus::Cancelled), future).is_in_trial(now));
         assert!(!with(None, None).is_in_trial(now));
+    }
+
+    /// One trial per org, and none after a paid subscription of either kind: a license org
+    /// that lapsed keeps its plan and status, a cloud org that lapsed lands on Free with the
+    /// plan it left. A fresh cloud org on Free and a license signup with no status may trial.
+    #[test]
+    fn a_trial_is_offered_only_to_an_org_that_never_trialed_or_paid() {
+        use crate::server::billing::plans::{get_free_plan, get_self_hosted_standard_plan};
+        use crate::server::billing::types::base::PlanStatus;
+
+        let with = |plan: BillingPlan, status: Option<PlanStatus>| {
+            let mut org = Organization::default();
+            org.base.plan = plan;
+            org.base.plan_status = status;
+            org
+        };
+
+        assert!(with(get_free_plan(), None).trial_available());
+        assert!(with(get_self_hosted_standard_plan(), None).trial_available());
+        // A legacy $0 Free subscription is not a paid one.
+        assert!(with(get_free_plan(), Some(PlanStatus::Active)).trial_available());
+
+        let mut trialed = with(get_free_plan(), None);
+        trialed.base.trial_end_date = Some(crate::server::shared::clock::now());
+        assert!(!trialed.trial_available());
+
+        assert!(
+            !with(get_self_hosted_standard_plan(), Some(PlanStatus::Cancelled)).trial_available()
+        );
+        assert!(!with(get_self_hosted_standard_plan(), Some(PlanStatus::Active)).trial_available());
+
+        let mut lapsed_to_free = with(get_free_plan(), None);
+        lapsed_to_free.base.last_downgrade_from_plan = Some(get_self_hosted_standard_plan());
+        assert!(!lapsed_to_free.trial_available());
     }
 
     /// Two refusals read this: switching back to an online key, and changing
@@ -1179,25 +1269,25 @@ mod tests {
         let plan = purchasable(BillingRate::Year);
         let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
             invoice: BillingInvoice {
-                stripe_invoice_id: "in_test".to_string(),
+                stripe_invoice_id: "in_test".to_string().into(),
                 amount_paid_cents: 100,
-                currency: "usd".to_string(),
+                currency: "usd".to_string().into(),
                 created_at: at(60),
                 period_start: at(60),
                 period_end: at(60),
                 billing_reason: BillingReason::SubscriptionCycle,
                 line_items: vec![BillingInvoiceLineItem {
-                    description: None,
+                    description: None.into(),
                     amount_cents: 100,
                     period_start: at(60),
                     period_end,
-                    product: Some(plan.stripe_product_id()),
+                    product: Some(plan.stripe_product_id()).into(),
                 }],
-                invoice_pdf: None,
-                hosted_invoice_url: None,
+                invoice_pdf: None.into(),
+                hosted_invoice_url: None.into(),
                 collection: Default::default(),
                 due_date: None,
-                po_number: None,
+                po_number: None.into(),
                 amount_due_cents: 100,
                 total_cents: 100,
             },
@@ -1267,6 +1357,7 @@ mod tests {
             non_production,
             at: at(1),
             entitlement_expires_at: None,
+            install_instance_id: None,
         }
     }
 

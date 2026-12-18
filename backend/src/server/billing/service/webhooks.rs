@@ -286,7 +286,7 @@ impl BillingService {
                             reason_code: meta.scanopy_cancel_reason,
                             stripe_feedback: stripe_feedback.clone(),
                             stripe_reason: stripe_reason.clone(),
-                            comment: comment.clone(),
+                            comment: comment.clone().into(),
                             save_offer_shown: meta
                                 .scanopy_cancel_save_offer_shown
                                 .clone()
@@ -308,7 +308,7 @@ impl BillingService {
                             BillingOperation::CancellationFeedbackProvided {
                                 stripe_feedback,
                                 stripe_reason,
-                                comment,
+                                comment: comment.into(),
                             },
                             authentication,
                         ));
@@ -326,7 +326,7 @@ impl BillingService {
                         BillingOperation::CancellationFeedbackProvided {
                             stripe_feedback,
                             stripe_reason,
-                            comment,
+                            comment: comment.into(),
                         },
                         authentication,
                     ));
@@ -412,8 +412,8 @@ impl BillingService {
         // Detect plan changes — emit PlanChanged so the ledger reflects the
         // new plan as derived state. Skip if plan hasn't changed.
 
-        // Cancel duplicate subscriptions — when Stripe Checkout creates a new subscription
-        // for an existing customer, the old subscription still exists. Clean it up.
+        // Cancel duplicate subscriptions. An accepted quote creates a new subscription
+        // beside a running trial, and the trial must not stay live beside it.
         if let Some(customer_id) = &organization.base.stripe_customer_id {
             let all_subs = ListSubscription::new()
                 .customer(CustomerId::from(customer_id.clone()))
@@ -669,6 +669,19 @@ impl BillingService {
             .get_organization_owners(&organization.id)
             .await?;
 
+        // A Stripe read, so a failure sends the card wording rather than no warning at all.
+        let quote_pending = self
+            .has_open_quote(&organization)
+            .await
+            .inspect_err(|e| {
+                tracing::warn!(
+                    organization_id = %org_id,
+                    error = %e,
+                    "Could not read whether the organization has a quote out"
+                )
+            })
+            .unwrap_or(false);
+
         if let Some(owner) = owners.first() {
             self.event_bus
                 .publish(Event::new(
@@ -676,6 +689,7 @@ impl BillingService {
                         organization_id: org_id,
                     },
                     BillingOperation::TrialWillEnd {
+                        quote_pending,
                         plan,
                         trial_started_at: current
                             .trial_start
@@ -1027,8 +1041,8 @@ impl BillingService {
                     reason_code: None,
                     stripe_feedback,
                     stripe_reason,
-                    internal_reason,
-                    comment: cancel_comment,
+                    internal_reason: internal_reason.into(),
+                    comment: cancel_comment.into(),
                     period_end,
                     was_trialing,
                     mrr_amount_cents,

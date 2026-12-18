@@ -11,6 +11,7 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_standard_plan};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
+use crate::server::servers::service::CheckIn;
 use crate::server::shared::clock;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
@@ -176,8 +177,6 @@ async fn the_cloud_sweep_records_a_license_plan_orgs_billing_issue() {
 
 /// Check `servers` production servers in with the org's key, as each would on Scanopy Cloud.
 async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) {
-    use crate::server::license::instances::service::CheckIn;
-
     let services = &state.services;
     let org = services
         .organization_service
@@ -187,7 +186,7 @@ async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) 
         .unwrap();
     for _ in 0..servers {
         services
-            .license_instance_service
+            .server_service
             .record_check_in(
                 CheckIn {
                     organization_id: org_id,
@@ -197,6 +196,7 @@ async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) 
                     non_production: Some(false),
                     at: clock::now(),
                     entitlement_expires_at: None,
+                    install_instance_id: None,
                 },
                 org.license_instance_limits(),
             )
@@ -220,8 +220,8 @@ async fn owner_key(state: &AppState, org_id: uuid::Uuid) -> String {
         .1
 }
 
-/// A license-plan org on Cloud past its server limit lists the limit, and the sweep reports it
-/// stuck at once. One within its limit lists nothing.
+/// A license-plan org on Cloud past its server limit lists the server past it, and the sweep
+/// reports it a day later. One within its limit lists nothing.
 #[tokio::test]
 async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
     use crate::server::issues::types::{IssueDiscriminants, IssueKey};
@@ -234,21 +234,21 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
     check_in_servers(&state, within.id, 1).await;
 
     let (_, types) = summary_types(addr, &owner_key(&state, over.id).await).await;
-    assert!(
-        types.contains(&"LicenseInstanceLimit".to_string()),
-        "{types:?}"
-    );
+    assert!(types.contains(&"ServerHealth".to_string()), "{types:?}");
     let (_, types) = summary_types(addr, &owner_key(&state, within.id).await).await;
-    assert!(
-        !types.contains(&"LicenseInstanceLimit".to_string()),
-        "{types:?}"
-    );
+    assert!(!types.contains(&"ServerHealth".to_string()), "{types:?}");
 
     // Degraded: the first sweep opens it, and the dispatch pass a day later reports it.
     let services = &state.services;
     let start = clock::now();
-    let limit = IssueKey::Org {
-        issue_type: IssueDiscriminants::LicenseInstanceLimit,
+    let limit = |key: &IssueKey| {
+        matches!(
+            key,
+            IssueKey::Entity {
+                issue_type: IssueDiscriminants::ServerHealth,
+                ..
+            }
+        )
     };
     for (sweep_at, reported) in [(start, false), (start + Duration::hours(25), true)] {
         services.issue_service.sweep_all(sweep_at).await.unwrap();
@@ -266,11 +266,11 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
                 .unwrap();
             let notifications = &org.base.notifications;
             assert_eq!(
-                notifications.issues_open.iter().any(|o| o.key == limit),
+                notifications.issues_open.iter().any(|o| limit(&o.key)),
                 listed
             );
             assert_eq!(
-                notifications.issues_reported.iter().any(|r| r.key == limit),
+                notifications.issues_reported.iter().any(|r| limit(&r.key)),
                 listed && reported
             );
         }
@@ -375,17 +375,43 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
     );
 
     // A server checks in, eight days ago, and has been silent since.
-    let check_in = |at| {
-        services.organization_service.modify(
-            org.id,
-            AuthenticatedEntity::System,
-            UpdateReason::EntityRequested,
-            move |org| {
-                org.record_license_check_in(at, None);
-            },
-        )
+    let instance_id = uuid::Uuid::new_v4();
+    let (org_id, state_ref) = (org.id, &state);
+    let check_in = |at| async move {
+        services
+            .organization_service
+            .modify(
+                org_id,
+                AuthenticatedEntity::System,
+                UpdateReason::EntityRequested,
+                move |org| {
+                    org.record_license_check_in(at, None);
+                },
+            )
+            .await
+            .unwrap();
+        let limits = reload_org(state_ref, org_id)
+            .await
+            .license_instance_limits();
+        services
+            .server_service
+            .record_check_in(
+                CheckIn {
+                    organization_id: org_id,
+                    instance_id: Some(instance_id),
+                    server_version: None,
+                    ip: None,
+                    non_production: Some(false),
+                    at,
+                    entitlement_expires_at: None,
+                    install_instance_id: None,
+                },
+                limits,
+            )
+            .await
+            .unwrap();
     };
-    check_in(clock::now() - Duration::days(8)).await.unwrap();
+    check_in(clock::now() - Duration::days(8)).await;
     services
         .setup_service
         .sweep_all(clock::now())
@@ -397,11 +423,8 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             .has_setup(SetupItemDiscriminants::InstallServer)
     );
     let (_, types) = summary_types(addr, &key).await;
-    assert!(
-        types.contains(&"LicenseServerSilent".to_string()),
-        "{types:?}"
-    );
-    // No instance recorded the entitlement it holds, so the Issue is due on the org's lockout date.
+    assert!(types.contains(&"ServerHealth".to_string()), "{types:?}");
+    // The server recorded no entitlement it holds, so the Issue is due on the org's lockout date.
     let summary: serde_json::Value = crate::server::shared::outbound::local_client()
         .build()
         .unwrap()
@@ -417,7 +440,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         .as_array()
         .unwrap()
         .iter()
-        .find(|o| o["issue_type"] == "LicenseServerSilent")
+        .find(|o| o["issue_type"] == "ServerHealth")
         .and_then(|o| o["deadline"].as_str())
         .and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok())
         .map(|d| d.timestamp());
@@ -445,8 +468,10 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         .run_pass(now + Duration::hours(25))
         .await
         .unwrap();
-    let silent = IssueKey::Org {
-        issue_type: IssueDiscriminants::LicenseServerSilent,
+    let server_id = services.server_service.list(org.id).await.unwrap()[0].id;
+    let silent = IssueKey::Entity {
+        issue_type: IssueDiscriminants::ServerHealth,
+        entity_id: server_id,
     };
     let notifications = reload_org(&state, org.id).await.base.notifications;
     assert!(
@@ -456,12 +481,9 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             .any(|r| r.key == silent)
     );
 
-    check_in(clock::now()).await.unwrap();
+    check_in(clock::now()).await;
     let (_, types) = summary_types(addr, &key).await;
-    assert!(
-        !types.contains(&"LicenseServerSilent".to_string()),
-        "{types:?}"
-    );
+    assert!(!types.contains(&"ServerHealth".to_string()), "{types:?}");
 }
 
 async fn reload_org(

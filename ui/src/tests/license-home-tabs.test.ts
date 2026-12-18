@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	isLicenseTrialPending,
 	licenseHomeTabs,
 	lockedOrgKeepsModal,
 	sidebarEntryOpens,
@@ -18,6 +19,7 @@ function org(overrides: Partial<Organization> = {}): Organization {
 		setup: [],
 		daemon_connected: false,
 		plan_recommendation: {},
+		trial_available: true,
 		plan: { type: 'Free' } as Organization['plan'],
 		plan_status: null,
 		...overrides
@@ -100,5 +102,16 @@ describe('the modals a locked license-plan org keeps open on Scanopy Cloud', () 
 	it('closes the modals of tabs the plan keeps locked', () => {
 		expect(keeps('host-editor')).toBe(false);
 		expect(keeps('site-editor')).toBe(false);
+	});
+});
+
+describe('a license trial still to start', () => {
+	// The server starts a trial only for an org that never trialed and never held a paid plan
+	// (`trial_available`). An org whose cloud plan ended before it moved to a license plan has no
+	// status and no trial end, and was promised a trial the key request then refused.
+	it('is promised only while the server would start one', () => {
+		const standard = { plan: plan('SelfHostedStandard'), plan_status: null };
+		expect(isLicenseTrialPending(org({ ...standard, trial_available: true }), true)).toBe(true);
+		expect(isLicenseTrialPending(org({ ...standard, trial_available: false }), true)).toBe(false);
 	});
 });

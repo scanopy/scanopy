@@ -895,8 +895,12 @@
 				{/if}
 			{/snippet}
 
-			<!-- Content slot -->
-			<div class="modal-content {clipContent ? '' : '!overflow-visible'}" bind:this={content}>
+			<!-- Content slot. ph-sensitive: entity names, addresses and device facts render here, so
+				PostHog autocapture skips the text and replays mask it. -->
+			<div
+				class="modal-content ph-sensitive {clipContent ? '' : '!overflow-visible'}"
+				bind:this={content}
+			>
 				<RegionBoundary region={`modal:${name ?? title}`}>
 					{@render children?.(instanceKey)}
 				</RegionBoundary>

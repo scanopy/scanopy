@@ -1,5 +1,6 @@
 pub mod api_key_common;
 pub mod attribution;
+pub mod build_cache;
 pub mod clock;
 pub mod concepts;
 pub mod entities;
@@ -19,8 +20,8 @@ pub mod relations;
 pub mod services;
 pub mod sse;
 pub mod storage;
+pub mod telemetry;
 pub mod trusted_ca;
 pub mod types;
 pub mod validation;
 pub mod web_assets;
-pub mod windows_service;

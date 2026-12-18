@@ -85,46 +85,53 @@ impl DaemonService {
         api_key: &str,
         path: &str,
     ) -> Result<T> {
+        (|| self.get_from_daemon_once(daemon, api_key, path))
+            .retry(RetryPolicy::Standard.backoff())
+            .when(should_retry_daemon_http_error)
+            .await
+    }
+
+    /// Send one GET request to daemon with auth, with no retry.
+    pub(crate) async fn get_from_daemon_once<T: serde::de::DeserializeOwned>(
+        &self,
+        daemon: &Daemon,
+        api_key: &str,
+        path: &str,
+    ) -> Result<T> {
         let url = format!("{}{}", daemon.base.url, path);
 
         // SSRF guard: in cloud mode, refuse to call a daemon URL that resolves
         // to an internal address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.deployment_type)
+        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+
+        let response = self
+            .client
+            .get(&url)
+            .header("Authorization", format!("Bearer {}", api_key))
+            .send()
             .await?;
 
-        (|| async {
-            let response = self
-                .client
-                .get(&url)
-                .header("Authorization", format!("Bearer {}", api_key))
-                .send()
-                .await?;
-
-            if !response.status().is_success() {
-                return Err(DaemonHttpError {
-                    op: format!("GET {}", path),
-                    status: response.status(),
-                }
-                .into());
+        if !response.status().is_success() {
+            return Err(DaemonHttpError {
+                op: format!("GET {}", path),
+                status: response.status(),
             }
+            .into());
+        }
 
-            let api_response: ApiResponse<T> = read_daemon_response(response).await?;
+        let api_response: ApiResponse<T> = read_daemon_response(response).await?;
 
-            if !api_response.is_success() {
-                anyhow::bail!(
-                    "GET {} failed: {}",
-                    path,
-                    api_response.error().unwrap_or("Unknown error")
-                );
-            }
+        if !api_response.is_success() {
+            anyhow::bail!(
+                "GET {} failed: {}",
+                path,
+                api_response.error().unwrap_or("Unknown error")
+            );
+        }
 
-            api_response
-                .into_data()
-                .ok_or_else(|| anyhow::anyhow!("GET {} response missing data", path))
-        })
-        .retry(RetryPolicy::Standard.backoff())
-        .when(should_retry_daemon_http_error)
-        .await
+        api_response
+            .into_data()
+            .ok_or_else(|| anyhow::anyhow!("GET {} response missing data", path))
     }
 
     /// Send POST request to daemon with optional auth, retrying per `policy`.
@@ -155,8 +162,7 @@ impl DaemonService {
         // SSRF guard: in cloud mode, refuse to POST (including credential-bearing
         // discovery payloads) to a daemon URL that resolves to an internal
         // address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.deployment_type)
-            .await?;
+        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
         (|| async {
             let mut request = self.client.post(&url).json(&body_json);

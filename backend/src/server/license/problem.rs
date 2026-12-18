@@ -1,34 +1,28 @@
-use std::error::Error as StdError;
-
 use reqwest::StatusCode;
-use rustls::CertificateError;
 use serde::{Deserialize, Serialize};
 
-use crate::server::shared::trusted_ca::certificate_error;
+use crate::installer::network::NetworkProblem;
 use crate::server::shared::types::error_codes::ErrorCode;
 
 /// Why this server has no working entitlement, as the public config endpoint
 /// reports it. `/api/config` needs no login, so it carries this type alone:
 /// addresses, URLs and raw error text stay in the server log.
+///
+/// Untagged, so it serializes as one flat snake_case value (`"dns"`, `"key_regenerated"`), the
+/// same values the UI has always read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(untagged)]
+pub enum LicenseProblem {
+    /// The check-in never got an answer from the license server it could use.
+    Network(NetworkProblem),
+    /// The license server, or this server, refused the key.
+    Refusal(LicenseRefusal),
+}
+
+/// A refusal of the license key itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum LicenseProblem {
-    /// The license server's hostname did not resolve.
-    Dns,
-    /// The connection failed: a firewall, a route, or a refused port.
-    Connect,
-    /// The check-in got no answer in time.
-    Timeout,
-    /// The TLS certificate presented is not trusted, usually TLS interception.
-    UntrustedCertificate,
-    /// The TLS certificate is outside its validity dates, usually a wrong clock.
-    CertificateDates,
-    /// A proxy or firewall answered instead of the license server.
-    Proxy,
-    /// The license server answered with an error of its own.
-    ServerError,
-    /// The license server asked this server to slow down.
-    RateLimited,
+pub enum LicenseRefusal {
     /// The configured key does not decode or verify.
     KeyMalformed,
     /// The key was rotated or changed type, so this copy is retired.
@@ -43,32 +37,22 @@ pub enum LicenseProblem {
     KeyRefused,
 }
 
-impl LicenseProblem {
+impl From<NetworkProblem> for LicenseProblem {
+    fn from(problem: NetworkProblem) -> Self {
+        Self::Network(problem)
+    }
+}
+
+impl From<LicenseRefusal> for LicenseProblem {
+    fn from(refusal: LicenseRefusal) -> Self {
+        Self::Refusal(refusal)
+    }
+}
+
+impl LicenseRefusal {
     /// Cause and next step for the server log.
     pub fn log_message(self) -> &'static str {
         match self {
-            Self::Dns => {
-                "the license server's hostname did not resolve. Check this server's DNS settings"
-            }
-            Self::Connect => {
-                "could not connect to the license server. Allow outbound HTTPS to it, or set HTTPS_PROXY if this network requires a proxy"
-            }
-            Self::Timeout => {
-                "the license server did not answer in time. Allow outbound HTTPS to it, or set HTTPS_PROXY if this network requires a proxy"
-            }
-            Self::UntrustedCertificate => {
-                "the certificate presented is not trusted. If this network intercepts TLS, set SCANOPY_TRUSTED_CA_BUNDLE to your CA bundle"
-            }
-            Self::CertificateDates => {
-                "the certificate presented is outside its validity dates. Check this server's clock"
-            }
-            Self::Proxy => {
-                "a proxy or firewall answered instead of the license server. Allow this server through to the license server"
-            }
-            Self::ServerError => "the license server returned an error. This server keeps retrying",
-            Self::RateLimited => {
-                "the license server is rate limiting this address. This server keeps retrying"
-            }
             Self::KeyMalformed => {
                 "the license key is incomplete or altered. Copy it again from Settings > License in Scanopy Cloud"
             }
@@ -87,41 +71,6 @@ impl LicenseProblem {
             Self::KeyRefused => {
                 "the license server refused this key. Copy it again from Settings > License in Scanopy Cloud"
             }
-        }
-    }
-
-    /// Classify a request that got no HTTP response.
-    pub fn from_transport(err: &reqwest::Error) -> Self {
-        match certificate_error(err) {
-            Some(
-                CertificateError::Expired
-                | CertificateError::ExpiredContext { .. }
-                | CertificateError::NotValidYet
-                | CertificateError::NotValidYetContext { .. },
-            ) => return Self::CertificateDates,
-            Some(_) => return Self::UntrustedCertificate,
-            None => {}
-        }
-        if err.is_timeout() {
-            return Self::Timeout;
-        }
-        // hyper reports these as plain messages with no typed error to match.
-        let chain = error_chain(err);
-        if chain.contains("tunnel") || chain.contains("proxy") {
-            Self::Proxy
-        } else if chain.contains("dns error") {
-            Self::Dns
-        } else {
-            Self::Connect
-        }
-    }
-
-    /// Classify a response other than a success or a refusal of the key.
-    pub fn from_status(status: StatusCode) -> Self {
-        match status {
-            StatusCode::TOO_MANY_REQUESTS => Self::RateLimited,
-            StatusCode::UNAUTHORIZED | StatusCode::PROXY_AUTHENTICATION_REQUIRED => Self::Proxy,
-            _ => Self::ServerError,
         }
     }
 
@@ -150,14 +99,22 @@ impl LicenseProblem {
     }
 }
 
-/// `err` and its sources as one string. reqwest's own `Display` stops at
-/// "error sending request", which hides what actually failed.
-pub fn error_chain(err: &(dyn StdError + 'static)) -> String {
-    let mut parts = vec![err.to_string()];
-    let mut current = err.source();
-    while let Some(e) = current {
-        parts.push(e.to_string());
-        current = e.source();
+impl LicenseProblem {
+    /// Cause and next step for the server log.
+    pub fn log_message(self) -> String {
+        match self {
+            Self::Network(problem) => problem.cause("the license server", "this server"),
+            Self::Refusal(refusal) => refusal.log_message().to_string(),
+        }
     }
-    parts.join(": ")
+
+    /// Classify a request that got no HTTP response.
+    pub fn from_transport(err: &reqwest::Error) -> Self {
+        NetworkProblem::from_transport(err).into()
+    }
+
+    /// Classify a response other than a success or a refusal of the key.
+    pub fn from_status(status: StatusCode) -> Self {
+        NetworkProblem::from_status(status).into()
+    }
 }

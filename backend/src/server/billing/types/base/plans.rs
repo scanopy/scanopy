@@ -4,11 +4,12 @@ use crate::server::auth::middleware::billing::LicenseHomeTab;
 use crate::server::billing::plans::{
     SELF_HOSTED_NON_PRODUCTION_INSTANCES, SELF_HOSTED_PRODUCTION_INSTANCES,
 };
-use crate::server::license::instances::InstanceLimits;
 use crate::server::license::types::LicensePlan;
+use crate::server::servers::r#impl::slots::InstanceLimits;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -133,7 +134,19 @@ impl BillingPlan {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Default, Hash, ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    Hash,
+    ToSchema,
+)]
 pub struct PlanConfig {
     /// Fixed charge per billing period, in cents.
     pub base_cents: i64,
@@ -193,7 +206,18 @@ pub enum PurchaseFlow {
 }
 
 #[derive(
-    Debug, Clone, Serialize, Deserialize, Display, Default, Copy, PartialEq, Eq, Hash, ToSchema,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    Display,
+    Default,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    ToSchema,
 )]
 pub enum BillingRate {
     #[default]
@@ -363,6 +387,12 @@ impl BillingPlan {
                 | BillingPlan::SelfHostedStandard(_)
                 | BillingPlan::SelfHostedPlus(_)
         )
+    }
+
+    /// Whether a trial of this plan needs a payment method on file. A cloud trial converts on
+    /// the card when it ends; a license trial starts at the first key and needs none.
+    pub fn trial_needs_payment_method(&self) -> bool {
+        self.license_plan().is_none()
     }
 
     /// The tier named in license keys minted for this plan. `Some` exactly for

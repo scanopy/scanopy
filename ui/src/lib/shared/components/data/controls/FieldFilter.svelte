@@ -92,7 +92,8 @@
 	</div>
 {/snippet}
 
-<div class="flex min-h-0 flex-col gap-2">
+<!-- ph-sensitive: lists the values entities hold (models, vendors, locations). -->
+<div class="ph-sensitive flex min-h-0 flex-col gap-2">
 	<div class="text-sm font-medium text-secondary">{field.label}</div>
 
 	{#if showStale}

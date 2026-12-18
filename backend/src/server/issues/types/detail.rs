@@ -21,10 +21,7 @@ pub enum IssueDetail {
     LicenseRanOut,
     LicenseRunsOut,
     LicenseInstanceCounts,
-    ServerLastCheckIn,
-    ServerLastCheckInIp,
-    ServerLastCheckInVersion,
-    ServerLastCheckInVersionIp,
+    ServerTurnsReadOnly,
     AirGappedKeyEnds,
     UpgradeAvailableVersions,
     EmailError,
@@ -71,18 +68,7 @@ impl TypeMetadataProvider for IssueDetail {
             Self::LicenseInstanceCounts => {
                 "The key is active on {active} servers, and the plan covers {limit}."
             }
-            Self::ServerLastCheckIn => {
-                "The last check-in was on {date}. The server turns read-only on {lockout}."
-            }
-            Self::ServerLastCheckInIp => {
-                "The last check-in was on {date} from a server at {ip}. The server turns read-only on {lockout}."
-            }
-            Self::ServerLastCheckInVersion => {
-                "The last check-in was on {date} from a server running v{version}. The server turns read-only on {lockout}."
-            }
-            Self::ServerLastCheckInVersionIp => {
-                "The last check-in was on {date} from a server running v{version} at {ip}. The server turns read-only on {lockout}."
-            }
+            Self::ServerTurnsReadOnly => "The server turns read-only on {lockout}.",
             Self::AirGappedKeyEnds => "The paid period ends on {date}.",
             Self::UpgradeAvailableVersions => {
                 "Scanopy v{latest} is out. This server runs v{current}."
@@ -199,6 +185,7 @@ impl Issue {
         const UNCOVERED: DiscoveryWarningCode = DiscoveryWarningCode::IntegrationWithoutCredential;
         match self {
             Self::DaemonHealth { health, .. } => Some(health),
+            Self::ServerHealth { health, .. } => Some(health),
             Self::FailedScans { reason, .. } => Some(reason),
             Self::RunWarnings { code, .. } => Some(code),
             Self::UncoveredIntegration { .. } => Some(&UNCOVERED),
@@ -319,7 +306,8 @@ impl Issue {
                 D::UnconfirmedSubnetCount,
                 vec![("count", IssueParam::Count(*count))],
             )],
-            Self::TrialEndingWithoutPayment { trial_end } => vec![
+            Self::TrialEndingWithoutPayment { trial_end }
+            | Self::TrialEndingWithQuote { trial_end } => vec![
                 P::Main,
                 part(D::TrialEndsOn, vec![("date", date(trial_end))]),
             ],
@@ -353,29 +341,13 @@ impl Issue {
                     ],
                 ),
             ],
-            Self::LicenseServerSilent {
-                last_check_in_at,
-                server_version,
-                last_seen_ip,
-                lockout_at,
-            } => {
-                let mut params = vec![("date", date(last_check_in_at))];
-                if let Some(version) = server_version {
-                    params.push(("version", text(version.to_string())));
-                }
-                if let Some(ip) = last_seen_ip {
-                    params.push(("ip", text(ip.to_string())));
-                }
-                params.push(("lockout", date(lockout_at)));
-                let detail = match (server_version, last_seen_ip) {
-                    (Some(_), Some(_)) => D::ServerLastCheckInVersionIp,
-                    (Some(_), None) => D::ServerLastCheckInVersion,
-                    (None, Some(_)) => D::ServerLastCheckInIp,
-                    (None, None) => D::ServerLastCheckIn,
-                };
-                vec![P::Main, part(detail, params)]
-            }
-            Self::AirGappedKeyExpiring { valid_through } => vec![
+            Self::ServerHealth { lockout_at, .. } => std::iter::once(P::Main)
+                .chain(
+                    lockout_at.map(|at| part(D::ServerTurnsReadOnly, vec![("lockout", date(&at))])),
+                )
+                .collect(),
+            Self::AirGappedKeyExpiring { valid_through }
+            | Self::AirGappedRenewalInvoice { valid_through } => vec![
                 P::Main,
                 part(D::AirGappedKeyEnds, vec![("date", date(valid_through))]),
             ],

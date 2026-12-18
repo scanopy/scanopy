@@ -1,3 +1,4 @@
+use crate::installer::report::InstallOutcome;
 use crate::server::issues::types::{
     IssueAction, IssueFix, IssueOverrides, IssuePriority, docs as fix_docs,
 };
@@ -429,7 +430,7 @@ impl DiscoveryUpdatePayload {
                 session_id: self.session_id,
                 daemon_id: self.daemon_id,
                 discovery_type: self.discovery_type.clone(),
-                error_reason: self.error.clone(),
+                error_reason: self.error.clone().into(),
                 reason: self.reason,
                 last_update_at: self.last_update_at,
                 previous_phase: None,
@@ -539,6 +540,16 @@ pub struct DaemonStartupRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub os: Option<DaemonOs>,
+}
+
+/// What a daemon's first connection would meet, checked by its installer before it installs
+/// anything and watched after it starts the daemon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct DaemonInstallCheck {
+    /// Why the server would refuse this daemon, or none.
+    pub refusal: Option<crate::installer::report::InstallFailure>,
+    /// Whether the daemon has connected.
+    pub connected: bool,
 }
 
 /// Server capabilities returned on startup/registration
@@ -698,7 +709,9 @@ pub enum DaemonHealth {
     Unsupported,
     Unreachable,
     NotCheckingIn,
+    InstallFailed,
     Standby,
+    Installing,
     AwaitingConnection,
     Deprecated,
     Outdated,
@@ -730,12 +743,16 @@ impl DaemonHealth {
     /// The connection or check-in state `daemon` is in, if any: the states that outrank its
     /// version's.
     ///
-    /// A daemon that has never connected is AwaitingConnection even when the poll loop marked it
-    /// unreachable: a provisioned ServerPoll daemon fails its first polls while it is still being
-    /// installed, and that is setup in progress, not a lost connection.
+    /// A daemon that has never connected takes its state from its install report, even when the
+    /// poll loop marked it unreachable: a provisioned ServerPoll daemon fails its first polls while
+    /// it is still being installed, and that is setup in progress, not a lost connection.
     fn connection_state(daemon: &DaemonBase) -> Option<Self> {
         if daemon.last_seen.is_none() {
-            return Some(Self::AwaitingConnection);
+            return Some(match daemon.install_report.as_ref().map(|r| &r.outcome) {
+                Some(InstallOutcome::Failed(_)) => Self::InstallFailed,
+                Some(InstallOutcome::Running | InstallOutcome::Reached) => Self::Installing,
+                None => Self::AwaitingConnection,
+            });
         }
         if daemon.is_unreachable {
             return Some(Self::Unreachable);
@@ -753,11 +770,78 @@ impl DaemonHealth {
         None
     }
 
+    /// The daemon has never connected: its install hasn't run, is under way, or failed.
+    /// No wildcard: a new status has to say whether it is one of these, since the InstallDaemon
+    /// step owns these states for the org's first daemon.
+    pub fn is_unconnected(self) -> bool {
+        match self {
+            Self::InstallFailed | Self::Installing | Self::AwaitingConnection => true,
+            Self::Unsupported
+            | Self::Unreachable
+            | Self::NotCheckingIn
+            | Self::Standby
+            | Self::Deprecated
+            | Self::Outdated
+            | Self::Unknown
+            | Self::Healthy => false,
+        }
+    }
+
+    /// The daemon has connected before and stopped checking in: a DaemonPoll daemon past
+    /// [`CHECK_IN_GRACE`], or a ServerPoll daemon the server can't reach. It can't end a
+    /// discovery session itself, so deleting it ends them. No wildcard, as for `is_unconnected`.
+    pub fn has_stopped_checking_in(self) -> bool {
+        match self {
+            Self::Unreachable | Self::NotCheckingIn => true,
+            Self::Unsupported
+            | Self::InstallFailed
+            | Self::Installing
+            | Self::AwaitingConnection
+            | Self::Standby
+            | Self::Deprecated
+            | Self::Outdated
+            | Self::Unknown
+            | Self::Healthy => false,
+        }
+    }
+
+    /// The status of a daemon that does no work for its org, if `daemon` is one: it never
+    /// connected, or it stopped checking in. A Free org's refused wizard offers these for
+    /// deletion, since one of them can hold the org's only daemon slot.
+    pub fn inactive(daemon: &DaemonBase) -> Option<Self> {
+        Self::connection_state(daemon).filter(|s| s.is_unconnected() || s.has_stopped_checking_in())
+    }
+
+    /// The daemon the InstallDaemon step names, from the org's daemons as `(id, status)`, oldest
+    /// first: the oldest that has never connected, while no daemon in the org has connected.
+    /// `None` once any has, or once the step is recorded done (`step_done`), whose row no longer
+    /// shows a daemon. The step shows that daemon's state, so it raises no DaemonHealth Issue.
+    pub fn pending_first_daemon(
+        step_done: bool,
+        daemons: impl IntoIterator<Item = (Uuid, DaemonHealth)>,
+    ) -> Option<Uuid> {
+        if step_done {
+            return None;
+        }
+        let mut pending = None;
+        for (id, health) in daemons {
+            if !health.is_unconnected() {
+                return None;
+            }
+            pending.get_or_insert(id);
+        }
+        pending
+    }
+
     /// The server has no working connection to the daemon: it lost it, or never had one.
     pub fn is_disconnected(self) -> bool {
         matches!(
             self,
-            Self::Unreachable | Self::NotCheckingIn | Self::AwaitingConnection
+            Self::Unreachable
+                | Self::NotCheckingIn
+                | Self::InstallFailed
+                | Self::Installing
+                | Self::AwaitingConnection
         )
     }
 }
@@ -771,8 +855,10 @@ impl IssueOverrides for DaemonHealth {
 
     fn issue_priority(&self) -> Option<IssuePriority> {
         Some(match self {
-            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Critical,
-            Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
+                IssuePriority::Critical
+            }
+            Self::Installing | Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
             Self::Deprecated => IssuePriority::Deadline,
             Self::Outdated | Self::Unknown => IssuePriority::Improvement,
             Self::Healthy => return None,
@@ -785,6 +871,8 @@ impl IssueOverrides for DaemonHealth {
             Self::Unreachable => "Daemon unreachable",
             Self::NotCheckingIn => "Daemon stopped checking in",
             Self::Standby => "Daemon on standby",
+            Self::InstallFailed => "Daemon install failed",
+            Self::Installing => "Daemon install hasn't finished",
             Self::AwaitingConnection => "Daemon hasn't connected yet",
             Self::Deprecated => "Upgrade the daemon before its sunset date",
             Self::Outdated => "Daemon upgrade available",
@@ -799,6 +887,8 @@ impl IssueOverrides for DaemonHealth {
             Self::AwaitingConnection => {
                 IssueFix::with_docs(A::TroubleshootConnection, fix_docs::SECURITY_SOFTWARE)
             }
+            // The troubleshooting view shows the install's stages and, for a failure, its cause.
+            Self::InstallFailed | Self::Installing => IssueFix::new(A::TroubleshootConnection),
             Self::Unreachable | Self::NotCheckingIn => {
                 IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
             }
@@ -823,9 +913,11 @@ impl HasId for DaemonHealth {
 impl EntityMetadataProvider for DaemonHealth {
     fn color(&self) -> Color {
         match self {
-            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => Color::Red,
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
+                Color::Red
+            }
             Self::Standby => Color::Purple,
-            Self::AwaitingConnection => Color::Blue,
+            Self::Installing | Self::AwaitingConnection => Color::Blue,
             Self::Deprecated => Color::Orange,
             Self::Outdated => Color::Yellow,
             Self::Unknown => Color::Gray,
@@ -838,7 +930,9 @@ impl EntityMetadataProvider for DaemonHealth {
             Self::Unsupported => Icon::Ban,
             Self::Unreachable => Icon::WifiOff,
             Self::NotCheckingIn => Icon::Unplug,
+            Self::InstallFailed => Icon::CircleX,
             Self::Standby => Icon::Moon,
+            Self::Installing => Icon::LoaderCircle,
             Self::AwaitingConnection => Icon::Hourglass,
             Self::Deprecated => Icon::TriangleAlert,
             Self::Outdated => Icon::CircleArrowUp,
@@ -854,7 +948,9 @@ impl TypeMetadataProvider for DaemonHealth {
             Self::Unsupported => "Unsupported",
             Self::Unreachable => "Unreachable",
             Self::NotCheckingIn => "Not checking in",
+            Self::InstallFailed => "Install failed",
             Self::Standby => "Standby",
+            Self::Installing => "Installing",
             Self::AwaitingConnection => "Awaiting connection",
             Self::Deprecated => "Deprecated",
             Self::Outdated => "Outdated",
@@ -876,6 +972,12 @@ impl TypeMetadataProvider for DaemonHealth {
             }
             Self::Standby => {
                 "The daemon has run no discovery in 30 days, so the server sends it no work."
+            }
+            Self::InstallFailed => {
+                "The daemon's install reported a failed step, and the daemon hasn't connected."
+            }
+            Self::Installing => {
+                "The daemon's install is under way, and the daemon hasn't connected yet."
             }
             Self::AwaitingConnection => "The daemon has not connected to the server yet.",
             Self::Deprecated => "The server rejects this daemon version after its sunset date.",
@@ -974,16 +1076,19 @@ pub struct ProvisionEligibility {
     /// The organization already has a daemon and is on Free, which runs one, so a new daemon
     /// is refused until it chooses a plan.
     pub plan_required: bool,
-    /// The daemons on the caller's sites that have never connected. Filled only while a new
-    /// daemon is refused: deleting the one holding the org's only slot lets a new one be set up.
-    pub unconnected_daemons: Vec<UnconnectedDaemon>,
+    /// The daemons on the caller's sites that never connected or stopped checking in. Filled only
+    /// while a new daemon is refused: deleting the one holding the org's only slot lets a new one
+    /// be set up.
+    pub inactive_daemons: Vec<InactiveDaemon>,
 }
 
-/// A daemon that has never checked in, as the create wizard lists it.
+/// A daemon that never connected or stopped checking in, as the create wizard lists it.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct UnconnectedDaemon {
+pub struct InactiveDaemon {
     /// The daemon's id.
     pub id: Uuid,
+    /// Why it does no work: never connected (and how far its install got), or stopped checking in.
+    pub health: DaemonHealth,
     /// The daemon's name, as set when it was created.
     pub name: String,
     /// The site the daemon was created on.
@@ -1003,6 +1108,90 @@ pub struct TestReachabilityResponse {
     /// Health check result (only present when check_health was true)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<bool>,
+    /// Why the server couldn't reach the daemon, when it couldn't, or its health check failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<DaemonReachProblem>,
+}
+
+/// Why the server couldn't reach a daemon's URL. A ServerPoll install's reports travel over the
+/// daemon's port, so when the server can't reach it, this is what the setup wizard shows.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum DaemonReachProblem {
+    /// The daemon's hostname didn't resolve on the server.
+    Dns,
+    /// The host answered, and nothing listens on the port.
+    Refused,
+    /// No answer: something between the server and the host drops the traffic.
+    TimedOut,
+    /// The address isn't on any network the server reaches.
+    AddressUnavailable,
+    /// The port answers, but not with a Scanopy daemon's health check.
+    NotScanopy,
+    /// Any other connection failure.
+    Other,
+}
+
+impl HasId for DaemonReachProblem {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for DaemonReachProblem {
+    fn color(&self) -> Color {
+        Color::Red
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::WifiOff
+    }
+}
+
+impl TypeMetadataProvider for DaemonReachProblem {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Dns => "The daemon's hostname didn't resolve",
+            Self::Refused => "Nothing is listening on the daemon's port",
+            Self::TimedOut => "The daemon's port didn't answer",
+            Self::AddressUnavailable => "The daemon's address isn't reachable",
+            Self::NotScanopy => "Something else answers on the daemon's port",
+            Self::Other => "The server couldn't connect to the daemon",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Dns => {
+                "The server couldn't resolve the hostname in the daemon URL. Use the host's IP address, or a name the server's DNS resolves."
+            }
+            Self::Refused => {
+                "The host answered, but no daemon listens on that port yet. Wait for the install to finish, and check the port in the install command matches the daemon URL."
+            }
+            Self::TimedOut => {
+                "A firewall between the server and the host drops the traffic. Allow the server's address through to the daemon's port on the host."
+            }
+            Self::AddressUnavailable => {
+                "The server has no route to that address. Check the daemon URL, and that the server can reach the host's network."
+            }
+            Self::NotScanopy => {
+                "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
+            }
+            Self::Other => "Check the daemon URL, and that the host is running.",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1271,6 +1460,7 @@ mod scanned_payload_tests {
 #[cfg(test)]
 mod health_tests {
     use super::*;
+    use crate::installer::report::{InstallFailure, InstallReport, InstallStage};
     use crate::server::daemons::r#impl::version::DaemonVersionPolicy;
 
     /// A rejected version is the actionable cause, so it outranks the unreachability it causes;
@@ -1313,9 +1503,18 @@ mod health_tests {
         let now = crate::server::shared::clock::now();
         for version in VersionHealthStatus::iter() {
             status.status = version;
-            for (is_unreachable, standby, connected, silent) in
-                itertools::iproduct!([false, true], [false, true], [false, true], [false, true])
-            {
+            let reports = [
+                None,
+                Some(InstallReport::reached(InstallStage::Download)),
+                Some(InstallReport::failed(InstallFailure::WriteFailed)),
+            ];
+            for (is_unreachable, standby, connected, silent, install_report) in itertools::iproduct!(
+                [false, true],
+                [false, true],
+                [false, true],
+                [false, true],
+                reports
+            ) {
                 let seen = if silent {
                     now - CHECK_IN_GRACE * 2
                 } else {
@@ -1325,6 +1524,7 @@ mod health_tests {
                     is_unreachable,
                     standby,
                     last_seen: connected.then_some(seen),
+                    install_report,
                     ..Default::default()
                 };
                 let health = DaemonHealth::of(&base, &status, false);
@@ -1342,6 +1542,29 @@ mod health_tests {
             }
         }
         assert_eq!(reached.len(), DaemonHealth::iter().count());
+    }
+
+    /// A daemon that never connected reads its install report: a failed step is Critical, a step
+    /// under way is Installing, and no report is AwaitingConnection.
+    #[test]
+    fn a_never_connected_daemon_takes_its_state_from_its_install_report() {
+        let status = DaemonVersionPolicy::default()
+            .evaluate(Some(&env!("CARGO_PKG_VERSION").parse().unwrap()));
+        let health = |install_report| {
+            let base = DaemonBase {
+                install_report,
+                ..Default::default()
+            };
+            DaemonHealth::of(&base, &status, false)
+        };
+        let failed = health(Some(InstallReport::failed(InstallFailure::WriteFailed)));
+        assert_eq!(failed, DaemonHealth::InstallFailed);
+        assert_eq!(failed.issue_priority(), Some(IssuePriority::Critical));
+        assert_eq!(
+            health(Some(InstallReport::reached(InstallStage::Download))),
+            DaemonHealth::Installing
+        );
+        assert_eq!(health(None), DaemonHealth::AwaitingConnection);
     }
 
     /// A provisioned ServerPoll daemon that fails its first polls is still being installed: it

@@ -121,7 +121,17 @@ impl AttributeMethod {
 /// that do carry a [`ClientProbe`] keep it under their own name, `{"Probe":"Snmp"}`, which tells them
 /// apart from each other and from every bare name.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, EnumDiscriminants, ToSchema,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Default,
+    Serialize,
+    EnumDiscriminants,
+    ToSchema,
 )]
 #[strum_discriminants(derive(Hash, EnumIter, EnumString, IntoStaticStr, VariantNames))]
 pub enum AttributeSource {

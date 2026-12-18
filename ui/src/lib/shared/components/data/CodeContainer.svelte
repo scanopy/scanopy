@@ -2,13 +2,7 @@
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { Braces, X } from '@lucide/svelte';
-	import Prism from '@magidoc/plugin-svelte-prismjs';
-	import 'prismjs/components/prism-yaml';
-	import 'prismjs/components/prism-json';
-	import 'prismjs/components/prism-bash';
-	import '#lib/shared/utils/prism-bash-heredoc.ts';
-	import 'prismjs/components/prism-powershell';
-	import 'prismjs/themes/prism-twilight.css';
+	import Prism from './Prism.svelte';
 	import {
 		common_collapse,
 		common_copied,
@@ -50,8 +44,14 @@
 		window.location.hostname === 'localhost' ||
 		window.location.hostname === '127.0.0.1';
 
+	// A dev build allows selection on any address, such as the dev server on the LAN address that test
+	// machines reach.
 	let shouldPreventSelect = $derived(
-		preventSelect && !isLocalhost && configQuery.data && isCloud(configQuery.data)
+		preventSelect &&
+			!import.meta.env.DEV &&
+			!isLocalhost &&
+			configQuery.data &&
+			isCloud(configQuery.data)
 	);
 
 	async function copyJson() {
@@ -99,7 +99,7 @@
 	{#if expanded}
 		<div translate="no" class="code-wrapper {maxHeight ? maxHeight + ' overflow-y-auto' : ''}">
 			<div class="min-w-0 flex-1 {shouldPreventSelect ? 'prevent-select' : ''}">
-				<Prism {language} showCopyButton={false} source={code} {showLineNumbers} />
+				<Prism {language} source={code} {showLineNumbers} />
 			</div>
 			{#if isSecureContext && !hideCopyButton}
 				<div class="copy-column">

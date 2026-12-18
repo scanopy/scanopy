@@ -18,6 +18,7 @@ use crate::server::{
     auth::middleware::auth::{ActorProperties, AuthenticatedEntity},
     daemons::r#impl::version::own_version,
     discovery::r#impl::types::DiscoveryType,
+    shared::telemetry::{TelemetrySafe, Withheld},
     shared::{
         entities::{Entity, EntityDiscriminants},
         events::{
@@ -84,17 +85,16 @@ pub trait Operation:
         Attribution::Actor
     }
 
-    /// The event-specific payload a consumer outside the server receives, under `metadata`.
-    /// Defaults to the operation itself. Operations whose identity lives on the scope override
-    /// it to pick the scope fields that are safe to send: a scope can carry the whole entity, a
-    /// client address or a device's diagnostic.
+    /// The event-specific payload a consumer outside the server receives, under `metadata`. It
+    /// must be [`TelemetrySafe`]: text from a device, a user or an error has to be wrapped
+    /// before it can be sent (see `server::shared::telemetry`). Operations whose identity lives on
+    /// the scope pick the scope fields to send: a scope can carry the whole entity, a client
+    /// address or a device's diagnostic.
     fn metadata<'a>(
         &'a self,
-        _scope: &'a Self::Scope,
-        _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
-        self
-    }
+        scope: &'a Self::Scope,
+        flags: &'a Self::Flags,
+    ) -> impl TelemetrySafe + Send + 'a;
 
     /// Color for the label in the log line. Defaults to `Neutral`; operation
     /// types with create/update/delete semantics override this (see
@@ -273,8 +273,9 @@ pub struct DiscoveryScope {
     pub session_id: Uuid,
     pub daemon_id: Uuid,
     pub discovery_type: DiscoveryType,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error_reason: Option<String>,
+    /// The failure text. Withheld from telemetry, which receives `has_error_reason`.
+    #[serde(default)]
+    pub error_reason: Withheld<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<DiscoveryTerminalReason>,
     /// When the server last heard about the run, set at terminal: for a stall, how long it was
@@ -375,7 +376,7 @@ impl<Op: Operation> Event<Op> {
     pub fn properties(
         &self,
         site_organization_id: Option<Uuid>,
-    ) -> EventProperties<impl Serialize + Send + '_> {
+    ) -> EventProperties<impl TelemetrySafe + Send + '_> {
         let mut actor = ActorProperties::from(&self.authentication);
         let scope_organization_id = match self.scope.organization() {
             Some(ScopeOrganization::Org(id)) => Some(id),
@@ -395,7 +396,7 @@ impl<Op: Operation> Event<Op> {
 
 /// See [`Event::properties`]. `metadata` holds every event-specific field, so the top level
 /// is the same for every event.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 pub struct EventProperties<M> {
     #[serde(flatten)]
     pub actor: ActorProperties,

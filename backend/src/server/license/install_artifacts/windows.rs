@@ -4,9 +4,7 @@
 //! EnterpriseDB installer, the build postgresql.org links for Windows.
 
 use super::*;
-use crate::server::daemons::r#impl::install_artifacts::{
-    DaemonBundleFile, daemon_bundle_download_powershell,
-};
+use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use crate::server::launch::SERVICE_ID;
 
 /// The server release asset, under the name the install commands run it as.
@@ -15,6 +13,11 @@ const SERVER_EXE_SCARF_URL: &str =
     "https://get.scanopy.net/latest/scanopy-server-windows-amd64.exe";
 const SERVER_EXE_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-windows-amd64.exe";
+/// The `scanopy` CLI, which an air-gapped server installs with from its copied folder.
+pub(super) const CLI_EXE: &str = "scanopy.exe";
+const CLI_EXE_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-windows-amd64.exe";
+const CLI_EXE_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-windows-amd64.exe";
 /// The EnterpriseDB PostgreSQL 17 installer. EnterpriseDB publishes no `latest` link, so the
 /// version is pinned: bump it to the newest 17.x when a release goes out.
 pub(super) const POSTGRES_INSTALLER_URL: &str =
@@ -58,7 +61,7 @@ foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127
 /// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
 /// and the service registration all fail partway, so stop before anything runs and say why.
 const REQUIRE_ADMIN: &str = r#"# Check this PowerShell was opened with Run as administrator
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again."; return }"#;
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
 
 /// A 48-character hex secret from the system's cryptographic random source.
 const NEW_SECRET: &str = r#"function New-Secret { $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') }) }"#;
@@ -82,8 +85,8 @@ fn local_database(files: Files) -> String {
         Files::Copied => String::new(),
     };
     format!(
-        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a
-# generated password. A later run keeps the password the first one wrote.
+        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a generated password
+## A later run keeps the password the first one wrote.
 {NEW_SECRET}
 $DbPassword = $null
 $Written = if (Test-Path "{WINDOWS_ENV_FILE}") {{ Select-String -Path "{WINDOWS_ENV_FILE}" -Pattern '^SCANOPY_DATABASE_URL=postgresql://scanopy:([0-9a-f]+)@' }}
@@ -91,22 +94,28 @@ if ($Written) {{ $DbPassword = $Written.Matches[0].Groups[1].Value }}
 if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
   $DbPassword = New-Secret
   $Superuser = New-Secret
-  $Setup = Start-Process -FilePath .\{POSTGRES_INSTALLER} -ArgumentList '--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --superpassword', $Superuser -Wait -PassThru
-  if ($Setup.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Setup.ExitCode)" }}
+  $Setup = New-Object System.Diagnostics.ProcessStartInfo
+  $Setup.FileName = (Resolve-Path .\{POSTGRES_INSTALLER}).Path
+  $Setup.Arguments = "--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --superpassword $Superuser"
+  $Setup.UseShellExecute = $false
+  ## Over OpenSSH a workgroup machine's USERDOMAIN is WORKGROUP, which the installer can't resolve to an account, so it fails writing its temp files
+  if (-not (Get-CimInstance Win32_ComputerSystem).PartOfDomain) {{ $Setup.EnvironmentVariables['USERDOMAIN'] = $env:COMPUTERNAME }}
+  $Installer = [System.Diagnostics.Process]::Start($Setup)
+  $Installer.WaitForExit()
+  if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
   & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword'" -c "CREATE DATABASE scanopy OWNER scanopy"
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
 }} elseif (-not $DbPassword) {{
-  Write-Host "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
-  return
+  throw "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
 }}"#
     )
 }
 
 /// Writes the env file, installs the server as a service that starts at boot (after PostgreSQL,
-/// when it is local), opens its port, installs the integrated daemon when chosen, and waits for
-/// the server.
+/// when it is local), opens its port, waits for the server, and then installs the integrated
+/// daemon when chosen, so the daemon finds the server running.
 fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
     let depends_on = if local_db {
         format!(" --depends-on {POSTGRES_SERVICE}")
@@ -138,8 +147,8 @@ if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators fail
 .\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # Let other machines reach the server on port {SERVER_PORT}
-if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}{daemon_step}
-{WAIT_AND_VERIFY}"#
+if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
+{WAIT_AND_VERIFY}{daemon_step}"#
     )
 }
 
@@ -166,7 +175,8 @@ pub(super) fn windows_install(
     };
     format!(
         r#"{REQUIRE_ADMIN}
-# Download the server into a scanopy folder under TEMP. An administrator PowerShell starts in System32.
+# Download the server into a scanopy folder under TEMP
+## An administrator PowerShell starts in System32, so the download goes to its own folder.
 New-Item -ItemType Directory -Force "$env:TEMP\scanopy" | Out-Null
 Set-Location "$env:TEMP\scanopy"
 {}{database}
@@ -200,25 +210,10 @@ pub(super) fn windows_prepare(source: DownloadSource, daemon: bool, local_db: bo
 New-Item -ItemType Directory -Force scanopy | Out-Null
 Set-Location scanopy
 {}{postgres}{daemon_download}
-{}
-# Copy this scanopy folder to the server, then run the server command inside it."#,
-        source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
-        windows_daemon_bundle()
-    )
-}
-
-/// Finds the latest release from GitHub's redirect, which needs no API token, into `$Tag`, then
-/// downloads the daemon bundle for it.
-pub(super) fn windows_daemon_bundle() -> String {
-    format!(
-        r#"# Find the latest release, which the daemon files are downloaded for
-$Latest = [System.Net.WebRequest]::Create('https://github.com/scanopy/scanopy/releases/latest')
-$Latest.Method = 'HEAD'
-$Response = $Latest.GetResponse()
-$Tag = $Response.ResponseUri.Segments[-1]
-$Response.Close()
+# Download the scanopy CLI the server installs with
 {}"#,
-        daemon_bundle_download_powershell("$Tag")
+        source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
+        source.windows_download(CLI_EXE_SCARF_URL, CLI_EXE_GITHUB_URL, CLI_EXE)
     )
 }
 
@@ -233,11 +228,11 @@ pub(super) fn windows_offline_install(env: &str, daemon: bool, local_db: bool) -
     format!(
         r#"{REQUIRE_ADMIN}
 # Check this runs inside the scanopy folder you copied over
-if (-not (Test-Path .\{SERVER_EXE})) {{ Write-Host "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; return }}{database}
-# Copy the daemon files the server gives daemon hosts
+if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
+# Copy the daemon files the server gives daemon hosts, when the download fetched them
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
-Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}"
+if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
         configure(env, Files::Copied, daemon, local_db)
     )

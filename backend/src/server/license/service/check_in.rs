@@ -10,9 +10,10 @@ use super::super::key::{ConfiguredKey, LicenseKey};
 use super::super::online::{
     ENTITLEMENT_PATH, EntitlementRequest, EntitlementResponse, InstanceUsage, SERVER_VERSION_HEADER,
 };
-use super::super::problem::{LicenseProblem, error_chain};
+use super::super::problem::{LicenseProblem, LicenseRefusal};
 use super::super::types::LicenseStatus;
 use super::LicenseService;
+use crate::installer::network::{NetworkProblem, error_chain};
 use crate::server::metrics::dependency::{Dependency, observe_http};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse};
 use crate::server::shared::types::error_codes::ErrorCode;
@@ -139,6 +140,7 @@ impl LicenseService {
             key: self.license_key.as_str().to_string(),
             instance_id: self.instance_id,
             non_production: Some(self.non_production),
+            install_instance_id: self.install_instance_id,
         };
         let send = self
             .http
@@ -165,13 +167,13 @@ impl LicenseService {
                     Ok(())
                 }
                 Ok(None) => Err(CheckInFailure::new(
-                    LicenseProblem::ServerError,
+                    LicenseProblem::Network(NetworkProblem::ServerError),
                     "check-in returned no entitlement",
                 )),
                 // A 200 this server can't read did not come from the license
                 // server: a proxy login or block page is the usual source.
                 Err(e) => Err(CheckInFailure::new(
-                    LicenseProblem::Proxy,
+                    LicenseProblem::Network(NetworkProblem::Proxy),
                     format!("check-in returned an unreadable body: {e}"),
                 )),
             },
@@ -181,7 +183,7 @@ impl LicenseService {
                 // the key, so the entitlement must survive it.
                 let Ok(body) = response.json::<ApiErrorResponse>().await else {
                     return Err(CheckInFailure::new(
-                        LicenseProblem::Proxy,
+                        LicenseProblem::Network(NetworkProblem::Proxy),
                         format!(
                             "check-in returned {http_status} from something other than the license server"
                         ),
@@ -195,17 +197,17 @@ impl LicenseService {
                 // Keep the cached entitlement and retry.
                 if code == Some(ErrorCode::LicenseLocked.code()) {
                     return Err(CheckInFailure::new(
-                        LicenseProblem::ServerError,
+                        LicenseProblem::Network(NetworkProblem::ServerError),
                         "check-in was refused by a locked server, which is not a verdict on this key",
                     ));
                 }
 
-                let problem = LicenseProblem::from_refusal_code(code);
+                let problem = LicenseProblem::Refusal(LicenseRefusal::from_refusal_code(code));
 
                 // Refused because the key already runs on as many servers of
                 // this server's class as the plan covers: keep the counts so
                 // the UI can say so.
-                let instances = (problem == LicenseProblem::InstanceLimit)
+                let instances = (problem == LicenseProblem::Refusal(LicenseRefusal::InstanceLimit))
                     .then_some(body.params.as_ref())
                     .flatten()
                     .and_then(|params| {
@@ -256,7 +258,8 @@ impl LicenseService {
         let new_status = entitlement.validate_entitlement(claims);
         if let LicenseStatus::Invalid(reason) = &new_status {
             tracing::warn!(%reason, "Scanopy Cloud returned an entitlement that failed verification; keeping the current entitlement");
-            self.state.write().await.problem = Some(LicenseProblem::ServerError);
+            self.state.write().await.problem =
+                Some(LicenseProblem::Network(NetworkProblem::ServerError));
             return;
         }
 
@@ -292,7 +295,8 @@ impl LicenseService {
         // stays where it adds a fact: the instance counts, or the cause of a
         // refusal the client doesn't recognise.
         let reason = match problem {
-            LicenseProblem::KeyRefused | LicenseProblem::InstanceLimit => {
+            LicenseProblem::Refusal(LicenseRefusal::KeyRefused)
+            | LicenseProblem::Refusal(LicenseRefusal::InstanceLimit) => {
                 tracing::warn!(%reason, "Scanopy Cloud rejected the license key: {}", problem.log_message());
                 reason
             }

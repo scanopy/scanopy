@@ -144,10 +144,12 @@ async fn organization_response(
         crate::server::billing::recommendation::PlanRecommendations::for_intents(
             organization.base.intents.as_deref(),
         );
+    let trial_available = organization.trial_available();
     Ok(OrganizationResponse {
         organization,
         daemon_connected,
         plan_recommendation,
+        trial_available,
     })
 }
 
@@ -188,8 +190,8 @@ async fn update_profile(
                 completion: SetupCompletion::Done,
                 subject_id: None,
                 answers: Some(SetupAnswers::Profile {
-                    job_title: request.job_title,
-                    company_size: request.company_size,
+                    job_title: request.job_title.into(),
+                    company_size: request.company_size.into(),
                 }),
             },
             authentication,
@@ -200,7 +202,16 @@ async fn update_profile(
 }
 
 /// How a user first heard about Scanopy, as offered by the onboarding prompt.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, Deserialize, ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    serde::Serialize,
+    Deserialize,
+    ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ReferralSource {
     SearchEngine,
@@ -256,7 +267,7 @@ async fn submit_referral_source(
                 subject_id: None,
                 answers: Some(SetupAnswers::ReferralSource {
                     referral_source: request.referral_source,
-                    referral_source_other: request.referral_source_other,
+                    referral_source_other: request.referral_source_other.into(),
                 }),
             },
             authentication,

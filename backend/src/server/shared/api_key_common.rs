@@ -32,6 +32,7 @@ use crate::server::{
 
 /// The type of API key, used for prefix generation and routing
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

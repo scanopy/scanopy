@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 use super::items::{LicenseServerFacts, SetupContext, SetupCounts};
 use super::types::{SetupCompletion, SetupItemDiscriminants, SetupListEntry, SetupOperation};
+use crate::server::openapi::SERVER_VERSION;
+use crate::server::servers::{r#impl::health::ServerHealth, service::ServerService};
 use crate::server::{
     auth::{
         access::{Action, Resource},
@@ -39,6 +41,7 @@ pub struct SetupService {
     pub invite_service: Arc<InviteService>,
     pub tag_service: Arc<TagService>,
     pub organization_service: Arc<OrganizationService>,
+    pub server_service: Arc<ServerService>,
     pub deployment_type: DeploymentType,
 }
 
@@ -58,11 +61,31 @@ impl SetupService {
                 .collect::<BTreeSet<_>>()
         });
         // A license-plan org on Scanopy Cloud runs its app on its own server, so its one step is
-        // that server, read from its key, and none of its network is read.
+        // that server, read from Cloud's record of its servers, and none of its network is read.
         if cloud && org.base.plan.license_plan().is_some() {
+            let servers = self.server_service.list(org_id).await?;
+            let running = org.base.license_checkin_at.is_some()
+                || servers
+                    .iter()
+                    .any(|s| s.has_checked_in() || s.base.confirmed_running);
+            // Read as the Issues list reads them, so the step and the ServerHealth Issue name the
+            // same server.
+            let now = crate::server::shared::clock::now();
+            let limits = org.license_instance_limits();
+            let latest = semver::Version::parse(SERVER_VERSION).ok();
+            let pending_server_id = ServerHealth::pending_first_server(
+                org.install_server_step_done(),
+                servers.iter().map(|s| {
+                    (
+                        s.id,
+                        s.created_at,
+                        ServerHealth::of(s, &servers, limits, latest.as_ref(), now),
+                    )
+                }),
+            );
             return Ok(SetupContext {
                 recorded: org.base.setup.iter().copied().collect(),
-                has_daemon_awaiting_connection: false,
+                pending_daemon_id: None,
                 first_scan_daemon_id: None,
                 counts: SetupCounts::default(),
                 has_tag_assignment: false,
@@ -72,8 +95,9 @@ impl SetupService {
                 intents: Vec::new(),
                 can_write,
                 license_server: Some(LicenseServerFacts {
-                    expects_check_ins: org.expects_license_check_ins(),
-                    checked_in: org.base.license_checkin_at.is_some(),
+                    expects_server: !org.is_lapsed(),
+                    running,
+                    pending_server_id,
                 }),
             });
         }
@@ -85,8 +109,8 @@ impl SetupService {
             .map(|s| s.id)
             .collect();
 
-        // InstallDaemon waits behind a daemon awaiting its first connection, and RunFirstScan
-        // follows the first daemon to connect.
+        // InstallDaemon shows the first daemon until one connects, and RunFirstScan follows the
+        // first daemon to connect.
         let policy = DaemonVersionPolicy::default();
         let mut daemons = self
             .daemon_service
@@ -97,13 +121,19 @@ impl SetupService {
             .iter()
             .find(|d| d.base.last_seen.is_some())
             .map(|d| d.id);
-        let has_daemon_awaiting_connection = daemons.iter().any(|d| {
-            DaemonHealth::of(
-                &d.base,
-                &policy.evaluate(d.base.version.as_ref()),
-                org.base.plan.is_demo(),
-            ) == DaemonHealth::AwaitingConnection
-        });
+        let pending_daemon_id = DaemonHealth::pending_first_daemon(
+            org.has_setup(SetupItemDiscriminants::InstallDaemon),
+            daemons.iter().map(|d| {
+                (
+                    d.id,
+                    DaemonHealth::of(
+                        &d.base,
+                        &policy.evaluate(d.base.version.as_ref()),
+                        org.base.plan.is_demo(),
+                    ),
+                )
+            }),
+        );
 
         let now = crate::server::shared::clock::now();
         let counts = SetupCounts {
@@ -151,7 +181,7 @@ impl SetupService {
 
         Ok(SetupContext {
             recorded: org.base.setup.iter().copied().collect(),
-            has_daemon_awaiting_connection,
+            pending_daemon_id,
             first_scan_daemon_id,
             counts,
             has_tag_assignment,

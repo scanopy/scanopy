@@ -228,7 +228,7 @@ impl OrgSetupService {
             let mut site = Site::new(SiteBase::new(organization_id));
             if let Some(requested) = requested {
                 site.id = requested.site_id;
-                site.base.name = requested.name.clone();
+                site.base.name = requested.name.0.clone();
             }
             sites.push(
                 self.site_service

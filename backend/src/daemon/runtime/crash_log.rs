@@ -69,6 +69,21 @@ fn append_crash_line(detail: &str) {
         let _ = file.write_all(line.as_bytes());
         let _ = file.flush();
     }
+    // The next start reports that this daemon crashed, with no detail: the line above stays local.
+    let _ = std::fs::write(crash_marker_path(path), b"");
+}
+
+/// The file a crash leaves next to the log, which the next start reports and removes.
+fn crash_marker_path(log_path: &std::path::Path) -> PathBuf {
+    log_path.with_extension("crashed")
+}
+
+/// Whether the last run crashed, removing the marker so the crash is reported once.
+pub fn take_crash_marker() -> bool {
+    let Some(Some(path)) = LOG_PATH.get() else {
+        return false;
+    };
+    std::fs::remove_file(crash_marker_path(path)).is_ok()
 }
 
 #[cfg(windows)]

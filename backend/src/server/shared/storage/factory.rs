@@ -14,8 +14,9 @@ use crate::server::discovery_warnings::r#impl::base::DiscoveryWarningRecord;
 use crate::server::interface_neighbors::r#impl::base::{
     InterfaceNeighborCandidate, InterfaceNeighborHost, InterfaceNeighborInterface,
 };
-use crate::server::license::instances::{LicenseInstance, ServerInstance};
+use crate::server::license::instances::ServerInstance;
 use crate::server::release_notes::storage::ReleaseAnnouncement;
+use crate::server::servers::r#impl::base::Server;
 use crate::server::site_assignments::r#impl::base::SiteAssignment;
 use crate::server::tags::entity_tags::EntityTag;
 use crate::server::tags::groups::base::TagGroup;
@@ -60,7 +61,7 @@ pub struct StorageFactory {
     pub tag_groups: Arc<GenericPostgresStorage<TagGroup>>,
     pub release_announcements: Arc<GenericPostgresStorage<ReleaseAnnouncement>>,
     pub server_instance: Arc<GenericPostgresStorage<ServerInstance>>,
-    pub license_instances: Arc<GenericPostgresStorage<LicenseInstance>>,
+    pub servers: Arc<GenericPostgresStorage<Server>>,
     pub ports: Arc<GenericPostgresStorage<Port>>,
     pub bindings: Arc<GenericPostgresStorage<Binding>>,
     pub credentials: Arc<GenericPostgresStorage<Credential>>,
@@ -179,7 +180,7 @@ impl StorageFactory {
             tag_groups: Arc::new(GenericPostgresStorage::new(pool.clone())),
             release_announcements: Arc::new(GenericPostgresStorage::new(pool.clone())),
             server_instance: Arc::new(GenericPostgresStorage::new(pool.clone())),
-            license_instances: Arc::new(GenericPostgresStorage::new(pool.clone())),
+            servers: Arc::new(GenericPostgresStorage::new(pool.clone())),
             ports: Arc::new(GenericPostgresStorage::new(pool.clone())),
             bindings: Arc::new(GenericPostgresStorage::new(pool.clone())),
             credentials: Arc::new(GenericPostgresStorage::new(pool.clone())),

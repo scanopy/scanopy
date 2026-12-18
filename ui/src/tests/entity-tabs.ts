@@ -165,6 +165,9 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				api_key_id: excluded("The daemon's key is not a meaningful entity of its own to users"),
 				standby_cleared_at: excluded(
 					'Internal: starts the grace window of the nightly inactivity check, its only reader'
+				),
+				install_report: excluded(
+					'Shown as install stages in the daemon setup wizard; a connected daemon reports through its status'
 				)
 			})
 		]

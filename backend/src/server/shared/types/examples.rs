@@ -391,6 +391,7 @@ pub fn daemon() -> Daemon {
             standby: false,
             standby_cleared_at: None,
             os: Some(DaemonOs::Linux),
+            install_report: None,
         },
     }
 }
@@ -470,6 +471,7 @@ pub fn organization() -> Organization {
             license_key_issued_at: None,
             license_key_type: None,
             license_server_version: None,
+            license_unpaid_from: None,
             air_gapped_key_current_until: None,
         },
     }

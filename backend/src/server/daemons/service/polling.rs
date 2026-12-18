@@ -2,6 +2,9 @@
 //! either mode can no longer finish.
 use super::*;
 use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
+use crate::installer::report::{
+    DAEMON_INSTALL_REPORT_PATH, InstallOutcome, InstallReportRequest, InstallStage,
+};
 use crate::server::shared::types::error_codes::ErrorCode;
 
 impl DaemonService {
@@ -11,6 +14,7 @@ impl DaemonService {
 
     /// Start the ServerPoll polling loop. Should be called once from main.
     pub async fn start_polling_loop(self: Arc<Self>) {
+        tokio::spawn(self.clone().start_install_watch_loop());
         let poll_interval = Duration::from_secs(DEFAULT_POLL_INTERVAL_SECS);
         let mut interval = tokio::time::interval(poll_interval);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -21,6 +25,77 @@ impl DaemonService {
             if let Err(e) = self.poll_all_daemons().await {
                 tracing::warn!("Daemon poller cycle failed: {}", e);
             }
+        }
+    }
+
+    /// Poll the daemons a setup is waiting on every [`INSTALL_WATCH_POLL_SECS`], so their install
+    /// reports and first contact arrive while the user watches. A daemon leaves the watch when its
+    /// window ends or it connects; every other daemon stays on the regular interval.
+    async fn start_install_watch_loop(self: Arc<Self>) {
+        let mut interval = tokio::time::interval(Duration::from_secs(INSTALL_WATCH_POLL_SECS));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            for daemon in self.watched_installs().await {
+                let _ = self.poll_daemon(&daemon).await;
+            }
+        }
+    }
+
+    /// The watched daemons still waiting on their install, dropping the rest from the watch.
+    async fn watched_installs(&self) -> Vec<Daemon> {
+        let now = tokio::time::Instant::now();
+        let ids: Vec<Uuid> = {
+            let mut watch = self.install_watch.write().await;
+            watch.retain(|_, until| *until > now);
+            watch.keys().copied().collect()
+        };
+        let mut waiting = Vec::new();
+        for id in ids {
+            match self.get_by_id(&id).await {
+                Ok(Some(daemon))
+                    if daemon.base.mode == DaemonMode::ServerPoll
+                        && daemon.base.last_seen.is_none() =>
+                {
+                    waiting.push(daemon)
+                }
+                _ => {
+                    self.install_watch.write().await.remove(&id);
+                }
+            }
+        }
+        waiting
+    }
+
+    /// Collect the install report a never-connected daemon's port offers, from the installer
+    /// holding the port or from the daemon after it. Best effort, once per poll: an install that
+    /// hasn't started, or a daemon too old to have the path, answers with an error.
+    // Install reports paused: unused until first contact calls it again.
+    #[allow(dead_code)]
+    async fn collect_install_report(&self, daemon: &Daemon, api_key: &str) {
+        let Ok(request) = self
+            .get_from_daemon_once::<InstallReportRequest>(
+                daemon,
+                api_key,
+                DAEMON_INSTALL_REPORT_PATH,
+            )
+            .await
+        else {
+            return;
+        };
+        let Some(report) = request.into_report() else {
+            return;
+        };
+        if let Err(e) = self
+            .record_install_report(
+                daemon.id,
+                daemon.base.site_id,
+                report,
+                AuthenticatedEntity::System,
+            )
+            .await
+        {
+            tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't record a collected install report");
         }
     }
 
@@ -105,13 +180,16 @@ impl DaemonService {
     /// The poll loop is how a ServerPoll session reaches its outcome, so a daemon it can no longer
     /// reach has none coming. Left alone the session sits until the stall sweep, and says it
     /// stalled when what happened is that its daemon went away.
+    ///
+    /// `Starting` counts: the poll has run out of retries, so a dispatch still on its way can't land,
+    /// and the daemon leaves the poll, so nothing else would end it. It would otherwise block
+    /// deleting the daemon with no scan on the Discovery page to cancel.
     async fn fail_sessions_on_unreachable(&self, daemon_id: Uuid) {
-        let sessions = self
-            .discovery_service
-            .get_sessions_for_daemon(&daemon_id)
-            .await;
+        // Every phase: `get_sessions_for_daemon` returns only Pending ones, which never hold a
+        // handed-out session.
+        let sessions = self.discovery_service.sessions_on_daemon(&daemon_id).await;
 
-        for session_id in dispatched_sessions(&sessions) {
+        for session_id in handed_out_sessions(&sessions) {
             self.discovery_service
                 .fail_session(
                     session_id,
@@ -259,29 +337,26 @@ impl DaemonService {
 
         // Get status - either via first contact (which assigns daemon ID) or regular poll
         let status = if is_first_contact {
+            // A daemon that has never connected is being installed: its port offers the
+            // install's report, from the installer while it holds the port or the daemon after.
+            //
+            // Install reports paused until the Terms of Service update that allows install
+            // reports. To bring them back, call `self.collect_install_report(daemon, &api_key)`.
             // Send first contact to assign daemon its server-side ID
             // This must succeed before we can proceed - without the correct ID,
             // discovery updates from the daemon won't be recognized by the server
             match self.send_first_contact(daemon, &api_key).await {
                 Ok(status) => status,
                 Err(e) => {
-                    // First contact failed - abort poll entirely; the unreachable event's WARN
-                    // line carries the error. Retried next cycle.
-                    if let Err(mark_err) = self
-                        .mark_daemon_unreachable(
-                            daemon.id,
-                            &e,
-                            e.downcast_ref::<super::http::DaemonHttpError>()
-                                .is_some_and(|h| h.status.is_client_error()),
-                        )
-                        .await
-                    {
-                        tracing::error!(
-                            daemon_id = %daemon.id,
-                            "Failed to mark daemon as unreachable: {}",
-                            mark_err
-                        );
-                    }
+                    // First contact failed - abort the poll; retried next cycle. A daemon that
+                    // has never connected stays in the poll, unflagged: it is being installed,
+                    // its health comes from its install report, and the next poll collects the
+                    // report's progress.
+                    tracing::debug!(
+                        daemon_id = %daemon.id,
+                        error = %e,
+                        "First contact with a daemon being installed failed; polling again next cycle"
+                    );
                     return Err(e);
                 }
             }
@@ -329,6 +404,22 @@ impl DaemonService {
                 error = ?e,
                 "Failed to process daemon status"
             );
+        }
+
+        // The server reaching the daemon is a ServerPoll install's last stage, which only the
+        // server sees.
+        if is_first_contact
+            && daemon.base.install_report.is_some()
+            && let Some(report) = (InstallReportRequest {
+                stage: InstallStage::Connect,
+                outcome: InstallOutcome::Reached,
+            })
+            .into_report()
+            && let Err(e) = self
+                .record_install_report(daemon.id, daemon.base.site_id, report, auth.clone())
+                .await
+        {
+            tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't record the install's connect");
         }
 
         // If daemon has a version and it's different from what we have, process startup
@@ -727,9 +818,10 @@ fn dispatched_sessions(sessions: &[DiscoveryUpdatePayload]) -> Vec<Uuid> {
         .collect()
 }
 
-/// The sessions a DaemonPoll daemon was handed and has not finished: the dispatched ones, and
-/// `Starting`, which for a DaemonPoll daemon means a work response already carried it (see
-/// [`DaemonService::fail_sessions_lost_to_restart`]).
+/// The sessions a daemon was handed and has not finished: the dispatched ones, and `Starting`.
+/// For a DaemonPoll daemon a work response already carried a `Starting` session (see
+/// [`DaemonService::fail_sessions_lost_to_restart`]). For a ServerPoll daemon the server gave up
+/// on, it can no longer land (see [`DaemonService::fail_sessions_on_unreachable`]).
 fn handed_out_sessions(sessions: &[DiscoveryUpdatePayload]) -> Vec<Uuid> {
     sessions
         .iter()
@@ -904,8 +996,7 @@ mod tests {
         assert!(restarted_sessions(true, true, true, &sessions).is_empty());
     }
 
-    /// The same rule decides what a restart lost and what an unreachable daemon is holding, so a
-    /// phase admitted to one is admitted to the other.
+    /// What a ServerPoll daemon holds: `Starting` is still on its way to it.
     #[test]
     fn a_daemon_holds_exactly_the_sessions_it_was_told_to_run() {
         let scanning = session(DiscoveryPhase::Scanning);

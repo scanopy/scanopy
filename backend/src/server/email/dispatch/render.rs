@@ -31,6 +31,7 @@ pub(super) enum Rendered<'a> {
         plan_name: &'static str,
         key_expires: String,
         amount: String,
+        bills_by_invoice: bool,
     },
     Renewal {
         plan_name: &'static str,
@@ -120,11 +121,13 @@ impl Rendered<'_> {
                 plan_name,
                 key_expires,
                 amount,
+                bills_by_invoice,
             } => Box::new(AirgapExpiring {
                 plan_name,
                 key_expires,
                 renews_at: key_expires,
                 amount,
+                bills_by_invoice: *bills_by_invoice,
             }),
             Self::Renewal {
                 plan_name,

@@ -220,7 +220,7 @@ impl EventScope for DiscoveryDigestScope {
 
 /// What leaves the server about a digest: how much changed, never which hosts, subnets,
 /// credentials or recipients.
-#[derive(Serialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Serialize)]
 struct DiscoveryDigestMetadata {
     session_id: Uuid,
     site_id: Uuid,
@@ -251,7 +251,7 @@ impl Operation for DiscoveryDigestOperation {
         &'a self,
         _scope: &'a DiscoveryDigestScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         let Self::Computed { payload } = self;
         DiscoveryDigestMetadata {
             session_id: payload.session_id,

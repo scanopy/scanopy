@@ -1,130 +1,62 @@
-//! Checkout sessions, free-plan activation, trial creation, addon pricing, and customer teardown.
+//! Plan choice, trial creation, paid subscriptions, addon pricing, and customer teardown.
 use super::*;
+use crate::server::shared::types::api::ValidationError;
 
 impl BillingService {
-    /// Create checkout session for upgrading
-    pub async fn create_checkout_session(
+    /// Put the org on `plan` from the plan picker, in the app, for cloud and license plans
+    /// alike. The one routing rule:
+    ///
+    /// - A subscription mid-trial (a scheduled cancellation included) changes plan in place and
+    ///   keeps the trial.
+    /// - An org with a trial available ([`Organization::trial_available`]) starts one. A cloud
+    ///   trial needs a payment method on file; a license trial does not.
+    /// - Otherwise the org needs a way to pay: a card, or invoice billing. Without one this
+    ///   refuses, and the picker collects a card in the payment dialog first.
+    /// - A live subscription changes plan in place; with none (Free, or lapsed) a new paid
+    ///   subscription starts.
+    ///
+    /// No route creates a second live subscription or hands the buyer to a Stripe-hosted page.
+    pub async fn choose_plan(
         &self,
         organization_id: Uuid,
         plan: BillingPlan,
-        success_url: String,
-        cancel_url: String,
         authentication: AuthenticatedEntity,
-    ) -> Result<CheckoutSession, Error> {
-        // Clone authentication for event publishing later
-        let auth_for_event = authentication.clone();
+    ) -> Result<String, Error> {
+        let organization = self.get_organization(organization_id).await?;
+        let live = organization.has_live_subscription();
 
-        let is_returning_customer = if let Some(organization) = self
-            .organization_service
-            .get_by_id(&organization_id)
-            .await?
-        {
-            let has_non_free_plan = !organization.base.plan.is_free();
-            let has_trialed = organization.base.trial_end_date.is_some();
-            has_non_free_plan || has_trialed
-        } else {
-            return Err(anyhow!(
-                "Could not find an organization with id {}",
-                organization_id
-            ));
-        };
-
-        // Get or create Stripe customer
-        let customer_id = self
-            .get_or_create_customer(organization_id, authentication)
-            .await?;
-
-        let base_price = self
-            .get_price_from_lookup_key(plan.stripe_base_price_lookup_key())
-            .await?
-            .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
-
-        // Only apply trial if plan has trial days AND customer is new (not returning)
-        let trial_days = if is_returning_customer || plan.current_trial_days() == 0 {
-            None
-        } else {
-            Some(plan.current_trial_days())
-        };
-
-        // Allow trial or $0 plans without requiring credit card
-        let payment_method_collection = if trial_days.is_some() || plan.config().base_cents == 0 {
-            CreateCheckoutSessionPaymentMethodCollection::IfRequired
-        } else {
-            CreateCheckoutSessionPaymentMethodCollection::Always
-        };
-
-        let mut create_checkout_session = CreateCheckoutSession::new()
-            .customer(customer_id)
-            .success_url(success_url)
-            .cancel_url(cancel_url)
-            .mode(CheckoutSessionMode::Subscription)
-            .payment_method_collection(payment_method_collection)
-            .billing_address_collection(CheckoutSessionBillingAddressCollection::Auto)
-            .customer_update(CreateCheckoutSessionCustomerUpdate {
-                name: Some(CreateCheckoutSessionCustomerUpdateName::Auto),
-                address: if plan.is_commercial() {
-                    Some(CreateCheckoutSessionCustomerUpdateAddress::Auto)
-                } else {
-                    None
-                },
-                shipping: None,
-            })
-            // Required where Stripe collects a tax ID for the billing country, and not asked
-            // elsewhere.
-            .tax_id_collection(CreateCheckoutSessionTaxIdCollection {
-                enabled: plan.is_commercial(),
-                required: plan
-                    .is_commercial()
-                    .then_some(CreateCheckoutSessionTaxIdCollectionRequired::IfSupported),
-            })
-            .line_items(vec![CreateCheckoutSessionLineItems {
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                adjustable_quantity: None,
-                price_data: None,
-                tax_rates: None,
-                metadata: None,
-            }])
-            .metadata(StripeOrgMetadata::new(organization_id).to_stripe())
-            .subscription_data(CreateCheckoutSessionSubscriptionData {
-                trial_period_days: trial_days,
-                metadata: Some(
-                    StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe(),
-                ),
-                ..Default::default()
-            });
-        if let Some(id) = self.payment_method_configuration_id() {
-            create_checkout_session = create_checkout_session.payment_method_configuration(id);
+        if live && organization.is_in_trial(crate::server::shared::clock::now()) {
+            return self
+                .change_plan(organization_id, plan, authentication)
+                .await;
         }
 
-        let session = create_checkout_session
-            .send(&self.stripe)
-            .await
-            .map_err(|e| anyhow!(e.to_string()))?;
+        if organization.trial_available() && plan.current_trial_days() > 0 {
+            return self
+                .create_trial_subscription(organization_id, plan, authentication)
+                .await;
+        }
 
-        // Publish checkout_started event for email automation
-        self.event_bus
-            .publish(Event::new(
-                OrgScope { organization_id },
-                BillingOperation::CheckoutStarted {
-                    plan,
-                    has_trial: plan.current_trial_days() > 0,
-                    auto_started: false,
-                    stripe_id: session.id.to_string(),
-                    subscription_status: None,
-                },
-                auth_for_event,
-            ))
-            .await;
+        // Asked of Stripe rather than the `has_payment_method` mirror, which lags a card the
+        // payment dialog has just saved. A subscription billed by invoice needs no card.
+        let can_pay = organization.base.bills_by_invoice
+            || self.customer_has_payment_method(organization_id).await?;
+        if !can_pay {
+            return Err(ValidationError::new("Add a payment method to choose this plan.").into());
+        }
 
-        Ok(session)
+        if live {
+            self.change_plan(organization_id, plan, authentication)
+                .await
+        } else {
+            self.create_paid_subscription(organization_id, plan, authentication)
+                .await
+        }
     }
 
-    /// Create a trial subscription directly via the Stripe API, skipping Checkout. A cloud
-    /// plan's trial needs a payment method on file first, so it converts when the trial ends;
-    /// the picker collects the card before asking for the trial. A license plan's trial needs
-    /// none.
-    pub async fn create_trial_subscription(
+    /// Create a trial subscription directly via the Stripe API. A plan whose trial needs a
+    /// payment method ([`BillingPlan::trial_needs_payment_method`]) refuses without one on file.
+    async fn create_trial_subscription(
         &self,
         organization_id: Uuid,
         plan: BillingPlan,
@@ -132,10 +64,10 @@ impl BillingService {
     ) -> Result<String, Error> {
         // Asked of Stripe rather than the `has_payment_method` mirror, which lags a card the
         // payment dialog has just saved.
-        if plan.license_plan().is_none()
+        if plan.trial_needs_payment_method()
             && !self.customer_has_payment_method(organization_id).await?
         {
-            return Err(crate::server::shared::types::api::ValidationError::new(
+            return Err(ValidationError::new(
                 "Add a payment method to start a trial of this plan.",
             )
             .into());
@@ -146,11 +78,12 @@ impl BillingService {
 
     /// Start a license buyer's trial before they are handed a license key, so the key passes
     /// its first check-in: the entitlement needs the paid-through date the trial sets. Called
-    /// by every route that issues a key, so server setup, the License tab and the API follow
+    /// by every route that issues a key, so server setup and the API follow
     /// one rule.
     ///
     /// Does nothing when the org is not on a license plan or already has a subscription
-    /// status. An org with no status that has already trialed must choose a plan
+    /// status. An org with no status and no trial available
+    /// ([`Organization::trial_available`], the plan picker's rule) must choose a plan
     /// ([`ApiError::subscription_required`]). A Stripe or mirror failure is
     /// [`ApiError::trial_start_failed`], and no key is issued. A repeat is safe: a landed
     /// trial sets the status, and a concurrent first call reaches Stripe with the same per-org
@@ -164,7 +97,7 @@ impl BillingService {
         if plan.license_plan().is_none() || organization.base.plan_status.is_some() {
             return Ok(());
         }
-        if organization.base.trial_end_date.is_some() {
+        if !organization.trial_available() {
             return Err(ApiError::subscription_required());
         }
         self.start_trial(organization.id, plan, authentication, true)
@@ -187,17 +120,15 @@ impl BillingService {
         authentication: AuthenticatedEntity,
         auto_started: bool,
     ) -> Result<String, Error> {
-        // Guard: prevent trial reuse — org can only trial once.
-        // `trial_end_date` is set when a trial starts and never cleared.
-        let has_ever_trialed = self
-            .organization_service
-            .get_by_id(&organization_id)
+        // Guard: one trial per org, and none after a paid subscription. `trial_end_date` is
+        // set when a trial starts and never cleared.
+        if !self
+            .get_organization(organization_id)
             .await?
-            .and_then(|o| o.base.trial_end_date)
-            .is_some();
-        if has_ever_trialed {
+            .trial_available()
+        {
             return Err(anyhow!(
-                "Organization {} has already used a trial",
+                "Organization {} has no trial available",
                 organization_id
             ));
         }
@@ -534,8 +465,12 @@ impl BillingService {
                     IdempotencyKey::new(format!("customer-{organization_id}-{}", first_owner.id))
                         .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?;
 
+                // Every route creates the same customer: the org's name, its first owner's
+                // email, and the org id. The address and tax ID come from the form that
+                // collects them, the card dialog or invoice billing.
                 let customer = CreateCustomer::new()
                     .metadata(StripeOrgMetadata::new(organization_id).to_stripe())
+                    .name(organization.base.name.clone())
                     .email(first_owner.base.email.clone())
                     .customize()
                     .request_strategy(RequestStrategy::Idempotent(idempotency_key))
@@ -551,7 +486,7 @@ impl BillingService {
                 vec![Event::new(
                     OrgScope { organization_id },
                     BillingOperation::StripeCustomerCreated {
-                        customer_id: customer_id.to_string(),
+                        customer_id: customer_id.to_string().into(),
                         adopted,
                     },
                     AuthenticatedEntity::System,

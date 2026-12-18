@@ -1,8 +1,6 @@
 use super::*;
 use crate::server::config::ServerConfig;
-use crate::server::daemons::r#impl::install_artifacts::{
-    DaemonBundleFile, daemon_bundle_download_powershell,
-};
+use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use std::collections::HashMap;
 
 fn settings() -> ServerInstallSettings {
@@ -17,6 +15,7 @@ fn settings() -> ServerInstallSettings {
         server_admin_contact_email: Some("it@example.com".into()),
         snapshot_retention_days_override: Some(14),
         disable_update_check: true,
+        disable_install_reports: false,
         disable_download_gateway: true,
         air_gapped: false,
         arch: ServerArch::Amd64,
@@ -25,6 +24,76 @@ fn settings() -> ServerInstallSettings {
         non_production: true,
         external_database: None,
         os: ServerOs::Linux,
+        method: None,
+    }
+}
+
+/// The `scanopy server install` flags an online command runs, parsed by the CLI. Splits on
+/// spaces outside single quotes, the only quoting the command uses.
+fn cli_install_args(command: &str) -> crate::installer::server::ServerInstallArgs {
+    use crate::installer::cli::{Cli, ServerCommand, Target};
+    use clap::Parser;
+    let (_, flags) = command
+        .split_once(" server install")
+        .expect("the command runs the CLI");
+    let mut words = vec![String::new()];
+    let mut quoted = false;
+    for c in flags.chars() {
+        match c {
+            '\'' => quoted = !quoted,
+            ' ' if !quoted => words.push(String::new()),
+            c => words.last_mut().unwrap().push(c),
+        }
+    }
+    let argv = ["scanopy", "server", "install"]
+        .into_iter()
+        .map(str::to_string)
+        .chain(words.into_iter().filter(|w| !w.is_empty()));
+    match Cli::try_parse_from(argv).unwrap().target {
+        Target::Server(ServerCommand::Install(args)) => args,
+        _ => panic!("expected server install"),
+    }
+}
+
+/// An online command installs through the CLI with the class, method and placeholders its
+/// settings need, on both operating systems.
+#[test]
+fn an_online_command_runs_the_cli_with_the_settings_flags() {
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        let settings = ServerInstallSettings {
+            os,
+            external_database: Some(ExternalDatabase {
+                host: "db.internal".into(),
+                port: None,
+                name: "scanopy".into(),
+                username: "scanopy".into(),
+            }),
+            ..settings()
+        };
+        let artifacts = build_server_install_artifacts_with_license_server(
+            &settings,
+            DownloadSource::Github,
+            None,
+        );
+        let args = cli_install_args(&artifacts.binary.install);
+        assert_eq!(
+            args.license_key.as_deref(),
+            Some(LICENSE_KEY_PLACEHOLDER),
+            "{os:?}"
+        );
+        assert!(args.non_production, "{os:?}");
+        assert!(!args.docker, "{os:?}");
+        assert!(args.no_download_gateway, "{os:?}");
+        assert_eq!(
+            args.smtp_password.as_deref(),
+            Some(SMTP_PASSWORD_PLACEHOLDER),
+            "{os:?}"
+        );
+        assert_eq!(
+            args.database_password.as_deref(),
+            Some(DATABASE_PASSWORD_PLACEHOLDER),
+            "{os:?}"
+        );
     }
 }
 
@@ -126,8 +195,9 @@ fn an_air_gapped_server_always_skips_release_checks() {
     }
 }
 
-/// The air-gapped download fetches the daemon bundle into the folder the server reads it
-/// from: next to the compose file, or copied to the binary's working directory.
+/// The air-gapped download fetches the CLI the server installs with, and the CLI fetches the daemon
+/// bundle into the folder the server reads it from: next to the compose file, or copied to the
+/// binary's working directory.
 #[test]
 fn an_air_gapped_server_gets_the_daemon_bundle() {
     let artifacts = build_server_install_artifacts(
@@ -139,11 +209,7 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
     );
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
-        let tag = prepare.find("TAG=").expect("the latest tag is resolved");
-        let bundle = prepare
-            .find(&announce_steps_bash(&daemon_bundle_download("$TAG")))
-            .expect("the bundle is downloaded for that tag");
-        assert!(tag < bundle, "{method:?}");
+        assert!(prepare.contains("-o scanopy "), "{method:?}");
     }
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!(
@@ -435,7 +501,6 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         assert!(command.prepare.as_deref().unwrap().contains("curl"));
     }
     let compose = artifacts.compose.as_ref().unwrap();
-    assert!(compose.prepare.as_deref().unwrap().contains(IMAGES_ARCHIVE));
     assert!(
         compose
             .install
@@ -449,8 +514,13 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         1,
         "one server binary download"
     );
-    assert!(prepare.contains("--download-only postgresql"));
-    // Only the copied files, and only those the server doesn't already have.
+    // The packages come from the release archive the download saved; the install unpacks it and
+    // installs only those the server doesn't already have.
+    assert!(
+        binary
+            .install
+            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE} -C postgresql"))
+    );
     assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
     assert!(binary.install.contains("-o Dir::Etc::SourceList=/dev/null"));
     assert!(binary.install.contains("\"${PACKAGES[@]}\""));
@@ -468,13 +538,9 @@ fn a_non_production_cloud_points_online_servers_at_itself() {
         Some(url),
     );
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let env = heredoc_env(&online.command(method).unwrap().install);
-        let config = load_server_config(&env);
-        assert_eq!(
-            config.license_server_url.as_deref(),
-            Some(url),
-            "{method:?}"
-        );
+        let args = cli_install_args(&online.command(method).unwrap().install);
+        assert_eq!(args.license_server_url.as_deref(), Some(url), "{method:?}");
+        assert_eq!(args.docker, method == InstallMethod::Compose, "{method:?}");
     }
     let air_gapped = build_server_install_artifacts_with_license_server(
         &ServerInstallSettings {
@@ -515,9 +581,10 @@ fn every_step_runs_in_bash_from_any_shell() {
                         &"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'"
                     )
                 );
-                assert_eq!(
-                    lines.last(),
-                    Some(&"bash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\"")
+                assert!(
+                    lines
+                        .last()
+                        .is_some_and(|line| line.starts_with("bash \"$SCANOPY_SCRIPT_FILE\";"))
                 );
                 assert_eq!(lines.iter().filter(|line| **line == SCRIPT_END).count(), 1);
             }
@@ -546,9 +613,7 @@ fn the_integrated_daemon_is_opt_in() {
             DownloadSource::Scarf,
         );
         for method in [InstallMethod::Compose, InstallMethod::Binary] {
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let off_text = all_text(off.command(method).unwrap())
-                .replace(&announce_steps_bash(&daemon_bundle()), "");
+            let off_text = all_text(off.command(method).unwrap());
             let on_text = all_text(on.command(method).unwrap());
             assert!(
                 !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
@@ -566,8 +631,7 @@ fn the_integrated_daemon_is_opt_in() {
         assert!(compose.contains(COMPOSE_DAEMON_URL));
         let binary = all_text(&on.binary);
         assert!(binary.contains(NATIVE_DAEMON_URL));
-        assert!(binary.contains(&format!("scanopy-daemon install {NATIVE_DAEMON_INSTALL}")));
-        assert!(binary.contains("scanopy-daemon-linux-"));
+        assert!(binary.contains(&format!("daemon install {NATIVE_DAEMON_INSTALL}")));
     }
 }
 
@@ -617,20 +681,15 @@ fn an_air_gapped_download_is_for_the_chosen_architecture_and_release() {
     let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
     assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
     assert!(!binary_prepare.contains("scanopy-server-linux-amd64"));
-    // The packages are asked for in the server's architecture, from the mirror that serves it,
-    // by a container in the download machine's own architecture.
-    assert!(binary_prepare.contains("-o APT::Architecture=arm64"));
-    assert!(binary_prepare.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
-    assert!(binary_prepare.contains("--platform \"linux/$(docker info"));
-    assert!(binary_prepare.contains("ubuntu:24.04"));
-    let compose_prepare = artifacts
-        .compose
-        .as_ref()
-        .unwrap()
-        .prepare
-        .as_deref()
-        .unwrap();
-    assert!(compose_prepare.contains("DOCKER_DEFAULT_PLATFORM=linux/arm64 docker compose"));
+    assert!(binary_prepare.contains("scanopy-linux-arm64\""));
+    // The release job collects the packages in the server's architecture, from the mirror that
+    // serves it, by a container in its own architecture.
+    let packages =
+        postgresql_packages_script(ServerDistro::Ubuntu2404, ServerArch::Arm64, "/out").unwrap();
+    assert!(packages.contains("-o APT::Architecture=arm64"));
+    assert!(packages.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
+    assert!(packages.contains("--platform \"linux/$(docker info"));
+    assert!(packages.contains("ubuntu:24.04"));
     assert!(
         artifacts.binary.install.contains(
             r#"[ "$(uname -m)" != "aarch64" ] || [ "$ID $VERSION_ID" != "ubuntu 24.04" ]"#
@@ -821,7 +880,7 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
         }
     }
     assert!(command.install.contains(&format!(
-        "Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} \"$env:ProgramData\\Scanopy\\{DAEMON_BUNDLE_FOLDER}\""
+        "if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} \"$env:ProgramData\\Scanopy\\{DAEMON_BUNDLE_FOLDER}\" }}"
     )));
     assert!(
         command
@@ -841,9 +900,7 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
         assert!(command.install.contains(&format!(".\\{file}")), "{file}");
     }
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
-    assert!(prepare.contains(&announce_steps_powershell(
-        &daemon_bundle_download_powershell("$Tag")
-    )));
+    assert!(prepare.contains(&format!("-OutFile \"{}\"", windows::CLI_EXE)));
     // The license URL and release check are off, as on Linux.
     let config = load_server_config(&herestring_env(&command.install));
     assert!(config.disable_update_check);
@@ -920,16 +977,386 @@ fn every_windows_step_runs_as_one_script_block() {
                     "exit would close the console"
                 );
             }
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let text = all_text(&command).replace(
-                &announce_steps_powershell(&windows::windows_daemon_bundle()),
-                "",
-            );
+            let text = all_text(&command);
             assert_eq!(
                 text.contains("scanopy-daemon"),
                 integrated_daemon,
                 "air_gapped={air_gapped}"
             );
         }
+    }
+}
+
+/// A step that fails stops the script, and whatever runs the wrapped script sees the failure, so
+/// the installer reports it instead of waiting on a server nothing started.
+#[cfg(unix)]
+#[test]
+fn a_failed_step_ends_the_wrapped_script_with_its_status() {
+    let run = |script: &str| {
+        std::process::Command::new("bash")
+            .args(["-c", &in_bash(script)])
+            .output()
+            .unwrap()
+    };
+    let failed = run("echo first\nfalse\necho after");
+    assert!(!failed.status.success());
+    let out = String::from_utf8_lossy(&failed.stdout);
+    assert!(out.contains("first") && !out.contains("after"), "{out}");
+
+    assert!(run("echo done").status.success());
+}
+
+/// The integrated daemon waits for its server to answer, so every script that installs one
+/// starts the server and waits for it first.
+#[test]
+fn the_integrated_daemon_installs_after_the_server_answers() {
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            let chosen = ServerInstallSettings {
+                os,
+                air_gapped,
+                integrated_daemon: true,
+                ..settings()
+            };
+            let script = render_server_install(
+                &chosen,
+                DownloadSource::Scarf,
+                None,
+                &ServerInstallValues::placeholders(),
+            )
+            .command(InstallMethod::Binary)
+            .unwrap()
+            .install
+            .clone();
+            let wait = script
+                .find("Wait up to 3 minutes for the server to start")
+                .unwrap_or_else(|| panic!("{os:?} air_gapped={air_gapped}: no server wait"));
+            let daemon = script
+                .find("daemon, which scans this host")
+                .or_else(|| script.find("daemon that scans this host"))
+                .unwrap_or_else(|| panic!("{os:?} air_gapped={air_gapped}: no daemon step"));
+            assert!(
+                wait < daemon,
+                "{os:?} air_gapped={air_gapped}: the daemon installs before the server answers"
+            );
+        }
+    }
+}
+
+/// A note on what a script supports reads as a comment, not a step the script announces.
+#[test]
+fn platform_notes_are_not_announced_as_steps() {
+    for external in [false, true] {
+        let chosen = ServerInstallSettings {
+            external_database: external.then(|| ExternalDatabase {
+                host: "db.example.com".into(),
+                port: None,
+                name: "scanopy".into(),
+                username: "scanopy".into(),
+            }),
+            ..settings()
+        };
+        let script = render_server_install(
+            &chosen,
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues::placeholders(),
+        )
+        .command(InstallMethod::Binary)
+        .unwrap()
+        .install
+        .clone();
+        let announced: Vec<_> = script
+            .lines()
+            .filter(|line| line.starts_with(&format!("echo '{STEP_PREFIX}")))
+            .collect();
+        assert!(
+            announced
+                .iter()
+                .all(|line| !line.contains("Other distributions") && !line.contains("Any Linux")),
+            "{announced:?}"
+        );
+        assert!(
+            announced
+                .iter()
+                .any(|line| line.contains("Create the scanopy user and folders"))
+        );
+    }
+}
+
+/// A server install lists Docker Compose exactly where it runs Docker, so the setup shows it as a
+/// step before a command that needs it. No download needs Docker: every file it saves comes from
+/// the release.
+#[test]
+fn only_a_compose_install_needs_docker() {
+    let calls_docker = |script: &str| {
+        script
+            .lines()
+            .any(|line| line.split_whitespace().any(|word| word == "docker"))
+    };
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            for external_database in [None, Some(existing_database())] {
+                for distro in [ServerDistro::Debian12, ServerDistro::Other] {
+                    for integrated_daemon in [false, true] {
+                        let settings = ServerInstallSettings {
+                            os,
+                            air_gapped,
+                            external_database: external_database.clone(),
+                            distro,
+                            integrated_daemon,
+                            ..settings()
+                        };
+                        let scripts = render_server_install(
+                            &settings,
+                            DownloadSource::Scarf,
+                            None,
+                            &ServerInstallValues::placeholders(),
+                        );
+                        for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                            let Some(command) = scripts.command(method) else {
+                                continue;
+                            };
+                            let download = command.prepare.clone().unwrap_or_default();
+                            let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
+                            // Every file a download saves comes from the release, so the
+                            // download machine needs no Docker.
+                            assert!(!calls_docker(&download), "download, {case}");
+                            assert_eq!(
+                                command
+                                    .install_requires
+                                    .iter()
+                                    .any(|r| r.prerequisite == InstallPrerequisite::DockerCompose),
+                                calls_docker(&command.install),
+                                "install, {case}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The copied folder decides an air-gapped install: the command the setup shows parses back into
+/// an install with no key and no `--docker`, which the CLI reads from the folder it runs from: the
+/// key file, and the images archive a Compose download saves.
+#[test]
+fn an_air_gapped_install_command_leaves_the_key_and_method_to_the_folder() {
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &ServerInstallSettings {
+            air_gapped: true,
+            ..settings()
+        },
+        DownloadSource::Scarf,
+        None,
+    );
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        let args = cli_install_args(&artifacts.command(method).unwrap().install);
+        assert_eq!(args.license_key, None, "{method:?}");
+        assert!(!args.docker, "{method:?}");
+    }
+}
+
+/// The email holds the steps the setup shows, in its order: each prerequisite with its reason,
+/// the download, the delete line and the install, with the key in every command that names it.
+#[test]
+fn the_emailed_steps_follow_the_setups_steps_in_order() {
+    use crate::server::email::messages::Email;
+    use crate::server::email::messages::html_escape;
+    use crate::server::email::messages::install_command::{InstallCommand, InstallTarget};
+    use crate::server::shared::types::metadata::TypeMetadataProvider;
+
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            let settings = ServerInstallSettings {
+                os,
+                air_gapped,
+                ..settings()
+            };
+            let artifacts = build_server_install_artifacts_with_license_server(
+                &settings,
+                DownloadSource::Scarf,
+                None,
+            );
+            for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                let Some(command) = artifacts.command(method) else {
+                    continue;
+                };
+                let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
+                let steps = command.steps("the-key");
+                let html = InstallCommand {
+                    steps: steps.clone(),
+                    target: InstallTarget::Server { method, os },
+                }
+                .body_html();
+
+                let expected: Vec<String> = command
+                    .arch_check
+                    .iter()
+                    .map(|check| check.expected.clone())
+                    .chain(command.os_check.iter().map(|check| check.expected.clone()))
+                    .chain(
+                        command
+                            .install_requires
+                            .iter()
+                            .map(|r| r.purpose.description().to_string()),
+                    )
+                    .chain(steps.download.clone())
+                    .chain(steps.remove_download.clone())
+                    .chain([steps.install.clone()])
+                    .map(|text| html_escape(&text))
+                    .collect();
+                let mut from = 0;
+                for step in &expected {
+                    let at = html[from..]
+                        .find(step.as_str())
+                        .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
+                    from += at + step.len();
+                }
+                // Before you start is the modal's callout: a numbered list under the callout icon,
+                // each requirement with its docs link.
+                let has_items =
+                    command.arch_check.is_some() || !command.install_requires.is_empty();
+                assert_eq!(
+                    html.contains("cid:glyph-clipboard-list"),
+                    has_items,
+                    "{case}"
+                );
+                assert_eq!(
+                    html.contains("https://docs.docker.com/engine/install/"),
+                    !command.install_requires.is_empty(),
+                    "{case}"
+                );
+                assert_eq!(
+                    command.prepare.is_some(),
+                    steps.download.is_some(),
+                    "{case}"
+                );
+                // Every air-gapped Linux download is checked against the server first.
+                assert_eq!(
+                    command.arch_check.is_some(),
+                    air_gapped && os == ServerOs::Linux,
+                    "{case}"
+                );
+                assert!(
+                    !html.contains(LICENSE_KEY_PLACEHOLDER),
+                    "{case}: a command lacks the key"
+                );
+            }
+        }
+    }
+}
+
+/// An air-gapped download fetches the Compose images for a Compose install, PostgreSQL's packages
+/// for a binary install with its own database on a packaged release, and nothing more otherwise.
+/// The install reads each by the name it is saved as.
+#[test]
+fn an_air_gapped_download_fetches_the_files_its_install_reads() {
+    let arm = ServerInstallSettings {
+        air_gapped: true,
+        arch: ServerArch::Arm64,
+        distro: ServerDistro::Ubuntu2404,
+        ..settings()
+    };
+    assert_eq!(
+        arm.air_gapped_assets(InstallMethod::Compose),
+        vec![(
+            "scanopy-compose-images-arm64.tar".to_string(),
+            IMAGES_ARCHIVE
+        )]
+    );
+    assert_eq!(
+        arm.air_gapped_assets(InstallMethod::Binary),
+        vec![(
+            "scanopy-postgresql-ubuntu2404-arm64.tar".to_string(),
+            POSTGRESQL_ARCHIVE
+        )]
+    );
+    let render = |settings: &ServerInstallSettings| {
+        render_server_install(
+            settings,
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues::placeholders(),
+        )
+    };
+    assert!(
+        render(&arm)
+            .binary
+            .install
+            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE}"))
+    );
+    assert!(
+        render(&arm)
+            .compose
+            .unwrap()
+            .install
+            .contains(&format!("docker load -i {IMAGES_ARCHIVE}"))
+    );
+
+    for no_packages in [
+        ServerInstallSettings {
+            external_database: Some(existing_database()),
+            ..arm.clone()
+        },
+        ServerInstallSettings {
+            distro: ServerDistro::Other,
+            ..arm.clone()
+        },
+        ServerInstallSettings {
+            os: ServerOs::Windows,
+            arch: ServerArch::Amd64,
+            ..arm.clone()
+        },
+    ] {
+        assert!(
+            no_packages
+                .air_gapped_assets(InstallMethod::Binary)
+                .is_empty(),
+            "{no_packages:?}"
+        );
+    }
+}
+
+/// Before you start asks for the server's OS release only where the install checks it: an
+/// air-gapped binary install that brings PostgreSQL's packages for one release. It prints what
+/// the install compares.
+#[test]
+fn the_os_release_check_shows_only_where_the_install_checks_the_release() {
+    let os_check = |method: InstallMethod, settings: &ServerInstallSettings| {
+        build_server_install_artifacts_with_license_server(settings, DownloadSource::Scarf, None)
+            .command(method)
+            .and_then(|command| command.os_check.clone())
+    };
+    let air_gapped = ServerInstallSettings {
+        air_gapped: true,
+        distro: ServerDistro::Debian12,
+        ..settings()
+    };
+    assert_eq!(
+        os_check(InstallMethod::Binary, &air_gapped).map(|check| check.expected),
+        Some("debian 12".to_string())
+    );
+    assert_eq!(os_check(InstallMethod::Compose, &air_gapped), None);
+    for other in [
+        ServerInstallSettings {
+            air_gapped: false,
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            distro: ServerDistro::Other,
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            external_database: Some(existing_database()),
+            ..air_gapped.clone()
+        },
+        ServerInstallSettings {
+            os: ServerOs::Windows,
+            ..air_gapped.clone()
+        },
+    ] {
+        assert_eq!(os_check(InstallMethod::Binary, &other), None);
     }
 }

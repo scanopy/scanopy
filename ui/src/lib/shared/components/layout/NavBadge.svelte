@@ -2,17 +2,20 @@
 	The badge on a sidebar item, and on a heading that repeats one: a dot, or a pill with `count`.
 	Both are one height, so a badge with a count and one without match. The count is white, except on
 	a light badge color (amber, yellow), where it is near-black. `class` places it, such as on the
-	corner of an icon.
+	corner of an icon. `pulse` adds a halo in the badge's color that pings, for users who allow motion.
 -->
 <script lang="ts">
 	let {
 		color,
 		count,
+		pulse = false,
 		class: className = ''
 	}: {
 		/** A CSS `rgb(r, g, b)` color, such as a color helper's `rgb`. */
 		color: string;
 		count?: number;
+		/** Ping a halo behind the badge, to draw the eye to its entry. */
+		pulse?: boolean;
 		class?: string;
 	} = $props();
 
@@ -32,16 +35,24 @@
 	});
 </script>
 
-{#if count === undefined}
-	<span class="inline-block h-3.5 w-3.5 rounded-full {className}" style="background-color: {color}"
-	></span>
-{:else}
-	<span
-		class="inline-block h-3.5 min-w-3.5 rounded-full px-1 text-center text-[9px] leading-3.5 font-bold {isLight
-			? 'text-gray-950'
-			: 'text-white'} {className}"
-		style="background-color: {color}"
-	>
-		{count}
-	</span>
-{/if}
+<span class="inline-flex {className}">
+	{#if pulse}
+		<span
+			class="absolute inset-0 rounded-full opacity-75 motion-safe:animate-ping"
+			style="background-color: {color}"
+		></span>
+	{/if}
+	{#if count === undefined}
+		<span class="relative inline-block h-3.5 w-3.5 rounded-full" style="background-color: {color}"
+		></span>
+	{:else}
+		<span
+			class="relative inline-block h-3.5 min-w-3.5 rounded-full px-1 text-center text-[9px] leading-3.5 font-bold {isLight
+				? 'text-gray-950'
+				: 'text-white'}"
+			style="background-color: {color}"
+		>
+			{count}
+		</span>
+	{/if}
+</span>

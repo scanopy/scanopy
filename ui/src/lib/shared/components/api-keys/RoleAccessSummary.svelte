@@ -2,7 +2,8 @@
 	/** What `role` can do, split into what it holds per site and across the organization. */
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import { resources } from '#lib/shared/stores/metadata.ts';
-	import { roleActions, roleResources } from '#lib/features/users/role-access.ts';
+	import { comparedResources, roleActions } from '#lib/features/users/role-access.ts';
+	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import {
 		common_organizationWide,
 		permissions_perSite,
@@ -13,9 +14,10 @@
 	let { role }: { role: string } = $props();
 
 	let expanded = $state(false);
+	const configQuery = useConfigQuery();
 	/** Fewest actions first. Ties keep their product area order. */
 	let held = $derived(
-		roleResources(role).toSorted(
+		(configQuery.data ? comparedResources(configQuery.data.deployment_type) : []).toSorted(
 			(a, b) => roleActions(a, role).length - roleActions(b, role).length
 		)
 	);

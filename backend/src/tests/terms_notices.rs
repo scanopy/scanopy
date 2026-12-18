@@ -7,14 +7,16 @@ use chrono::Days;
 use email_address::EmailAddress;
 use uuid::Uuid;
 
-use super::email_dispatch::dispatch_for;
-use super::self_hosted_license_emails::campaign;
+use super::email_dispatch::{dispatch_for, dispatch_with};
+use super::self_hosted_license_emails::{campaign, email_service_with};
 use super::self_hosted_licensing::{create_org, test_state_with_email_dir};
 use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_standard_plan};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::dispatch::EmailDispatchService;
+use crate::server::email::messages::Email;
+use crate::server::email::transport::EmailTransport;
 use crate::server::email::transport::SES_MESSAGE_TAGS;
 use crate::server::release_notes::terms::TermsCatalog;
 use crate::server::release_notes::terms::tests::terms_file;
@@ -158,4 +160,96 @@ async fn a_self_hosted_server_sends_no_notice() {
     }
 
     assert!(notices(dir.path()).is_empty());
+}
+
+/// A relay that answers every send with a 451 (try again later), as SES does past its daily quota.
+struct DeferringRelay;
+
+#[async_trait::async_trait]
+impl EmailTransport for DeferringRelay {
+    async fn send(
+        &self,
+        _to: EmailAddress,
+        _email: &dyn Email,
+        _base_url: &str,
+        _self_hosted: bool,
+        _unsubscribe_url: Option<&str>,
+        _ses_tags: Option<&str>,
+    ) -> Result<(), anyhow::Error> {
+        Err(deferred_smtp_error().await.into())
+    }
+}
+
+/// A real transient SMTP error, from a listener that greets, accepts EHLO and refuses MAIL with
+/// 451. lettre builds its errors only from a relay's replies.
+async fn deferred_smtp_error() -> lettre::transport::smtp::Error {
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let (read, mut write) = socket.into_split();
+        let mut lines = BufReader::new(read).lines();
+        write.write_all(b"220 relay.test ESMTP\r\n").await.unwrap();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let reply: &[u8] = match line.get(..4).map(str::to_ascii_uppercase).as_deref() {
+                Some("EHLO") => b"250 relay.test\r\n",
+                Some("QUIT") => b"221 bye\r\n",
+                _ => b"451 4.3.0 Try again later\r\n",
+            };
+            write.write_all(reply).await.unwrap();
+        }
+    });
+
+    #[allow(clippy::disallowed_methods)] // a local listener, not an outbound connection
+    let mailer = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+        .port(port)
+        .build();
+    let message = Message::builder()
+        .from("from@example.test".parse().unwrap())
+        .to("to@example.test".parse().unwrap())
+        .body(String::new())
+        .unwrap();
+    let error = mailer.send(message).await.unwrap_err();
+    assert!(
+        error.is_transient(),
+        "expected a transient error, got {error}"
+    );
+    error
+}
+
+/// A notice the relay defers is sent by the next pass: the pass stops, and the user it was
+/// sending to stays due.
+#[tokio::test]
+async fn a_notice_the_relay_defers_is_sent_on_the_next_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(None).await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let user = create_user(&state, org.id, "deferred@example.test", true).await;
+    let now = crate::server::shared::clock::now();
+
+    dispatch_with(
+        &state,
+        email_service_with(&state, Box::new(DeferringRelay), DeploymentType::Cloud),
+    )
+    .with_terms_catalog(catalog())
+    .run_pass(now)
+    .await
+    .unwrap();
+    let reloaded = state
+        .services
+        .user_service
+        .get_by_id(&user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reloaded.base.terms_notice_version, None);
+
+    dispatcher(&state, dir.path(), DeploymentType::Cloud)
+        .run_pass(now)
+        .await
+        .unwrap();
+    assert_eq!(notices(dir.path()).len(), 1);
 }

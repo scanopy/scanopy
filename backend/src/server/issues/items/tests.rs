@@ -5,10 +5,11 @@ use crate::daemon::discovery::types::warnings::CredentialAttempt;
 use crate::server::credentials::r#impl::{
     capability::CapabilityGap, mapping::CredentialQueryPayloadDiscriminants,
 };
+use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::{
     billing::types::base::PlanStatus,
     config::ServerConfig,
-    issues::types::{IssueCategory, IssueEntry, IssueOverrides, IssuePriority},
+    issues::types::{IssueAction, IssueCategory, IssueEntry, IssueOverrides, IssuePriority},
     license::{
         instances::ServerInstanceFacts,
         online::InstanceUsage,
@@ -124,18 +125,71 @@ fn a_daemon_row_follows_its_health_priority() {
     }
 }
 
-/// A daemon created and never connected is an AwaitingConnection Issue.
+/// Before any daemon connects, the first daemon's state shows on the InstallDaemon Setup step,
+/// so it raises no Issue. A daemon that never connects after another has is an Issue.
 #[test]
-fn a_never_connected_daemon_is_an_issue() {
+fn a_never_connected_daemon_is_an_issue_only_after_the_first_connection() {
     let mut ctx = ctx();
-    ctx.daemons = vec![daemon(ctx.sites[0].id, DaemonHealth::AwaitingConnection)];
+    ctx.install_daemon_recorded = false;
+    let site_id = ctx.sites[0].id;
+    for unconnected in DaemonHealth::iter().filter(|h| h.is_unconnected()) {
+        ctx.daemons = vec![daemon(site_id, unconnected)];
+        assert_eq!(count(T::DaemonHealth, &ctx), 0, "{unconnected:?}");
+    }
+
+    let second = daemon(site_id, DaemonHealth::AwaitingConnection);
+    ctx.daemons = vec![daemon(site_id, DaemonHealth::Healthy), second.clone()];
+    ctx.install_daemon_recorded = true;
     assert!(matches!(
         items(T::DaemonHealth, &ctx).as_slice(),
         [Issue::DaemonHealth {
+            daemon_id,
             health: DaemonHealth::AwaitingConnection,
             ..
-        }]
+        }] if *daemon_id == second.id
     ));
+}
+
+/// The DaemonHealth Issue and the InstallDaemon step lead to the same place for the same daemon,
+/// and so do the ServerHealth Issue and the InstallServer step for the same server.
+#[test]
+fn a_step_and_its_issue_share_a_fix_path() {
+    use crate::server::issues::types::IssueFixTarget;
+    use crate::server::setup::types::SetupItem;
+    let site_id = ctx().sites[0].id;
+    let pending = daemon(site_id, DaemonHealth::AwaitingConnection);
+    let issue = Issue::DaemonHealth {
+        daemon_id: pending.id,
+        name: pending.name.clone(),
+        site_id,
+        health: pending.health,
+        sunset: None,
+    };
+    let step = SetupItem::InstallDaemon {
+        pending_daemon_id: Some(pending.id),
+    };
+    assert_eq!(
+        issue.fix_target(true),
+        IssueFixTarget::App(step.fix_path(false))
+    );
+
+    let server_id = Uuid::new_v4();
+    for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
+        let issue = Issue::ServerHealth {
+            server_id,
+            name: "scanopy-prod".to_string(),
+            health,
+            lockout_at: None,
+        };
+        let step = SetupItem::InstallServer {
+            pending_server_id: Some(server_id),
+        };
+        assert_eq!(
+            issue.fix_target(true),
+            IssueFixTarget::App(step.fix_path(false)),
+            "{health:?}"
+        );
+    }
 }
 
 #[test]
@@ -579,8 +633,8 @@ fn account_types(ctx: &IssueContext) -> Vec<T> {
 }
 
 /// Exactly one card prompt shows: an active plan with no way to pay is missing a payment method,
-/// a trial in its last 3 days is ending without one, and a past-due plan is past due. A quote
-/// out, a card on file, a self-hosted server or a plan Stripe doesn't bill shows none.
+/// a trial in its last 3 days is ending without one, quote out or not, and a past-due plan is past
+/// due. A quote out on a live subscription, a card on file, a self-hosted server or a plan Stripe doesn't bill shows none.
 #[test]
 fn each_billing_state_raises_its_one_card_prompt() {
     let mut ctx = ctx();
@@ -603,16 +657,24 @@ fn each_billing_state_raises_its_one_card_prompt() {
     assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
     ctx.billing = trial(5);
     assert!(account_types(&ctx).is_empty());
+    // A quote out stops the renewal prompt, but not the trial's: until it is accepted the trial
+    // still ends without payment. Its Issue asks for the quote to be accepted, on Billing, where
+    // the card dialog would not end the trial's loss for an org paying by invoice.
+    ctx.billing = BillingFacts {
+        pending_quote: true,
+        ..trial(1)
+    };
+    assert_eq!(account_types(&ctx), [T::TrialEndingWithQuote]);
+    assert_eq!(
+        T::TrialEndingWithQuote.fix().action,
+        IssueAction::OpenBilling
+    );
 
     for quiet in [
         billing(Some(PlanStatus::Active), true),
         BillingFacts {
             pending_quote: true,
             ..billing(Some(PlanStatus::Active), false)
-        },
-        BillingFacts {
-            pending_quote: true,
-            ..trial(1)
         },
         BillingFacts {
             cloud: false,
@@ -720,76 +782,104 @@ fn license_states_raise_their_issues() {
     assert!(account_types(&ctx).is_empty());
 }
 
-/// What Scanopy Cloud sees of a license-plan org's server, with nothing wrong.
-fn cloud_license() -> CloudLicenseFacts {
-    CloudLicenseFacts {
-        instances: InstanceUsage {
-            active: 1,
-            limit: Some(1),
-            non_production_active: 0,
-            non_production_limit: Some(2),
-        },
-        silent_since: None,
-        last_seen_ip: Some("203.0.113.7".parse().unwrap()),
-        lockout_at: Some(crate::server::shared::clock::now() + chrono::Duration::days(20)),
-        server_version: Some(Version::new(0, 19, 0)),
-        airgap_valid_through: None,
-        latest_release: Some(Version::new(0, 19, 0)),
+/// A license-plan org's server on Scanopy Cloud, created `age` ago, with `health`.
+fn server(health: ServerHealth, age: chrono::Duration) -> IssueServer {
+    IssueServer {
+        id: Uuid::new_v4(),
+        name: "Production server".to_string(),
+        health,
+        lockout_at: Some(crate::server::shared::clock::now() + chrono::Duration::days(5)),
+        created_at: crate::server::shared::clock::now() - age,
     }
 }
 
-/// On Scanopy Cloud a license-plan org's server count comes from the check-ins Cloud recorded:
-/// over the limit raises the Issue, within it raises nothing.
+/// What Scanopy Cloud records of a license-plan org's servers, with nothing wrong.
+fn cloud_license() -> CloudLicenseFacts {
+    CloudLicenseFacts {
+        servers: vec![server(ServerHealth::Healthy, chrono::Duration::days(30))],
+        install_server_step_done: false,
+        airgap_valid_through: None,
+        bills_by_invoice: false,
+    }
+}
+
+/// Before any server runs, the first server's install, failed install or unconfirmed state shows
+/// on the InstallServer Setup step, so it raises no Issue, however long it has waited.
 #[test]
-fn a_cloud_license_org_over_its_server_limit_raises_the_limit() {
+fn the_first_server_before_its_first_run_raises_no_issue() {
     let mut ctx = ctx();
-    let mut facts = cloud_license();
-    facts.instances.active = 2;
-    ctx.cloud_license = Some(facts);
+    for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
+        ctx.cloud_license = Some(CloudLicenseFacts {
+            servers: vec![server(health, chrono::Duration::days(3))],
+            ..cloud_license()
+        });
+        assert!(items(T::ServerHealth, &ctx).is_empty(), "{health:?}");
+    }
+}
+
+/// Each server whose status needs action raises one Issue naming it, with its read-only date only
+/// when it stopped checking in. A healthy or confirmed server raises nothing.
+#[test]
+fn a_cloud_license_server_raises_its_status_issue() {
+    let mut ctx = ctx();
+    let silent = server(ServerHealth::NotCheckingIn, chrono::Duration::days(30));
+    let over = server(ServerHealth::OverLimit, chrono::Duration::days(30));
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        servers: vec![
+            silent.clone(),
+            over.clone(),
+            server(ServerHealth::Confirmed, chrono::Duration::days(30)),
+        ],
+        ..cloud_license()
+    });
+    let raised = items(T::ServerHealth, &ctx);
     assert!(matches!(
-        items(T::LicenseInstanceLimit, &ctx).as_slice(),
-        [Issue::LicenseInstanceLimit {
-            active: 2,
-            limit: 1
-        }]
+        raised.as_slice(),
+        [
+            Issue::ServerHealth { server_id: a, health: ServerHealth::NotCheckingIn, lockout_at: Some(_), .. },
+            Issue::ServerHealth { server_id: b, health: ServerHealth::OverLimit, lockout_at: None, .. },
+        ] if *a == silent.id && *b == over.id
     ));
+    assert_eq!(raised[0].deadline(), silent.lockout_at);
+    assert_eq!(
+        raised[1].priority(),
+        crate::server::issues::types::IssuePriority::Degraded
+    );
     ctx.cloud_license = Some(cloud_license());
     assert!(account_types(&ctx).is_empty());
 }
 
-/// A key silent for 7 days raises the silent-server Issue with its last check-in, release and
-/// address, due when the server's entitlement runs out; the next check-in, which clears the
-/// silence, clears it.
+/// Once a server has run, another server set up in the form gets a day to finish installing
+/// before it raises an Issue. A failed install raises one at once.
 #[test]
-fn a_silent_cloud_license_server_raises_its_issue_until_it_checks_in() {
+fn a_later_unfinished_install_raises_its_issue_after_a_day() {
     let mut ctx = ctx();
-    let last = ctx.now - chrono::Duration::days(8);
-    let lockout = ctx.now + chrono::Duration::days(5);
+    let fresh = |health| server(health, chrono::Duration::hours(1));
+    let running = server(ServerHealth::Healthy, chrono::Duration::days(30));
     ctx.cloud_license = Some(CloudLicenseFacts {
-        silent_since: Some(last),
-        lockout_at: Some(lockout),
+        servers: vec![
+            running.clone(),
+            fresh(ServerHealth::AwaitingConnection),
+            fresh(ServerHealth::Installing),
+        ],
         ..cloud_license()
     });
-    let raised = items(T::LicenseServerSilent, &ctx);
-    assert!(matches!(
-        raised.as_slice(),
-        [Issue::LicenseServerSilent {
-            last_check_in_at,
-            server_version: Some(version),
-            last_seen_ip: Some(ip),
-            lockout_at,
-        }] if *last_check_in_at == last
-            && *version == Version::new(0, 19, 0)
-            && ip.to_string() == "203.0.113.7"
-            && *lockout_at == lockout
-    ));
-    assert_eq!(raised[0].deadline(), Some(lockout));
-    assert_eq!(
-        raised[0].priority(),
-        crate::server::issues::types::IssuePriority::Deadline
-    );
-    ctx.cloud_license = Some(cloud_license());
-    assert!(account_types(&ctx).is_empty());
+    assert!(items(T::ServerHealth, &ctx).is_empty());
+
+    let stalled = server(ServerHealth::Installing, chrono::Duration::hours(25));
+    let failed = fresh(ServerHealth::InstallFailed);
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        servers: vec![running, stalled.clone(), failed.clone()],
+        ..cloud_license()
+    });
+    let raised: Vec<Uuid> = items(T::ServerHealth, &ctx)
+        .iter()
+        .filter_map(|issue| match issue {
+            Issue::ServerHealth { server_id, .. } => Some(*server_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(raised, vec![stalled.id, failed.id]);
 }
 
 /// An air-gapped key inside its 14-day expiry window raises its Issue; a renewed one doesn't.
@@ -809,30 +899,26 @@ fn an_expiring_air_gapped_key_raises_its_issue_until_renewed() {
     assert!(account_types(&ctx).is_empty());
 }
 
-/// A license-plan server that reported an older release than Cloud's raises the upgrade Issue
-/// with both releases. One on Cloud's release, or one that never reported its release, raises
-/// nothing.
+/// An org paying by invoice gets the renewal-invoice wording for its expiring air-gapped key:
+/// its renewal invoice is sent on the key's end date, and its renewed key is ready that day.
 #[test]
-fn an_older_licensed_server_raises_the_upgrade_issue_until_upgraded() {
+fn an_invoice_org_gets_the_renewal_invoice_issue_for_its_air_gapped_key() {
     let mut ctx = ctx();
+    let valid_through = ctx.now + chrono::Duration::days(5);
     ctx.cloud_license = Some(CloudLicenseFacts {
-        server_version: Some(Version::new(0, 18, 2)),
+        airgap_valid_through: Some(valid_through),
+        bills_by_invoice: true,
         ..cloud_license()
     });
+    assert_eq!(account_types(&ctx), [T::AirGappedRenewalInvoice]);
+    assert_eq!(
+        T::AirGappedRenewalInvoice.fix().action,
+        IssueAction::DownloadLicenseKey
+    );
     assert!(matches!(
-        items(T::UpgradeAvailable, &ctx).as_slice(),
-        [Issue::UpgradeAvailable { server_version, version, release_notes_url }]
-            if *server_version == Version::new(0, 18, 2)
-                && *version == Version::new(0, 19, 0)
-                && release_notes_url.ends_with("/v0.19.0")
+        items(T::AirGappedRenewalInvoice, &ctx).as_slice(),
+        [Issue::AirGappedRenewalInvoice { valid_through: at }] if *at == valid_through
     ));
-    ctx.cloud_license = Some(cloud_license());
-    assert!(account_types(&ctx).is_empty());
-    ctx.cloud_license = Some(CloudLicenseFacts {
-        server_version: None,
-        ..cloud_license()
-    });
-    assert!(account_types(&ctx).is_empty());
 }
 
 #[test]

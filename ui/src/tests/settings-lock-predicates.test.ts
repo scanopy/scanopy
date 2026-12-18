@@ -12,6 +12,7 @@ function org(overrides: Partial<Organization> = {}): Organization {
 		setup: [],
 		daemon_connected: false,
 		plan_recommendation: {},
+		trial_available: true,
 		plan: { type: 'Free' } as Organization['plan'],
 		plan_status: null,
 		...overrides

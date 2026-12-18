@@ -5,12 +5,17 @@
  * TypeScript types using openapi-typescript. The generated types are used
  * by openapi-fetch for type-safe API calls.
  *
- * Usage: npx tsx scripts/generate-api-types.ts
+ * Skipped when the spec, this script and the openapi-typescript version are unchanged since the
+ * last run and schema.d.ts is as that run wrote it (build-cache.js). `--force` regenerates.
+ *
+ * Usage: npx tsx scripts/generate-api-types.ts [--force]
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
+import { fingerprint, packageVersion, stepRecord } from './build-cache.js';
 
 const OPENAPI_PATH = path.resolve(import.meta.dirname, '../static/openapi.json');
 const OUTPUT_PATH = path.resolve(import.meta.dirname, '../src/lib/api/schema.d.ts');
@@ -33,15 +38,25 @@ function fixSchema(schema: Record<string, unknown>): Record<string, unknown> {
 }
 
 async function generate() {
-	console.log('Reading OpenAPI spec from:', OPENAPI_PATH);
-
 	if (!fs.existsSync(OPENAPI_PATH)) {
 		console.error('OpenAPI spec not found at:', OPENAPI_PATH);
 		console.error('Make sure to run the backend to generate the spec first.');
 		process.exit(1);
 	}
 
-	let schema = JSON.parse(fs.readFileSync(OPENAPI_PATH, 'utf-8'));
+	const spec = fs.readFileSync(OPENAPI_PATH);
+	const inputHash = fingerprint(
+		spec,
+		fs.readFileSync(fileURLToPath(import.meta.url)),
+		packageVersion('openapi-typescript')
+	);
+	const record = stepRecord('api-types');
+	if (record.isFresh(OUTPUT_PATH, inputHash)) {
+		console.log('TypeScript API types unchanged');
+		return;
+	}
+
+	let schema = JSON.parse(spec.toString('utf-8'));
 
 	// Fix known schema issues
 	console.log('Fixing known schema issues...');
@@ -56,16 +71,9 @@ async function generate() {
  */`
 	});
 
-	const output = astToString(ast);
-
-	// Ensure output directory exists
-	const outputDir = path.dirname(OUTPUT_PATH);
-	if (!fs.existsSync(outputDir)) {
-		fs.mkdirSync(outputDir, { recursive: true });
-	}
-
-	fs.writeFileSync(OUTPUT_PATH, output);
-	console.log('Generated types at:', OUTPUT_PATH);
+	const written = record.put(OUTPUT_PATH, inputHash, astToString(ast));
+	record.save();
+	console.log(written ? `Generated types at: ${OUTPUT_PATH}` : 'TypeScript API types unchanged');
 }
 
 generate().catch((error) => {

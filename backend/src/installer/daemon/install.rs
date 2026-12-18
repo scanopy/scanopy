@@ -1,0 +1,581 @@
+//! `install`: the daemon's install as runner steps, each reporting its stage to the daemon's
+//! server.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+
+use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
+use super::port_report::{PortReport, PortReporter};
+use super::*;
+use crate::daemon::shared::config::DaemonArgs;
+use crate::installer::diagnostics::Diagnostics;
+use crate::installer::download::ReleaseSource;
+use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
+use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
+use crate::installer::runner::{
+    Install, InstallContext, InstallStep, Platform, Reporter, StepError, StepResultExt,
+};
+use crate::server::shared::trusted_ca::TrustedCaBundle;
+
+/// The path the daemon's server takes install reports on.
+pub const INSTALL_REPORT_PATH: &str = "/api/daemons/install-report";
+
+/// What the daemon install steps read and fill in.
+pub struct DaemonInstall {
+    pub args: DaemonArgs,
+    pub no_service: bool,
+    pub bin_dir: Option<PathBuf>,
+    /// Where to download the daemon binary from. `None` installs the running binary, as
+    /// `scanopy-daemon install` does.
+    pub download: Option<ReleaseSource>,
+    /// The downloaded binary, once the download step has run.
+    binary: Option<PathBuf>,
+    download_dir: Option<tempfile::TempDir>,
+    plan: Option<Plan>,
+    /// Offers a ServerPoll install's reports on the daemon's port for the server to collect.
+    /// `None` when the command names a server to send them to, or has no key.
+    pub(super) port_report: Option<Arc<PortReport>>,
+    /// The daemon log's length before this install started the service. A failure prints only what
+    /// came after it, since an earlier install's lines stay in a kept log.
+    pub(super) log_start: u64,
+}
+
+/// What resolving the command against this host settled.
+struct Plan {
+    slot: String,
+    installed: Vec<Installed>,
+    config: AppConfig,
+    config_dir: PathBuf,
+}
+
+impl DaemonInstall {
+    pub fn new(args: InstallArgs, download: Option<ReleaseSource>) -> Self {
+        let port_report = match (&args.args.server_url, &args.args.daemon_api_key) {
+            (None, Some(key)) if !key.is_empty() => Some(Arc::new(PortReport::new(key))),
+            _ => None,
+        };
+        // A ServerPoll command names the port the server dials, so a failure before the command
+        // resolves still has somewhere to wait for the server.
+        if let (Some(port_report), Some(port)) = (&port_report, args.args.daemon_port) {
+            port_report.offer_port(port);
+        }
+        Self {
+            args: args.args,
+            no_service: args.no_service,
+            bin_dir: args.bin_dir,
+            download,
+            binary: None,
+            download_dir: None,
+            plan: None,
+            port_report,
+            log_start: 0,
+        }
+    }
+
+    fn plan(&self) -> &Plan {
+        self.plan
+            .as_ref()
+            .expect("the resolve step runs before every step that reads the plan")
+    }
+
+    fn bin_path(&self) -> PathBuf {
+        self.bin_dir
+            .clone()
+            .unwrap_or_else(platform::default_bin_dir)
+            .join(BINARY_FILE_NAME)
+    }
+
+    /// Save what this host recorded about the failed install for a bug report. The service's log
+    /// and record exist only once the install got as far as registering it.
+    fn save_diagnostics(&self, err: &StepError) {
+        let mut diagnostics = Diagnostics::new(InstallTarget::Daemon);
+        diagnostics.failure(err);
+        if self.plan.is_some() && !self.no_service && err.failure.stage() >= InstallStage::Service {
+            let spec = self.spec();
+            diagnostics.log(&spec.log_file, self.log_start);
+            diagnostics.service(&spec.service_id, &spec.launchd_label);
+        }
+        let key = self.args.daemon_api_key.as_deref().unwrap_or_default();
+        diagnostics.save_and_print(&[key]);
+    }
+
+    pub(super) fn spec(&self) -> ServiceSpec {
+        let plan = self.plan();
+        ServiceSpec {
+            service_id: service_id(&plan.slot),
+            display_name: display_name(&plan.slot),
+            launchd_label: launchd_label(&plan.slot),
+            bin_path: self.bin_path(),
+            config_dir: plan.config_dir.clone(),
+            log_file: AppConfig::default_system_log_path(&plan.slot),
+        }
+    }
+
+    /// The steps, in order. The download step runs only for the installer CLI, and the service
+    /// steps only when a service is registered.
+    pub fn steps(&self) -> Install<Self> {
+        let mut steps: Vec<Box<dyn InstallStep<Self>>> = vec![
+            Box::new(Elevated),
+            Box::new(ResolveTarget),
+            Box::new(DaemonPortFree),
+        ];
+        if !self.no_service {
+            steps.push(Box::new(ServiceManagerPresent));
+        }
+        steps.push(Box::new(preflight::RemoteReachable {
+            request: |s: &DaemonInstall| s.server_request("/api/health"),
+        }));
+        steps.push(Box::new(ServerAccepts));
+        if self.download.is_some() {
+            steps.push(Box::new(Download));
+        }
+        steps.push(Box::new(PlaceBinary));
+        steps.push(Box::new(WriteConfig));
+        steps.push(Box::new(RegisterService));
+        steps.push(Box::new(DaemonStarts));
+        steps.push(Box::new(DaemonConnects));
+        Install {
+            target: InstallTarget::Daemon,
+            steps,
+        }
+    }
+
+    /// A request to the daemon's server with the client the daemon itself would use. `None`
+    /// for a ServerPoll daemon, which the server dials instead.
+    fn server_request(&self, path: &str) -> Option<reqwest::RequestBuilder> {
+        self.server_url_request(reqwest::Method::GET, path)
+    }
+
+    /// A POST to the daemon's server with the command's key, as the daemon sends its own
+    /// requests. `None` for a ServerPoll daemon or a command without a key.
+    pub(super) fn server_post(&self, path: &str) -> Option<reqwest::RequestBuilder> {
+        let key = self.args.daemon_api_key.clone().filter(|k| !k.is_empty())?;
+        Some(
+            self.server_url_request(reqwest::Method::POST, path)?
+                .bearer_auth(key)
+                .header("X-Daemon-Version", env!("CARGO_PKG_VERSION")),
+        )
+    }
+
+    fn server_url_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+    ) -> Option<reqwest::RequestBuilder> {
+        let config = self.plan.as_ref().map(|p| &p.config)?;
+        let base = config.server_url.as_deref()?.trim_end_matches('/');
+        let client = server_client(config.allow_self_signed_certs, config.trusted_ca.as_deref())?;
+        Some(client.request(method, format!("{base}{path}")))
+    }
+
+    /// The port the installed daemon listens on.
+    pub(super) fn daemon_port(&self) -> u16 {
+        self.plan().config.daemon_port
+    }
+
+    /// Sends reports to the server named in the command, with the command's key, or offers them
+    /// on the daemon's port for a ServerPoll server to collect. `None` when the command has no key.
+    ///
+    /// Install reports paused: `None` for every command until the Terms of Service update that
+    /// allows install reports. To bring them back, return `self.sending_reporter()`.
+    pub fn reporter(&self) -> Option<Box<dyn Reporter>> {
+        None
+    }
+
+    // Install reports paused: kept compiled, and its tests running, so the reports come back by
+    // calling it from `reporter` above.
+    #[allow(dead_code)]
+    fn sending_reporter(&self) -> Option<Box<dyn Reporter>> {
+        if let Some(port_report) = &self.port_report {
+            return Some(Box::new(PortReporter(port_report.clone())));
+        }
+        let trusted_ca = self
+            .args
+            .trusted_ca_bundle
+            .as_deref()
+            .and_then(|path| TrustedCaBundle::load(path).ok());
+        server_reporter(
+            self.args.server_url.as_deref()?,
+            self.args.daemon_api_key.as_deref()?,
+            self.args.allow_self_signed_certs.unwrap_or(false),
+            trusted_ca.as_ref(),
+        )
+    }
+}
+
+/// Posts reports to the daemon's server at `server_url` with the daemon's `key`. `None` with an
+/// empty key.
+pub(crate) fn server_reporter(
+    server_url: &str,
+    key: &str,
+    allow_self_signed_certs: bool,
+    trusted_ca: Option<&TrustedCaBundle>,
+) -> Option<Box<dyn Reporter>> {
+    if key.is_empty() {
+        return None;
+    }
+    let client = server_client(allow_self_signed_certs, trusted_ca)?;
+    Some(Box::new(ServerReporter {
+        client,
+        url: format!("{}{INSTALL_REPORT_PATH}", server_url.trim_end_matches('/')),
+        key: key.to_string(),
+        gate: Default::default(),
+    }))
+}
+
+fn server_client(
+    allow_self_signed_certs: bool,
+    trusted_ca: Option<&TrustedCaBundle>,
+) -> Option<reqwest::Client> {
+    TrustedCaBundle::apply(
+        trusted_ca,
+        crate::server::shared::outbound::local_client()
+            .danger_accept_invalid_certs(allow_self_signed_certs)
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(15)),
+    )
+    .build()
+    .ok()
+}
+
+/// Posts each report to the daemon's server with its key. The server takes the daemon's identity
+/// from the key, so the report carries none.
+struct ServerReporter {
+    client: reqwest::Client,
+    url: String,
+    key: String,
+    gate: crate::installer::runner::ReportGate,
+}
+
+#[async_trait]
+impl Reporter for ServerReporter {
+    async fn report(&self, report: InstallReportRequest) {
+        if self.gate.closed() {
+            return;
+        }
+        let sent = self
+            .client
+            .post(&self.url)
+            .bearer_auth(&self.key)
+            .header("X-Daemon-Version", env!("CARGO_PKG_VERSION"))
+            .json(&report)
+            .send()
+            .await;
+        self.gate
+            .record(sent.ok().map(|r| r.status()), "the server");
+    }
+}
+
+/// Install a daemon on this host: `scanopy-daemon install`, or `scanopy daemon install` with a
+/// download source.
+pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> Result<()> {
+    let settings = DaemonInstall::new(args, download);
+    let install = settings.steps();
+    let reporter = settings.reporter();
+    let mut ctx = InstallContext {
+        settings,
+        platform: Platform::current(),
+        reporter,
+    };
+    let result = install.run(&mut ctx).await;
+    if let Err(err) = &result {
+        ctx.settings.save_diagnostics(err);
+        if let Some(port_report) = &ctx.settings.port_report {
+            port_report.wait_for_collection().await;
+        }
+    }
+    result.map_err(|err| {
+        anyhow::anyhow!("The install stopped: {}.", {
+            use crate::server::shared::types::metadata::TypeMetadataProvider;
+            err.failure.name()
+        })
+    })?;
+    println!("Scanopy daemon installed successfully.");
+    Ok(())
+}
+
+/// Which slot the command is for, and the config it installs.
+struct ResolveTarget;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for ResolveTarget {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Reading the install command"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        let settings = &mut ctx.settings;
+        let mut daemon_args = settings.args.clone();
+
+        // Which daemon on this host is this command for? Resolved before anything is read or
+        // written, since every path below hangs off the answer.
+        let installed = installed_daemons();
+        let selector = daemon_args
+            .instance
+            .take()
+            .map(|s| install_selector(s, &installed, integrated_daemon()));
+        if let Some(selector) = selector.as_deref()
+            && !installed.iter().any(|i| i.matches(selector))
+        {
+            println!(
+                "No daemon matching '{selector}' is installed here yet. Continuing as a fresh install.{}",
+                describe_installed(&installed)
+            );
+        }
+        let resolution = resolve_install_target(
+            &installed,
+            selector.as_deref(),
+            daemon_args.name.as_deref(),
+            daemon_args.daemon_api_key.as_deref(),
+        )
+        .or_fail(InstallFailure::CommandInvalid)?;
+        let slot = match resolution {
+            Resolution::Resolved(SlotTarget::Existing(index)) => installed[index].slot.clone(),
+            Resolution::Resolved(SlotTarget::New(slot)) => slot,
+            Resolution::Ambiguous => choose_ambiguous_target(&installed, ctx.platform.interactive)
+                .or_fail(InstallFailure::CommandInvalid)?,
+        };
+
+        // Whether the operator pinned a port. A ServerPoll command always carries one (the
+        // server dials that exact port), so it must never be second-guessed below.
+        let port_was_requested = daemon_args.daemon_port.is_some();
+
+        // Point the config load at the slot's own config.json, so re-running install against an
+        // existing daemon (the reconfigure command) layers over what is already there instead of
+        // rebuilding from defaults, which would blank its api key and cached identity. An
+        // explicit --config-dir still wins.
+        if daemon_args.config_dir.is_none() {
+            daemon_args.config_dir = Some(if settings.no_service {
+                profile_config_dir(&slot).or_fail(InstallFailure::WriteFailed)?
+            } else {
+                system_config_dir(&slot)
+            });
+        }
+        let config_dir = daemon_args
+            .config_dir
+            .clone()
+            .expect("config_dir was just set");
+
+        // Same config layering the daemon itself uses.
+        let identity_args = daemon_args.clone();
+        let mut config = AppConfig::load(daemon_args).or_fail(InstallFailure::CommandInvalid)?;
+
+        // Replacing an installed daemon with another daemon's key: the slot's cached identity is
+        // the old daemon's, and the server rejects it alongside the new key. Re-running install
+        // with the same key keeps it.
+        if let Some(existing) = installed.iter().find(|i| i.slot == slot)
+            && replaces_daemon(
+                existing.api_key.as_deref(),
+                identity_args.daemon_api_key.as_deref(),
+            )
+        {
+            config.forget_server_identity(&identity_args);
+        }
+
+        // Keep this daemon off a port another daemon on this host already listens on. A port the
+        // operator asked for is left alone: for ServerPoll it is the port the server dials.
+        if !port_was_requested && port_conflict(&installed, &slot, config.daemon_port) {
+            config.daemon_port = next_free_port(&installed, &slot);
+            println!(
+                "Port {} is already used by another daemon on this host; this one will listen on {}.",
+                AppConfig::default().daemon_port,
+                config.daemon_port
+            );
+        }
+
+        // Only DaemonPoll dials out and needs a server URL. ServerPoll is dialed by the server.
+        if config.mode == DaemonMode::DaemonPoll
+            && config.server_url.is_none()
+            && config.server_target.is_none()
+        {
+            return Err(StepError::new(
+                InstallFailure::CommandInvalid,
+                "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. \
+                 Re-run: scanopy daemon install --server-url <url> --daemon-api-key <key>",
+            ));
+        }
+
+        if let Some(existing) = installed.iter().find(|i| i.slot == slot) {
+            println!("Reconfiguring installed daemon '{}'.", existing.label());
+        }
+
+        if config.mode == DaemonMode::ServerPoll
+            && let Some(port_report) = &settings.port_report
+        {
+            port_report.target(config.daemon_port, config_dir.clone());
+        }
+        settings.plan = Some(Plan {
+            slot,
+            installed,
+            config,
+            config_dir,
+        });
+        Ok(())
+    }
+}
+
+/// No process other than this slot's own daemon listens on its port.
+struct DaemonPortFree;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for DaemonPortFree {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the daemon's port is free"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        let plan = ctx.settings.plan();
+        let port = plan.config.daemon_port;
+        // Reinstalling a running daemon: it holds its own port, which the restart frees.
+        let held_by_this_slot = plan
+            .installed
+            .iter()
+            .any(|i| i.slot == plan.slot && i.daemon_port.unwrap_or(port) == port);
+        if !held_by_this_slot && preflight::port_in_use(port) {
+            return Err(StepError::new(
+                InstallFailure::PortInUse,
+                format!(
+                    "another process listens on port {port}. Stop it, or pass --daemon-port with a free port."
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The asset name of the daemon binary for this OS and architecture.
+pub fn daemon_asset() -> Result<String, StepError> {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        os @ ("linux" | "windows" | "freebsd") => os,
+        other => {
+            return Err(StepError::new(
+                InstallFailure::UnsupportedPlatform,
+                format!("no daemon release for {other}"),
+            ));
+        }
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        other => {
+            return Err(StepError::new(
+                InstallFailure::UnsupportedPlatform,
+                format!("no daemon release for {other}"),
+            ));
+        }
+    };
+    let ext = if os == "windows" { ".exe" } else { "" };
+    Ok(format!("scanopy-daemon-{os}-{arch}{ext}"))
+}
+
+struct Download;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for Download {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Download
+    }
+    fn describe(&self) -> &'static str {
+        "Downloading the daemon"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        let settings = &mut ctx.settings;
+        let Some(source) = settings.download.clone() else {
+            return Ok(());
+        };
+        let asset = daemon_asset()?;
+        let dir = tempfile::tempdir().or_fail(InstallFailure::WriteFailed)?;
+        let path = source.fetch(&asset, dir.path()).await?;
+        settings.binary = Some(path);
+        settings.download_dir = Some(dir);
+        Ok(())
+    }
+}
+
+struct PlaceBinary;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for PlaceBinary {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Place
+    }
+    fn describe(&self) -> &'static str {
+        "Installing the daemon binary"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        let dest = ctx.settings.bin_path();
+        match &ctx.settings.binary {
+            Some(src) => place_binary_from(src, &dest),
+            None => place_binary(&dest),
+        }
+        .or_fail(InstallFailure::WriteFailed)
+    }
+}
+
+struct WriteConfig;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for WriteConfig {
+    fn stage(&self) -> InstallStage {
+        InstallStage::WriteConfig
+    }
+    fn describe(&self) -> &'static str {
+        "Writing the daemon's configuration"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        // A registered service runs under a different profile than this installer, so its config
+        // lives at a fixed system path it can always resolve. `--no-service` installs keep the
+        // per-user path, since the user runs the daemon themselves.
+        let plan = ctx.settings.plan();
+        let config_path = plan.config_dir.join("config.json");
+        ConfigStore::new(config_path.clone(), plan.config.clone())
+            .persist()
+            .await
+            .or_fail(InstallFailure::WriteFailed)?;
+        println!("    Wrote config to {}", config_path.display());
+        Ok(())
+    }
+}
+
+struct RegisterService;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for RegisterService {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Service
+    }
+    fn describe(&self) -> &'static str {
+        "Registering the system service"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        let spec = ctx.settings.spec();
+        if ctx.settings.no_service {
+            println!(
+                "    Skipping service registration (--no-service). Start the daemon manually with:\n      {} --config-dir {}",
+                spec.bin_path.display(),
+                spec.config_dir.display()
+            );
+            return Ok(());
+        }
+        // The daemon binds its port when the service starts.
+        ctx.settings.log_start = std::fs::metadata(&spec.log_file).map_or(0, |m| m.len());
+        if let Some(port_report) = &ctx.settings.port_report {
+            port_report.release().await;
+        }
+        platform::register_service(&spec).or_fail(InstallFailure::ServiceRegisterFailed)?;
+        println!("    Registered and started service '{}'.", spec.service_id);
+        println!(
+            "      Config: {}",
+            spec.config_dir.join("config.json").display()
+        );
+        println!("      Logs:   {}", spec.log_file.display());
+        Ok(())
+    }
+}

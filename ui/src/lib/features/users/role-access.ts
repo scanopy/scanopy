@@ -1,12 +1,13 @@
 import { Eye, Pencil, Plus, Trash2 } from '@lucide/svelte';
 import type { components } from '#lib/api/schema';
 import { common_create, common_delete, common_edit, common_view } from '#lib/paraglide/messages.js';
-import { productAreas, resources } from '#lib/shared/stores/metadata.ts';
+import { permissions, productAreas, resources } from '#lib/shared/stores/metadata.ts';
 import type { IconComponent } from '#lib/shared/utils/types.ts';
 
 type Resource = components['schemas']['Resource'];
 type DisplayAction = components['schemas']['DisplayAction'];
 type UserOrgPermissions = components['schemas']['UserOrgPermissions'];
+type DeploymentType = components['schemas']['DeploymentType'];
 
 const ACTION_DISPLAY: Record<DisplayAction, { icon: IconComponent; label: () => string }> = {
 	View: { icon: Eye, label: () => common_view() },
@@ -29,11 +30,17 @@ export function roleActions(resource: Resource, role: string): DisplayAction[] {
 	return resources.getMetadata(resource).display_actions[role as UserOrgPermissions] ?? [];
 }
 
-/** The resources `role` can do anything to, ordered by product area. */
-export function roleResources(role: string): Resource[] {
+/**
+ * The resources the role comparison lists on `deployment`, ordered by product area: every one that
+ * exists there and that some role can act on, so a role sees what it holds nothing on too. A
+ * resource no role holds on its own (new sites, shown as Create on Sites) has no row.
+ */
+export function comparedResources(deployment: DeploymentType): Resource[] {
+	const roles = permissions.getItems().map((role) => role.id);
 	return productAreas
 		.getItems()
 		.flatMap((area) => resources.getItems().filter((resource) => resource.category === area.id))
+		.filter((resource) => resource.metadata.deployments.includes(deployment))
 		.map((resource) => resource.id as Resource)
-		.filter((resource) => roleActions(resource, role).length > 0);
+		.filter((resource) => roles.some((role) => roleActions(resource, role).length > 0));
 }

@@ -1,5 +1,7 @@
+use crate::daemon::discovery::types::base::DiscoveryTerminalReason;
 use crate::daemon::runtime::state::DaemonStatus;
 use crate::daemon::shared::config::{DaemonArgs, parse_integration_target_tokens};
+use crate::installer::report::InstallReportRequest;
 use crate::server::auth::middleware::permissions::{
     And, Authorized, Can, Delete, InOrganization, IsDaemon, IsUser, PermissionRequirement, Read,
     RequireVerified, Write,
@@ -7,9 +9,9 @@ use crate::server::auth::middleware::permissions::{
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemon_api_keys::r#impl::base::DaemonApiKey;
 use crate::server::daemons::r#impl::api::{
-    DaemonHealth, DaemonHeartbeatPayload, DaemonWorkResponse, ProvisionDaemonRequest,
-    ProvisionDaemonResponse, ProvisionEligibility, TestReachabilityRequest,
-    TestReachabilityResponse,
+    DaemonHealth, DaemonHeartbeatPayload, DaemonInstallCheck, DaemonReachProblem,
+    DaemonWorkResponse, ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility,
+    TestReachabilityRequest, TestReachabilityResponse,
 };
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::license::install_artifacts::InstallMethod;
@@ -18,7 +20,7 @@ use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::api_key_common::hash_api_key;
 use crate::server::shared::entities::EntityDiscriminants;
-use crate::server::shared::events::install_command::{InstallCommandStep, InstallCommandTarget};
+use crate::server::shared::events::install_command::InstallCommandTarget;
 use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::extractors::Query;
@@ -34,14 +36,14 @@ use crate::server::shared::handlers::traits::{
     CrudHandlers, ListScope, base_list_filter, update_handler,
 };
 use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
-use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::services::traits::{CrudService, EventBusService};
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
-use crate::server::shared::validation::validate_site_access;
+use crate::server::shared::validation::{validate_delete_access, validate_site_access};
 use crate::server::{
     config::{AppState, DeploymentType, get_deployment_type},
     daemons::r#impl::{
@@ -269,6 +271,62 @@ fn active_session_error() -> ApiError {
     )
 }
 
+/// Clear the way to delete the daemons `ids`, or refuse. A daemon checking in that runs a session
+/// the user can still cancel and hasn't refuses, since cancelling is the user's step. Otherwise
+/// every unfinished session of the daemon ends here, queued ones included, so none outlives it: an
+/// inactive daemon (never connected, or stopped checking in) can't confirm or end them, and a
+/// daemon whose sessions all have a cancel requested won't finish them once deleted. Every daemon
+/// is checked before any session ends, and one the caller can't delete returns the delete's own
+/// error.
+async fn end_sessions_of_deleted_daemons(
+    state: &AppState,
+    auth: &Authorized<Can<Daemon, Delete>>,
+    ids: &[Uuid],
+) -> ApiResult<()> {
+    let discovery_service = &state.services.discovery_service;
+    let mut ending = Vec::new();
+    for id in ids {
+        let unfinished = discovery_service
+            .sessions_on_daemon(id)
+            .await
+            .iter()
+            .any(|s| !s.phase.is_terminal());
+        if !unfinished {
+            continue;
+        }
+        let service = Daemon::get_service(state);
+        let daemon = service
+            .get_by_id(id)
+            .await
+            .map_err(|e| ApiError::internal_error(&e.to_string()))?
+            .ok_or_else(|| ApiError::entity_not_found::<Daemon>(*id))?;
+        validate_delete_access(
+            service.get_site_id(&daemon),
+            service.get_organization_id(&daemon),
+            &auth.site_ids(),
+            auth.organization_id()
+                .ok_or_else(ApiError::organization_required)?,
+        )?;
+        let reason = if DaemonHealth::inactive(&daemon.base).is_some() {
+            DiscoveryTerminalReason::DaemonOffline
+        } else if discovery_service
+            .has_uncancelled_session_for_daemon(id)
+            .await
+        {
+            return Err(active_session_error());
+        } else {
+            DiscoveryTerminalReason::UserCancelled
+        };
+        ending.push((*id, reason));
+    }
+    for (id, reason) in ending {
+        discovery_service
+            .end_sessions_of_deleted_daemon(id, reason)
+            .await;
+    }
+    Ok(())
+}
+
 /// Update a Daemon
 ///
 /// Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
@@ -347,6 +405,10 @@ pub struct InstallCommandQuery {
     /// Refused on Scanopy Cloud and on a server with no bundle.
     #[serde(default)]
     pub offline: bool,
+    /// The daemon host has no outbound access: install from a `daemon-bundle` folder downloaded
+    /// elsewhere and copied to it. The response carries that download. Not with `offline`.
+    #[serde(default)]
+    pub copied_folder: bool,
 }
 
 /// Query for [`get_upgrade_command`].
@@ -441,7 +503,7 @@ async fn get_install_command(
         Some(&install_config),
         &query.credential_refs(),
         query.purpose,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, query.copied_folder).await?,
     );
 
     Ok(Json(ApiResponse::success(artifacts)))
@@ -483,7 +545,7 @@ async fn get_upgrade_command(
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, false).await?,
     ))))
 }
 
@@ -510,9 +572,13 @@ async fn get_daemon_bundle(
 ) -> ApiResult<Json<ApiResponse<Option<DaemonBundleStatus>>>> {
     let status = match get_deployment_type(&state.config) {
         DeploymentType::Cloud => None,
-        DeploymentType::Commercial | DeploymentType::Community => {
-            Some(DaemonBundleStatus::read(&daemon_bundle_dir()).await)
-        }
+        DeploymentType::Commercial | DeploymentType::Community => Some(
+            DaemonBundleStatus::read(
+                &daemon_bundle_dir(),
+                DownloadSource::for_server(&state).await,
+            )
+            .await,
+        ),
     };
     Ok(Json(ApiResponse::success(status)))
 }
@@ -642,7 +708,8 @@ fn count_msi_download(state: &AppState, client_ip: std::net::IpAddr) {
     });
 }
 
-/// Delete daemon — blocks if daemon has active discovery sessions.
+/// Delete daemon. Refused while a daemon that is checking in runs a discovery session; a daemon
+/// that stopped checking in has its sessions ended and is deleted.
 #[utoipa::path(
     delete,
     path = "/{id}",
@@ -662,18 +729,12 @@ async fn delete_daemon(
     auth: Authorized<Can<Daemon, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    if state
-        .services
-        .discovery_service
-        .has_active_session_for_daemon(&id)
-        .await
-    {
-        return Err(active_session_error());
-    }
+    end_sessions_of_deleted_daemons(&state, &auth, &[id]).await?;
     generated::delete(state, auth, Path(id)).await
 }
 
-/// Bulk delete daemons — blocks if any daemon has active discovery sessions.
+/// Bulk delete daemons. Refused while any daemon that is checking in runs a discovery session; the
+/// sessions of daemons that stopped checking in are ended.
 #[utoipa::path(
     post,
     path = "/bulk-delete",
@@ -692,16 +753,7 @@ async fn bulk_delete_daemons(
     auth: Authorized<Can<Daemon, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    for id in &ids {
-        if state
-            .services
-            .discovery_service
-            .has_active_session_for_daemon(id)
-            .await
-        {
-            return Err(active_session_error());
-        }
-    }
+    end_sessions_of_deleted_daemons(&state, &auth, &ids).await?;
     generated::bulk_delete(state, auth, ApiJson(ids)).await
 }
 
@@ -787,13 +839,20 @@ async fn email_install_command(
         Some(&request.query.install_config()),
         &request.query.credential_refs(),
         request.query.purpose,
-        DaemonDownload::for_request(&state, request.query.offline).await?,
+        DaemonDownload::for_request(&state, request.query.offline, request.query.copied_folder)
+            .await?,
     );
     let command = artifacts
         .command(request.os, request.docker)
         .ok_or_else(|| ApiError::bad_request("No install command for this method"))?;
+    // A copied folder's install starts with its download, as the wizard shows.
+    let copied_folder = artifacts.copied_folder.as_ref();
+    let download = copied_folder.map(|folder| match request.os {
+        DaemonOs::Windows => folder.windows.as_str(),
+        _ => folder.unix.as_str(),
+    });
 
-    let command = match (request.query.purpose.embeds_key(), &request.api_key) {
+    let api_key = match (request.query.purpose.embeds_key(), &request.api_key) {
         (true, Some(api_key)) => {
             let bound_key = match daemon.base.api_key_id {
                 Some(key_id) => {
@@ -810,7 +869,7 @@ async fn email_install_command(
                     "Api key does not belong to this daemon",
                 ));
             }
-            command.replace(API_KEY_PLACEHOLDER, api_key)
+            Some(api_key.as_str())
         }
         (true, None) => {
             return Err(ApiError::bad_request(
@@ -820,7 +879,22 @@ async fn email_install_command(
         (false, Some(_)) => {
             return Err(ApiError::bad_request("This command carries no api key"));
         }
-        (false, None) => command.to_string(),
+        (false, None) => None,
+    };
+    // Every command that names the key gets it: the install, and a copied folder's download,
+    // which reports its progress with it.
+    let with_key = |text: &str| match api_key {
+        Some(api_key) => text.replace(API_KEY_PLACEHOLDER, api_key),
+        None => text.to_string(),
+    };
+    let steps = crate::server::email::messages::install_command::InstallSteps {
+        install_requires: &[],
+        download: download.map(with_key),
+        remove_download: None,
+        install: with_key(command),
+        // The air-gapped host checks are the server install's; a daemon has none.
+        arch_check: None,
+        os_check: None,
     };
 
     // `?` rather than a formatted `internal_error`: the latter put the mail server's raw
@@ -829,40 +903,29 @@ async fn email_install_command(
     email_service
         .send_install_command_email(
             email,
-            &command,
-            crate::server::email::messages::install_command::InstallTarget::Daemon {
-                os: request.os.into(),
-            },
+            steps,
+            crate::server::email::messages::install_command::InstallTarget::Daemon,
         )
         .await?;
 
-    publish_daemon_install_event(
+    publish_daemon_install_emailed(
         &state,
         &auth,
-        DaemonInstallCommandCopiedRequest {
+        InstallCommandTarget::Daemon {
             os: request.os,
             method: InstallMethod::from_docker(request.docker),
         },
-        None,
     )
     .await?;
 
     Ok(Json(ApiResponse::success(())))
 }
 
-/// Request for [`daemon_install_command_copied`].
-#[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]
-pub struct DaemonInstallCommandCopiedRequest {
-    pub os: DaemonOs,
-    pub method: InstallMethod,
-}
-
-/// Publish a daemon install command copy (`step` set) or email (`step` unset) as the caller.
-async fn publish_daemon_install_event<P: PermissionRequirement>(
+/// Publish a daemon install command email as the caller.
+async fn publish_daemon_install_emailed<P: PermissionRequirement>(
     state: &AppState,
     auth: &Authorized<P>,
-    request: DaemonInstallCommandCopiedRequest,
-    step: Option<InstallCommandStep>,
+    target: InstallCommandTarget,
 ) -> Result<(), ApiError> {
     let organization_id = auth.require_organization_id()?;
     let organization = state
@@ -871,49 +934,93 @@ async fn publish_daemon_install_event<P: PermissionRequirement>(
         .get_by_id(&organization_id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
-    let plan = organization.base.plan;
-    let target = InstallCommandTarget::Daemon {
-        os: request.os,
-        method: request.method,
-    };
-    let operation = match step {
-        Some(step) => AnalyticsOperation::InstallCommandCopied { plan, step, target },
-        None => AnalyticsOperation::InstallCommandEmailed { plan, target },
-    };
     state
         .services
         .event_bus
         .publish(Event::new(
             OrgScope { organization_id },
-            operation,
+            AnalyticsOperation::InstallCommandEmailed {
+                plan: organization.base.plan,
+                target,
+            },
             auth.entity.clone(),
         ))
         .await;
     Ok(())
 }
 
-/// Record daemon install command copy
+/// Report daemon install progress
 ///
-/// Telemetry: the user copied a daemon's install command. Publishes
-/// `install_command_copied` with the org's plan.
+/// Internal endpoint for `scanopy daemon install`: the stage the install reached, or the coded
+/// cause that stopped it. The report goes on the daemon the key belongs to, so it carries no id.
 #[utoipa::path(
     post,
-    path = "/install-command-copied",
-    tags = [api_tags::INTERNAL],
-    request_body = DaemonInstallCommandCopiedRequest,
+    path = "/install-report",
+    tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = InstallReportRequest,
     responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
-        (status = 403, description = "User session required", body = ApiErrorResponse),
+        (status = 200, description = "Accepted. Not stored while install reports are paused", body = EmptyApiResponse),
+        (status = 400, description = "The failure belongs to another stage", body = ApiErrorResponse),
+        // Install reports paused: comes back with the store.
+        // (status = 404, description = "Daemon not found", body = ApiErrorResponse),
     ),
-    security(("session" = []))
+    security(("daemon_api_key" = []))
 )]
-async fn daemon_install_command_copied(
+async fn receive_install_report(
     State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<DaemonApiKey, Read>>>,
-    ApiJson(request): ApiJson<DaemonInstallCommandCopiedRequest>,
+    auth: Authorized<IsDaemon>,
+    ApiJson(request): ApiJson<InstallReportRequest>,
 ) -> ApiResult<Json<EmptyApiResponse>> {
-    publish_daemon_install_event(&state, &auth, request, Some(InstallCommandStep::Install)).await?;
+    let report = request.into_report().ok_or_else(|| {
+        ApiError::bad_request("The failure belongs to another stage than the one reported")
+    })?;
+    let entity = auth.into_entity();
+    let (Some(_daemon_id), Some(_site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
+        return Err(ApiError::not_authenticated());
+    };
+    // Install reports paused until the Terms of Service update that allows install reports. An
+    // older installer that still sends one gets a success, and nothing is stored. To bring them
+    // back, restore this call.
+    // state
+    //     .services
+    //     .daemon_service
+    //     .record_install_report(daemon_id, site_id, report, entity)
+    //     .await?;
+    let _ = (state, report);
     Ok(Json(ApiResponse::success(())))
+}
+
+/// Check daemon install against the server
+///
+/// Internal endpoint for `scanopy daemon install`: whether the server would refuse the daemon
+/// the key belongs to, given the version and OS the installer is about to install, and whether
+/// that daemon has connected. Changes nothing.
+#[utoipa::path(
+    post,
+    path = "/install-check",
+    tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = DaemonStartupRequest,
+    responses(
+        (status = 200, description = "What the daemon's connection would meet", body = ApiResponse<DaemonInstallCheck>),
+        (status = 404, description = "Daemon not found", body = ApiErrorResponse),
+    ),
+    security(("daemon_api_key" = []))
+)]
+async fn check_install(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<IsDaemon>,
+    ApiJson(request): ApiJson<DaemonStartupRequest>,
+) -> ApiResult<Json<ApiResponse<DaemonInstallCheck>>> {
+    let entity = auth.into_entity();
+    let (Some(daemon_id), Some(site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
+        return Err(ApiError::not_authenticated());
+    };
+    let check = state
+        .services
+        .daemon_service
+        .install_check(daemon_id, site_id, &request.daemon_version, request.os)
+        .await?;
+    Ok(Json(ApiResponse::success(check)))
 }
 
 /// User-facing daemon management endpoints (versioned at /api/v1/daemons)
@@ -932,7 +1039,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .merge(super::retry::create_router())
         .routes(routes!(test_reachability))
         .routes(routes!(email_install_command))
-        .routes(routes!(daemon_install_command_copied))
 }
 
 /// Daemon-internal endpoints (unversioned at /api/daemon)
@@ -940,6 +1046,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 pub fn create_internal_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(register_daemon))
+        .routes(routes!(receive_install_report))
+        .routes(routes!(check_install))
         .routes(routes!(daemon_startup))
         .routes(routes!(update_capabilities))
         .routes(routes!(receive_work_request))
@@ -1596,26 +1704,23 @@ async fn check_reachability(
         _ => 80,
     });
 
-    // Resolve hostname to IP for SSRF check
+    // Resolve hostname to IP for SSRF check. A name that doesn't resolve is a reachability
+    // answer, not a bad request: it's what the wizard shows.
     let addr_str = format!("{}:{}", host, port);
-    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host(&addr_str)
-        .await
-        .map_err(|_| ApiError::bad_request(&format!("Could not resolve host: {}", host)))?
-        .collect();
-
+    let addrs: Vec<std::net::SocketAddr> = match tokio::net::lookup_host(&addr_str).await {
+        Ok(addrs) => addrs.collect(),
+        Err(_) => Vec::new(),
+    };
     if addrs.is_empty() {
-        return Err(ApiError::bad_request(&format!(
-            "Could not resolve host: {}",
-            host
-        )));
+        return Ok(Json(ApiResponse::success(unreachable(
+            DaemonReachProblem::Dns,
+            format!("Could not resolve host: {host}"),
+        ))));
     }
 
     // SSRF protection: reject private IPs in cloud mode only.
     // Self-hosted deployments (Commercial/Community) need to reach LAN daemons.
-    let deployment_type = crate::server::config::get_deployment_type(&state.config);
-    let is_cloud = deployment_type == crate::server::config::DeploymentType::Cloud;
-
-    if is_cloud {
+    if crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(&state.config).requires_public() {
         for addr in &addrs {
             if crate::server::daemons::ssrf::is_private_ip(&addr.ip()) {
                 return Err(ApiError::bad_request(
@@ -1625,52 +1730,11 @@ async fn check_reachability(
         }
     }
 
-    // TCP connection test with 5s timeout. The server testing a daemon URL, not a probe.
-    #[allow(clippy::disallowed_methods)]
-    let tcp_result = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tokio::net::TcpStream::connect(addrs.as_slice()),
-    )
-    .await;
-
-    let reachable = match tcp_result {
-        Ok(Ok(_stream)) => true,
-        Ok(Err(e)) => {
-            let message = match e.kind() {
-                std::io::ErrorKind::ConnectionRefused => {
-                    format!(
-                        "Connection refused — no service is listening on port {} at {}",
-                        port, host
-                    )
-                }
-                std::io::ErrorKind::TimedOut => {
-                    format!(
-                        "Connection timed out — {}:{} may be unreachable or a firewall is blocking the port",
-                        host, port
-                    )
-                }
-                std::io::ErrorKind::AddrNotAvailable => {
-                    format!("Address not available — {}", host)
-                }
-                _ => format!("Connection failed: {}", e),
-            };
-            return Ok(Json(ApiResponse::success(TestReachabilityResponse {
-                reachable: false,
-                error: Some(message),
-                health: None,
-            })));
-        }
-        Err(_) => {
-            return Ok(Json(ApiResponse::success(TestReachabilityResponse {
-                reachable: false,
-                error: Some(format!(
-                    "Connection timed out after 5 seconds — could not reach {}:{}",
-                    host, port
-                )),
-                health: None,
-            })));
-        }
-    };
+    if let Err((problem, message)) =
+        dial(&addrs, host, port, std::time::Duration::from_secs(5)).await
+    {
+        return Ok(Json(ApiResponse::success(unreachable(problem, message))));
+    }
 
     // Optional health check
     let health = if request.check_health {
@@ -1689,17 +1753,193 @@ async fn check_reachability(
         .build()
         .unwrap_or_default();
 
-        match client.get(&health_url).send().await {
-            Ok(resp) => Some(resp.status().is_success()),
-            Err(_) => Some(false),
+        match check_health(&client, &health_url, port).await {
+            Ok(healthy) => Some(healthy),
+            Err((problem, message)) => {
+                return Ok(Json(ApiResponse::success(unreachable(problem, message))));
+            }
         }
     } else {
         None
     };
 
     Ok(Json(ApiResponse::success(TestReachabilityResponse {
-        reachable,
+        reachable: true,
         error: None,
         health,
+        problem: (health == Some(false)).then_some(DaemonReachProblem::NotScanopy),
     })))
+}
+
+fn unreachable(problem: DaemonReachProblem, message: String) -> TestReachabilityResponse {
+    TestReachabilityResponse {
+        reachable: false,
+        error: Some(message),
+        health: None,
+        problem: Some(problem),
+    }
+}
+
+/// Asks the daemon's health endpoint whether a Scanopy daemon answers. A connection that opens and
+/// then gets no answer is a port forward or proxy in front of a host that drops the traffic (Docker's
+/// published ports accept every connection), so it counts as no answer, not as another service.
+async fn check_health(
+    client: &reqwest::Client,
+    url: &str,
+    port: u16,
+) -> Result<bool, (DaemonReachProblem, String)> {
+    match client.get(url).send().await {
+        Ok(response) => Ok(response.status().is_success()),
+        Err(e) if e.is_timeout() => Err((
+            DaemonReachProblem::TimedOut,
+            format!(
+                "The connection to port {port} opened, but nothing answered. A firewall behind a port forward or proxy drops the traffic."
+            ),
+        )),
+        // A failed handshake (TLS against a plain HTTP port, say) is something else answering.
+        Err(e) if e.is_connect() => Ok(false),
+        // The connection opened and closed with no reply: a port forward or proxy accepted it,
+        // and nothing listens behind it (Docker Desktop's published ports do this).
+        Err(_) => Err((
+            DaemonReachProblem::Refused,
+            format!(
+                "The connection to port {port} opened, then closed with no answer. A port forward or proxy accepts the connection, and nothing listens behind it."
+            ),
+        )),
+    }
+}
+
+/// Opens a TCP connection to the daemon's address, the way the server's poll does, and names why
+/// it failed.
+async fn dial(
+    addrs: &[std::net::SocketAddr],
+    host: &str,
+    port: u16,
+    timeout: std::time::Duration,
+) -> Result<(), (DaemonReachProblem, String)> {
+    // The server testing a daemon URL, not a probe.
+    #[allow(clippy::disallowed_methods)]
+    let result = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addrs)).await;
+    let error = match result {
+        Ok(Ok(_stream)) => return Ok(()),
+        Ok(Err(e)) => e,
+        Err(_) => {
+            return Err((
+                DaemonReachProblem::TimedOut,
+                format!(
+                    "Connection timed out after {} seconds — could not reach {host}:{port}",
+                    timeout.as_secs()
+                ),
+            ));
+        }
+    };
+    Err(match error.kind() {
+        std::io::ErrorKind::ConnectionRefused => (
+            DaemonReachProblem::Refused,
+            format!("Connection refused — no service is listening on port {port} at {host}"),
+        ),
+        std::io::ErrorKind::TimedOut => (
+            DaemonReachProblem::TimedOut,
+            format!(
+                "Connection timed out — {host}:{port} may be unreachable or a firewall is blocking the port"
+            ),
+        ),
+        std::io::ErrorKind::AddrNotAvailable
+        | std::io::ErrorKind::HostUnreachable
+        | std::io::ErrorKind::NetworkUnreachable => (
+            DaemonReachProblem::AddressUnavailable,
+            format!("Address not available — {host}"),
+        ),
+        _ => (
+            DaemonReachProblem::Other,
+            format!("Connection failed: {error}"),
+        ),
+    })
+}
+
+#[cfg(test)]
+mod reachability_tests {
+    use super::*;
+
+    /// A host that answers with nothing on the port is refused, not timed out: the fix is to wait
+    /// for the install, not to open a firewall.
+    #[tokio::test]
+    async fn a_closed_port_is_refused() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+        let refused = dial(
+            &[addr],
+            "127.0.0.1",
+            addr.port(),
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+        assert_eq!(refused.unwrap_err().0, DaemonReachProblem::Refused);
+    }
+
+    /// A port forward in front of a host that drops the traffic accepts the connection and never
+    /// answers. That is no answer, not another service on the port.
+    #[tokio::test]
+    async fn a_connection_that_never_answers_is_timed_out_not_another_service() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let _held = tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((stream, _)) = silent.accept().await {
+                open.push(stream);
+            }
+        });
+        let client = crate::server::shared::outbound::local_client()
+            .timeout(std::time::Duration::from_millis(500))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        let answer = check_health(&client, &url, port).await;
+        assert_eq!(answer.unwrap_err().0, DaemonReachProblem::TimedOut);
+    }
+
+    /// A port forward with nothing behind it accepts the connection and closes it unanswered:
+    /// nothing listens, so it isn't another service.
+    #[tokio::test]
+    async fn a_connection_closed_with_no_answer_is_nothing_listening() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                drop(stream);
+            }
+        });
+        let client = crate::server::shared::outbound::local_client()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        let answer = check_health(&client, &url, port).await;
+        assert_eq!(answer.unwrap_err().0, DaemonReachProblem::Refused);
+    }
+
+    /// A service that answers with something other than a daemon's health check is another
+    /// service on the port.
+    #[tokio::test]
+    async fn an_answer_that_is_not_a_daemon_is_another_service() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = [0u8; 1024];
+                let _ = stream.read(&mut request).await;
+                let _ = stream
+                    .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+                    .await;
+            }
+        });
+        let client = crate::server::shared::outbound::local_client()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        assert_eq!(check_health(&client, &url, port).await, Ok(false));
+    }
 }

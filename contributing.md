@@ -125,7 +125,7 @@ This is a great way to contribute without needing to set up a development enviro
    3. Install project dependencies
 
         ```bash
-        make install-dev-linux
+        make install-dev
         ```
 
     On macOS:
@@ -144,7 +144,7 @@ This is a great way to contribute without needing to set up a development enviro
    3. Install project dependencies
 
         ```bash
-        make install-dev-mac
+        make install-dev
         ```
 
         This installs:
@@ -165,13 +165,13 @@ This is a great way to contribute without needing to set up a development enviro
         ```bash
         git clone https://github.com/scanopy/scanopy.git
         cd scanopy
-        make install-dev-windows
+        make install-dev
         ```
 
 3. **Set up the database**
 
    ```bash
-   make setup-db
+   make db DO=setup
    ```
 
    This starts a PostgreSQL container on port 5432.
@@ -252,9 +252,8 @@ Once running:
 2. If working on the server/daemon, ensure fresh start:
 
    ```bash
-   make clean-daemon  # Clear daemon config
-   make clean-db      # Stop and remove database
-   make setup-db      # Create fresh database
+   make daemon DO=remove-old-config  # Clear daemon config
+   make db DO=reset                  # Remove the database and start an empty one
    ```
 
 ### During Development
@@ -275,7 +274,7 @@ Once running:
    You can dump the DB if you want to hold on to the data and reload the container from the dump.
 
    ```bash
-   make dump-db
+   make db DO=dump
    ```
 
 3. **Format your code**
@@ -943,7 +942,7 @@ Scanopy uses pre-commit hooks to ensure code quality. These hooks run automatica
 - **On commit**: Format and lint checks
 - **On push**: Full test suite
 
-The hooks are installed automatically when you run `make install-dev-mac` or `make install-dev-linux`.
+The hooks are installed automatically when you run `make install-dev` on macOS or Linux.
 
 To skip hooks when needed (not recommended):
 ```bash

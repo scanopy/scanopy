@@ -21,12 +21,12 @@ use crate::server::{
     live_updates::handlers as live_update_handlers, metrics::handlers as metrics_handlers,
     organizations::handlers as organization_handlers, ports::handlers as port_handlers,
     release_notes::handlers as release_notes_handlers, search::handlers as search_handlers,
-    services::handlers as service_handlers, setup::handlers as setup_handlers,
-    shares::handlers as share_handlers, sites::handlers as site_handlers,
-    snapshots::handlers as snapshot_handlers, subnets::handlers as subnet_handlers,
-    tags::handlers as tag_handlers, topology::handlers as topology_handlers,
-    user_api_keys::handlers as user_api_key_handlers, users::handlers as user_handlers,
-    vlans::handlers as vlan_handlers,
+    servers::handlers as server_handlers, services::handlers as service_handlers,
+    setup::handlers as setup_handlers, shares::handlers as share_handlers,
+    sites::handlers as site_handlers, snapshots::handlers as snapshot_handlers,
+    subnets::handlers as subnet_handlers, tags::handlers as tag_handlers,
+    topology::handlers as topology_handlers, user_api_keys::handlers as user_api_key_handlers,
+    users::handlers as user_handlers, vlans::handlers as vlan_handlers,
 };
 use axum::Json;
 use axum::Router;
@@ -107,6 +107,7 @@ fn create_billed_openapi_routes() -> OpenApiRouter<Arc<AppState>> {
             organization_handlers::create_router(),
         )
         .nest("/api/v1/invites", invite_handlers::create_router())
+        .nest("/api/v1/servers", server_handlers::create_router())
         .nest("/api/v1/tags", tag_handlers::create_router())
         .nest(
             "/api/v1/tag-groups",

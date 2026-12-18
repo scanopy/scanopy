@@ -9,6 +9,7 @@ use crate::daemon::discovery::types::warnings::warning_from_value;
 
 const DAEMON: Uuid = Uuid::from_u128(0xd1);
 const SITE: Uuid = Uuid::from_u128(0x51);
+const SERVER: Uuid = Uuid::from_u128(0x5e);
 const HOST: Uuid = Uuid::from_u128(0xa1);
 const OTHER_HOST: Uuid = Uuid::from_u128(0xa2);
 const CREDENTIAL: Uuid = Uuid::from_u128(0xc1);
@@ -223,6 +224,7 @@ impl IssueDiscriminants {
             T::TrialEndingWithoutPayment => {
                 vec![Issue::TrialEndingWithoutPayment { trial_end: date(1) }]
             }
+            T::TrialEndingWithQuote => vec![Issue::TrialEndingWithQuote { trial_end: date(1) }],
             T::BillingPastDue => vec![Issue::BillingPastDue {}],
             T::LicenseExpiring => vec![Issue::LicenseExpiring {
                 expires_at: date(1),
@@ -232,21 +234,21 @@ impl IssueDiscriminants {
                 active: 3,
                 limit: 2,
             }],
-            T::LicenseServerSilent => [
-                (None, None),
-                (None, Some("203.0.113.7")),
-                (Some("0.20.2"), None),
-                (Some("0.20.2"), Some("203.0.113.7")),
-            ]
-            .into_iter()
-            .map(|(server_version, ip)| Issue::LicenseServerSilent {
-                last_check_in_at: date(1),
-                server_version: server_version.map(version),
-                last_seen_ip: ip.and_then(|ip| ip.parse().ok()),
-                lockout_at: date(15),
-            })
-            .collect(),
+            T::ServerHealth => crate::server::servers::r#impl::health::ServerHealth::iter()
+                .filter(|health| health.issue_name().is_some())
+                .map(|health| Issue::ServerHealth {
+                    server_id: SERVER,
+                    name: "Production server".to_string(),
+                    health,
+                    lockout_at: (health
+                        == crate::server::servers::r#impl::health::ServerHealth::NotCheckingIn)
+                        .then(|| date(15)),
+                })
+                .collect(),
             T::AirGappedKeyExpiring => vec![Issue::AirGappedKeyExpiring {
+                valid_through: date(1),
+            }],
+            T::AirGappedRenewalInvoice => vec![Issue::AirGappedRenewalInvoice {
                 valid_through: date(1),
             }],
             T::UpgradeAvailable => vec![Issue::UpgradeAvailable {

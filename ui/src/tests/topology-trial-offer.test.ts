@@ -11,33 +11,22 @@ function org(overrides: Partial<Organization> = {}): Organization {
 		setup: [],
 		daemon_connected: false,
 		plan_recommendation: {},
+		trial_available: true,
 		plan: { type: 'Free' } as Organization['plan'],
 		plan_status: null,
 		...overrides
 	};
 }
 
-const plan = (type: string) => ({ type }) as Organization['plan'];
-
-// The topology gate offers a trial only when checkout would grant one (`checkout.rs`): never to an
-// org that has had a paid subscription or a trial.
+// The topology gate offers a trial only when the server would grant one (`trial_available`, the
+// rule the plan picker follows).
 describe('topology gate trial offer', () => {
-	it('is offered to a Free org that has never trialed', () => {
+	it('is offered when the server has a trial available', () => {
 		expect(topologyTrialDays()).toBeGreaterThan(0);
 		expect(canTrialTopology(org())).toBe(true);
 	});
 
-	it('is withheld once the org has trialed', () => {
-		expect(canTrialTopology(org({ trial_end_date: '2026-03-01T00:00:00Z' }))).toBe(false);
-	});
-
-	it('is withheld from an org that has had a paid subscription', () => {
-		expect(canTrialTopology(org({ plan: plan('Pro'), plan_status: 'cancelled' }))).toBe(false);
-	});
-
-	it('is offered on a license signup whose trial never started', () => {
-		expect(canTrialTopology(org({ plan: plan('SelfHostedStandard'), plan_status: null }))).toBe(
-			true
-		);
+	it('is withheld when the server has none', () => {
+		expect(canTrialTopology(org({ trial_available: false }))).toBe(false);
 	});
 });

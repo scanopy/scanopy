@@ -94,7 +94,7 @@ fn get_entity_deserializers() -> HashMap<&'static str, TableReader> {
 
     register::<crate::server::license::instances::ServerInstance>(&mut map);
 
-    register::<crate::server::license::instances::LicenseInstance>(&mut map);
+    register::<crate::server::servers::r#impl::base::Server>(&mut map);
 
     register::<crate::server::release_notes::storage::ReleaseAnnouncement>(&mut map);
 
@@ -468,6 +468,7 @@ pub async fn test_entity_columns_match_live_schema() {
     check_entity::<Subnet>(&pool, &mut failures).await;
     check_entity::<IPAddress>(&pool, &mut failures).await;
     check_entity::<Invite>(&pool, &mut failures).await;
+    check_entity::<crate::server::servers::r#impl::base::Server>(&pool, &mut failures).await;
     check_entity::<Share>(&pool, &mut failures).await;
     check_entity::<User>(&pool, &mut failures).await;
     check_entity::<UserApiKey>(&pool, &mut failures).await;

@@ -91,6 +91,9 @@ pub enum ErrorCode {
     AuthCloudSignupBusinessOnly,
     /// User registration is disabled
     AuthRegistrationDisabled,
+    /// A registration whose session holds no organization setup: `/api/auth/setup` wasn't called
+    /// first, or the session that held it expired
+    AuthSetupRequired,
     /// Self-hosted instance already has its single organization; further
     /// non-invite sign-ups must join the existing org via an invite.
     AuthOrgLimitReached,
@@ -381,6 +384,9 @@ impl ErrorCode {
                 "Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition."
             }
             Self::AuthRegistrationDisabled => "User registration is disabled",
+            Self::AuthSetupRequired => {
+                "Your sign-up details are no longer available. Start signing up again."
+            }
             Self::AuthOrgLimitReached => {
                 "This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization."
             }
@@ -593,6 +599,7 @@ impl ErrorCode {
             | Self::AuthPasswordLoginDisabled
             | Self::AuthCloudSignupBusinessOnly
             | Self::AuthRegistrationDisabled
+            | Self::AuthSetupRequired
             | Self::AuthOrgLimitReached
             | Self::AuthEmailVerificationRequired
             | Self::AuthTermsAcceptanceRequired

@@ -1,11 +1,11 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::types::base::BillingPlan;
-use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
 use crate::server::license::operation::{LicenseKeyIssue, LicenseOperation};
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
+use crate::server::servers::service::{CheckIn, RecordedCheckIn};
 use crate::server::setup::types::SetupOperation;
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{Event, OrgScope};
@@ -472,6 +472,32 @@ impl OrganizationService {
             "Reverted a stranded organization to an online license key"
         );
         Ok(updated)
+    }
+
+    /// ONE-SHOT (remove next release, with `BillingService::fill_license_unpaid_from`): record
+    /// where the org's unpaid license period starts, for an invoice that was already open when
+    /// `license_unpaid_from` was added. Writes only an empty column, so a value the billing mirror
+    /// set since is kept. Returns whether it wrote.
+    pub async fn fill_license_unpaid_from(
+        &self,
+        organization_id: Uuid,
+        unpaid_from: DateTime<Utc>,
+    ) -> Result<bool, Error> {
+        let mut locked = self
+            .lock_for_update(organization_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Organization {organization_id} not found"))?;
+        if locked.org.base.license_unpaid_from.is_some() {
+            return Ok(false);
+        }
+        locked.org.base.license_unpaid_from = Some(unpaid_from);
+        locked
+            .save(
+                AuthenticatedEntity::System,
+                UpdateReason::OrganizationBillingSynced,
+            )
+            .await?;
+        Ok(true)
     }
 
     /// Increment the org's license key version, retiring every key issued so

@@ -13,6 +13,8 @@
 		billing_invoice_poNumberUpdated,
 		billing_invoice_quoteBodyNoPo,
 		billing_invoice_quoteBodyWithPo,
+		billing_invoice_quoteEndsTrial,
+		billing_invoice_quoteSkipsTrial,
 		billing_invoice_quoteTitle,
 		common_cancel,
 		common_edit,
@@ -25,7 +27,13 @@
 	// Accepting, downloading and cancelling a quote are the tab's primary,
 	// secondary and overflow actions, so they live with the other CTAs in
 	// BillingTab's ButtonMenu rather than as a button row inside this card.
-	let { status }: { status: InvoiceBillingStatus } = $props();
+	// `trialEnd` is set while a trial runs, and `trialPending` while one is still to start at server
+	// setup: accepting the quote ends the first and skips the second.
+	let {
+		status,
+		trialEnd = null,
+		trialPending = false
+	}: { status: InvoiceBillingStatus; trialEnd?: string | null; trialPending?: boolean } = $props();
 
 	const poMutation = useUpdatePoNumberMutation();
 
@@ -121,5 +129,12 @@
 						date: formatLongDate(quote.expires_at)
 					})}
 		</p>
+		{#if trialEnd}
+			<p class="text-sm text-secondary">
+				{billing_invoice_quoteEndsTrial({ date: formatLongDate(trialEnd) })}
+			</p>
+		{:else if trialPending}
+			<p class="text-sm text-secondary">{billing_invoice_quoteSkipsTrial()}</p>
+		{/if}
 	</div>
 {/if}

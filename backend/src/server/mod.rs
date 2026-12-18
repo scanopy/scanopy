@@ -30,6 +30,7 @@ pub mod ports;
 pub mod posthog;
 pub mod release_notes;
 pub mod search;
+pub mod servers;
 pub mod services;
 pub mod setup;
 pub mod shared;

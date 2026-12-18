@@ -1,4 +1,5 @@
 use crate::server::shared::logos::Logo;
+use crate::server::shared::telemetry::{Disclosed, Withheld};
 use anyhow::{Result, anyhow};
 use openidconnect::{
     Audience, AuthenticationFlow, AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl,
@@ -79,22 +80,40 @@ pub struct OidcProviderConfig {
     pub trusted_audiences: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 pub struct OidcProviderMetadata {
     /// Display name of the identity provider, shown on the login button.
-    pub name: String,
+    #[telemetry(reason = "the operator's name for an identity provider in the server config")]
+    #[schema(value_type = String)]
+    pub name: Disclosed<String>,
     /// URL-safe identifier used in the provider's login and link endpoints.
-    pub slug: String,
+    #[telemetry(
+        reason = "the operator's identifier for an identity provider in the server config"
+    )]
+    #[schema(value_type = String)]
+    pub slug: Disclosed<String>,
     /// Logo to show on the login button, when the provider has one configured.
-    pub logo: Option<String>,
+    // Telemetry receives `has_logo`.
+    #[schema(value_type = Option<String>)]
+    pub logo: Withheld<Option<String>>,
 }
 
 impl OidcProviderConfig {
     pub fn to_metadata(&self) -> OidcProviderMetadata {
         OidcProviderMetadata {
-            name: self.name.clone(),
-            slug: self.slug.clone(),
-            logo: self.logo.clone(),
+            name: self.name.clone().into(),
+            slug: self.slug.clone().into(),
+            logo: self.logo.clone().into(),
         }
     }
 
@@ -201,9 +220,9 @@ pub struct OidcProvider {
 impl From<&OidcProvider> for OidcProviderMetadata {
     fn from(provider: &OidcProvider) -> Self {
         Self {
-            name: provider.name.clone(),
-            slug: provider.slug.clone(),
-            logo: provider.logo.clone(),
+            name: provider.name.clone().into(),
+            slug: provider.slug.clone().into(),
+            logo: provider.logo.clone().into(),
         }
     }
 }

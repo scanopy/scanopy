@@ -369,7 +369,8 @@
 	</form.Field>
 
 	{#if hasSearch}
-		<div class="max-h-[60vh] overflow-y-auto px-2 pb-2" role="listbox">
+		<!-- ph-sensitive: results name hosts, addresses and services. -->
+		<div class="ph-sensitive max-h-[60vh] overflow-y-auto px-2 pb-2" role="listbox">
 			{#if isLoading && rows.length === 0}
 				<p class="px-2 py-3 text-sm text-tertiary">{common_loading()}</p>
 			{:else if rows.length === 0}

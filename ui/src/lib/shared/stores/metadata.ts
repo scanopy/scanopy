@@ -40,6 +40,13 @@ import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
 import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
+import serverHealthsJson from '#lib/data/server-healths.json';
+import installStagesJson from '#lib/data/install-stages.json';
+import installFailuresJson from '#lib/data/install-failures.json';
+import networkProblemsJson from '#lib/data/network-problems.json';
+import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
+import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
+import installPurposesJson from '#lib/data/install-purposes.json';
 import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
@@ -170,6 +177,13 @@ export interface MetadataRegistry {
 	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
+	server_healths: TypeMetadata[];
+	install_stages: TypeMetadata[];
+	install_failures: TypeMetadata[];
+	network_problems: TypeMetadata[];
+	daemon_reach_problems: TypeMetadata[];
+	install_prerequisites: TypeMetadata[];
+	install_purposes: TypeMetadata[];
 	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
@@ -284,6 +298,8 @@ export interface ResourceMetadata {
 	>;
 	/** A lapsed org can still write this. */
 	writable_when_lapsed: boolean;
+	/** The deployments the resource exists on. */
+	deployments: components['schemas']['DeploymentType'][];
 }
 
 export interface SubnetTypeMetadata {
@@ -455,6 +471,13 @@ export const metadata = writable<MetadataRegistry>({
 	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
+	server_healths: serverHealthsJson,
+	install_stages: installStagesJson,
+	install_failures: installFailuresJson,
+	network_problems: networkProblemsJson,
+	daemon_reach_problems: daemonReachProblemsJson,
+	install_prerequisites: installPrerequisitesJson,
+	install_purposes: installPurposesJson,
 	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
@@ -731,6 +754,47 @@ export const guestStates = createTypeMetadataHelpers<'guest_states', object>('gu
 export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
 	'daemon_healths'
 );
+/** A licensed server's status, the most severe that applies, keyed by `ServerHealth`. Fixture
+ *  order is severity order, most severe first. */
+export const serverHealths = createTypeMetadataHelpers<'server_healths', IssueOverridesMetadata>(
+	'server_healths'
+);
+export interface InstallStageMetadata {
+	/** The targets that pass through the stage. */
+	targets: components['schemas']['InstallTarget'][];
+}
+/** The stages an install passes through, in order, keyed by `InstallStage`. */
+export const installStages = createTypeMetadataHelpers<'install_stages', InstallStageMetadata>(
+	'install_stages'
+);
+export interface InstallFailureMetadata {
+	/** The stage the failure stops. */
+	stage: components['schemas']['InstallStage'];
+	/** The docs section with the fix, for each install that can fail this way. */
+	docs_urls: Partial<Record<components['schemas']['InstallTarget'], string>>;
+	/** The command that saves the host's records for a bug report, for a failure that is a bug. */
+	diagnose_commands: Partial<Record<components['schemas']['InstallTarget'], string>>;
+	/** The failure is Scanopy's fault, so its fix is a bug report. */
+	bug: boolean;
+}
+/** The coded causes that stop an install, keyed by `InstallFailure`'s type. */
+export const installFailures = createTypeMetadataHelpers<
+	'install_failures',
+	InstallFailureMetadata
+>('install_failures');
+/** Why an install couldn't reach something, keyed by `NetworkProblem`: the fix an install view shows. */
+export const networkProblems = createTypeMetadataHelpers<'network_problems'>('network_problems');
+/** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
+export const daemonReachProblems =
+	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');
+/** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
+export const installPrerequisites = createTypeMetadataHelpers<
+	'install_prerequisites',
+	{ docs_url: string }
+>('install_prerequisites');
+/** What a prerequisite is for in an install, keyed by `InstallPurpose`. */
+export const installPurposes = createTypeMetadataHelpers<'install_purposes'>('install_purposes');
+
 export interface RunStatusMetadata {
 	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */
 	upgrade: boolean;
@@ -742,6 +806,9 @@ export const runStatuses = createTypeMetadataHelpers<'run_statuses', RunStatusMe
 export interface SetupItemMetadata {
 	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */
 	dismissable: boolean;
+	/** One of the first steps, without which Scanopy maps nothing. The sidebar's Setup entry
+	 * stands out while one is Open. */
+	first_step: boolean;
 	/** The step asks about the user rather than the network. */
 	question: boolean;
 	/** The label of the button on the step's row, which the Setup digest's link reads too. */

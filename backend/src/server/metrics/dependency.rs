@@ -87,10 +87,9 @@ pub trait ClassifyFailure {
 pub fn record(dependency: Dependency, outcome: DependencyOutcome) {
     let dependency: &'static str = dependency.into();
     let outcome: &'static str = outcome.into();
-    metrics::counter!(
+    crate::server::metrics::counter(
         "scanopy_dependency_requests_total",
-        "dependency" => dependency,
-        "outcome" => outcome,
+        &[("dependency", &dependency), ("outcome", &outcome)],
     )
     .increment(1);
 }
@@ -101,9 +100,9 @@ pub fn record(dependency: Dependency, outcome: DependencyOutcome) {
 fn record_timed(dependency: Dependency, outcome: DependencyOutcome, started: Instant) {
     record(dependency, outcome);
     let dependency: &'static str = dependency.into();
-    metrics::histogram!(
+    crate::server::metrics::histogram(
         "scanopy_dependency_request_duration_seconds",
-        "dependency" => dependency,
+        &[("dependency", &dependency)],
     )
     .record(started.elapsed().as_secs_f64());
 }
@@ -248,20 +247,6 @@ impl ClassifyFailure for StripeError {
             StripeError::ClientError(_) => DependencyOutcome::Connect,
             StripeError::JSONDeserialize(_) => DependencyOutcome::InvalidResponse,
             StripeError::ConfigError(_) => DependencyOutcome::Rejected,
-        }
-    }
-}
-
-/// posthog-rs reports a 401 as `Connection("Unexpected HTTP status 401: ...")`, so a wrong
-/// PostHog key counts as `connect`.
-impl ClassifyFailure for posthog_rs::Error {
-    fn outcome(&self) -> DependencyOutcome {
-        match self {
-            posthog_rs::Error::RateLimit => DependencyOutcome::RateLimited,
-            posthog_rs::Error::BadRequest(_) => DependencyOutcome::Rejected,
-            posthog_rs::Error::ServerError { .. } => DependencyOutcome::ServerError,
-            posthog_rs::Error::Connection(_) => DependencyOutcome::Connect,
-            _ => DependencyOutcome::InvalidResponse,
         }
     }
 }

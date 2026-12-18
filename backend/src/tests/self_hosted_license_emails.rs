@@ -28,6 +28,7 @@ use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
 use crate::server::email::logging::LoggingEmailProvider;
+use crate::server::email::transport::EmailTransport;
 use crate::server::license::handlers::{
     create_license_key, get_current_license_key, rotate_license_key,
 };
@@ -75,9 +76,22 @@ pub(super) fn email_service_for(
     dir: &Path,
     deployment_type: DeploymentType,
 ) -> EmailService {
+    email_service_with(
+        state,
+        Box::new(LoggingEmailProvider::new(Some(dir.to_path_buf()))),
+        deployment_type,
+    )
+}
+
+/// [`email_service_for`] sending through `transport`.
+pub(super) fn email_service_with(
+    state: &AppState,
+    transport: Box<dyn EmailTransport>,
+    deployment_type: DeploymentType,
+) -> EmailService {
     let services = &state.services;
     EmailService::new(
-        Box::new(LoggingEmailProvider::new(Some(dir.to_path_buf()))),
+        transport,
         services.user_service.clone(),
         services.organization_service.clone(),
         services.host_service.clone(),
@@ -124,6 +138,7 @@ async fn a_self_hosted_trial_ending_gets_the_license_email_and_no_usage_recap() 
             has_payment_method: false,
             trial_started_at: None,
             can_extend: true,
+            quote_pending: false,
         },
     )
     .await;
@@ -151,6 +166,7 @@ async fn a_cloud_trial_ending_still_gets_the_usage_recap() {
             has_payment_method: true,
             trial_started_at: None,
             can_extend: true,
+            quote_pending: false,
         },
     )
     .await;
@@ -182,8 +198,8 @@ async fn a_cloud_trial_that_runs_out_gets_the_trial_expired_email() {
         reason_code: None,
         stripe_feedback: None,
         stripe_reason: None,
-        internal_reason: None,
-        comment: None,
+        internal_reason: None.into(),
+        comment: None.into(),
         period_end: crate::server::shared::clock::now(),
         was_trialing,
         mrr_amount_cents: 0,
@@ -229,8 +245,8 @@ async fn a_cancelled_license_sends_the_license_ended_email_not_the_cloud_one() {
             reason_code: None,
             stripe_feedback: None,
             stripe_reason: None,
-            internal_reason: None,
-            comment: None,
+            internal_reason: None.into(),
+            comment: None.into(),
             period_end: crate::server::shared::clock::now(),
             was_trialing: true,
             mrr_amount_cents: 0,
@@ -408,4 +424,37 @@ async fn license_key_routes_serve_a_license_plan_owner() {
         assert_eq!(status, 200, "{route}: {body}");
     }
     assert_eq!(reload(&state, org.id).await.base.license_key_version, 1);
+}
+
+/// A trial with a quote out and no card still ends without payment, since the quote pays for
+/// nothing until it is accepted. The email asks for the quote to be accepted, not for a card.
+#[tokio::test]
+async fn a_trial_ending_with_a_quote_out_asks_for_the_quote_not_a_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+    let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
+    create_owner(&state, org.id).await;
+
+    handle_billing(
+        &state,
+        org.id,
+        BillingOperation::TrialWillEnd {
+            plan: get_self_hosted_standard_plan(),
+            has_payment_method: false,
+            trial_started_at: None,
+            can_extend: false,
+            quote_pending: true,
+        },
+    )
+    .await;
+
+    let sent = sent(dir.path());
+    assert!(
+        sent.contains(&campaign("self_hosted_trial_ending_quote")),
+        "{sent}"
+    );
+    assert!(
+        !sent.contains(&campaign("self_hosted_trial_ending_no_payment")),
+        "{sent}"
+    );
 }

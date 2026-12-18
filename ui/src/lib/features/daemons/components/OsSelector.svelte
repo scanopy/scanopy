@@ -11,7 +11,7 @@
 		common_msi,
 		daemons_docsMacvlan,
 		daemons_docsMacvlanLinkText,
-		daemons_operatingSystem,
+		common_operatingSystem,
 		settings_serverSetup_methodLabel
 	} from '#lib/paraglide/messages.js';
 
@@ -78,9 +78,9 @@
 
 {#if showOs}
 	<!-- OS Selector: Desktop layout -->
-	<div role="group" aria-label={daemons_operatingSystem()} class="hidden sm:block">
+	<div role="group" aria-label={common_operatingSystem()} class="hidden sm:block">
 		<div class="flex items-baseline justify-between">
-			<span class="text-sm font-medium text-secondary">{daemons_operatingSystem()}</span>
+			<span class="text-sm font-medium text-secondary">{common_operatingSystem()}</span>
 			{@render afterLabel?.()}
 		</div>
 		<div class="mt-2 flex items-center justify-between gap-2">
@@ -105,8 +105,8 @@
 	</div>
 
 	<!-- OS Selector: Mobile layout -->
-	<div role="group" aria-label={daemons_operatingSystem()} class="sm:hidden">
-		<span class="mb-1 block text-sm font-medium text-secondary">{daemons_operatingSystem()}</span>
+	<div role="group" aria-label={common_operatingSystem()} class="sm:hidden">
+		<span class="mb-1 block text-sm font-medium text-secondary">{common_operatingSystem()}</span>
 		<div class="flex items-stretch gap-2">
 			<select
 				class="input-field flex-1"

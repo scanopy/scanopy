@@ -1,17 +1,11 @@
-import { trackEvent } from '#lib/shared/utils/analytics.ts';
+import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 import { openBillingModal, reopenSettingsTabAfterPayment } from '#lib/features/billing/stores.ts';
 import { ApiError } from '#lib/api/client.ts';
 import type { Organization } from '#lib/features/organizations/types.ts';
 
 /** The "Add/Update payment method" nudges that funnel through `startSetupPayment`. */
 export type SetupPaymentSource =
-	| 'trial_card'
-	| 'trial_modal'
-	| 'issues'
-	| 'sidebar_trial_pill'
-	| 'billing_tab'
-	| 'license_tab'
-	| 'server_setup';
+	'trial_card' | 'trial_modal' | 'issues' | 'sidebar_trial_pill' | 'billing_tab' | 'server_setup';
 
 /**
  * Every surface that opens the payment-method dialog. The plan picker opens it
@@ -54,9 +48,8 @@ export function startSetupPayment({
 		trial_days_left: trialDaysLeft,
 		has_payment_method: org?.has_payment_method ?? false
 	});
-	// The License tab lives inside Settings, which this modal replaces in the
-	// registry. Record where to go back to so the two match again afterwards.
-	reopenSettingsTabAfterPayment.set(source === 'license_tab' ? 'license' : null);
+	// Only a quote sets a Settings tab to return to. Clear one it left behind.
+	reopenSettingsTabAfterPayment.set(null);
 	openBillingModal('payment-method', {
 		...(plan ? { plan } : {}),
 		source,
@@ -94,5 +87,12 @@ export function trackPaymentFormFailed(
 	source: PaymentFormSource | null,
 	failure: PaymentFormFailure
 ): void {
-	trackEvent('payment_form_failed', { stage, source, ...failure });
+	trackEvent('payment_form_failed', {
+		stage,
+		source,
+		// Stripe's and the API's codes, typed as text.
+		error_type: failure.error_type === null ? null : redacted(failure.error_type),
+		error_code: failure.error_code === null ? null : redacted(failure.error_code),
+		decline_code: failure.decline_code === null ? null : redacted(failure.decline_code)
+	});
 }

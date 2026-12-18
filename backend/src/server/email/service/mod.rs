@@ -18,7 +18,8 @@ use super::messages::{
     SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled,
     SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
     TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
-    install_command::InstallTarget, links,
+    install_command::{InstallSteps, InstallTarget},
+    links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
 use crate::server::shared::outbound::{self, OutboundConnection};
@@ -233,8 +234,8 @@ impl EmailService {
                     organization_id: user.base.organization_id,
                 },
                 AnalyticsOperation::EmailSent {
-                    utm_campaign: email.campaign().to_string(),
-                    utm_medium: email.utm_medium().to_string(),
+                    utm_campaign: email.campaign().to_string().into(),
+                    utm_medium: email.utm_medium().to_string().into(),
                     user_id: user.id,
                 },
                 AuthenticatedEntity::System,
@@ -726,6 +727,7 @@ impl EmailService {
         let due_date = invoice.due_date.map(format_timestamp).unwrap_or_default();
         let cta_href = invoice
             .hosted_invoice_url
+            .0
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
         self.send(
@@ -769,6 +771,7 @@ impl EmailService {
             .unwrap_or_default();
         let cta_href = invoice
             .hosted_invoice_url
+            .0
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
         self.send(
@@ -852,17 +855,10 @@ impl EmailService {
     pub async fn send_install_command_email(
         &self,
         to: EmailAddress,
-        install_command: &str,
-        target: InstallTarget<'_>,
+        steps: InstallSteps<'_>,
+        target: InstallTarget,
     ) -> Result<()> {
-        self.send(
-            to,
-            &InstallCommand {
-                install_command,
-                target,
-            },
-        )
-        .await
+        self.send(to, &InstallCommand { steps, target }).await
     }
 
     // ========================================================================

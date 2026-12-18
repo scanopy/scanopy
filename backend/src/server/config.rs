@@ -102,6 +102,15 @@ pub struct ServerCli {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     pub(crate) disable_update_check: Option<bool>,
 
+    /// Stop reporting install progress to Scanopy Cloud. Install reports are paused, so nothing
+    /// reports and this setting has no effect.
+    // Install reports paused until the Terms of Service update that allows install reports. Then
+    // restore: "With an online license key, the installer and the server's first start send the
+    // step reached and the coded cause of a failure, so the setup page shows it. Air-gapped
+    // installs never report."
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) disable_install_reports: Option<bool>,
+
     /// Have the daemon install and upgrade commands this server generates download from GitHub
     /// and ghcr.io instead of get.scanopy.net and docker.scanopy.net. Community Edition servers
     /// already download from GitHub.
@@ -210,6 +219,11 @@ pub struct ServerCli {
     #[arg(long, hide = true)]
     pub license_server_url: Option<String>,
 
+    /// The id Scanopy Cloud minted when the server's setup was saved. `scanopy server install`
+    /// writes it; a server starting on an empty database takes it as its own.
+    #[arg(long, hide = true)]
+    pub instance_id: Option<uuid::Uuid>,
+
     /// Mark this server as non-production (staging, testing or disaster recovery). It takes a
     /// non-production slot on the license key and shows a banner saying so.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -245,6 +259,7 @@ impl ServerCli {
             disable_registration,
             disable_password_login,
             disable_update_check,
+            disable_install_reports,
             disable_download_gateway,
             stripe_key: _,            // Cloud only
             stripe_secret: _,         // Cloud only
@@ -269,6 +284,7 @@ impl ServerCli {
             web_external_path: _, // A path on the host; the Docker image sets its own
             license_key,
             license_server_url,
+            instance_id,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -296,6 +312,7 @@ impl ServerCli {
             disable_registration,
             disable_password_login,
             disable_update_check,
+            disable_install_reports,
             disable_download_gateway,
             smtp_relay,
             smtp_port,
@@ -310,6 +327,7 @@ impl ServerCli {
             oidc_providers,
             metrics_token,
             license_server_url,
+            instance_id,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -336,6 +354,9 @@ pub struct ServerConfig {
     /// `SCANOPY_DISABLE_UPDATE_CHECK`: no GitHub release check, no upgrade banner.
     #[serde(default)]
     pub disable_update_check: bool,
+    /// `SCANOPY_DISABLE_INSTALL_REPORTS`: no install progress reports to Scanopy Cloud.
+    #[serde(default)]
+    pub disable_install_reports: bool,
     /// `SCANOPY_DISABLE_DOWNLOAD_GATEWAY`: generated daemon downloads come from GitHub and GHCR.
     #[serde(default)]
     pub disable_download_gateway: bool,
@@ -386,6 +407,11 @@ pub struct ServerConfig {
     pub stripe_secret: Option<String>,
     pub stripe_webhook_secret: Option<String>,
     pub posthog_key: Option<String>,
+    /// Log each PostHog event, after redaction, instead of sending it: the server logs at info with
+    /// target `posthog_test_mode`, the browser to its console. From `SCANOPY_POSTHOG_TEST_MODE`.
+    /// Overrides `posthog_key`, so nothing leaves.
+    #[serde(default)]
+    pub posthog_test_mode: bool,
 
     /// Enforce plan limits on a self-hosted server, from
     /// `SCANOPY_ENFORCE_PLAN_LIMITS_FOR_TESTING` (or the older
@@ -393,6 +419,13 @@ pub struct ServerConfig {
     /// the billing middleware runs; the server stays self-hosted otherwise.
     #[serde(default)]
     pub enforce_plan_limits_for_testing: bool,
+
+    /// Poll and test daemons on private addresses on Scanopy Cloud, from
+    /// `SCANOPY_ALLOW_PRIVATE_DAEMON_URLS_FOR_TESTING`. `make dev-server TEST_MACHINES=1` sets it, so
+    /// the dev server, which runs as Cloud, can poll a Server Poll daemon on a test machine. Never
+    /// set in production: Cloud refuses private daemon addresses to stop server-side request forgery.
+    #[serde(default)]
+    pub allow_private_daemon_urls_for_testing: bool,
 
     // Metrics
     pub metrics_token: Option<String>,
@@ -411,6 +444,12 @@ pub struct ServerConfig {
     /// slot on the key.
     #[serde(default)]
     pub non_production: bool,
+
+    /// The instance id Scanopy Cloud minted when the server's setup was saved, from
+    /// `SCANOPY_INSTANCE_ID`, which `scanopy server install` writes. A server starting on an empty
+    /// database takes it as its own, so its first check-in lands on the server the setup created.
+    #[serde(default)]
+    pub instance_id: Option<uuid::Uuid>,
 
     /// Ed25519 PEM private key the cloud signs license keys and entitlements
     /// with, from `SCANOPY_LICENSE_SIGNING_KEY`. Cloud only; never set on
@@ -513,6 +552,8 @@ pub struct PublicConfigResponse {
     pub public_url_mismatched: bool,
     /// Public analytics key, when analytics is enabled.
     pub posthog_key: Option<String>,
+    /// Log analytics events to the browser console instead of sending them.
+    pub posthog_test_mode: bool,
     /// Whether the client should show a cookie-consent prompt.
     pub needs_cookie_consent: bool,
     /// How this instance is run: cloud, commercial self-hosted, or community.
@@ -565,7 +606,7 @@ pub struct PublicConfigResponse {
     #[schema(value_type = String, format = "email")]
     pub server_admin_contact_email: Option<EmailAddress>,
     /// Whether this deployment can sign license keys. False on any server
-    /// without a signing key, where the Settings License tab and the
+    /// without a signing key, where the license key card and the
     /// self-hosted plans would otherwise offer something the mint path
     /// refuses. Reads the built issuer rather than the config value, since a
     /// key can be present but unparseable.
@@ -599,6 +640,7 @@ impl Default for ServerConfig {
             disable_registration: false,
             disable_password_login: false,
             disable_update_check: false,
+            disable_install_reports: false,
             disable_download_gateway: false,
             stripe_key: None,
             stripe_secret: None,
@@ -618,11 +660,14 @@ impl Default for ServerConfig {
             client_ip_source: None,
             oidc_providers: None,
             posthog_key: None,
+            posthog_test_mode: false,
             enforce_plan_limits_for_testing: false,
+            allow_private_daemon_urls_for_testing: false,
             metrics_token: None,
             external_service_allowed_ips: HashMap::new(),
             license_key: None,
             non_production: false,
+            instance_id: None,
             license_signing_key: None,
             license_server_url: None,
             server_admin_contact_email: None,
@@ -758,6 +803,9 @@ impl ServerConfig {
         if let Some(disable_update_check) = cli_args.disable_update_check {
             figment = figment.merge(("disable_update_check", disable_update_check));
         }
+        if let Some(disable_install_reports) = cli_args.disable_install_reports {
+            figment = figment.merge(("disable_install_reports", disable_install_reports));
+        }
         if let Some(disable_download_gateway) = cli_args.disable_download_gateway {
             figment = figment.merge(("disable_download_gateway", disable_download_gateway));
         }
@@ -775,6 +823,9 @@ impl ServerConfig {
         }
         if let Some(license_server_url) = cli_args.license_server_url {
             figment = figment.merge(("license_server_url", license_server_url));
+        }
+        if let Some(instance_id) = cli_args.instance_id {
+            figment = figment.merge(("instance_id", instance_id));
         }
         if let Some(non_production) = cli_args.non_production {
             figment = figment.merge(("non_production", non_production));
@@ -1137,7 +1188,9 @@ pub async fn get_public_config(
             public_url_configured: state.config.public_url_configured,
             public_url_mismatched: state.config.public_url_mismatched(origin.as_deref()),
             posthog_key: state.config.posthog_key.clone(),
-            needs_cookie_consent: state.config.posthog_key.is_some(),
+            posthog_test_mode: state.config.posthog_test_mode,
+            needs_cookie_consent: state.config.posthog_key.is_some()
+                || state.config.posthog_test_mode,
             deployment_type,
             license_status,
             license_key_type,
@@ -1176,6 +1229,9 @@ mod tests {
         "email_log_dir",
         // Testing only.
         "enforce_plan_limits_for_testing",
+        "allow_private_daemon_urls_for_testing",
+        // Testing only.
+        "posthog_test_mode",
         // Cloud only.
         "license_signing_key",
         // A family of `SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS` variables, not one field.

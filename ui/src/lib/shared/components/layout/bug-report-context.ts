@@ -4,8 +4,10 @@ import {
 	type DaemonOS,
 	type LogCopyMessages
 } from '#lib/features/daemons/utils.ts';
+import type { components } from '#lib/api/schema';
 import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 import type { DiscoveryUpdatePayload } from '#lib/features/discovery/types/api.ts';
+import { installFailures } from '#lib/shared/stores/metadata.ts';
 import { VERSION } from '#lib/version.ts';
 import {
 	common_unknown,
@@ -18,6 +20,10 @@ import {
 	support_reportBugErrorEmailSubject,
 	support_reportBugErrorPasteHint,
 	support_reportBugErrorStep,
+	support_reportBugInstallCopyHint,
+	support_reportBugInstallEmailSubject,
+	support_reportBugInstallPasteHint,
+	support_reportBugInstallStep,
 	support_reportBugLogStep,
 	support_reportBugPasteHint,
 	support_reportBugServerCopyHint,
@@ -51,6 +57,12 @@ export type BugReportContext =
 			print: string;
 	  }
 	| {
+			/** An install stopped with a failure that is a bug. The report carries the install's report. */
+			type: 'Install';
+			target: components['schemas']['InstallTarget'];
+			report: components['schemas']['InstallReport'];
+	  }
+	| {
 			/** A part of the page failed to render. The report carries the error itself. */
 			type: 'UiError';
 			error: Omit<App.Error, 'status'>;
@@ -70,6 +82,8 @@ export interface BugReportDetails {
 	hint: string;
 	code: string;
 	language: string;
+	/** A command that saves a file for the report to attach, run on the host the report is about. */
+	attachCommand?: string;
 	pasteHint: string;
 	mailSubject: string;
 	mailBody: string;
@@ -123,6 +137,30 @@ export function bugReportDetails(
 				language: 'text',
 				pasteHint: support_reportBugErrorPasteHint(),
 				mailSubject: support_reportBugErrorEmailSubject(),
+				mailBody: support_reportBugErrorEmailBody({ details: code })
+			};
+		}
+		case 'Install': {
+			const { outcome } = context.report;
+			const attachCommand =
+				outcome.type === 'failed'
+					? installFailures.getMetadata(outcome.failure.type).diagnose_commands[context.target]
+					: undefined;
+			const code = [
+				`Install: ${context.target}`,
+				`Stage: ${context.report.stage}`,
+				`Failure: ${outcome.type === 'failed' ? outcome.failure.type : common_unknown()}`,
+				`Reported at: ${context.report.at}`,
+				`Scanopy version: ${VERSION}`
+			].join('\n');
+			return {
+				stepTitle: support_reportBugInstallStep(),
+				hint: support_reportBugInstallCopyHint(),
+				code,
+				language: 'text',
+				attachCommand,
+				pasteHint: support_reportBugInstallPasteHint(),
+				mailSubject: support_reportBugInstallEmailSubject(),
 				mailBody: support_reportBugErrorEmailBody({ details: code })
 			};
 		}

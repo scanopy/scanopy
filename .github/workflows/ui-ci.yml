@@ -77,7 +77,15 @@ jobs:
       
       - name: Build
         run: npm run build
-      
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Loads every chunk of the production build in Chromium and fails on any error while it
+      # evaluates, which `vite dev` can't show because it doesn't bundle.
+      - name: Check bundle evaluation
+        run: npm run test:bundle
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         if: success()

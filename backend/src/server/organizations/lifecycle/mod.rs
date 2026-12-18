@@ -16,8 +16,8 @@ use crate::server::{
     credentials::{r#impl::base::Credential, service::CredentialService},
     email::service::EmailService,
     invites::{r#impl::base::Invite, service::InviteService},
-    license::instances::service::LicenseInstanceService,
     organizations::{r#impl::base::Organization, service::OrganizationService},
+    servers::service::ServerService,
     shared::{
         events::{
             bus::EventBus,
@@ -50,7 +50,7 @@ pub struct OrganizationLifecycleService {
     pub user_api_key_service: Arc<UserApiKeyService>,
     pub invite_service: Arc<InviteService>,
     pub credential_service: Arc<CredentialService>,
-    pub license_instance_service: Arc<LicenseInstanceService>,
+    pub server_service: Arc<ServerService>,
     pub email_service: Option<Arc<EmailService>>,
     pub billing_service: Option<Arc<BillingService>>,
     pub event_bus: Arc<EventBus>,

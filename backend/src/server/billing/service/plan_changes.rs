@@ -1,8 +1,10 @@
-//! Payment-method & portal sessions, subscription status, plan changes, and invoice-payment failure handling.
+//! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
 use crate::server::shared::types::api::ValidationError;
+use stripe_billing::invoice::{ListInvoice, PayInvoice};
+use stripe_shared::InvoiceStatus;
 use strum::IntoDiscriminant;
 
 impl BillingService {
@@ -44,11 +46,12 @@ impl BillingService {
 
     /// Finalize a client-confirmed SetupIntent: verify it succeeded for this
     /// org's customer and set the collected card as the customer's default
-    /// invoice payment method. Does NOT emit `PaymentMethodAdded` — that event
+    /// invoice payment method. A past-due subscription's open invoices are retried on it
+    /// straight away. Does NOT emit `PaymentMethodAdded` — that event
     /// (which drives the `has_payment_method` mirror, the email, and analytics)
     /// is owned solely by the `payment_method.attached` webhook, so it fires
     /// exactly once. Callers that need an immediate, race-free "card on file?"
-    /// answer (the charge-vs-Checkout branch) read Stripe via
+    /// answer (the plan-choice routing) read Stripe via
     /// `customer_has_payment_method` rather than the event-sourced mirror.
     pub async fn finalize_payment_method(
         &self,
@@ -104,21 +107,25 @@ impl BillingService {
             .send(&self.stripe)
             .await?;
 
-        // Saving a card is how an org billed by invoice switches back to card
-        // payments: the next invoice charges it.
         let organization = self.get_organization(organization_id).await?;
-        if let Ok(sub) = self.find_current_subscription(&organization).await
-            && sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice
-        {
-            UpdateSubscription::new(&sub.id)
-                .collection_method(stripe_shared::SubscriptionCollectionMethod::ChargeAutomatically)
-                .send(&self.stripe)
-                .await?;
-            tracing::info!(
-                organization_id = %organization_id,
-                subscription_id = %sub.id,
-                "Subscription switched from invoice billing to card"
-            );
+        if let Ok(sub) = self.find_current_subscription(&organization).await {
+            if sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice {
+                // Saving a card is how an org billed by invoice switches back to card
+                // payments: the next invoice charges it.
+                UpdateSubscription::new(&sub.id)
+                    .collection_method(
+                        stripe_shared::SubscriptionCollectionMethod::ChargeAutomatically,
+                    )
+                    .send(&self.stripe)
+                    .await?;
+                tracing::info!(
+                    organization_id = %organization_id,
+                    subscription_id = %sub.id,
+                    "Subscription switched from invoice billing to card"
+                );
+            } else if sub.status == SubscriptionStatus::PastDue {
+                self.retry_open_invoices(organization_id, &sub.id).await?;
+            }
         }
 
         // No PaymentMethodAdded emission here — the `payment_method.attached`
@@ -128,36 +135,41 @@ impl BillingService {
         Ok(())
     }
 
-    pub async fn create_portal_session(
+    /// Retry a past-due subscription's open invoices now, on the default payment method just
+    /// saved, instead of waiting for Stripe's next scheduled retry. Each is Stripe's own payment
+    /// attempt: it counts against the invoice, and `invoice.paid` or `invoice.payment_failed`
+    /// moves the org's status as a scheduled retry would. A decline leaves the card saved and
+    /// the org past due, so it is logged rather than returned.
+    async fn retry_open_invoices(
         &self,
         organization_id: Uuid,
-        return_url: String,
-    ) -> Result<String, Error> {
-        // Get customer ID
-        let organization = self
-            .organization_service
-            .get_by_id(&organization_id)
-            .await?
-            .ok_or_else(|| anyhow!("Organization not found"))?;
-
-        let customer_id = organization
-            .base
-            .stripe_customer_id
-            .ok_or_else(|| anyhow!("No Stripe customer ID"))?;
-
-        let session = CreateBillingPortalSession::new()
-            .customer(CustomerId::from(customer_id.clone()))
-            .return_url(return_url)
+        subscription_id: &stripe_billing::SubscriptionId,
+    ) -> Result<(), Error> {
+        let open = ListInvoice::new()
+            .subscription(subscription_id.to_string())
+            .status(InvoiceStatus::Open)
             .send(&self.stripe)
-            .await?;
-
-        tracing::info!(
-            organization_id = %organization_id,
-            customer_id = %customer_id,
-            "Created billing portal session"
-        );
-
-        Ok(session.url)
+            .await?
+            .data;
+        for invoice in open {
+            let Some(invoice_id) = invoice.id else {
+                continue;
+            };
+            match PayInvoice::new(invoice_id.clone()).send(&self.stripe).await {
+                Ok(_) => tracing::info!(
+                    organization_id = %organization_id,
+                    invoice_id = %invoice_id,
+                    "Past-due invoice paid with the new payment method"
+                ),
+                Err(e) => tracing::warn!(
+                    organization_id = %organization_id,
+                    invoice_id = %invoice_id,
+                    error = %e,
+                    "Past-due invoice retry declined"
+                ),
+            }
+        }
+        Ok(())
     }
 
     /// Whether an org still has an active paid Stripe subscription that will
@@ -189,9 +201,9 @@ impl BillingService {
     /// Authoritative check (via Stripe, not the `has_payment_method` mirror) of
     /// whether the org's Stripe customer has at least one payment method on
     /// file. The mirror is event-sourced and lags the in-app SetupIntent flow
-    /// by an event-bus tick, so the synchronous charge-vs-Checkout branch in
-    /// `create_checkout_session` reads Stripe directly here — otherwise a user
-    /// who just added a card could be bounced to hosted Checkout to re-enter it.
+    /// by an event-bus tick, so the plan-choice routing in `choose_plan` reads
+    /// Stripe directly here; otherwise a user who just added a card would be
+    /// asked for one again.
     /// Returns `false` when the org has no Stripe customer yet. Tenant-isolated:
     /// the customer id comes from the org row, never request input.
     pub async fn customer_has_payment_method(&self, organization_id: Uuid) -> Result<bool, Error> {
@@ -271,7 +283,7 @@ impl BillingService {
         // switching plan mid-trial (a license trial, which needs none, moving
         // to a cloud plan keeps the trial running).
         if organization.is_in_trial(crate::server::shared::clock::now())
-            && target_plan.license_plan().is_none()
+            && target_plan.trial_needs_payment_method()
             && !self.customer_has_payment_method(organization_id).await?
         {
             return Err(ValidationError::new(
@@ -284,15 +296,12 @@ impl BillingService {
         // cloud says, so dropping a tier under it would sell Standard while
         // Plus caps keep working. The key cannot be surrendered early either:
         // `switch_license_key_type` refuses to leave an air-gapped key before
-        // `license_paid_through`. So the tier waits for the same date.
-        if organization.base.license_key_type == Some(LicenseKeyType::Offline)
+        // the date the key carries. So the tier waits for the same date, read
+        // from the one rule the handlers' lock reads.
+        if let Some(until) = organization.air_gapped_plan_change_blocked_until(target_plan)
             && is_tier_downgrade(Some(organization.base.plan), target_plan)
         {
-            let until = organization
-                .base
-                .license_paid_through
-                .map(|at| at.format("%B %-d, %Y").to_string())
-                .unwrap_or_else(|| "its expiry date".to_string());
+            let until = until.format("%B %-d, %Y").to_string();
             return Err(ValidationError::new(format!(
                 "Your air-gapped license key runs until {until}. You can move to a lower plan \
                  after that date. To avoid renewing at the current plan, cancel before then."
@@ -422,20 +431,41 @@ impl BillingService {
                 self.finalize_latest_invoice(updated.id.as_str()).await?;
             }
 
-            if let Some(end) = switch_end {
-                Ok(format!(
+            // The plan has changed by now, so a quote that could not follow it is reported, not
+            // returned as a failed change. Accepting the old quote is still refused.
+            let quote_note = match self
+                .carry_quote_to_plan(&organization, target_plan, &base_price)
+                .await
+            {
+                Ok(note) => note,
+                Err(error) => {
+                    tracing::warn!(
+                        organization_id = %organization_id,
+                        error = %error,
+                        "Could not carry the open quote to the new plan"
+                    );
+                    None
+                }
+            };
+
+            let changed = if let Some(end) = switch_end {
+                format!(
                     "Plan changed to {}. Your trial now runs to {}.",
                     target_plan.name(),
                     end.format("%B %-d, %Y")
-                ))
+                )
             } else if is_trialing {
-                Ok(format!(
+                format!(
                     "Plan changed to {}. Your trial continues.",
                     target_plan.name()
-                ))
+                )
             } else {
-                Ok(format!("Plan changed to {}", target_plan.name()))
-            }
+                format!("Plan changed to {}.", target_plan.name())
+            };
+            Ok(match quote_note {
+                Some(note) => format!("{changed} {note}"),
+                None => changed,
+            })
         } else {
             Err(anyhow!("No active subscription found to modify"))
         }
@@ -493,7 +523,8 @@ impl BillingService {
                             .id
                             .as_ref()
                             .map(|i| i.to_string())
-                            .unwrap_or_default(),
+                            .unwrap_or_default()
+                            .into(),
                         amount_cents: invoice.amount_due,
                         plan: organization.base.plan,
                         attempt_count: invoice.attempt_count as u32,
@@ -540,8 +571,9 @@ impl BillingService {
                             .id
                             .as_ref()
                             .map(|i| i.to_string())
-                            .unwrap_or_default(),
-                        hosted_invoice_url: invoice.hosted_invoice_url.clone(),
+                            .unwrap_or_default()
+                            .into(),
+                        hosted_invoice_url: invoice.hosted_invoice_url.clone().into(),
                     },
                     AuthenticatedEntity::System,
                 )],

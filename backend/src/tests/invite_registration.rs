@@ -273,6 +273,35 @@ async fn a_deleted_invite_cannot_be_used() {
 }
 
 #[tokio::test]
+async fn an_expired_invite_is_refused_with_registration_enabled() {
+    let (state, _container) = test_state(false).await;
+    let invite = org_with_invite(&state, -1).await;
+    let session = new_session();
+    hold_invite(&session, &invite).await;
+
+    assert!(process_pending_invite(&state, &session).await.is_err());
+}
+
+#[tokio::test]
+async fn two_sign_ups_racing_on_one_invite_let_one_join() {
+    let (state, _container) = test_state(false).await;
+    let invites = &state.services.invite_service;
+    for _ in 0..20 {
+        let invite = org_with_invite(&state, 24).await;
+        let (first, second) =
+            tokio::join!(invites.use_invite(invite.id), invites.use_invite(invite.id));
+        assert_eq!(
+            [first.is_ok(), second.is_ok()]
+                .iter()
+                .filter(|ok| **ok)
+                .count(),
+            1,
+            "exactly one claim of an invite succeeds"
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
     let (state, _container) = test_state(false).await;
     let session = new_session();
@@ -282,11 +311,12 @@ async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
             crate::server::auth::r#impl::base::PendingSetup {
                 org_name: "Lab".to_string(),
                 site: Some(crate::server::auth::r#impl::base::PendingSiteSetup {
-                    name: "Home".to_string(),
+                    name: "Home".to_string().into(),
                     site_id: Uuid::new_v4(),
                 }),
                 use_case: crate::server::organizations::r#impl::base::UseCase::Other,
                 answers: Default::default(),
+                first_touch: None,
             },
         )
         .await

@@ -2,6 +2,7 @@
 use super::*;
 use crate::daemon::discovery::types::base::DiscoveryPhase;
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
+use crate::installer::report::InstallFailure;
 use crate::server::credentials::r#impl::base::Credential;
 use crate::server::daemons::r#impl::api::{DaemonHealth, ScannedEntityIds};
 use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
@@ -54,7 +55,11 @@ impl DaemonService {
         let stored = daemon.clone();
         let before = daemon.base.clone();
 
-        self.check_reported_os(&mut daemon, status.os)?;
+        if let Err(e) = self.check_reported_os(&mut daemon, status.os) {
+            self.record_install_refusal(daemon_id, InstallFailure::OsMismatch)
+                .await;
+            return Err(e);
+        }
 
         daemon.base.last_seen = Some(crate::server::shared::clock::now());
         // NOTE: We intentionally do NOT update URL from status.
@@ -241,6 +246,8 @@ impl DaemonService {
         // Reject daemons at or below the last unsupported version
         let policy = DaemonVersionPolicy::default();
         if policy.rejects(&version) {
+            self.record_install_refusal(daemon_id, InstallFailure::VersionTooOld)
+                .await;
             return Err(ApiError::daemon_version_too_old(
                 &version.to_string(),
                 &policy.last_unsupported.to_string(),
@@ -253,7 +260,11 @@ impl DaemonService {
             .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
         let before = daemon.base.clone();
 
-        self.check_reported_os(&mut daemon, reported_os)?;
+        if let Err(e) = self.check_reported_os(&mut daemon, reported_os) {
+            self.record_install_refusal(daemon_id, InstallFailure::OsMismatch)
+                .await;
+            return Err(e);
+        }
 
         let was_pre_unified = !supports_unified_discovery(daemon.base.version.as_ref());
 
@@ -367,6 +378,10 @@ impl DaemonService {
         // Reject daemons at or below the last unsupported version
         let policy = DaemonVersionPolicy::default();
         if let Some(v) = daemon_version.as_ref().filter(|v| policy.rejects(v)) {
+            if let Some(daemon_id) = auth.daemon_id() {
+                self.record_install_refusal(daemon_id, InstallFailure::VersionTooOld)
+                    .await;
+            }
             return Err(ApiError::daemon_version_too_old(
                 &v.to_string(),
                 &policy.last_unsupported.to_string(),
@@ -390,7 +405,11 @@ impl DaemonService {
             // URL is only set via admin provisioning for ServerPoll daemons.
             // (Interfaced subnets are not taken from registration — they flow via the
             // status heartbeat / update-capabilities channels into the junction.)
-            self.check_reported_os(&mut existing_daemon, request.os)?;
+            if let Err(e) = self.check_reported_os(&mut existing_daemon, request.os) {
+                self.record_install_refusal(existing_daemon.id, InstallFailure::OsMismatch)
+                    .await;
+                return Err(e);
+            }
             existing_daemon.base.last_seen = Some(crate::server::shared::clock::now());
             // For a provisioned daemon the server-side name and mode are authoritative
             // (chosen at provision, bound to the 1:1 key). A silent install defaulting to
@@ -412,6 +431,8 @@ impl DaemonService {
             let updated_daemon = self
                 .update(&mut existing_daemon, auth, UpdateReason::DaemonReregistered)
                 .await?;
+            // A provisioned daemon's first registration lands here, and the setup wizard waits on it.
+            self.announce_install_report(&updated_daemon);
 
             // A provisioned daemon's FIRST contact lands here (its record already exists from
             // provisioning), not in the new-registration branch — so record InstallDaemon here too,
@@ -583,6 +604,7 @@ impl DaemonService {
             standby: false,
             standby_cleared_at: None,
             os: request.os,
+            install_report: None,
         });
 
         daemon.id = effective_daemon_id;

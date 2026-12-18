@@ -885,7 +885,8 @@ pub(super) enum DiscoveryFinishStep {
 /// memory and is lost.
 pub(super) fn record_finish_error(step: DiscoveryFinishStep) {
     let step: &'static str = step.into();
-    metrics::counter!("scanopy_discovery_finish_errors_total", "step" => step).increment(1);
+    crate::server::metrics::counter("scanopy_discovery_finish_errors_total", &[("step", &step)])
+        .increment(1);
 }
 
 /// Wall-clock time from start to end of a session that ended, by terminal reason. A session that
@@ -900,9 +901,9 @@ pub(super) fn record_session_duration(session: &DiscoveryUpdatePayload) {
         .num_milliseconds()
         .max(0) as f64
         / 1000.0;
-    metrics::histogram!(
+    crate::server::metrics::histogram(
         "scanopy_discovery_session_duration_seconds",
-        "reason" => session.reason.map(|r| r.id()).unwrap_or("none"),
+        &[("reason", &session.reason.map(|r| r.id()).unwrap_or("none"))],
     )
     .record(seconds);
 }

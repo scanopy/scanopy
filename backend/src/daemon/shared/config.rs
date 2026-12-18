@@ -628,7 +628,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub mode: DaemonMode,
     #[serde(default)]
-    allow_self_signed_certs: bool,
+    pub(crate) allow_self_signed_certs: bool,
     daemon_url: Option<String>,
     #[serde(default)]
     docker_proxy_ssl_cert: Option<String>,

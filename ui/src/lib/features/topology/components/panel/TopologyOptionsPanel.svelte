@@ -84,9 +84,9 @@
 	let showingOptions = $derived(!$selectedNode && !$selectedEdge && multiSelectedNodes.length < 2);
 </script>
 
-<!-- Floating Panel -->
+<!-- Floating Panel. ph-sensitive: the inspector shows the selected node's names and addresses. -->
 <div
-	class="topology-options absolute top-4 left-4 duration-300 {isTutorial || raised
+	class="topology-options ph-sensitive absolute top-4 left-4 duration-300 {isTutorial || raised
 		? 'z-30'
 		: 'z-10'} {$optionsPanelExpanded ? '' : 'w-auto'}"
 	style={$optionsPanelExpanded ? `width: ${OPTIONS_PANEL_WIDTH_PX}px` : ''}

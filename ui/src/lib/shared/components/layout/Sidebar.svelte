@@ -56,6 +56,7 @@
 	import DaemonTab from '#lib/features/daemons/components/DaemonTab.svelte';
 	import ApiKeyTab from '#lib/features/daemon_api_keys/components/ApiKeyTab.svelte';
 	import UserTab from '#lib/features/users/components/UserTab.svelte';
+	import ServersTab from '#lib/features/servers/ServersTab.svelte';
 	import UserApiKeyTab from '#lib/features/user_api_keys/components/UserApiKeyTab.svelte';
 	import TagTab from '#lib/features/tags/components/TagTab.svelte';
 	import TagGroupTab from '#lib/features/tags/components/TagGroupTab.svelte';
@@ -63,7 +64,7 @@
 
 	import IssuesTab from '#lib/features/issues/components/IssuesTab.svelte';
 	import SetupTab from '#lib/features/home/components/SetupTab.svelte';
-	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
+	import { firstStepsOpen, setupStepsLeft } from '#lib/features/home/setup-list.ts';
 
 	let {
 		activeTab = $bindable('topology'),
@@ -112,7 +113,7 @@
 		 * licensed self-hosted plan on Scanopy Cloud, which reads its account's Issues and Setup steps
 		 * here and nothing else. */
 		homeTabsAvailable?: boolean;
-		/** Passed through to the Settings modal, which shows the License tab on it
+		/** Passed through to the Settings modal, which shows the license lock on it
 		 * while the just-picked licensed plan is still in flight. */
 		licensedPlanPending?: boolean;
 		/** The tabs the org opens on Scanopy Cloud (`licenseHomeTabs`): a license-plan org sees only
@@ -171,6 +172,11 @@
 	let setupStepsRemaining = $derived(
 		setupStepsLeft(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
 	);
+	// While a first step is open (no daemon, no scan, map never opened), the Setup entry stands out:
+	// tinted, with a pulsing badge.
+	let setupUrgent = $derived(
+		firstStepsOpen(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
+	);
 
 	/**
 	 * Whether the Issues or Setup entry shows: while it has something in it, or is open, and only
@@ -203,6 +209,8 @@
 		onClick?: () => void | Promise<void>;
 		requires?: Resource; // The resource a user has to be able to read to see this item.
 		requiresBilling?: boolean; // Whether this requires billing to be enabled
+		/** Shown only when the plan's license home tabs list it, never in the open app. */
+		licenseHomeTabOnly?: boolean;
 		children?: NavItem[]; // Nested child items (displayed indented under parent)
 		subTabs?: (SubTab & { requires?: Resource })[]; // Content area sub-tabs
 	}
@@ -338,6 +346,17 @@
 			component: UserTab,
 			requires: 'Member'
 		},
+		// Shown only where the plan lists it among its license home tabs: a license-plan org on
+		// Scanopy Cloud, the only place servers are recorded.
+		Server: {
+			id: entityUIConfig.Server!.tabId,
+			label: TAB_LABELS[entityUIConfig.Server!.tabId],
+			icon: entities.getIconComponent('Server'),
+			entityType: 'Server',
+			component: ServersTab,
+			requires: 'Server',
+			licenseHomeTabOnly: true
+		},
 		UserApiKey: {
 			id: entityUIConfig.UserApiKey!.tabId,
 			label: TAB_LABELS[entityUIConfig.UserApiKey!.tabId],
@@ -467,6 +486,7 @@
 	function isItemVisible(item: NavItem): boolean {
 		return (
 			sidebarEntryOpens(item.id, homeTabs) &&
+			(!item.licenseHomeTabOnly || (homeTabs?.includes(item.id) ?? false)) &&
 			(!item.requires || can(item.requires, 'Read')) &&
 			meetsBillingRequirement(item) &&
 			isHomeTabVisible(item.id)
@@ -631,18 +651,27 @@
 
 	// The badge on a nav item, or null for none: one place that maps an item to its badge (Issues →
 	// its Issues, counted, in the most urgent priority's color; Setup → its steps left, counted).
-	function itemBadge(item: NavItem): { color: string; count?: number } | null {
+	function itemBadge(item: NavItem): { color: string; count?: number; pulse?: boolean } | null {
 		if (item.id === 'issues' && issueCount > 0) {
 			return { color: issuePriorities.getColorHelper(topIssuePriority).rgb, count: issueCount };
 		}
 		if (item.id === 'setup' && setupStepsRemaining > 0) {
-			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining };
+			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining, pulse: setupUrgent };
 		}
 		return null;
 	}
 
 	const inactiveButtonClass =
 		'text-tertiary hover:text-secondary hover:bg-gray-100 dark:hover:bg-gray-800 border border-(--color-bg-sidebar)';
+	// The Setup entry while a first step is open: tinted blue, the same border width as the
+	// inactive style so nothing shifts.
+	const urgentButtonClass =
+		'border border-blue-500/40 bg-blue-500/10 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300';
+
+	/** The style of an entry that isn't the open tab. */
+	function inactiveClass(item: NavItem): string {
+		return item.id === 'setup' && setupUrgent ? urgentButtonClass : inactiveButtonClass;
+	}
 
 	const sectionHeaderClass =
 		'text-secondary hover:text-primary flex w-full items-center rounded-lg text-xs font-semibold uppercase tracking-wide transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-800/50';
@@ -663,7 +692,7 @@
 		class="{iconOnly ? iconButtonClasses : baseClasses} {activeTab === item.id ||
 		(item.id === 'settings' && showSettings)
 			? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-			: inactiveButtonClass}"
+			: inactiveClass(item)}"
 		style="height: 2rem; padding: 0.375rem 0.75rem;"
 		title={iconOnly || collapsed ? item.label : ''}
 		aria-label={item.label}
@@ -761,7 +790,7 @@
 												onclick={() => handleItemClick(item)}
 												class="{baseClasses} {isItemActive(item)
 													? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-													: inactiveButtonClass}"
+													: inactiveClass(item)}"
 												style="height: 2rem; padding: 0.375rem 0.75rem;"
 												title={collapsed ? item.label : ''}
 											>
@@ -818,7 +847,7 @@
 								class="{baseClasses} {activeTab === configItem.id ||
 								(configItem.id === 'settings' && showSettings)
 									? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-									: inactiveButtonClass}"
+									: inactiveClass(configItem)}"
 								style="height: 2rem; padding: 0.375rem 0.75rem;"
 								title={collapsed ? configItem.label : ''}
 							>

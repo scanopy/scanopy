@@ -1,5 +1,5 @@
 /**
- * The licensed plan Settings last opened on the License tab for, per org, so a reload doesn't
+ * The licensed plan the landing last opened for, per org, so a reload doesn't
  * reopen it. Kept per browser: a new browser opens it once more.
  */
 

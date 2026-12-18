@@ -98,7 +98,7 @@
 
 	let checked = $state<Record<string, boolean>>({});
 	// Which checks people tick shows where a server that never checked in got stuck.
-	function toggle(id: string) {
+	function toggle(id: 'edition' | 'key' | 'reach' | 'logs') {
 		checked[id] = !checked[id];
 		if (checked[id]) {
 			trackEvent('server_setup_troubleshooting_checked', {
@@ -117,6 +117,7 @@
 		url: docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial'),
 		description: support_serverGuideDesc()
 	}}
+	install={{ diagnose: 'scanopy server diagnose' }}
 >
 	<ChecklistItem
 		label={settings_serverSetup_checkEditionLabel()}
@@ -216,7 +217,7 @@
 		<button
 			type="button"
 			class="text-link underline hover:no-underline"
-			onclick={() => openModal('settings', { tab: 'license' })}
+			onclick={() => openModal('settings', { tab: 'billing' })}
 			>{license_problem_licenseLinkText()}</button
 		>
 	{:else if key === 'plans'}

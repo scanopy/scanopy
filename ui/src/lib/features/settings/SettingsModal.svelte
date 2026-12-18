@@ -1,16 +1,7 @@
 <script lang="ts">
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import {
-		User,
-		Building2,
-		CreditCard,
-		KeyRound,
-		Mail,
-		Settings,
-		Monitor,
-		LifeBuoy
-	} from '@lucide/svelte';
+	import { User, Building2, CreditCard, Mail, Settings, Monitor, LifeBuoy } from '@lucide/svelte';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {
@@ -18,19 +9,12 @@
 		isPlanLapsed,
 		isSelfHostedPlanLocked
 	} from '#lib/features/organizations/types.ts';
-	import {
-		isCloud,
-		isLicenseSigningAvailable,
-		useConfigQuery
-	} from '#lib/shared/stores/config-query.ts';
-	import { billingPlans } from '#lib/shared/stores/metadata.ts';
-	import { licenseTabVisible } from './license-tab';
+	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import AccountTab from './AccountTab.svelte';
 	import OrganizationTab from './OrganizationTab.svelte';
 	import BillingTab from './BillingTab.svelte';
-	import LicenseTab from './LicenseTab.svelte';
 	import EmailTab from './EmailTab.svelte';
 	import SystemTab from './SystemTab.svelte';
 	import SupportTab from './SupportTab.svelte';
@@ -40,7 +24,6 @@
 		common_account,
 		common_billing,
 		common_email,
-		common_license,
 		common_organization,
 		common_settings,
 		common_support,
@@ -63,8 +46,8 @@
 		dismissible?: boolean;
 		name?: string;
 		/** A licensed self-hosted plan was just picked and the organization query
-		 * hasn't caught up. The License tab shows the key rather than the cloud-plan
-		 * preview from the moment this modal opens rather than one webhook later. */
+		 * hasn't caught up. Settings shows the app's banners from the moment this modal opens
+		 * rather than one webhook later. */
 		licensedPlanPending?: boolean;
 	} = $props();
 
@@ -77,12 +60,11 @@
 	const can = useCan();
 	let canManageBilling = $derived(can('Billing', 'Write'));
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
-	let isDemoOrg = $derived(billingPlans.getMetadata(org?.plan?.type ?? null).is_demo === true);
-	// No signing key means the mint endpoints fail, so the tab would only produce
-	// an error toast.
-	let isLicenseSigningOn = $derived(
-		configQuery.data != null && isLicenseSigningAvailable(configQuery.data)
-	);
+	// The License tab became a card on Billing. Links from servers and emails sent before that still
+	// name it, so they open Billing.
+	function tabFor(tab: string | null | undefined): string | null {
+		return tab === 'license' ? 'billing' : (tab ?? null);
+	}
 
 	// An org on a licensed plan reaches only Settings, so the app's banners show
 	// here rather than over the pages behind it.
@@ -101,7 +83,6 @@
 		{ id: 'email', label: common_email(), icon: Mail },
 		{ id: 'organization', label: common_organization(), icon: Building2 },
 		{ id: 'billing', label: common_billing(), icon: CreditCard },
-		{ id: 'license', label: common_license(), icon: KeyRound },
 		{ id: 'system', label: common_system(), icon: Monitor },
 		{ id: 'support', label: common_support(), icon: LifeBuoy }
 	]);
@@ -111,23 +92,16 @@
 		baseTabs.filter((tab) => {
 			if (tab.id === 'organization') return can('Organization', 'Write');
 			if (tab.id === 'billing') return can('Billing', 'Read') && isCloudDeployment;
-			if (tab.id === 'license')
-				return licenseTabVisible({
-					isOwner: can('License', 'Read'),
-					isDemoOrg,
-					isCloudDeployment,
-					signingAvailable: isLicenseSigningOn
-				});
 			return true;
 		})
 	);
 
 	// A caller can target a tab that isn't visible yet — the lock effect asks for
-	// License while the organization query still holds the previous plan, and
+	// Billing while the organization query still holds the previous plan, and
 	// GenericModal falls back to the first tab when the requested one is missing.
 	// Apply the requested tab once it exists.
 	$effect(() => {
-		const requested = $modalState.name === 'settings' ? $modalState.tab : null;
+		const requested = $modalState.name === 'settings' ? tabFor($modalState.tab) : null;
 		if (
 			isOpen &&
 			requested &&
@@ -140,7 +114,7 @@
 
 	// Reset sub-views when modal opens or tab changes
 	function handleOpen() {
-		activeTab = initialTab;
+		activeTab = tabFor(initialTab) ?? 'account';
 		accountSubView = 'main';
 		orgSubView = 'main';
 	}
@@ -194,7 +168,7 @@
 	<div class="flex min-h-0 flex-1 flex-col">
 		{#if (!dismissible || licenseLocked) && !canManageBilling && !(org != null && isPlanLapsed(org))}
 			<!-- Billing-blocked org (past_due / paused), or one on a self-hosted plan: only
-			     an owner can see the Billing and License tabs, so tell everyone else why.
+			     an owner can see the Billing tab, so tell everyone else why.
 			     A lapsed org's banner already says so and asks for an owner. -->
 			<div class="shrink-0 px-6 pt-6">
 				<InlineWarning
@@ -213,8 +187,6 @@
 			<OrganizationTab bind:subView={orgSubView} />
 		{:else if activeTab === 'billing'}
 			<BillingTab {isOpen} onClose={handleClose} />
-		{:else if activeTab === 'license'}
-			<LicenseTab onClose={handleClose} {licensedPlanPending} />
 		{:else if activeTab === 'system'}
 			<SystemTab />
 		{:else if activeTab === 'support'}

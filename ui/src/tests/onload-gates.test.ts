@@ -72,7 +72,7 @@ describe('shouldOpenLicenseSettings', () => {
 		expect(shouldOpenLicenseSettings({ ...open, modalName: 'payment-method' })).toBe(false);
 	});
 
-	it('replaces a Settings deep link, so the License tab wins', () => {
+	it('replaces a Settings deep link, so the license landing wins', () => {
 		expect(shouldOpenLicenseSettings({ ...open, modalName: 'settings' })).toBe(true);
 	});
 

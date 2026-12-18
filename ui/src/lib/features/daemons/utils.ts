@@ -22,7 +22,7 @@ import {
 export function awaitingDaemon(daemons: Daemon[], siteId?: string | null): Daemon | null {
 	return (
 		daemons
-			.filter((d) => d.health === 'awaiting_connection' && (!siteId || d.site_id === siteId))
+			.filter((d) => d.last_seen == null && (!siteId || d.site_id === siteId))
 			.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
 	);
 }

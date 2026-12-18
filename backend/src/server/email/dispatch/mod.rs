@@ -396,6 +396,7 @@ mod tests {
                     key_expires: "",
                     renews_at: "",
                     amount: "",
+                    bills_by_invoice: false,
                 }
                 .delivery(),
                 ScheduledEmail::AnnualRenewalReminder => AnnualRenewalReminder {

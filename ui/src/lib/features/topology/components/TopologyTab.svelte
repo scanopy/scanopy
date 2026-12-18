@@ -75,7 +75,7 @@
 		SimpleOptionDisplay,
 		type SimpleOption
 	} from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { telemetryId, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { entityBundleFrom, toRenderableTopology } from '#lib/features/topology/enriched.ts';
@@ -587,7 +587,7 @@
 		if (topologyViewTracked.has(currentTopology.id)) return;
 		topologyViewTracked.add(currentTopology.id);
 		trackEvent('topology_viewed', {
-			site_id: currentTopology.site_id,
+			site_id: telemetryId(currentTopology.site_id),
 			node_count: currentTopology.nodes.length,
 			view_type: 'app'
 		});

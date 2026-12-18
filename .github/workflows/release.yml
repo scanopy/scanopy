@@ -569,26 +569,32 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             binary: scanopy-daemon-linux-amd64
+            cli_binary: scanopy-linux-amd64
             use_cross: true
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             binary: scanopy-daemon-linux-arm64
+            cli_binary: scanopy-linux-arm64
             use_cross: true
           - os: macos-latest
             target: x86_64-apple-darwin
             binary: scanopy-daemon-darwin-amd64
+            cli_binary: scanopy-darwin-amd64
             use_cross: false
           - os: macos-latest
             target: aarch64-apple-darwin
             binary: scanopy-daemon-darwin-arm64
+            cli_binary: scanopy-darwin-arm64
             use_cross: false
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             binary: scanopy-daemon-windows-amd64.exe
+            cli_binary: scanopy-windows-amd64.exe
             use_cross: false
           - os: ubuntu-latest
             target: x86_64-unknown-freebsd
             binary: scanopy-daemon-freebsd-amd64
+            cli_binary: scanopy-freebsd-amd64
             use_cross: true
 
     steps:
@@ -623,14 +629,14 @@ jobs:
         if: matrix.use_cross
         uses: taiki-e/install-action@cross
       
-      - name: Build daemon
+      - name: Build daemon and installer CLI
         working-directory: backend
         shell: bash
         run: |
           if [ "${{ matrix.use_cross }}" = "true" ]; then
-            cross build --release --bin daemon --target ${{ matrix.target }}
+            cross build --release --bin daemon --bin scanopy --target ${{ matrix.target }}
           else
-            cargo build --release --bin daemon --target ${{ matrix.target }}
+            cargo build --release --bin daemon --bin scanopy --target ${{ matrix.target }}
           fi
       
       # ---- Windows code signing (thin front-end over the `install` subcommand) ----
@@ -655,9 +661,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             cp backend/target/${{ matrix.target }}/release/daemon.exe ${{ matrix.binary }}
+            cp backend/target/${{ matrix.target }}/release/scanopy.exe ${{ matrix.cli_binary }}
           else
             cp backend/target/${{ matrix.target }}/release/daemon ${{ matrix.binary }}
             chmod +x ${{ matrix.binary }}
+            cp backend/target/${{ matrix.target }}/release/scanopy ${{ matrix.cli_binary }}
+            chmod +x ${{ matrix.cli_binary }}
           fi
 
       - name: Sign daemon exe (standalone binary, OSSign)
@@ -670,11 +679,28 @@ jobs:
           outputFile: ${{ matrix.binary }}
           fileType: pecoff
 
+      - name: Sign installer CLI exe (OSSign)
+        if: matrix.target == 'x86_64-pc-windows-msvc' && steps.signing.outputs.enabled == 'true'
+        uses: ossign/ossign@65e079a3e080a7bf5b6efc46c69575a81b24c86b # 1.4.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config: ${{ secrets.OSSIGN_CONFIG }}
+          inputFile: ${{ matrix.cli_binary }}
+          outputFile: ${{ matrix.cli_binary }}
+          fileType: pecoff
+
       - name: Upload binary artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.binary }}
           path: ${{ matrix.binary }}
+          retention-days: 1
+
+      - name: Upload installer CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: scanopy-cli-${{ matrix.cli_binary }}
+          path: ${{ matrix.cli_binary }}
           retention-days: 1
 
       - name: Install cargo-wix
@@ -988,16 +1014,142 @@ jobs:
             ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-amd64 \
             ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-arm64
 
+  # The air-gapped downloads fetch these from the release, so the machine that runs a download
+  # needs no Docker. One leg per architecture: a tag holds one platform's image at a time.
+  save-image-archives:
+    name: Save Image Archives (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    needs: [create-manifests]
+    permissions:
+      packages: read
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            daemon_archive: scanopy-daemon-image-amd64.tar
+            compose_archive: scanopy-compose-images-amd64.tar
+          - arch: arm64
+            daemon_archive: scanopy-daemon-image-arm64.tar
+            compose_archive: scanopy-compose-images-arm64.tar
+
+    steps:
+      - name: Check out the Compose file
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: docker-compose.commercial.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A daemon host loads this and runs the daemon by its GHCR name for the release.
+      - name: Save the daemon image
+        run: |
+          image=ghcr.io/${{ github.repository }}/daemon:${{ github.event.release.tag_name }}
+          docker pull --platform linux/${{ matrix.arch }} "$image"
+          mkdir -p archives
+          docker save -o "archives/${{ matrix.daemon_archive }}" "$image"
+
+      # Every image the Compose file names, under the names it uses, so `docker compose up
+      # --pull never` finds them after `docker load`. Scanopy's images come from this release in
+      # GHCR rather than through docker.scanopy.net, which counts pulls.
+      - name: Save the Compose images
+        env:
+          SCANOPY_LICENSE_KEY: unused
+          COMPOSE_PROFILES: integrated-daemon
+        run: |
+          tag=${{ github.event.release.tag_name }}
+          images=$(docker compose -f docker-compose.commercial.yml config --images)
+          for image in $images; do
+            case "$image" in
+              docker.scanopy.net/scanopy/scanopy/*)
+                name=${image#docker.scanopy.net/scanopy/scanopy/}
+                source=ghcr.io/${{ github.repository }}/${name%%:*}:$tag
+                docker pull --platform linux/${{ matrix.arch }} "$source"
+                docker tag "$source" "$image"
+                ;;
+              *)
+                docker pull --platform linux/${{ matrix.arch }} "$image"
+                ;;
+            esac
+          done
+          docker save -o "archives/${{ matrix.compose_archive }}" $images
+          ls -l archives
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-archives-${{ matrix.arch }}
+          path: archives/
+          retention-days: 1
+
+  # PostgreSQL's packages for every Debian and Ubuntu release an air-gapped binary server installs
+  # on. The release's own CLI lists the releases and collects the packages, so the list lives in
+  # one place.
+  package-postgresql:
+    name: Package PostgreSQL
+    runs-on: ubuntu-latest
+    needs: [build-binaries]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Download the installer CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: scanopy-cli-scanopy-linux-amd64
+
+      - name: Collect the packages
+        run: |
+          chmod +x scanopy-linux-amd64
+          ./scanopy-linux-amd64 server package-postgresql --out postgresql-packages
+          ls -l postgresql-packages
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgresql-packages
+          path: postgresql-packages/
+          retention-days: 1
+
   upload-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests]
+    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests, save-image-archives, package-postgresql]
     permissions:
       contents: write
 
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
+
+      - name: Check out the installer bootstrap scripts
+        uses: actions/checkout@v7
+        with:
+          path: src
+          sparse-checkout: |
+            cli.sh
+            cli.ps1
+          sparse-checkout-cone-mode: false
+
+      # Every downloadable file goes in one folder with a SHA256SUMS over all of them. The
+      # installer CLI and cli.sh/cli.ps1 check each download against it. One folder and one glob
+      # also keep softprops from uploading an asset twice through overlapping globs.
+      - name: Stage release files with checksums
+        run: |
+          mkdir release
+          cp scanopy-daemon-*/scanopy-daemon-* release/
+          cp scanopy-server-*/scanopy-server-* release/
+          cp scanopy-cli-*/scanopy-* release/
+          cp image-archives-*/*.tar release/
+          cp postgresql-packages/*.tar release/
+          cp src/cli.sh src/cli.ps1 release/
+          (cd release && sha256sum * > SHA256SUMS)
+          cat release/SHA256SUMS
 
       # The website sync (promote_to_latest.yml) reads the fixtures and logos from here, so it
       # gets what this tag shipped without compiling the generator again.
@@ -1011,15 +1163,10 @@ jobs:
       - name: Upload binaries to release
         uses: softprops/action-gh-release@v3
         with:
-          # `scanopy-daemon-*/scanopy-daemon-*` already matches the MSI artifact
-          # (scanopy-daemon-windows-amd64.msi/scanopy-daemon-windows-amd64.msi). A
-          # second `*.msi` glob double-matched it, so softprops uploaded the same
-          # asset twice and the second attempt 404'd. One glob covers everything.
-          # The server glob is disjoint from the daemon one for the same reason —
-          # overlapping globs double-upload.
+          # Overlapping globs make softprops upload an asset twice, and the second
+          # attempt 404s, so the release files come from the one staged folder.
           files: |
-            scanopy-daemon-*/scanopy-daemon-*
-            scanopy-server-*/scanopy-server-*
+            release/*
             ui-fixtures.tar.gz
             third-party-notices/THIRD-PARTY-NOTICES.txt
         env:

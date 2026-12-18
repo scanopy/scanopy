@@ -11,7 +11,7 @@ use thiserror::Error;
 
 use super::crypto;
 use super::online::{ONLINE_KEY_SUBJECT, OnlineKeyClaims};
-use super::types::{LicenseClaims, LicensePlan};
+use super::types::{LicenseClaims, LicensePlan, LicenseStatus};
 use crate::server::billing::types::base::PlanStatus;
 use crate::server::organizations::r#impl::base::Organization;
 
@@ -108,7 +108,7 @@ pub enum MintError {
     OfflineNotIncluded,
     #[error("air-gapped keys need a trial or a paid subscription")]
     OfflineRequiresPayment,
-    #[error("air-gapped keys are available once your open invoice is paid")]
+    #[error("air-gapped keys are available once your overdue invoice is paid")]
     OfflineAwaitingPayment,
     #[error("organization has no paid-through date")]
     NoPaidThrough,
@@ -141,6 +141,12 @@ impl LicenseIssuer {
 
     pub fn decode_online_key(&self, token: &str) -> Result<OnlineKeyClaims, OnlineKeyError> {
         decode_online_key(token, &self.decoding)
+    }
+
+    /// Validate an air-gapped key against the key this issuer verifies with.
+    pub fn validate_offline_key(&self, token: &str) -> LicenseStatus {
+        crate::server::license::key::LicenseKey::new(token.to_string())
+            .validate_with(&self.decoding)
     }
 
     /// Mint the entitlement returned to an instance presenting a valid online
@@ -176,10 +182,12 @@ impl LicenseIssuer {
     /// caller asks for an offline key.
     ///
     /// `unpaid_from` is the start of the earliest license period an open,
-    /// unpaid invoice bills for (read from Stripe by the caller). While an
-    /// invoice is unpaid, `license_paid_through` carries its provisional due
-    /// date, and an offline key cannot be taken back once minted, so the key
-    /// only covers what has actually been paid.
+    /// unpaid invoice bills for (read from Stripe by the caller). An invoice
+    /// that isn't overdue gets a key to its provisional paid-through date, the
+    /// same date an online key runs to. Once the subscription is past due, an
+    /// offline key cannot be taken back once minted, so a new key only covers
+    /// what has actually been paid
+    /// ([`Organization::air_gapped_key_paid_through`]).
     pub fn mint_offline_key(
         &self,
         org: &Organization,
@@ -190,10 +198,7 @@ impl LicenseIssuer {
         if !org.base.plan.features().air_gapped_deployment {
             return Err(MintError::OfflineNotIncluded);
         }
-        let paid_through = match (org.base.license_paid_through, unpaid_from) {
-            (Some(paid_through), Some(unpaid_from)) => Some(paid_through.min(unpaid_from)),
-            (paid_through, _) => paid_through,
-        };
+        let paid_through = org.air_gapped_key_paid_through(unpaid_from);
         if !covers_offline_key(org, paid_through) {
             return Err(if unpaid_from.is_some() {
                 MintError::OfflineAwaitingPayment
@@ -288,7 +293,6 @@ pub(crate) mod tests {
     };
     use crate::server::billing::types::base::{BillingPlan, PlanStatus};
     use crate::server::license::key::LicenseKey;
-    use crate::server::license::types::LicenseStatus;
     use uuid::Uuid;
 
     use crate::server::license::crypto::test_keys;
@@ -442,36 +446,61 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn offline_key_covers_only_the_paid_period_while_an_invoice_is_open() {
+    fn offline_key_runs_to_the_provisional_date_until_the_invoice_is_overdue() {
         let issuer = test_issuer();
         let plan = get_self_hosted_plus_plan();
         let now = crate::server::shared::clock::now();
+        let provisional = now + Duration::days(60);
+        let expires = |key: String| {
+            let LicenseStatus::Valid(claims) =
+                LicenseKey::new(key).validate_with(&test_decoding_key())
+            else {
+                panic!("offline key should validate");
+            };
+            claims.intended_exp
+        };
 
-        // First invoice after the trial is issued but unpaid: its provisional
-        // date sits past the trial end, but nothing has been paid.
+        // First invoice after the trial, sent and not yet due: the key runs to
+        // its provisional date (due date plus the grace period).
         let mut first_invoice = paid_org(plan);
         let trial_end = first_invoice.base.trial_end_date.unwrap();
-        first_invoice.base.license_paid_through = Some(now + Duration::days(60));
+        first_invoice.base.license_paid_through = Some(provisional);
+        let key = issuer
+            .mint_offline_key(&first_invoice, now, Some(trial_end))
+            .unwrap();
+        assert_eq!(
+            expires(key),
+            (provisional + Duration::days(PAID_THROUGH_BUFFER_DAYS)).timestamp()
+        );
+
+        // The same invoice overdue: nothing has been paid, so no key.
+        first_invoice.base.plan_status = Some(PlanStatus::PastDue);
         assert!(matches!(
             issuer.mint_offline_key(&first_invoice, now, Some(trial_end)),
             Err(MintError::OfflineAwaitingPayment)
         ));
 
         // Renewal invoice open while last year is paid: the key runs to the
-        // end of the paid year, not to the renewal's provisional date.
+        // renewal's provisional date while it isn't overdue...
         let mut renewal = paid_org(plan);
         let paid_year_end = now + Duration::days(10);
         renewal.base.trial_end_date = Some(now - Duration::days(400));
-        renewal.base.license_paid_through = Some(paid_year_end + Duration::days(60));
+        renewal.base.license_paid_through = Some(provisional);
         let key = issuer
             .mint_offline_key(&renewal, now, Some(paid_year_end))
             .unwrap();
-        let LicenseStatus::Valid(claims) = LicenseKey::new(key).validate_with(&test_decoding_key())
-        else {
-            panic!("offline key should validate");
-        };
         assert_eq!(
-            claims.intended_exp,
+            expires(key),
+            (provisional + Duration::days(PAID_THROUGH_BUFFER_DAYS)).timestamp()
+        );
+
+        // ...and to the end of the paid year once it is.
+        renewal.base.plan_status = Some(PlanStatus::PastDue);
+        let key = issuer
+            .mint_offline_key(&renewal, now, Some(paid_year_end))
+            .unwrap();
+        assert_eq!(
+            expires(key),
             (paid_year_end + Duration::days(PAID_THROUGH_BUFFER_DAYS)).timestamp()
         );
     }

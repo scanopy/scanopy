@@ -6,6 +6,7 @@ import {
 	discoveryTerminalReasons,
 	issueDetails,
 	issueTypes,
+	serverHealths,
 	type IssueOverridesMetadata
 } from '#lib/shared/stores/metadata.ts';
 import { formatLongDate } from '#lib/shared/utils/formatting.ts';
@@ -38,9 +39,9 @@ function warningCodeDriver(id: string): IssueDriver {
 }
 
 /**
- * The value an Issue carries that overrides how its type reads: a daemon's health, a failed scan's
- * terminal reason, a run warning's code, and the IntegrationWithoutCredential code an uncovered
- * integration is named by. The server picks the same (`Issue::driver`).
+ * The value an Issue carries that overrides how its type reads: a daemon's or server's health, a
+ * failed scan's terminal reason, a run warning's code, and the IntegrationWithoutCredential code an
+ * uncovered integration is named by. The server picks the same (`Issue::driver`).
  */
 function issueDriverOf(item: Issue): IssueDriver | undefined {
 	switch (item.type) {
@@ -49,6 +50,12 @@ function issueDriverOf(item: Issue): IssueDriver | undefined {
 				fixtureKey: 'daemon_healths',
 				id: item.health,
 				metadata: daemonHealths.getMetadata(item.health)
+			};
+		case 'ServerHealth':
+			return {
+				fixtureKey: 'server_healths',
+				id: item.health,
+				metadata: serverHealths.getMetadata(item.health)
 			};
 		case 'FailedScans':
 			return {

@@ -4,7 +4,8 @@
 </script>
 
 {#if items.length > 0}
-	<div>
+	<!-- ph-sensitive: PostHog autocapture skips entity names here and replays mask them. -->
+	<div class="ph-sensitive">
 		{#if title.length > 0}
 			<h4 class="mb-2 font-medium text-secondary">
 				{title} ({items.length})

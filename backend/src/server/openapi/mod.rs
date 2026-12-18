@@ -41,9 +41,12 @@ use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::issues::types::{
     IssueAction, IssueCategory, IssueFix, IssueOrderField, IssuePriority,
 };
-use crate::server::live_updates::types::{LiveDaemonUpdate, LiveTopologyUpdate, LiveUpdate};
+use crate::server::live_updates::types::{
+    LiveDaemonUpdate, LiveServerUpdate, LiveTopologyUpdate, LiveUpdate,
+};
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::ports::r#impl::base::Port;
+use crate::server::servers::r#impl::base::Server;
 use crate::server::services::handlers::ServiceOrderField;
 use crate::server::services::r#impl::base::Service;
 use crate::server::shared::handlers::query::{OrderDirection, PaginationParams};
@@ -118,6 +121,9 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         VlanOrderField,
         UserApiKeyOrderField,
         DaemonApiKeyOrderField,
+        crate::server::servers::handlers::ServerOrderField,
+        // A row of the servers list. The paged list response names it inline, so it is listed here.
+        crate::server::servers::handlers::ServerSummary,
         SiteOrderField,
         TagGroupOrderField,
         MemberOrderField,
@@ -125,6 +131,9 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         IssueOrderField,
         IssueCategory,
         IssuePriority,
+        // The targets an install stage passes through, which the stage fixture lists. No API field
+        // carries it.
+        crate::installer::report::InstallTarget,
         // Derived staleness status. Not a field on any entity (it's computed
         // per-request against the site's window), so nothing else pulls it
         // into the schema — but the frontend must derive its union from here
@@ -147,6 +156,7 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         LiveUpdate,
         LiveTopologyUpdate,
         LiveDaemonUpdate,
+        LiveServerUpdate,
         // A view's inspector sections and dependency creation mode, from the same fixture; the
         // inspector types its section registry from here rather than keeping its own union.
         ViewInspectorConfig,
@@ -351,6 +361,7 @@ Resources are scoped to your **organization** and **site(s)**:
         (name = Site::ENTITY_NAME_PLURAL, description = Site::ENTITY_DESCRIPTION),
         (name = Organization::ENTITY_NAME_PLURAL, description = Organization::ENTITY_DESCRIPTION),
         (name = Port::ENTITY_NAME_PLURAL, description = Port::ENTITY_DESCRIPTION),
+        (name = Server::ENTITY_NAME_PLURAL, description = Server::ENTITY_DESCRIPTION),
         (name = Service::ENTITY_NAME_PLURAL, description = Service::ENTITY_DESCRIPTION),
         (name = Share::ENTITY_NAME_PLURAL, description = Share::ENTITY_DESCRIPTION),
         (name = Snapshot::ENTITY_NAME_PLURAL, description = Snapshot::ENTITY_DESCRIPTION),

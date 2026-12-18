@@ -37,7 +37,17 @@ use crate::server::shared::events::types::EventLogLevel;
 /// says the guess was right. A widening says the segment was bigger than assumed. A narrowing says
 /// the guess was too wide — and it is the only one that moves addresses, because the corrected range
 /// no longer covers everything filed in it.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, EnumDiscriminants)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    EnumDiscriminants,
+)]
 #[strum_discriminants(derive(Hash, AsRefStr, Serialize, Deserialize))]
 pub enum SubnetCorrection {
     /// The reading agreed with the assumed range exactly; only the confidence changed.
@@ -91,7 +101,7 @@ impl Operation for SubnetCorrection {
         &'a self,
         scope: &'a SubnetCorrectionScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         SubnetCorrectionMetadata {
             site_id: scope.site_id,
             subnet_id: scope.subnet_id,
@@ -110,7 +120,7 @@ impl EventScope for SubnetCorrectionScope {
 
 /// What leaves the server about a correction. The ranges stay behind: they map a customer's
 /// network.
-#[derive(Serialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Serialize)]
 struct SubnetCorrectionMetadata<'a> {
     site_id: Uuid,
     subnet_id: Uuid,

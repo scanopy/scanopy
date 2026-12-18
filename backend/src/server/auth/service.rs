@@ -271,6 +271,8 @@ impl AuthService {
                 org_name,
                 ref site,
                 answers,
+                // Sent with `OrgCreated` below, not stored on the org.
+                first_touch: _,
             }) => {
                 // Self-hosted org count is capped by the license's plan (the
                 // last one granted, while locked) through its
@@ -345,6 +347,7 @@ impl AuthService {
                             license_key_issued_at: None,
                             license_key_type: None,
                             license_server_version: None,
+                            license_unpaid_from: None,
                             air_gapped_key_current_until: None,
                         }),
                         AuthenticatedEntity::System,
@@ -424,6 +427,7 @@ impl AuthService {
             use_case,
             site,
             answers,
+            first_touch,
         }) = provision_org
         {
             let authentication: AuthenticatedEntity = user.clone().into();
@@ -438,12 +442,13 @@ impl AuthService {
                         user_agent,
                     },
                     AuthOperation::OrgCreated {
-                        org_name,
+                        org_name: org_name.into(),
                         plan: new_org_plan,
                         use_case,
                         intents: answers.intents,
-                        intent_other: answers.intent_other,
+                        intent_other: answers.intent_other.into(),
                         site,
+                        first_touch,
                     },
                     authentication,
                 ))

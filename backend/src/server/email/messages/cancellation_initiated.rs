@@ -48,7 +48,7 @@ impl Email for CancellationInitiated<'_> {
                         self.period_end
                     ))
                     .paragraph("Changed your mind? You can keep the subscription any time before then from your billing settings."),
-                links::SETTINGS_LICENSE,
+                links::SETTINGS_BILLING,
             )
         } else {
             (

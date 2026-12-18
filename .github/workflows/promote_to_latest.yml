@@ -140,6 +140,8 @@ jobs:
           cp ui/src/lib/data/identity-provider-logos.json website/src/lib/fixtures/
           cp ui/src/lib/data/logos.json website/src/lib/fixtures/
           cp ui/src/lib/data/logo-credits.json website/src/lib/fixtures/
+          cp ui/src/lib/data/install-failures.json website/src/lib/fixtures/
+          cp ui/src/lib/data/network-problems.json website/src/lib/fixtures/
           cp ui/static/openapi-public.json website/src/lib/fixtures/openapi.json
           cp ui/static/schema.mermaid website/src/lib/fixtures/schema.mermaid
           cp ui/static/schema-er.mermaid website/src/lib/fixtures/schema-er.mermaid
