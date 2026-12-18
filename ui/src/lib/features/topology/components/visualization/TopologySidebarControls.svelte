@@ -28,6 +28,7 @@
 	import { shortcutLabel } from '#lib/shared/utils/shortcuts.ts';
 	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 
 	let {
 		editMode = false,
@@ -64,12 +65,6 @@
 
 	const { zoomIn, zoomOut } = useSvelteFlow();
 	const findShortcut = shortcutLabel('F');
-
-	/** Moves the row into the top bar's slot, and out again when the viewer goes. */
-	function moveInto(node: HTMLElement, slot: HTMLElement) {
-		slot.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
 </script>
 
 {#snippet barButton(
@@ -90,15 +85,15 @@
 	>
 		<Icon class="h-4 w-4 shrink-0" />
 		{#if shortcut}
-			<!-- The key shows on a wide bar; on a narrow one it is in the tooltip. -->
-			<KbdKey key={shortcut} size="sm" class="shrink-0 shadow-none! max-2xl:hidden" />
+			<KbdKey key={shortcut} size="sm" class="shrink-0 shadow-none!" />
 		{/if}
 	</button>
 {/snippet}
 
 {#if target}
-	<!-- In the app's top bar (`target`): one row of toolbar buttons, the label in each tooltip. The
-	     Search button stays out: the options pane's Search tab sits right below it. -->
+	<!-- In the app's top bar (`target`): one row of toolbar buttons with their keys, the label in each
+	     tooltip. Search stays out (the pane's Search tab sits below it), and so does zoom, which has
+	     no key and which the wheel and trackpad do. -->
 	<div class="flex items-center gap-3" use:moveInto={target}>
 		{#if onToggleEditMode}
 			{@render barButton(
@@ -124,11 +119,7 @@
 		{#if onOpenShortcuts}
 			{@render barButton(onOpenShortcuts, topology_shortcutsTitle(), Keyboard, '?')}
 		{/if}
-		<div class="flex items-center gap-1.5">
-			{@render barButton(onFitView, topology_shortcutFitView(), Maximize, 'F')}
-			{@render barButton(() => zoomIn(), topology_zoomIn(), ZoomIn)}
-			{@render barButton(() => zoomOut(), topology_zoomOut(), ZoomOut)}
-		</div>
+		{@render barButton(onFitView, topology_shortcutFitView(), Maximize, 'F')}
 	</div>
 {:else}
 	<Panel position="top-right" class="m-[10px]! flex! flex-col! items-end! gap-2! p-0!">

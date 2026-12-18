@@ -13,15 +13,7 @@
 	} from '../../queries';
 	import type { RenderableTopology } from '../../types/base';
 	import { get } from 'svelte/store';
-	import {
-		ChevronLeft,
-		ChevronRight,
-		Filter,
-		LayoutGrid,
-		Eye,
-		Map as MapIcon,
-		Search
-	} from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Filter, Eye, Map as MapIcon, Search } from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
@@ -38,19 +30,17 @@
 		topology_expandPanel,
 		common_filters,
 		common_search,
-		common_layout,
 		common_display,
 		topology_tutorialPanelHint,
 		topology_showMinimapHelp
 	} from '#lib/paraglide/messages.js';
 
-	type OptionsTab = 'search' | 'filter' | 'layout' | 'visual';
+	type OptionsTab = 'search' | 'filter' | 'visual';
 	let activeTab = $state<OptionsTab>('filter');
 
 	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
 		{ id: 'filter', label: common_filters(), icon: Filter },
 		{ id: 'search', label: common_search(), icon: Search },
-		{ id: 'layout', label: common_layout(), icon: LayoutGrid },
 		{ id: 'visual', label: common_display(), icon: Eye }
 	];
 
