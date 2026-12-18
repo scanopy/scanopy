@@ -17,6 +17,7 @@ use crate::installer::daemon::uninstall::{
 };
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
+use crate::server::license::install_artifacts::WINDOWS_POSTGRES_SERVICE;
 
 /// The compose file every Compose install starts the stack from.
 const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
@@ -28,7 +29,8 @@ const DATABASE: &str = "scanopy";
 
 #[derive(Args)]
 pub struct ServerUninstallArgs {
-    /// Also delete the server's data: its database, and the settings file with the license key.
+    /// Also delete the server's data: its database, the settings file with the license key, and on
+    /// Windows the PostgreSQL the install added.
     #[arg(long)]
     pub purge: bool,
     /// Delete the data with --purge without asking first.
@@ -105,7 +107,7 @@ fn confirm_purge() -> Result<()> {
         );
     }
     print!(
-        "--purge deletes the server's database, with every host, scan and user it holds, and its settings file with the license key. Type yes to continue: "
+        "--purge deletes the server's database, with every host, scan and user it holds, and its settings file with the license key. On Windows it also removes the PostgreSQL the install added. Type yes to continue: "
     );
     std::io::stdout().flush().ok();
     let mut answer = String::new();
@@ -327,6 +329,14 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
     }
     let env = std::fs::read_to_string(&env_file).unwrap_or_default();
     if created_by_install(&env) {
+        // The install adds PostgreSQL only where none is installed, and otherwise stops unless
+        // an earlier run's password is in the env file, so a local scanopy database means the
+        // install put PostgreSQL here. Purge removes it unless it has gained other databases.
+        let others = if purge {
+            other_windows_databases(&env)?
+        } else {
+            Vec::new()
+        };
         if purge {
             drop_windows_database(&env)?;
         }
@@ -334,6 +344,22 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
             &format!("Database '{DATABASE}' in the local PostgreSQL"),
             purge,
         );
+        let postgres = windows_postgres_dir();
+        if postgres.exists() {
+            let label = format!("PostgreSQL 17 at {}", postgres.display());
+            if !purge {
+                tally.item(&label, false);
+            } else if others.is_empty() {
+                remove_windows_postgres(&postgres)?;
+                tally.item(&label, true);
+            } else {
+                tally.found = true;
+                println!(
+                    "{label}: Kept (it holds other databases: {})",
+                    others.join(", ")
+                );
+            }
+        }
     }
     if purge {
         std::fs::remove_dir_all(&data)
@@ -352,29 +378,97 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
 /// Drop the database as its owner, the scanopy role, with the password the env file holds. The
 /// role stays: dropping it takes the PostgreSQL superuser, whose password the install never kept.
 fn drop_windows_database(env: &str) -> Result<()> {
+    let status = windows_psql(env, &format!("DROP DATABASE IF EXISTS {DATABASE}"))?
+        .status()
+        .context("Failed to run psql")?;
+    if !status.success() {
+        anyhow::bail!("Dropping the database '{DATABASE}' failed ({status})");
+    }
+    Ok(())
+}
+
+/// The databases in the local PostgreSQL besides scanopy and PostgreSQL's own.
+fn other_windows_databases(env: &str) -> Result<Vec<String>> {
+    let out = windows_psql(
+        env,
+        &format!(
+            "SELECT datname FROM pg_database WHERE datname NOT IN ('postgres', 'template0', 'template1', '{DATABASE}')"
+        ),
+    )?
+    .arg("-At")
+    .output()
+    .context("Failed to run psql")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "Listing the local PostgreSQL's databases failed ({})",
+            out.status
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect())
+}
+
+/// psql on the local PostgreSQL as the scanopy role, with the password the env file holds.
+fn windows_psql(env: &str, sql: &str) -> Result<Command> {
     let url = env
         .lines()
         .find_map(|l| l.strip_prefix("SCANOPY_DATABASE_URL="))
         .and_then(|u| url::Url::parse(u.trim()).ok())
         .context("The settings file has no database URL")?;
-    let psql = Path::new(&std::env::var_os("ProgramFiles").unwrap_or_default())
-        .join(r"PostgreSQL\17\bin\psql.exe");
-    let status = Command::new(psql)
-        .args([
-            "-U",
-            DATABASE,
-            "-h",
-            "localhost",
-            "-d",
-            "postgres",
-            "-c",
-            &format!("DROP DATABASE IF EXISTS {DATABASE}"),
-        ])
-        .env("PGPASSWORD", url.password().unwrap_or_default())
+    let mut psql = Command::new(windows_postgres_dir().join(r"bin\psql.exe"));
+    psql.args([
+        "-U",
+        DATABASE,
+        "-h",
+        "localhost",
+        "-d",
+        "postgres",
+        "-c",
+        sql,
+    ])
+    .env("PGPASSWORD", url.password().unwrap_or_default());
+    Ok(psql)
+}
+
+/// Where the install's EnterpriseDB PostgreSQL 17 lives.
+fn windows_postgres_dir() -> PathBuf {
+    Path::new(&std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"PostgreSQL\17")
+}
+
+/// Run PostgreSQL's own uninstaller, then delete the folder it keeps. The uninstaller leaves the
+/// data folder, whose superuser password the install never kept, and a later install would find
+/// that cluster and fail to create its role in it.
+fn remove_windows_postgres(dir: &Path) -> Result<()> {
+    let status = Command::new(dir.join("uninstall-postgresql.exe"))
+        .args(["--mode", "unattended"])
         .status()
-        .context("Failed to run psql")?;
+        .context("Failed to run the PostgreSQL uninstaller")?;
     if !status.success() {
-        anyhow::bail!("Dropping the database '{DATABASE}' failed ({status})");
+        anyhow::bail!("The PostgreSQL uninstaller failed ({status})");
+    }
+    // It can return before its service is gone, and the folder stays locked until then.
+    let service_registered = || {
+        Command::new("sc")
+            .args(["query", WINDOWS_POSTGRES_SERVICE])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    };
+    for _ in 0..60 {
+        if !service_registered() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    std::fs::remove_dir_all(dir).with_context(|| format!("Failed to delete {}", dir.display()))?;
+    // The PostgreSQL folder above it, once nothing else is in it.
+    if let Some(parent) = dir.parent() {
+        let _ = std::fs::remove_dir(parent);
     }
     Ok(())
 }

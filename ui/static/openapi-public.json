@@ -37120,7 +37120,7 @@
           {
             "type": "object",
             "title": "DatabaseInstallFailed",
-            "description": "PostgreSQL couldn't be installed from the system's package manager.",
+            "description": "The local database step failed: PostgreSQL couldn't be installed, or the scanopy database\ncouldn't be created in it.",
             "required": [
               "type"
             ],
