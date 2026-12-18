@@ -35,7 +35,6 @@
 	import { tierField } from './tier-field';
 	import { useSvelteFlow } from '@xyflow/svelte';
 	import { Crosshair } from '@lucide/svelte';
-	import { searchOpen } from '#lib/features/topology/interactions.ts';
 	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 
@@ -71,8 +70,8 @@
 	let containerTitle = $derived(containerContext?.title ?? null);
 
 	const flow = useSvelteFlow();
-	// A result picked from the search carries its own Focus button: the pane's top keeps the tabs.
-	let onFocus = $derived($searchOpen && node ? () => focusNodes(flow, [node.id]) : undefined);
+	// The Focus icon sits on the selection's own row, beside its edit and tag icons.
+	let onFocus = $derived(node ? () => focusNodes(flow, [node.id]) : undefined);
 
 	// A view that groups services by what they do leaves out where they listen.
 	let showNetworkDetail = $derived(

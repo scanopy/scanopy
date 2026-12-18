@@ -26,7 +26,7 @@
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
-	import FocusActions from './inspectors/shared/FocusActions.svelte';
+	import { clearSelection } from '../../selection';
 	import InspectorSection from './inspectors/shared/InspectorSection.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
@@ -48,10 +48,10 @@
 	let activeTab = $state<OptionsTab>('filter');
 
 	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
-		{ id: 'search', label: common_search(), icon: Search },
 		{ id: 'filter', label: common_filters(), icon: Filter },
 		{ id: 'layout', label: common_layout(), icon: LayoutGrid },
-		{ id: 'visual', label: common_display(), icon: Eye }
+		{ id: 'visual', label: common_display(), icon: Eye },
+		{ id: 'search', label: common_search(), icon: Search }
 	];
 
 	let {
@@ -105,10 +105,22 @@
 		activeTab = 'search';
 	});
 
-	/** The Search tab opens the search and puts the cursor in it; another tab just shows itself. */
+	/**
+	 * The Search tab opens the search and puts the cursor in it; another tab shows itself, leaving
+	 * an inspector it would sit under.
+	 */
 	function selectTab(id: OptionsTab) {
-		if (id === 'search') openSearch();
-		else activeTab = id;
+		if (id === 'search') {
+			openSearch();
+			return;
+		}
+		if (!showingOptions) (onClearSelection ?? clearSelection)();
+		activeTab = id;
+	}
+
+	/** Whether `id`'s content is what the pane shows. */
+	function tabShown(id: OptionsTab): boolean {
+		return activeTab === id && (showingOptions || (id === 'search' && showingSearch));
 	}
 
 	let showingOptions = $derived(!$selectedNode && !$selectedEdge && multiSelectedNodes.length < 2);
@@ -141,59 +153,56 @@
 		if (e.target === e.currentTarget && !$optionsPanelExpanded) contentShown = false;
 	}}
 >
-	{#if !isTutorial}
-		<!-- Collapse and expand: a tab off the pane's top-right corner in the pane's own color and
-		     border, open toward it, so it reads as part of the pane and leaves the tab row its width.
-		     Collapsed, it stays on the canvas's edge. -->
+	{#if !isTutorial && !$optionsPanelExpanded}
+		<!-- Collapsed, the expand control is a tab off the pane's edge, on the canvas. Expanded, it is
+		     the last button of the tab row. -->
 		<button
 			class="absolute top-0 left-full flex h-[38px] w-5 items-center justify-center border-r border-b-2 border-r-(--color-border) border-b-gray-300 bg-(--color-bg-sidebar) text-secondary hover:text-primary dark:border-b-gray-700"
-			onclick={() => optionsPanelExpanded.set(!$optionsPanelExpanded)}
-			aria-label={$optionsPanelExpanded ? topology_collapsePanel() : topology_expandPanel()}
-			aria-expanded={$optionsPanelExpanded}
-			data-tooltip={$optionsPanelExpanded ? topology_collapsePanel() : topology_expandPanel()}
+			onclick={() => optionsPanelExpanded.set(true)}
+			aria-label={topology_expandPanel()}
+			aria-expanded={false}
+			data-tooltip={topology_expandPanel()}
 			use:tooltip
 		>
-			{#if $optionsPanelExpanded}
-				<ChevronLeft class="h-3.5 w-3.5" />
-			{:else}
-				<ChevronRight class="h-3.5 w-3.5" />
-			{/if}
+			<ChevronRight class="h-3.5 w-3.5" />
 		</button>
 	{/if}
 	{#if contentShown}
-		<!-- Laid out at the pane's full width, so the content doesn't rewrap while the width animates -->
+		<!-- Laid out at the pane's full width inside its right border, so the content doesn't rewrap
+		     while the width animates -->
 		<div
 			class="flex min-h-0 flex-1 flex-col overflow-hidden"
-			style="width: {OPTIONS_PANEL_WIDTH_PX}px"
+			style="width: {OPTIONS_PANEL_WIDTH_PX - 1}px"
 		>
-			<!-- The tabs, or the inspector's focus controls. A search keeps the tabs: its picked result
-		     carries its own Focus button. -->
-			<div class="flex shrink-0 items-end">
-				{#if (showingOptions || showingSearch) && !isTutorial}
-					<div class="flex flex-1">
-						{#each tabs as tab (tab.id)}
-							<button
-								class="flex h-[38px] flex-1 items-center justify-center gap-1.5 border-b-2 text-xs font-medium transition-colors {activeTab ===
+			<!-- The tabs, then the collapse button on the same rule. A tab is marked only while its
+			     content shows: an inspector covers the options, and a tab click leaves it. -->
+			{#if !isTutorial}
+				<div class="flex shrink-0">
+					{#each tabs as tab (tab.id)}
+						<button
+							class="flex h-[38px] min-w-0 flex-1 items-center justify-center gap-1 border-b-2 text-xs font-medium transition-colors {tabShown(
 								tab.id
-									? 'border-blue-500 text-blue-400'
-									: 'border-gray-300 text-secondary hover:text-primary dark:border-gray-700'}"
-								onclick={() => selectTab(tab.id)}
-							>
-								<tab.icon class="h-3.5 w-3.5" />
-								{tab.label}
-							</button>
-						{/each}
-					</div>
-				{:else if !isTutorial}
-					<!-- The inspector's focus controls sit where the option tabs do. No rule under them: it is
-				     there for the tabs to sit on. -->
-					<div class="flex h-[38px] flex-1 items-center justify-end pr-3">
-						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
-							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
-						{/if}
-					</div>
-				{/if}
-			</div>
+							)
+								? 'border-blue-500 text-blue-400'
+								: 'border-gray-300 text-secondary hover:text-primary dark:border-gray-700'}"
+							onclick={() => selectTab(tab.id)}
+						>
+							<tab.icon class="h-3.5 w-3.5 shrink-0" />
+							{tab.label}
+						</button>
+					{/each}
+					<button
+						class="flex h-[38px] w-7 shrink-0 items-center justify-center border-b-2 border-gray-300 text-secondary hover:text-primary dark:border-gray-700"
+						onclick={() => optionsPanelExpanded.set(false)}
+						aria-label={topology_collapsePanel()}
+						aria-expanded={true}
+						data-tooltip={topology_collapsePanel()}
+						use:tooltip
+					>
+						<ChevronLeft class="h-3.5 w-3.5" />
+					</button>
+				</div>
+			{/if}
 
 			{#if showingSearch}
 				<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the

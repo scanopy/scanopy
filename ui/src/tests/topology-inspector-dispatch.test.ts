@@ -22,7 +22,7 @@ describe('inspector dispatch', () => {
 	// SameHost aggregate fell back to a card with only the type name.
 	it('draws each edge of an aggregated SameHost connection with its own card', () => {
 		const display = aggregatedDisplay('SameHost');
-		expect(display).not.toBeNull();
+		if (!display || display === 'ends') throw new Error('SameHost has no card');
 		const edge = {
 			edge_type: 'SameHost',
 			host_id: 'h1',
@@ -33,6 +33,6 @@ describe('inspector dispatch', () => {
 			hosts: [{ id: 'h1', display_name: 'web-01' }],
 			ip_addresses: []
 		} as unknown as RenderableTopology;
-		expect(display!.getLabel(edge, { topology })).toBe('web-01');
+		expect(display.getLabel(edge, { topology })).toBe('web-01');
 	});
 });

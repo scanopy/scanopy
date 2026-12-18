@@ -5,6 +5,8 @@
 	/** One end of an edge: its entity, and the entity that one belongs to. */
 	export interface EdgeEnd {
 		side: 'source' | 'target';
+		/** The node the edge is drawn to at this end. */
+		nodeId: string;
 		entityType: EndType;
 		entity: EndEntity;
 		owner: { entityType: EndType; entity: EndEntity } | null;
@@ -25,6 +27,7 @@
 	import EntityRefChip from './EntityRefChip.svelte';
 	import BranchLines from './BranchLines.svelte';
 	import { ALL_FIELDS_TYPES } from './selection-layout';
+	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
 
 	/**
 	 * The two entities an edge joins, each drawn as a selected entity is (its owner as a chip, its
@@ -48,10 +51,16 @@
 	const flow = useSvelteFlow();
 
 	function resolve(side: 'source' | 'target'): EdgeEnd | null {
-		const node = flow.getNode(side === 'source' ? edge.source : edge.target);
+		const nodeId = side === 'source' ? edge.source : edge.target;
+		const node = flow.getNode(nodeId);
 		const subject = node ? nodeEntity(node.data as TopologyNode, topology) : null;
 		if (!subject) return null;
-		return { side, ...subject, owner: ownerOf(subject.entityType, subject.entity, topology) };
+		return {
+			side,
+			nodeId,
+			...subject,
+			owner: ownerOf(subject.entityType, subject.entity, topology)
+		};
 	}
 
 	let ends = $derived([resolve('source'), resolve('target')].filter((e): e is EdgeEnd => !!e));
@@ -72,6 +81,7 @@
 		entityType={e.entityType}
 		entity={e.entity}
 		showOwner={false}
+		onFocus={() => focusNodes(flow, [e.nodeId])}
 	>
 		<EntityDetailRows
 			subject={{ entityType: e.entityType, entity: e.entity }}
