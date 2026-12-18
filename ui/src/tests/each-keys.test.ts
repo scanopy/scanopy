@@ -26,9 +26,9 @@ const STATIC = 'a static list';
 const OPTIONS = "a control's options: two with one value would be one choice";
 const ACTIONS = 'actions the caller writes: two with one label would read as one action';
 const ALLOWED: Record<string, string> = {
-	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::value':
+	'lib/features/topology/components/panel/inspectors/shared/FieldValue.svelte::value':
 		'deduplicated in detailRows (GH #906)',
-	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::tag.label':
+	'lib/features/topology/components/panel/inspectors/shared/FieldValue.svelte::tag.label':
 		'deduplicated by value in detailRows; one metadata value has one name',
 
 	'lib/features/auth/components/AuthMethodSelector.svelte::provider.slug':

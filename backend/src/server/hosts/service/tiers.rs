@@ -34,7 +34,7 @@ fn named_interfaces(rows: &[InterfaceNeighborRow]) -> BTreeSet<Uuid> {
 }
 
 impl HostService {
-    /// Fill each response's `network_tier`, `upstream_host_id` and `root_bridge_host_id`. An as-of
+    /// Fill each response's `network_tier_tag_id`, `upstream_host_id` and `root_bridge_host_id`. An as-of
     /// read gets none: its sites' links are read live.
     pub(crate) async fn place_in_tiers(
         &self,
@@ -47,7 +47,7 @@ impl HostService {
         let tiers = self.site_tiers(responses.iter().map(|r| r.site_id)).await?;
         for response in responses.iter_mut() {
             let tier = tiers.get(&response.id);
-            response.network_tier = tier.map(HostTier::network_tier);
+            response.network_tier_tag_id = tier.and_then(|t| t.tag_id);
             response.upstream_host_id = tier.and_then(|t| t.parent_host_id);
             response.root_bridge_host_id = tier.and_then(HostTier::root_bridge_host_id);
         }

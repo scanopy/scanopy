@@ -94,6 +94,7 @@ const GUEST_STATE: ColumnDecision = {
 /** A hidden column holding an enum's wire value for the CSV export; the Issue column filters it. */
 const CSV_ONLY = none('Wire value for the CSV export; the Issue column covers it');
 const FOUND_BY = none('A scan run; Created and Last seen order by when');
+const TIER = "Computed from the site's links when read; not a stored column to query";
 
 /** Keyed by tab path relative to `src/lib/features`. */
 const DECISIONS: Record<string, TabDecisions> = {
@@ -132,6 +133,10 @@ const DECISIONS: Record<string, TabDecisions> = {
 			sys_location: server('sys_locations'),
 			os_family: server('os_families'),
 			device_type: none('Computed from services and OS when read; not a stored column to query'),
+			// The host's place in its site's tiered L2 map, worked out from the site's links when read.
+			network_tier_tag_id: none(TIER),
+			upstream_host_id: none(TIER),
+			root_bridge_host_id: none(TIER),
 			description: TEXT,
 			serial_number: none('Identifier, unique per device; search finds one'),
 			asset_tag: none('Identifier, unique per device; search finds one'),

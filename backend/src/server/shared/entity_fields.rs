@@ -225,8 +225,8 @@ const HOST: &[F] = &[
     // The host's row in the tiered L2 map (`topology::service::tiers`), worked out from the site's
     // links: on `HostResponse` for the whole site, on `TopologyHost` for the topology's filtered
     // hosts. Absent for a host with no links.
-    F::new("network_tier", "Network Tier", G::Network)
-        .format(FieldFormat::Number)
+    F::new("network_tier_tag_id", "Network Tier", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Tag, "network_tier_tag_id"))])
         .computed(),
     F::new("upstream_host_id", "Upstream", G::Network)
         .entity(&[Hop::parent(Reference::new(E::Host, "upstream_host_id"))])

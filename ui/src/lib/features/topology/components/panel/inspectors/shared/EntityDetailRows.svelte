@@ -148,7 +148,7 @@
 	$effect.pre(() => {
 		if (!fieldLabels) return;
 		const labels = rows.flatMap((row) =>
-			row.field.id === 'network_tier'
+			row.field.id === 'network_tier_tag_id'
 				? tierLabels()
 				: row.type === 'tags'
 					? row.tags.map((tag) => tag.label)

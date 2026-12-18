@@ -44,11 +44,6 @@ pub enum TierSource {
 }
 
 impl HostTier {
-    /// The row as a person counts it, 1 at the top.
-    pub fn network_tier(&self) -> u32 {
-        self.rank + 1
-    }
-
     /// The spanning tree's root bridge, for a host spanning tree placed.
     pub fn root_bridge_host_id(&self) -> Option<Uuid> {
         match self.source {

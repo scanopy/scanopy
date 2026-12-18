@@ -31,7 +31,7 @@
 		/** The entity or edge the row is about. */
 		subject: object;
 		topology: RenderableTopology;
-		/** The host's tier, drawn as a chip in its `network_tier` row. */
+		/** The host's tier, drawn as a chip in its `network_tier_tag_id` row. */
 		tier?: TierField | null;
 		/** The site of an edge's ends, for how fresh its neighbor report is. */
 		site?: Site;
@@ -55,7 +55,7 @@
 	);
 </script>
 
-{#if tier && id === 'network_tier'}
+{#if tier && id === 'network_tier_tag_id'}
 	<Tag {...tier.chip} />
 {:else if (id === 'upstream_host_id' || id === 'root_bridge_host_id') && row.type === 'entities'}
 	<span class="inline-flex flex-wrap items-center justify-end gap-1">
