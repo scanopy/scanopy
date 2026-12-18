@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { minimumOsText, osLabel, type DaemonOS } from '../utils';
+	import { minimumOsLines, osLabel, type DaemonOS } from '../utils';
 	import type { components } from '#lib/api/schema';
 	import OsIcon from './OsIcon.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
@@ -66,7 +66,7 @@
 		osOrder.map((id) => ({
 			id,
 			label: osLabel(id),
-			minimum: minimumOsTarget ? minimumOsText(id, minimumOsTarget) : null
+			minimum: minimumOsTarget ? minimumOsLines(id, minimumOsTarget) : []
 		}))
 	);
 
@@ -94,13 +94,13 @@
 			{@render afterLabel?.()}
 		</div>
 		<div class="mt-2 flex items-center justify-between gap-2">
-			<div class="flex {minimumOsTarget ? 'items-stretch' : 'items-center'} gap-2">
+			<div class="flex flex-wrap {minimumOsTarget ? 'items-stretch' : 'items-center'} gap-2">
 				{#each osOptions as option (option.id)}
 					<!-- With floors, each button is a card: the OS, then the oldest release it runs on. -->
 					<button
 						type="button"
-						class="btn-secondary {option.minimum
-							? 'w-44 flex-col items-start justify-start gap-1 text-left'
+						class="btn-secondary {option.minimum.length
+							? 'min-w-44 flex-col items-start justify-start gap-1 text-left'
 							: 'flex items-center gap-1.5'} {selectedOS === option.id
 							? 'ring-primary ring-2'
 							: ''}"
@@ -112,8 +112,12 @@
 							<OsIcon os={option.id} class="h-4 w-4 shrink-0" />
 							{option.label}
 						</span>
-						{#if option.minimum}
-							<span class="text-xs font-normal text-tertiary">{option.minimum}</span>
+						{#if option.minimum.length}
+							<span class="text-xs font-normal text-tertiary">
+								{#each option.minimum as line (line)}
+									<span class="block whitespace-nowrap">{line}</span>
+								{/each}
+							</span>
 						{/if}
 					</button>
 				{/each}
@@ -134,7 +138,9 @@
 			>
 				{#each osOptions as option (option.id)}
 					<option value={option.id}
-						>{option.minimum ? `${option.label} (${option.minimum})` : option.label}</option
+						>{option.minimum.length
+							? `${option.label} (${option.minimum.join('; ')})`
+							: option.label}</option
 					>
 				{/each}
 			</select>
