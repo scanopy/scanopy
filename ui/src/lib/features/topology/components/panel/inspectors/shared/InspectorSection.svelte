@@ -28,6 +28,7 @@
 		inline,
 		collapsed: controlledCollapsed,
 		onToggle,
+		guide = true,
 		children
 	}: {
 		/** Collapse key; persisted, shared by every node that shows this section. */
@@ -50,6 +51,8 @@
 		 */
 		collapsed?: boolean;
 		onToggle?: () => void;
+		/** False: the body spans the section's width, with no guide line or indent. */
+		guide?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -111,7 +114,7 @@
 	{#if !collapsed}
 		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
 		     body starts in line with the title. -->
-		<div class="mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]">
+		<div class={guide ? 'mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]' : 'mt-2'}>
 			{@render children()}
 		</div>
 	{/if}

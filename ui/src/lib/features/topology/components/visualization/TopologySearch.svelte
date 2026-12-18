@@ -9,14 +9,12 @@
 	import SearchInput from '#lib/shared/components/forms/input/SearchInput.svelte';
 	import { views } from '#lib/shared/stores/metadata.ts';
 	import { onDestroy, untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { useSvelteFlow } from '@xyflow/svelte';
 	import {
 		searchMatchNodeIds,
 		searchActiveIndex,
 		searchOpen,
 		searchNavigableNodeIds,
-		searchMatchContainerMap,
 		searchMatchGroups,
 		updateSearchFilter,
 		recomputeSearchNavigation,
@@ -52,9 +50,12 @@
 
 	const findShortcut = shortcutLabel('F');
 
-	/** Move the camera onto a node. See `boundsOfAdoptedNodes` for why this is not `fitView`. */
-	function focusNode(id: string) {
-		focusNodes({ fitBounds, getInternalNode }, [id]);
+	/**
+	 * Move the camera onto a node, opening a collapsed container it sits in, then run `then`. See
+	 * `boundsOfAdoptedNodes` for why this is not `fitView`.
+	 */
+	function focusNode(id: string, then?: () => void) {
+		focusNodes({ fitBounds, getInternalNode }, [id], then);
 	}
 
 	const topo = useTopology();
@@ -124,24 +125,14 @@
 	// Once the search is gone (the pane collapsed), its matches stop fading the canvas.
 	onDestroy(clearSearch);
 
-	/** A match drawn inside a collapsed container is reached through that container. */
-	let hiddenIn = $derived.by(() => {
-		const out = new SvelteMap<string, string>();
-		for (const [container, ids] of $searchMatchContainerMap) {
-			for (const id of ids) out.set(id, container);
-		}
-		return out;
-	});
-
 	/** Make `index` (wrapped) the current match and move the camera onto it. */
-	function focusMatch(index: number): string | undefined {
+	function focusMatch(index: number, then?: (id: string) => void) {
 		const ids = $searchNavigableNodeIds;
-		if (ids.length === 0) return undefined;
+		if (ids.length === 0) return;
 		const wrapped = ((index % ids.length) + ids.length) % ids.length;
 		searchActiveIndex.set(wrapped);
-		const target = hiddenIn.get(ids[wrapped]) ?? ids[wrapped];
-		focusNode(target);
-		return target;
+		const id = ids[wrapped];
+		focusNode(id, then && (() => then(id)));
 	}
 
 	/**
@@ -150,8 +141,10 @@
 	 * open with it.
 	 */
 	function pickMatch(index: number) {
-		const node = getNode(focusMatch(index) ?? '');
-		if (node) selectNode(node, selectionStores, { keepSearch: true });
+		focusMatch(index, (id) => {
+			const node = getNode(id);
+			if (node) selectNode(node, selectionStores, { keepSearch: true });
+		});
 	}
 
 	/**

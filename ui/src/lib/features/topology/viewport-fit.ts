@@ -17,6 +17,7 @@
  * makes it visible, and makes `F` do something.
  */
 import type { Rect } from '@xyflow/system';
+import { writable } from 'svelte/store';
 
 /**
  * The floor as it was, and still the floor for any graph that already fits.
@@ -185,12 +186,34 @@ export function focusFrame(bounds: Rect): Rect {
 }
 
 /**
- * Move the camera onto the given nodes: search matches, Focus buttons, multi-select focus, the
- * focus after a view change and the Z shortcut. The one place a focus sets its zoom.
+ * A focus waiting on nodes the canvas does not draw: they sit inside a collapsed container. The
+ * viewer expands the containers they sit in, and runs the focus (then `then`) once that layout
+ * has rendered.
  */
-export function focusNodes(flow: FocusableFlow, ids: readonly string[]): void {
+export interface PendingFocus {
+	ids: string[];
+	then?: () => void;
+}
+export const pendingFocus = writable<PendingFocus | null>(null);
+
+/** Fit the camera to those of `ids` the canvas draws. */
+export function fitDrawnNodes(flow: FocusableFlow, ids: readonly string[]): void {
 	const bounds = boundsOfAdoptedNodes(ids, flow.getInternalNode);
 	if (bounds) void flow.fitBounds(focusFrame(bounds), { padding: 0.5, duration: 300 });
+}
+
+/**
+ * Move the camera onto the given nodes: search matches, Focus buttons, multi-select focus, the
+ * focus after a view change and the Z shortcut. The one place a focus sets its zoom. A node inside
+ * a collapsed container opens it first (`pendingFocus`). `then` runs once the camera moves.
+ */
+export function focusNodes(flow: FocusableFlow, ids: readonly string[], then?: () => void): void {
+	if (ids.some((id) => !flow.getInternalNode(id))) {
+		pendingFocus.set({ ids: [...ids], then });
+		return;
+	}
+	fitDrawnNodes(flow, ids);
+	then?.();
 }
 
 /** The outermost container a node sits in, or the node itself when it sits in none. */
@@ -242,7 +265,7 @@ export function edgeFocusTargets(
  * card, a container, or the collapsed container standing in for a hidden end.
  */
 export function focusEdgeEnd(flow: FocusableFlow, edge: EdgeEnds, end: 'source' | 'target'): void {
-	focusNodes(flow, [edge[end]]);
+	fitDrawnNodes(flow, [edge[end]]);
 }
 
 /** Move the camera onto every end of an edge: see `edgeFocusTargets`. */
@@ -251,7 +274,7 @@ export function focusEdge(
 	edge: FocusableEdge,
 	originals: readonly EdgeEnds[] = []
 ): void {
-	focusNodes(flow, edgeFocusTargets(edge, originals));
+	fitDrawnNodes(flow, edgeFocusTargets(edge, originals));
 }
 
 /** A viewport transform: pan offset in screen pixels and zoom. */

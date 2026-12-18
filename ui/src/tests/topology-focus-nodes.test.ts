@@ -13,11 +13,13 @@ import {
 	focusFrame,
 	focusNodes,
 	FOCUS_MIN_EXTENT,
+	pendingFocus,
 	isAtFit,
 	type AdoptedNode,
 	type FocusableFlow
 } from '#lib/features/topology/viewport-fit.ts';
 import type { Rect } from '@xyflow/system';
+import { get } from 'svelte/store';
 
 const node = (x: number, y: number, width: number, height: number): AdoptedNode => ({
 	internals: { positionAbsolute: { x, y } },
@@ -219,6 +221,25 @@ describe('focusNodes', () => {
 		});
 		focusNodes(flow, ['a', 'b']);
 		expect(fitted).toEqual([{ x: 0, y: 0, width: 3250, height: 2160 }]);
+	});
+
+	it('runs `then` after the camera moves, when every node is drawn', () => {
+		const { flow, fitted } = flowOver({ host: node(0, 0, 250, 160) });
+		let ran = false;
+		focusNodes(flow, ['host'], () => (ran = true));
+		expect(fitted).toHaveLength(1);
+		expect(ran).toBe(true);
+		expect(get(pendingFocus)).toBeNull();
+	});
+
+	it('leaves a focus on a node the canvas does not draw for the viewer to open', () => {
+		const { flow, fitted } = flowOver({ host: node(0, 0, 250, 160) });
+		let ran = false;
+		focusNodes(flow, ['host', 'hidden'], () => (ran = true));
+		expect(fitted).toEqual([]);
+		expect(ran).toBe(false);
+		expect(get(pendingFocus)?.ids).toEqual(['host', 'hidden']);
+		pendingFocus.set(null);
 	});
 
 	it('grows only the axis that is under the minimum', () => {

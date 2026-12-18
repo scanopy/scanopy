@@ -20,11 +20,14 @@
 		topology.nodes.find((n) => n.node_type === 'Container' && n.entity_id === hostId)?.id
 	);
 
+	// A host inside a collapsed container opens it first; the selection follows once it is drawn.
 	function go() {
-		const node = nodeId ? flow.getNode(nodeId) : undefined;
-		if (!node) return;
-		focusNodes(flow, [node.id]);
-		selectNode(node, stores);
+		const id = nodeId;
+		if (!id) return;
+		focusNodes(flow, [id], () => {
+			const node = flow.getNode(id);
+			if (node) selectNode(node, stores);
+		});
 	}
 </script>
 

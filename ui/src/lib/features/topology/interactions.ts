@@ -1393,7 +1393,7 @@ export function searchStepOrder(groups: readonly SearchMatchGroup[]): string[] {
 
 /**
  * Group the matches for the results list and the arrows, and map each collapsed container to the
- * matches hidden inside it (its "found inside" count, and where the camera goes for one of them).
+ * matches hidden inside it (its "found inside" count on the canvas).
  */
 export function recomputeSearchNavigation(
 	matchNodeIds: string[],

@@ -119,11 +119,8 @@
 		activeTab === 'search' && !isTutorial && (showingOptions || $searchOpen)
 	);
 
-	/**
-	 * The minimap fills the pane's width inside its padding (12px a side) and the section's indent
-	 * (`InspectorSection` draws its body 22px in, behind its guide line).
-	 */
-	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24 - 22;
+	/** The minimap fills the pane's width inside its section's padding (12px a side). */
+	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
 
 	let minimapShown = $derived($topologyOptions.local.show_minimap);
 
@@ -149,7 +146,7 @@
 		     border, open toward it, so it reads as part of the pane and leaves the tab row its width.
 		     Collapsed, it stays on the canvas's edge. -->
 		<button
-			class="absolute top-0 left-full flex h-9 w-5 items-center justify-center border-r border-b-2 border-r-(--color-border) border-b-gray-300 bg-(--color-bg-sidebar) text-secondary hover:text-primary dark:border-b-gray-700"
+			class="absolute top-0 left-full flex h-[38px] w-5 items-center justify-center border-r border-b-2 border-r-(--color-border) border-b-gray-300 bg-(--color-bg-sidebar) text-secondary hover:text-primary dark:border-b-gray-700"
 			onclick={() => optionsPanelExpanded.set(!$optionsPanelExpanded)}
 			aria-label={$optionsPanelExpanded ? topology_collapsePanel() : topology_expandPanel()}
 			aria-expanded={$optionsPanelExpanded}
@@ -176,7 +173,7 @@
 					<div class="flex flex-1">
 						{#each tabs as tab (tab.id)}
 							<button
-								class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pt-2.5 pb-2 text-xs font-medium transition-colors {activeTab ===
+								class="flex h-[38px] flex-1 items-center justify-center gap-1.5 border-b-2 text-xs font-medium transition-colors {activeTab ===
 								tab.id
 									? 'border-blue-500 text-blue-400'
 									: 'border-gray-300 text-secondary hover:text-primary dark:border-gray-700'}"
@@ -190,7 +187,7 @@
 				{:else if !isTutorial}
 					<!-- The inspector's focus controls sit where the option tabs do. No rule under them: it is
 				     there for the tabs to sit on. -->
-					<div class="flex min-h-11 flex-1 items-center justify-end self-stretch pr-3">
+					<div class="flex h-[38px] flex-1 items-center justify-end pr-3">
 						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
 							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
 						{/if}
@@ -258,15 +255,18 @@
 			{#if !isTutorial && !$isExporting}
 				<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
 			     the same option as the Display tab's minimap toggle. -->
-				<div class="shrink-0 border-t border-(--color-border) px-3 py-2">
+				<div class="shrink-0 border-t border-(--color-border) bg-(--color-topology-bg) px-3 py-2">
 					<InspectorSection
 						id="minimap"
 						icon={MapIcon}
 						description={topology_showMinimapHelp()}
 						collapsed={!minimapShown}
 						onToggle={() => setMinimapShown(!minimapShown)}
+						guide={false}
 					>
-						<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
+						<div class="flex justify-center">
+							<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
+						</div>
 					</InspectorSection>
 				</div>
 			{/if}
