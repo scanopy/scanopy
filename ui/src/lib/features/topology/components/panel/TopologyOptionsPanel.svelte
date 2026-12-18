@@ -19,7 +19,8 @@
 		Filter,
 		LayoutGrid,
 		Eye,
-		Map as MapIcon
+		Map as MapIcon,
+		Search
 	} from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
@@ -30,11 +31,12 @@
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import TopologySearch from '../visualization/TopologySearch.svelte';
 	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
-	import { searchOpen, isExporting } from '../../interactions';
+	import { searchOpen, isExporting, openSearch } from '../../interactions';
 	import {
 		topology_collapsePanel,
 		topology_expandPanel,
 		common_filters,
+		common_search,
 		common_layout,
 		common_display,
 		topology_tutorialPanelHint,
@@ -42,10 +44,11 @@
 		topology_showMinimapHelp
 	} from '#lib/paraglide/messages.js';
 
-	type OptionsTab = 'filter' | 'layout' | 'visual';
+	type OptionsTab = 'search' | 'filter' | 'layout' | 'visual';
 	let activeTab = $state<OptionsTab>('filter');
 
 	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
+		{ id: 'search', label: common_search(), icon: Search },
 		{ id: 'filter', label: common_filters(), icon: Filter },
 		{ id: 'layout', label: common_layout(), icon: LayoutGrid },
 		{ id: 'visual', label: common_display(), icon: Eye }
@@ -55,7 +58,6 @@
 		topology,
 		tutorialTopology,
 		isReadOnly = false,
-		raised = false,
 		onClearSelection,
 		onGroupCreated,
 		onDependencyTypeChange
@@ -63,12 +65,6 @@
 		topology: RenderableTopology | undefined;
 		tutorialTopology?: RenderableTopology;
 		isReadOnly?: boolean;
-		/**
-		 * Lift the panel above a `TopologyOverlay`'s shroud, which otherwise covers it and
-		 * swallows every click. Set it whenever the panel is what the user needs to act on while
-		 * an overlay is up — the empty states, whose filters live in here.
-		 */
-		raised?: boolean;
 		onClearSelection?: () => void;
 		onGroupCreated?: (groupId: string) => void;
 		onDependencyTypeChange?: (type: string) => void;
@@ -96,12 +92,26 @@
 		}
 	});
 
-	// The search shortcut and the canvas search button open the pane to reach the search.
+	// The search shortcut, the canvas search button and the Search tab open the pane on that tab.
 	$effect(() => {
-		if ($searchOpen) optionsPanelExpanded.set(true);
+		if (!$searchOpen) return;
+		optionsPanelExpanded.set(true);
+		activeTab = 'search';
 	});
 
+	/** The Search tab opens the search and puts the cursor in it; another tab just shows itself. */
+	function selectTab(id: OptionsTab) {
+		if (id === 'search') openSearch();
+		else activeTab = id;
+	}
+
 	let showingOptions = $derived(!$selectedNode && !$selectedEdge && multiSelectedNodes.length < 2);
+
+	// The search stays mounted above an inspector its own result opened, and goes once a selection
+	// elsewhere has ended it.
+	let showingSearch = $derived(
+		activeTab === 'search' && !isTutorial && (showingOptions || $searchOpen)
+	);
 
 	/**
 	 * The minimap fills the pane's width inside its padding (12px a side) and the section's indent
@@ -116,136 +126,127 @@
 	}
 </script>
 
-<!-- Floating Panel. ph-sensitive: the inspector shows the selected node's names and addresses. -->
-<div
-	class="topology-options ph-sensitive absolute top-4 left-4 duration-300 {isTutorial || raised
-		? 'z-30'
-		: 'z-10'} {$optionsPanelExpanded ? '' : 'w-auto'}"
+<!-- The options pane, docked at the canvas's left edge and styled as part of the app frame, like the
+     sidebar beside it. ph-sensitive: the inspector shows the selected node's names and addresses. -->
+<aside
+	class="topology-options ph-sensitive flex min-h-0 shrink-0 flex-col border-r border-(--color-border) bg-(--color-bg-sidebar)"
 	style={$optionsPanelExpanded ? `width: ${OPTIONS_PANEL_WIDTH_PX}px` : ''}
 >
-	<!-- A column: the search and tabs, the content that scrolls, then the minimap. Its height leaves
-	     room for the page header and the canvas's bottom bar. -->
-	<div
-		class="card-static card flex flex-col p-0 shadow-lg"
-		style={$optionsPanelExpanded
-			? `max-height: calc(100dvh - var(--app-banner-height, 0px) - ${isTutorial ? 180 : 198}px);`
-			: ''}
-	>
-		{#if $optionsPanelExpanded}
+	{#if $optionsPanelExpanded}
+		<!-- The collapse caret, then the tabs, or the inspector's focus controls -->
+		<div class="flex shrink-0 items-end">
 			{#if !isTutorial}
-				<!-- The collapse caret, then the search. Above the tabs and the inspector, so a picked result
-				     stays listed beside the inspector it opened. -->
-				<div class="flex shrink-0 items-start">
-					<button
-						class="btn-icon shrink-0 rounded-xl p-3"
-						onclick={() => optionsPanelExpanded.set(false)}
-						aria-label={topology_collapsePanel()}
-					>
-						<ChevronLeft class="h-5 w-5 text-secondary" />
-					</button>
-					<div class="min-w-0 flex-1 py-1.5 pr-3">
-						<TopologySearch placement="panel" />
-					</div>
+				<button
+					class="btn-icon shrink-0 rounded-xl p-3"
+					onclick={() => optionsPanelExpanded.set(false)}
+					aria-label={topology_collapsePanel()}
+				>
+					<ChevronLeft class="h-5 w-5 text-secondary" />
+				</button>
+			{/if}
+			{#if showingOptions && !isTutorial}
+				<div class="flex flex-1">
+					{#each tabs as tab (tab.id)}
+						<button
+							class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pt-2.5 pb-2 text-xs font-medium transition-colors {activeTab ===
+							tab.id
+								? 'border-blue-500 text-blue-400'
+								: 'border-gray-300 text-secondary hover:text-primary dark:border-gray-700'}"
+							onclick={() => selectTab(tab.id)}
+						>
+							<tab.icon class="h-3.5 w-3.5" />
+							{tab.label}
+						</button>
+					{/each}
+				</div>
+			{:else if !isTutorial}
+				<!-- The inspector's focus controls sit where the option tabs do, centred on the collapse caret.
+				     No rule under them: it is there for the tabs to sit on. -->
+				<div class="flex flex-1 items-center justify-end self-stretch pr-3">
+					{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
+						<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
+					{/if}
 				</div>
 			{/if}
-			<!-- Tabs, or the inspector's focus controls -->
-			<div class="flex shrink-0 items-end">
-				{#if showingOptions && !isTutorial}
-					<div class="flex flex-1">
-						{#each tabs as tab (tab.id)}
-							<button
-								class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pt-2.5 pb-2 text-xs font-medium transition-colors {activeTab ===
-								tab.id
-									? 'border-blue-500 text-blue-400'
-									: 'border-gray-300 text-secondary hover:text-primary dark:border-gray-700'}"
-								onclick={() => (activeTab = tab.id)}
-							>
-								<tab.icon class="h-3.5 w-3.5" />
-								{tab.label}
-							</button>
-						{/each}
-					</div>
-				{:else if !isTutorial}
-					<!-- The inspector's focus controls sit where the option tabs do. No rule under them: it is
-					     there for the tabs to sit on. -->
-					<div class="flex flex-1 items-center justify-end self-stretch px-3 pt-1">
-						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
-							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
-						{/if}
-					</div>
-				{/if}
-			</div>
+		</div>
 
-			<!-- Content area -->
-			<div class="min-h-0 flex-1 overflow-y-auto p-3">
-				{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
-					{@const editingDep = $editingDependencyId
-						? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ?? null)
-						: null}
-					<RegionBoundary region="inspector:multi">
-						<InspectorMultiSelect
-							topology={effectiveTopology}
-							{isReadOnly}
-							{isTutorial}
-							onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
-							{onGroupCreated}
-							{onDependencyTypeChange}
-							editingDependency={editingDep}
-							onDone={() => {
-								editingDependencyId.set(null);
-								selectedNodes.set([]);
-							}}
-						/>
-					</RegionBoundary>
-				{:else if isTutorial}
-					<div class="py-4 text-center text-sm text-secondary">
-						{topology_tutorialPanelHint()}
-					</div>
-				{:else if $selectedNode}
-					<!-- Inside the key, so selecting another node clears a failed inspector. -->
-					{#key $selectedNode.id}
-						<RegionBoundary region="inspector:node">
-							<InspectorNode node={$selectedNode} />
-						</RegionBoundary>
-					{/key}
-				{:else if $selectedEdge}
-					{#key $selectedEdge.id}
-						<RegionBoundary region="inspector:edge">
-							<InspectorEdge edge={$selectedEdge} />
-						</RegionBoundary>
-					{/key}
-				{:else}
-					<RegionBoundary region="topology:options">
-						<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
-					</RegionBoundary>
-				{/if}
+		{#if showingSearch}
+			<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
+			     list stays beside it. Leaving the tab ends the search. -->
+			<div class="shrink-0 px-3 pt-3">
+				<TopologySearch placement="panel" />
 			</div>
-
-			{#if !isTutorial && !$isExporting}
-				<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
-				     the same option as the Display tab's minimap toggle. -->
-				<div class="shrink-0 border-t border-gray-300 px-3 py-2 dark:border-gray-700">
-					<InspectorSection
-						id="minimap"
-						title={common_minimap()}
-						icon={MapIcon}
-						description={topology_showMinimapHelp()}
-						collapsed={!minimapShown}
-						onToggle={() => setMinimapShown(!minimapShown)}
-					>
-						<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
-					</InspectorSection>
-				</div>
-			{/if}
-		{:else if !isTutorial}
-			<!-- Collapsed toggle button - just the chevron -->
-			<button
-				class="btn-icon rounded-2xl p-3"
-				onclick={() => optionsPanelExpanded.set(true)}
-				aria-label={topology_expandPanel()}
-			>
-				<ChevronRight class="h-5 w-5 text-secondary" />
-			</button>
 		{/if}
-	</div>
-</div>
+
+		<!-- Content area -->
+		<div class="min-h-0 flex-1 overflow-y-auto p-3">
+			{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
+				{@const editingDep = $editingDependencyId
+					? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ?? null)
+					: null}
+				<RegionBoundary region="inspector:multi">
+					<InspectorMultiSelect
+						topology={effectiveTopology}
+						{isReadOnly}
+						{isTutorial}
+						onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
+						{onGroupCreated}
+						{onDependencyTypeChange}
+						editingDependency={editingDep}
+						onDone={() => {
+							editingDependencyId.set(null);
+							selectedNodes.set([]);
+						}}
+					/>
+				</RegionBoundary>
+			{:else if isTutorial}
+				<div class="py-4 text-center text-sm text-secondary">
+					{topology_tutorialPanelHint()}
+				</div>
+			{:else if $selectedNode}
+				<!-- Inside the key, so selecting another node clears a failed inspector. -->
+				{#key $selectedNode.id}
+					<RegionBoundary region="inspector:node">
+						<InspectorNode node={$selectedNode} />
+					</RegionBoundary>
+				{/key}
+			{:else if $selectedEdge}
+				{#key $selectedEdge.id}
+					<RegionBoundary region="inspector:edge">
+						<InspectorEdge edge={$selectedEdge} />
+					</RegionBoundary>
+				{/key}
+			{:else if activeTab !== 'search'}
+				<RegionBoundary region="topology:options">
+					<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
+				</RegionBoundary>
+			{/if}
+		</div>
+
+		{#if !isTutorial && !$isExporting}
+			<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
+			     the same option as the Display tab's minimap toggle. -->
+			<div class="shrink-0 border-t border-(--color-border) px-3 py-2">
+				<InspectorSection
+					id="minimap"
+					title={common_minimap()}
+					icon={MapIcon}
+					description={topology_showMinimapHelp()}
+					collapsed={!minimapShown}
+					onToggle={() => setMinimapShown(!minimapShown)}
+				>
+					<TopologyMinimap width={MINIMAP_PANEL_WIDTH_PX} height={MINIMAP_HEIGHT_PX} inline />
+				</InspectorSection>
+			</div>
+		{/if}
+	{:else if !isTutorial}
+		<!-- Collapsed: a rail holding the caret that expands it -->
+		<button
+			class="btn-icon rounded-xl p-3"
+			onclick={() => optionsPanelExpanded.set(true)}
+			aria-label={topology_expandPanel()}
+		>
+			<ChevronRight class="h-5 w-5 text-secondary" />
+		</button>
+	{/if}
+</aside>

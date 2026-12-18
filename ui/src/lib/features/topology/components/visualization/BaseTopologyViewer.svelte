@@ -176,6 +176,7 @@
 		readonly = false,
 		showControls = true,
 		isEmbed = false,
+		docked = false,
 		hideAttribution = false,
 		showBranding = false,
 		showMinimap = false,
@@ -191,6 +192,11 @@
 		readonly?: boolean;
 		showControls?: boolean;
 		isEmbed?: boolean;
+		/**
+		 * The canvas fills the app's content area, framed by the top bar and the options pane docked
+		 * beside it: no card, and no fit padding for a panel, which no longer covers the canvas.
+		 */
+		docked?: boolean;
 		hideAttribution?: boolean;
 		showBranding?: boolean;
 		/** A share or embed's floating minimap. The app draws its own in the options pane. */
@@ -296,7 +302,8 @@
 	 */
 	function getFitViewPadding(): import('@xyflow/system').Padding {
 		const minimapVisible = showMinimap;
-		const hasPanel = get(optionsPanelExpanded);
+		// Only a panel floating over the canvas (a share's inspector) takes room from a fit.
+		const hasPanel = !docked && get(optionsPanelExpanded);
 
 		if (!hasPanel && !minimapVisible) return 0.2;
 
@@ -1889,9 +1896,9 @@
 </script>
 
 <div
-	class="h-full w-full overflow-hidden p-0!"
-	class:card={!isEmbed}
-	class:card-static={!isEmbed}
+	class="h-full w-full overflow-hidden p-0! {docked ? 'bg-(--color-bg-surface)' : ''}"
+	class:card={!isEmbed && !docked}
+	class:card-static={!isEmbed && !docked}
 	class:collapse-transition={animatingCollapse}
 	class:cold-measure={coldLoadMeasure}
 	style:--simplified-edge-width="{simplifiedEdgeWidth(viewerViewport.current.zoom)}px"

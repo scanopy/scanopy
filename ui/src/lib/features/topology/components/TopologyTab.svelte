@@ -808,14 +808,16 @@
 	{#if organizationLoad.failed}
 		<!-- Onboarding comes from the organization, and reading a failed load as an empty one
 		     would ask the user to install a daemon. -->
-		<LoadFailedState onRetry={organizationLoad.retry} />
+		<div class="p-4"><LoadFailedState onRetry={organizationLoad.retry} /></div>
 	{:else if !daemonConnected}
-		<PreDaemonEmptyState title={daemons_installPromptTopology()} />
+		<div class="p-4"><PreDaemonEmptyState title={daemons_installPromptTopology()} /></div>
 	{:else}
-		<div class="space-y-3">
-			<!-- Header -->
+		<!-- Fills the content area edge to edge (the tab is full-bleed): the top bar and the options pane
+		     are part of the app frame, like the sidebar and banners, and the canvas is the content. -->
+		<div class="flex flex-col" style="height: calc(100dvh - var(--app-banner-height, 0px))">
+			<!-- Top bar. Its bottom rule takes the active view's color. -->
 			<div
-				class="card-static card flex items-center justify-evenly gap-2 px-2 py-2"
+				class="flex shrink-0 items-center justify-evenly gap-2 bg-(--color-bg-sidebar) px-2 py-2"
 				style="border-bottom: 2px solid {viewColorStyle.rgb}; transition: border-color 0.3s ease;"
 			>
 				{#if currentTopology}
@@ -937,27 +939,30 @@
 			<!-- Each site gets its topology row when it is created, so a site without one is an
 			     error to retry, not something the user creates. -->
 			{#if topologyLoad.failed}
-				<LoadFailedState onRetry={topologyLoad.retry} />
+				<div class="p-4"><LoadFailedState onRetry={topologyLoad.retry} /></div>
 			{:else if sitesQuery.isPending || topologiesQuery.isPending}
-				<TopologyCanvasPlaceholder scope={loadScope} />
+				<div class="min-h-0 flex-1"><TopologyCanvasPlaceholder scope={loadScope} /></div>
 			{:else if sitesData.length === 0}
-				<div class="card-static card text-secondary">
-					{can('NewSite', 'Write') ? topology_noSites() : topology_noSiteAccess()}
+				<div class="p-4">
+					<div class="card-static card text-secondary">
+						{can('NewSite', 'Write') ? topology_noSites() : topology_noSiteAccess()}
+					</div>
 				</div>
 			{:else if $selectedSiteId && !currentTopologyRow}
-				<LoadFailedState
-					title={topology_siteTopologyMissing()}
-					subtitle=""
-					onRetry={() => topologiesQuery.refetch()}
-				/>
+				<div class="p-4">
+					<LoadFailedState
+						title={topology_siteTopologyMissing()}
+						subtitle=""
+						onRetry={() => topologiesQuery.refetch()}
+					/>
+				</div>
 			{:else if currentTopology}
-				<div class="relative" id="topology-view-area">
+				<div class="flex min-h-0 flex-1">
 					{#if topologyAccess}
 						<TopologyOptionsPanel
 							topology={currentTopology}
 							tutorialTopology={$showDependencyTutorial ? TUTORIAL_TOPOLOGY : undefined}
 							{isReadOnly}
-							raised={showFiltersEmptyState || showL2EmptyState}
 							onClearSelection={$showDependencyTutorial
 								? finishDependencyTutorial
 								: clearMultiSelect}
@@ -972,39 +977,41 @@
 								: undefined}
 						/>
 					{/if}
-					<TopologyViewer bind:this={topologyViewer} topology={currentTopology} {isActive} />
-					{#if !topologyAccess}
-						<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
+					<div class="relative min-w-0 flex-1" id="topology-view-area">
+						<TopologyViewer bind:this={topologyViewer} topology={currentTopology} {isActive} />
+						{#if !topologyAccess}
+							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
 						     then over the org's own diagram, shrouded. -->
-						<TopologyPlanRequiredOverlay scanning={!setup.includes('RunFirstScan')} />
-					{:else if $showDependencyTutorial}
-						<DependencyTutorial
-							onDismiss={dismissDependencyTutorial}
-							dependencyTypeToggled={tutorialTypeToggled}
-						/>
-					{/if}
-					{#if topologyAccess && showAppWizard}
-						<ApplicationSetupWizard
-							{appTags}
-							siteId={currentTopology.site_id}
-							onComplete={handleWizardComplete}
-						/>
-					{/if}
-					{#if topologyAccess && showFiltersEmptyState}
-						<ViewFiltersEmptyState
-							filters={emptyingFilters}
-							viewName={views.getName($activeView) ?? $activeView}
-							{isReadOnly}
-						/>
-					{:else if topologyAccess && showL2EmptyState}
-						<L2EmptyStateOverlay
-							hasInterfaceCredential={topologyDataQuery.data?.has_interface_credential ?? false}
-						/>
-					{/if}
+							<TopologyPlanRequiredOverlay scanning={!setup.includes('RunFirstScan')} />
+						{:else if $showDependencyTutorial}
+							<DependencyTutorial
+								onDismiss={dismissDependencyTutorial}
+								dependencyTypeToggled={tutorialTypeToggled}
+							/>
+						{/if}
+						{#if topologyAccess && showAppWizard}
+							<ApplicationSetupWizard
+								{appTags}
+								siteId={currentTopology.site_id}
+								onComplete={handleWizardComplete}
+							/>
+						{/if}
+						{#if topologyAccess && showFiltersEmptyState}
+							<ViewFiltersEmptyState
+								filters={emptyingFilters}
+								viewName={views.getName($activeView) ?? $activeView}
+								{isReadOnly}
+							/>
+						{:else if topologyAccess && showL2EmptyState}
+							<L2EmptyStateOverlay
+								hasInterfaceCredential={topologyDataQuery.data?.has_interface_credential ?? false}
+							/>
+						{/if}
+					</div>
 				</div>
 			{:else}
 				<!-- A site is being selected, or the selected view's data is on its way. -->
-				<TopologyCanvasPlaceholder scope={loadScope} />
+				<div class="min-h-0 flex-1"><TopologyCanvasPlaceholder scope={loadScope} /></div>
 			{/if}
 		</div>
 
