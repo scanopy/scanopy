@@ -228,87 +228,91 @@
 					</div>
 				{/if}
 
-				{#if showingSearch}
-					<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
+				<!-- The search and the inspector share the space between the tabs and the minimap, so the
+				     inspector's sizes never reach the minimap. -->
+				<div class="flex min-h-0 flex-1 flex-col">
+					{#if showingSearch}
+						<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
 			     list stays beside it. Leaving the tab ends the search. -->
-					<!-- Behind a maximized pick it stays laid out, squeezed to nothing as the sheet grows over
+						<!-- Behind a maximized pick it stays laid out, squeezed to nothing as the sheet grows over
 					     it, and out of reach of the keyboard. -->
-					<div
-						class="flex min-h-0 flex-1 flex-col overflow-hidden px-3 {pickMaximized
-							? 'invisible'
-							: 'pt-3'} {pickUnderSearch || pickMaximized ? '' : 'pb-3'}"
-						inert={pickMaximized}
-					>
-						<TopologySearch />
-					</div>
-				{/if}
+						<div
+							class="flex min-h-0 flex-1 flex-col overflow-hidden px-3 {pickMaximized
+								? 'invisible'
+								: 'pt-3'} {pickMaximized ? '' : pickUnderSearch ? 'pb-2' : 'pb-3'}"
+							inert={pickMaximized}
+						>
+							<TopologySearch />
+						</div>
+					{/if}
 
-				<!-- Content area: the tab's options, or the inspector. The inspector is one raised sheet at
+					<!-- Content area: the tab's options, or the inspector. The inspector is one raised sheet at
 				     either size, sliding up over what is beneath it as a window of its own: at part of the
 				     pane's height under a search's results, at full height otherwise. It grows between the two, over the results. Its scroller fades
 				     at an edge with more past it. -->
-				<div
-					class="min-h-0 flex-col {inspectorShown
-						? `animate-slide-over relative z-10 mx-1 mt-1 flex shrink-0 grow-0 rounded-t-xl border border-b-0 border-(--color-border) bg-(--color-bg-elevated) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] transition-[flex-basis] duration-200 ease-out dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)] ${pickUnderSearch ? 'basis-[45%]' : 'basis-[calc(100%-0.25rem)]'}`
-						: showingSearch
-							? 'hidden'
-							: 'flex flex-1'}"
-				>
-					{#if inspectorShown}
-						<div class="shrink-0 px-2 pt-2">
-							<InspectorHeader
-								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
-								onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
-								onClose={closeInspector}
-							/>
-						</div>
-					{/if}
 					<div
-						class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pb-3' : 'p-3'}"
-						use:scrollFade={SEARCH_PANE_FADE}
+						class="min-h-0 flex-col {inspectorShown
+							? `animate-slide-over relative z-10 flex shrink-0 grow-0 rounded-t-xl border-t border-(--color-border) bg-(--color-topology-bg) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] transition-[flex-basis] duration-200 ease-out dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)] ${pickUnderSearch ? 'basis-[45%]' : 'basis-full'}`
+							: showingSearch
+								? 'hidden'
+								: 'flex flex-1'}"
 					>
-						{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
-							{@const editingDep = $editingDependencyId
-								? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ??
-									null)
-								: null}
-							<RegionBoundary region="inspector:multi">
-								<InspectorMultiSelect
-									topology={effectiveTopology}
-									{isReadOnly}
-									{isTutorial}
-									onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
-									{onGroupCreated}
-									{onDependencyTypeChange}
-									editingDependency={editingDep}
-									onDone={() => {
-										editingDependencyId.set(null);
-										selectedNodes.set([]);
-									}}
+						{#if inspectorShown}
+							<div class="shrink-0 px-2 pt-2">
+								<InspectorHeader
+									onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
+									onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
+									onClose={closeInspector}
 								/>
-							</RegionBoundary>
-						{:else if isTutorial}
-							<div class="py-4 text-center text-sm text-secondary">
-								{topology_tutorialPanelHint()}
 							</div>
-						{:else if $selectedNode}
-							<!-- Inside the key, so selecting another node clears a failed inspector. -->
-							{#key $selectedNode.id}
-								<RegionBoundary region="inspector:node">
-									<InspectorNode node={$selectedNode} />
-								</RegionBoundary>
-							{/key}
-						{:else if $selectedEdge}
-							{#key $selectedEdge.id}
-								<RegionBoundary region="inspector:edge">
-									<InspectorEdge edge={$selectedEdge} />
-								</RegionBoundary>
-							{/key}
-						{:else if activeTab !== 'search'}
-							<RegionBoundary region="topology:options">
-								<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
-							</RegionBoundary>
 						{/if}
+						<div
+							class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pb-3' : 'p-3'}"
+							use:scrollFade={SEARCH_PANE_FADE}
+						>
+							{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
+								{@const editingDep = $editingDependencyId
+									? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ??
+										null)
+									: null}
+								<RegionBoundary region="inspector:multi">
+									<InspectorMultiSelect
+										topology={effectiveTopology}
+										{isReadOnly}
+										{isTutorial}
+										onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
+										{onGroupCreated}
+										{onDependencyTypeChange}
+										editingDependency={editingDep}
+										onDone={() => {
+											editingDependencyId.set(null);
+											selectedNodes.set([]);
+										}}
+									/>
+								</RegionBoundary>
+							{:else if isTutorial}
+								<div class="py-4 text-center text-sm text-secondary">
+									{topology_tutorialPanelHint()}
+								</div>
+							{:else if $selectedNode}
+								<!-- Inside the key, so selecting another node clears a failed inspector. -->
+								{#key $selectedNode.id}
+									<RegionBoundary region="inspector:node">
+										<InspectorNode node={$selectedNode} />
+									</RegionBoundary>
+								{/key}
+							{:else if $selectedEdge}
+								{#key $selectedEdge.id}
+									<RegionBoundary region="inspector:edge">
+										<InspectorEdge edge={$selectedEdge} />
+									</RegionBoundary>
+								{/key}
+							{:else if activeTab !== 'search'}
+								<RegionBoundary region="topology:options">
+									<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
+								</RegionBoundary>
+							{/if}
+						</div>
 					</div>
 				</div>
 
