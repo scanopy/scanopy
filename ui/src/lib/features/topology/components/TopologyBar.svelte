@@ -21,7 +21,7 @@
 		selectedView,
 		onViewChange,
 		viewDisabled = false,
-		viewSwitcherEl = $bindable(null),
+		viewSwitcherEl = $bindable(),
 		controlsSlot = $bindable(null),
 		pickers,
 		actions
