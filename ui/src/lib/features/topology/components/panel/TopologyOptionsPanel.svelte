@@ -133,20 +133,28 @@
 	let showingSearch = $derived(
 		activeTab === 'search' && !isTutorial && (showingOptions || $searchOpen)
 	);
-	let pickUnderSearch = $derived(showingSearch && !showingOptions);
+	// A search pick's inspector opened to full height. The search runs on behind it, hidden, so
+	// closing the inspector brings back its results.
+	let pickMaximized = $state(false);
+	$effect(() => {
+		if (!showingSearch || showingOptions) pickMaximized = false;
+	});
+	let pickUnderSearch = $derived(showingSearch && !showingOptions && !pickMaximized);
 
 	// The inspector is one view at two sizes: partial under a search, for the result it picked, and full
 	// on its own, for any other selection. Either size heads it with its close button.
 	let inspectorShown = $derived(!isTutorial && (!showingOptions || !!$editingDependencyId));
 
-	/** Close the inspector: under a search, back to the full list; on its own, back to the tab. */
+	/** Close the inspector: from a search pick, at either size, back to the results; on its own, end
+	 * the selection, back to the tab. */
 	function closeInspector() {
-		if (pickUnderSearch) {
+		if (showingSearch) {
 			selectedNode.set(null);
 			selectedEdge.set(null);
 			return;
 		}
-		(onClearSelection ?? (() => clearSelection(selectionStores)))();
+		clearSelection(selectionStores);
+		onClearSelection?.();
 	}
 
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
@@ -223,7 +231,11 @@
 				{#if showingSearch}
 					<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
 			     list stays beside it. Leaving the tab ends the search. -->
-					<div class="flex min-h-0 flex-1 flex-col px-3 pt-3 {pickUnderSearch ? '' : 'pb-3'}">
+					<div
+						class="min-h-0 flex-1 flex-col px-3 pt-3 {pickMaximized
+							? 'hidden'
+							: 'flex'} {pickUnderSearch ? '' : 'pb-3'}"
+					>
 						<TopologySearch />
 					</div>
 				{/if}
@@ -243,7 +255,10 @@
 				>
 					{#if inspectorShown}
 						<div class="shrink-0 px-3 pt-3">
-							<InspectorHeader partial={pickUnderSearch} onClose={closeInspector} />
+							<InspectorHeader
+								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
+								onClose={closeInspector}
+							/>
 						</div>
 					{/if}
 					<div
