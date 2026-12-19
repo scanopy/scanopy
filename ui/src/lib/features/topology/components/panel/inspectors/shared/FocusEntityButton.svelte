@@ -3,41 +3,39 @@
 	import { Crosshair } from '@lucide/svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
-	import { selectNode, useSelectionStores } from '#lib/features/topology/selection.ts';
-	import { topology_focusHost } from '#lib/paraglide/messages.js';
+	import { entityFocusNodeIds } from '#lib/features/topology/interactions.ts';
+	import { activeView } from '#lib/features/topology/queries.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { topology_goTo } from '#lib/paraglide/messages.js';
 
 	/**
-	 * A host named in the inspector as a button: a click moves the view to the host's card and
-	 * selects it, as opening a search match does.
+	 * Beside an entity the inspector names (a neighbor port, the root bridge, a service's host): a
+	 * click moves the view onto the nodes standing for it in the view on screen and rings them, as
+	 * the inspected entity's own Focus button does. The inspector stays on what it shows. Drawn only
+	 * when the view draws the entity somewhere.
 	 */
-	let { hostId, name, topology }: { hostId: string; name: string; topology: RenderableTopology } =
+	let {
+		entityType,
+		entityId,
+		name,
+		topology
+	}: { entityType: string; entityId: string; name: string; topology: RenderableTopology } =
 		$props();
 
 	const flow = useSvelteFlow();
-	const stores = useSelectionStores();
 
-	let nodeId = $derived(
-		topology.nodes.find((n) => n.node_type === 'Container' && n.entity_id === hostId)?.id
-	);
-
-	// A host inside a collapsed container opens it first; the selection follows once it is drawn.
-	function go() {
-		const id = nodeId;
-		if (!id) return;
-		focusNodes(flow, [id], () => {
-			const node = flow.getNode(id);
-			if (node) selectNode(node, stores);
-		});
-	}
+	let nodeIds = $derived(entityFocusNodeIds(topology, $activeView, entityType, entityId));
 </script>
 
-<button
-	type="button"
-	class="btn-secondary gap-1 rounded-sm px-1.5 py-0 text-xs font-medium"
-	disabled={!nodeId}
-	onclick={go}
-	title={topology_focusHost({ host: name })}
->
-	<Crosshair class="h-3 w-3" />
-	{name}
-</button>
+{#if nodeIds.length > 0}
+	<button
+		type="button"
+		class="btn-icon p-1"
+		onclick={() => focusNodes(flow, nodeIds)}
+		aria-label={topology_goTo({ name })}
+		data-tooltip={topology_goTo({ name })}
+		use:tooltip
+	>
+		<Crosshair class="h-3.5 w-3.5" />
+	</button>
+{/if}
