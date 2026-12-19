@@ -257,6 +257,7 @@
 						<div class="shrink-0 px-3 pt-3">
 							<InspectorHeader
 								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
+								onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
 								onClose={closeInspector}
 							/>
 						</div>
