@@ -18,6 +18,7 @@
  */
 import type { Rect } from '@xyflow/system';
 import { writable } from 'svelte/store';
+import { markFocused } from './interactions';
 
 /**
  * The floor as it was, and still the floor for any graph that already fits.
@@ -196,10 +197,13 @@ export interface PendingFocus {
 }
 export const pendingFocus = writable<PendingFocus | null>(null);
 
-/** Fit the camera to those of `ids` the canvas draws. */
+/** Fit the camera to those of `ids` the canvas draws, and ring them as the focused nodes. */
 export function fitDrawnNodes(flow: FocusableFlow, ids: readonly string[]): void {
 	const bounds = boundsOfAdoptedNodes(ids, flow.getInternalNode);
-	if (bounds) void flow.fitBounds(focusFrame(bounds), { padding: 0.5, duration: 300 });
+	if (bounds) {
+		void flow.fitBounds(focusFrame(bounds), { padding: 0.5, duration: 300 });
+		markFocused(ids);
+	}
 }
 
 /**

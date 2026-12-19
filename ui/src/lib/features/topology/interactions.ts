@@ -84,6 +84,28 @@ export const viewportZoom = writable(1);
 export const isRenderingTopology = writable(false);
 export const newNodeIds = writable<Set<string>>(new Set());
 
+/**
+ * The nodes the camera last focused on, ringed on the canvas so the focused one stands out. A
+ * search keeps the ring on its current match until the next step or the search ends; any other
+ * focus drops it after `FOCUS_RING_MS`.
+ */
+export const focusedNodeIds = writable<Set<string>>(new Set());
+const FOCUS_RING_MS = 4000;
+/** The ring's color, and the glow it pulses with when it appears: blue-500, the selection's hue. */
+export const FOCUS_RING_COLOR = 'rgb(59, 130, 246)';
+/** A focused node's style: the ring, and the color `animate-pulse-highlight` glows in. */
+export const FOCUS_RING_STYLE = `box-shadow: 0 0 0 3px ${FOCUS_RING_COLOR}; --pulse-color: ${FOCUS_RING_COLOR};`;
+let focusRingTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Ring `ids` as the focused nodes, in place of the last focus. */
+export function markFocused(ids: readonly string[]): void {
+	clearTimeout(focusRingTimer);
+	focusedNodeIds.set(new Set(ids));
+	if (!get(searchOpen)) {
+		focusRingTimer = setTimeout(() => focusedNodeIds.set(new Set()), FOCUS_RING_MS);
+	}
+}
+
 // Tag filter stores - nodes/services hidden by tag filter
 /**
  * Ids of *nodes* the filters remove from the graph. Node-space: consumed by the pipeline, which
@@ -1445,6 +1467,8 @@ export function recomputeSearchNavigation(
  * Clear all search state.
  */
 export function clearSearch() {
+	clearTimeout(focusRingTimer);
+	focusedNodeIds.set(new Set());
 	searchHiddenNodeIds.set(new Set());
 	searchMatchNodeIds.set([]);
 	searchActiveIndex.set(0);

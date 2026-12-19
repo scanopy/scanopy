@@ -5,7 +5,8 @@
  * off-screen culling that never happens, so the camera never moved. They now compute the node's
  * bounds and call `fitBounds`, which moves at once, so the bounds have to be right.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { focusedNodeIds, searchOpen, clearSearch } from '#lib/features/topology/interactions.ts';
 import {
 	boundsOfAdoptedNodes,
 	focusEdge,
@@ -250,5 +251,43 @@ describe('focusNodes', () => {
 			width: 4000,
 			height: FOCUS_MIN_EXTENT.height
 		});
+	});
+});
+
+describe('the focus ring', () => {
+	const flow: FocusableFlow = {
+		fitBounds: async () => true,
+		getInternalNode: (id) =>
+			({ a: node(0, 0, 250, 160), b: node(600, 0, 250, 160) })[id as 'a' | 'b']
+	};
+
+	afterEach(() => {
+		clearSearch();
+		vi.useRealTimers();
+	});
+
+	it('rings the focused node in place of the last one, and drops it after a while', () => {
+		vi.useFakeTimers();
+		focusNodes(flow, ['a']);
+		focusNodes(flow, ['b']);
+		expect([...get(focusedNodeIds)]).toEqual(['b']);
+		vi.advanceTimersByTime(10_000);
+		expect(get(focusedNodeIds).size).toBe(0);
+	});
+
+	it("keeps a search's current match ringed until the search ends", () => {
+		vi.useFakeTimers();
+		searchOpen.set(true);
+		focusNodes(flow, ['a']);
+		vi.advanceTimersByTime(10_000);
+		expect([...get(focusedNodeIds)]).toEqual(['a']);
+		clearSearch();
+		expect(get(focusedNodeIds).size).toBe(0);
+	});
+
+	it('rings nothing for a focus on nodes the canvas does not draw yet', () => {
+		focusNodes(flow, ['hidden']);
+		expect(get(focusedNodeIds).size).toBe(0);
+		pendingFocus.set(null);
 	});
 });
