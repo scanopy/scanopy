@@ -180,6 +180,33 @@ export function fieldText(field: EntityField, root: object, lookup: EntityLookup
 		.join(', ');
 }
 
+/**
+ * The first searchable field of `entity` whose value contains `query` (case-insensitive), with
+ * that value as drawn, or `null` when none does. The server's text search matches these same
+ * fields, so this names why it matched an entity; a match on something the caller's `lookup`
+ * doesn't carry finds nothing.
+ */
+export function matchedField(
+	type: EntityType,
+	entity: object,
+	query: string,
+	lookup: EntityLookup
+): { field: EntityField; text: string } | null {
+	const q = query.trim().toLowerCase();
+	if (!q) return null;
+	for (const field of entities.getMetadata(type).fields ?? []) {
+		if (!field.searchable) continue;
+		for (const value of resolveField(field, entity, lookup)) {
+			const text = formatFieldValue(field, value);
+			if (text.toLowerCase().includes(q)) return { field, text };
+			if (typeof value === 'string' && value.toLowerCase().includes(q)) {
+				return { field, text: value };
+			}
+		}
+	}
+	return null;
+}
+
 /** The registry fields that describe an entity outside its list table. */
 export function entityFields(type: EntityType): EntityField[] {
 	return (entities.getMetadata(type).fields ?? []).filter((field) => field.inspector);

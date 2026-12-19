@@ -10,22 +10,32 @@
 	import { SEARCH_PANE_FADE } from '../../interactions';
 	import type { components } from '#lib/api/schema';
 	import { entities } from '#lib/shared/stores/metadata.ts';
-	import { entityDisplayText } from '#lib/shared/entity-fields/index.ts';
+	import {
+		entityDisplayText,
+		entityFieldLabel,
+		matchedField
+	} from '#lib/shared/entity-fields/index.ts';
+	import { common_moreItems } from '#lib/paraglide/messages.js';
 	import type { RenderableTopology, TopologyNode } from '../../types/base';
-	import type { SearchMatchGroup } from '../../interactions';
-	import { nodeEntity } from '../../resolvers';
+	import type { SearchMatchGroup, SearchMatchReason } from '../../interactions';
+	import { nodeEntity, topologyLookup } from '../../resolvers';
 	import { getTopologyIndex } from '../../entity-index';
 
 	type EntityType = components['schemas']['EntityDiscriminants'];
 
 	let {
 		groups,
+		reasons,
+		query,
 		activeIndex,
 		topology,
 		onPick,
 		activeActions
 	}: {
 		groups: SearchMatchGroup[];
+		/** For each matched node, the matched entities that brought it in. */
+		reasons: Map<string, SearchMatchReason[]>;
+		query: string;
 		/** Index of the current match in the step order (`searchStepOrder`). */
 		activeIndex: number;
 		topology: RenderableTopology | null | undefined;
@@ -40,9 +50,61 @@
 	 */
 	const ROW_WINDOW = 100;
 
+	/** What the search matched on a row: a field's label and value, of `entityType` when that is
+	 * another entity than the row's own. */
+	interface Match {
+		entityType: EntityType | null;
+		label: string;
+		text: string;
+		more: number;
+	}
+
 	interface Label {
 		name: string;
 		entityType: EntityType | null;
+		match: Match | null;
+	}
+
+	let lookup = $derived(topology ? topologyLookup(topology) : null);
+
+	/** The first of `id`'s match reasons a field of the payload explains, unless it is the name. */
+	function matchFor(
+		id: string,
+		own: { entityType: EntityType; entityId: string } | null
+	): Match | null {
+		const list = reasons.get(id) ?? [];
+		if (!lookup || list.length === 0) return null;
+		for (const reason of list) {
+			const type = reason.entityType as EntityType;
+			const entity = lookup.byColumn(type, 'id', reason.entityId)[0];
+			if (!entity) continue;
+			const found = matchedField(type, entity, query, lookup);
+			if (!found) continue;
+			const isOwn = own?.entityId === reason.entityId;
+			const displayFields = entities.getMetadata(type).display_fields ?? [];
+			if (
+				isOwn &&
+				found.field.path.length === 0 &&
+				displayFields.includes(found.field.field ?? '')
+			) {
+				return null;
+			}
+			return {
+				entityType: isOwn ? null : type,
+				label: entityFieldLabel(type, found.field),
+				text: found.text,
+				more: list.length - 1
+			};
+		}
+		return null;
+	}
+
+	/** `text` cut around the first case-insensitive occurrence of the query. */
+	function marked(text: string): [string, string, string] {
+		const at = text.toLowerCase().indexOf(query.trim().toLowerCase());
+		if (at < 0) return [text, '', ''];
+		const end = at + query.trim().length;
+		return [text.slice(0, at), text.slice(at, end), text.slice(end)];
 	}
 
 	function labelFor(id: string): Label {
@@ -52,7 +114,8 @@
 			(resolved && entityDisplayText(resolved.entityType, resolved.entity)) ||
 			(node as (TopologyNode & { header?: string | null }) | undefined)?.header ||
 			id;
-		return { name, entityType: resolved?.entityType ?? null };
+		const own = resolved ? { entityType: resolved.entityType, entityId: resolved.entity.id } : null;
+		return { name, entityType: resolved?.entityType ?? null, match: matchFor(id, own) };
 	}
 
 	type Item =
@@ -98,8 +161,27 @@
 	{#if Icon && label.entityType}
 		<Icon class="h-4 w-4 shrink-0 {entities.getColorHelper(label.entityType).icon}" />
 	{/if}
-	<span class="min-w-0 flex-1 truncate {heading ? 'font-medium text-primary' : ''}">
-		{label.name}
+	<span class="flex min-w-0 flex-1 flex-col">
+		<span class="truncate {heading ? 'font-medium text-primary' : ''}">{label.name}</span>
+		{#if label.match}
+			{@const match = label.match}
+			{@const MatchIcon = match.entityType ? entities.getIconComponent(match.entityType) : null}
+			{@const [before, hit, after] = marked(match.text)}
+			<span class="flex min-w-0 items-center gap-1 text-xs text-tertiary">
+				{#if MatchIcon && match.entityType}
+					<MatchIcon class="h-3 w-3 shrink-0 {entities.getColorHelper(match.entityType).icon}" />
+				{/if}
+				<span class="min-w-0 truncate">
+					{match.label}
+					<span class="text-secondary"
+						>{before}<span class="font-medium text-primary">{hit}</span>{after}</span
+					>
+				</span>
+				{#if match.more > 0}
+					<span class="shrink-0">{common_moreItems({ count: match.more })}</span>
+				{/if}
+			</span>
+		{/if}
 	</span>
 {/snippet}
 

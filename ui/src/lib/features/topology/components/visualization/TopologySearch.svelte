@@ -15,6 +15,7 @@
 		searchOpen,
 		searchNavigableNodeIds,
 		searchMatchGroups,
+		searchMatchReasons,
 		updateSearchFilter,
 		recomputeSearchNavigation,
 		clearSearch,
@@ -242,6 +243,8 @@
 		{#if $searchNavigableNodeIds.length > 0}
 			<TopologySearchResults
 				groups={$searchMatchGroups}
+				reasons={$searchMatchReasons}
+				{query}
 				activeIndex={$searchActiveIndex}
 				{topology}
 				onPick={pickMatch}

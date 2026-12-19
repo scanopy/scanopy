@@ -140,6 +140,8 @@ function setIfChanged(store: Writable<Set<string>>, next: Set<string>): void {
 // Search stores
 export const searchHiddenNodeIds = writable<Set<string>>(new Set());
 export const searchMatchNodeIds = writable<string[]>([]);
+// Map: matched node ID → the matched entities that brought it in, for the results list to say why
+export const searchMatchReasons = writable<Map<string, SearchMatchReason[]>>(new Map());
 export const searchActiveIndex = writable<number>(0);
 export const searchOpen = writable<boolean>(false);
 // Map: collapsed container ID → matched element IDs inside it
@@ -1286,6 +1288,7 @@ export function updateSearchFilter(
 	if (!topology || !query.trim()) {
 		setIfChanged(searchHiddenNodeIds, new Set());
 		searchMatchNodeIds.set([]);
+		searchMatchReasons.set(new Map());
 		searchActiveIndex.set(0);
 		return;
 	}
@@ -1295,6 +1298,14 @@ export function updateSearchFilter(
 	const index = buildEntityNodeIndex(topology.nodes);
 	const config = getViewElementConfig(view);
 	const matchingSet = new Set<string>();
+	const reasons = new Map<string, SearchMatchReason[]>();
+	/** Add `nodeId` to the matches, brought in by `reason`. */
+	const add = (nodeId: string, reason: SearchMatchReason) => {
+		matchingSet.add(nodeId);
+		const list = reasons.get(nodeId);
+		if (!list) reasons.set(nodeId, [reason]);
+		else if (!list.some((r) => r.entityId === reason.entityId)) list.push(reason);
+	};
 
 	const nodesOfEntity = new Map<string, string[]>();
 	for (const [nodeId, entityIds] of Object.entries(topology.node_entities)) {
@@ -1307,7 +1318,11 @@ export function updateSearchFilter(
 	endIndex();
 
 	/** Resolve an entity match to visible nodes and add them to matchingSet */
-	const addResolved = (entityType: string, entityId: string) => {
+	const addResolved = (
+		entityType: string,
+		entityId: string,
+		reason: SearchMatchReason = { entityType, entityId }
+	) => {
 		const { elementNodeIds, containerNodeIds } = resolveEntityToNodes(
 			entityType,
 			entityId,
@@ -1315,10 +1330,10 @@ export function updateSearchFilter(
 			index,
 			topology
 		);
-		for (const id of elementNodeIds) matchingSet.add(id);
-		for (const id of containerNodeIds) matchingSet.add(id);
-		for (const id of nodesOfEntity.get(entityId) ?? []) matchingSet.add(id);
-		for (const id of index.entityIdToContainerIds.get(entityId) ?? []) matchingSet.add(id);
+		for (const id of elementNodeIds) add(id, reason);
+		for (const id of containerNodeIds) add(id, reason);
+		for (const id of nodesOfEntity.get(entityId) ?? []) add(id, reason);
+		for (const id of index.entityIdToContainerIds.get(entityId) ?? []) add(id, reason);
 	};
 
 	const matches = new Map((matched?.groups ?? []).map((g) => [g.entity_type as string, g.ids]));
@@ -1334,11 +1349,13 @@ export function updateSearchFilter(
 		for (const type of Object.keys(ENTITY_COLLECTIONS)) {
 			for (const entity of entityCollection(topology, type) ?? []) {
 				const tags = (entity as { tags?: string[] }).tags ?? [];
-				if (tags.some((t) => matchedTags.has(t))) addResolved(type, entity.id);
+				const tag = tags.find((t) => matchedTags.has(t));
+				if (tag) addResolved(type, entity.id, { entityType: 'Tag', entityId: tag });
 			}
 		}
 		for (const tagId of matchedTags) {
-			for (const id of index.entityIdToContainerIds.get(tagId) ?? []) matchingSet.add(id);
+			for (const id of index.entityIdToContainerIds.get(tagId) ?? [])
+				add(id, { entityType: 'Tag', entityId: tagId });
 		}
 	}
 
@@ -1363,8 +1380,15 @@ export function updateSearchFilter(
 
 	searchHiddenNodeIds.set(hiddenIds);
 	searchMatchNodeIds.set([...matchingSet]);
+	searchMatchReasons.set(reasons);
 	searchActiveIndex.set(0);
 	endPublish();
+}
+
+/** A matched entity that brought a node into the search's matches. */
+export interface SearchMatchReason {
+	entityType: string;
+	entityId: string;
 }
 
 /** The matches inside one outermost container, as the search's results list groups them. */
@@ -1474,6 +1498,7 @@ export function clearSearch() {
 	focusedNodeIds.set(new Set());
 	searchHiddenNodeIds.set(new Set());
 	searchMatchNodeIds.set([]);
+	searchMatchReasons.set(new Map());
 	searchActiveIndex.set(0);
 	searchOpen.set(false);
 	searchMatchContainerMap.set(new Map());
