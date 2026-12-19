@@ -25013,6 +25013,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25363,6 +25369,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25475,6 +25487,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25589,6 +25607,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */

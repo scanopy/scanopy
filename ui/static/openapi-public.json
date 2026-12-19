@@ -5566,6 +5566,22 @@
             }
           },
           {
+            "name": "network_tier_tag_ids",
+            "in": "query",
+            "description": "Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the\nhost list shows, worked out from the site's links, a tier tag on the host overriding it.\nRepeat for several.",
+            "required": false,
+            "schema": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
             "name": "credential_ids",
             "in": "query",
             "description": "Filter to hosts assigned one of these credentials. Repeat for several.",
@@ -6273,6 +6289,22 @@
             }
           },
           {
+            "name": "network_tier_tag_ids",
+            "in": "query",
+            "description": "Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the\nhost list shows, worked out from the site's links, a tier tag on the host overriding it.\nRepeat for several.",
+            "required": false,
+            "schema": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
             "name": "credential_ids",
             "in": "query",
             "description": "Filter to hosts assigned one of these credentials. Repeat for several.",
@@ -6665,6 +6697,22 @@
               ],
               "items": {
                 "$ref": "#/components/schemas/HostOsFamily"
+              }
+            }
+          },
+          {
+            "name": "network_tier_tag_ids",
+            "in": "query",
+            "description": "Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the\nhost list shows, worked out from the site's links, a tier tag on the host overriding it.\nRepeat for several.",
+            "required": false,
+            "schema": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "format": "uuid"
               }
             }
           },

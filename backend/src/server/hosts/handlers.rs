@@ -6,6 +6,7 @@ use crate::server::auth::middleware::permissions::{
 };
 use crate::server::billing::types::base::{LimitSource, LimitType};
 use crate::server::hosts::r#impl::os::HostOsFamily;
+use crate::server::hosts::service::TierMatches;
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::openapi::tags as api_tags;
@@ -197,6 +198,10 @@ pub struct HostFilterQuery {
     pub sys_locations: Option<Vec<String>>,
     /// Filter by operating system family. Repeat for several.
     pub os_families: Option<Vec<HostOsFamily>>,
+    /// Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+    /// host list shows, worked out from the site's links, a tier tag on the host overriding it.
+    /// Repeat for several.
+    pub network_tier_tag_ids: Option<Vec<Uuid>>,
     /// Filter to hosts assigned one of these credentials. Repeat for several.
     pub credential_ids: Option<Vec<Uuid>>,
     /// Filter by tag IDs (returns hosts that have ANY of the specified tags)
@@ -249,11 +254,14 @@ pub struct HostFilterQuery {
 
 impl HostFilterQuery {
     /// Everything the Hosts list narrows by except staleness, which needs each site's cutoff:
-    /// access, the query's own fields, tags, search and the field filters.
+    /// access, the query's own fields, tags, search and the field filters. `tiers` holds the
+    /// hosts this query's search text and `network_tier_tag_ids` find by network tier
+    /// (`HostService::tier_matches`).
     pub fn narrow(
         &self,
         site_ids: &[Uuid],
         organization_id: Uuid,
+        tiers: &TierMatches,
     ) -> ApiResult<StorableFilter<Host>> {
         let base_filter = StorableFilter::<Host>::new_from_site_ids(site_ids);
         let filter = self.apply_to_filter(base_filter, site_ids, organization_id);
@@ -267,8 +275,19 @@ impl HostFilterQuery {
             filter,
             self.tag_ids.as_deref(),
             self.tag_sets.as_deref(),
-            self.search.as_deref(),
+            None,
         )?;
+        // The Network Tier column's text is searched too, though no column holds it.
+        let filter = match self.search.as_deref() {
+            Some(search) if !search.trim().is_empty() => {
+                filter.text_search_or_ids(search, &tiers.named)
+            }
+            _ => filter,
+        };
+        let filter = match &self.network_tier_tag_ids {
+            Some(ids) if !ids.is_empty() => filter.entity_ids(&tiers.in_any_tier()),
+            _ => filter,
+        };
 
         Ok(self.apply_field_filters(filter))
     }

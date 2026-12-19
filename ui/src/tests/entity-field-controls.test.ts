@@ -134,7 +134,8 @@ const DECISIONS: Record<string, TabDecisions> = {
 			os_family: server('os_families'),
 			device_type: none('Computed from services and OS when read; not a stored column to query'),
 			// The host's place in its site's tiered L2 map, worked out from the site's links when read.
-			network_tier_tag_id: none(TIER),
+			// The server works out the tier for every host on the caller's sites to filter by it.
+			network_tier_tag_id: { sort: TIER, group: TIER, filter: { param: 'network_tier_tag_ids' } },
 			upstream_host_id: none(TIER),
 			root_bridge_host_id: none(TIER),
 			description: TEXT,

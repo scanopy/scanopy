@@ -25,7 +25,8 @@
 	import { hostColumns } from './HostTab.columns';
 	import { collectionLookup } from '#lib/shared/entity-fields/index.ts';
 	import { Trash2, RefreshCw, Replace, Edit, CircleDashedCheck } from '@lucide/svelte';
-	import { useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { tagsInGroup } from '#lib/features/tags/groups.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import {
@@ -196,6 +197,11 @@
 
 	// Derived data
 	let tagsData = $derived(tagsQuery.data ?? []);
+	const tagGroupsQuery = useTagGroupsQuery();
+	let networkTierTags = $derived.by(() => {
+		const group = (tagGroupsQuery.data ?? []).find((g) => g.group_type === 'NetworkTier');
+		return group ? tagsInGroup(tagsData, group.id) : [];
+	});
 	let hostsData = $derived(hostsQuery.data?.items ?? []);
 	let hostsPagination = $derived(hostsQuery.data?.pagination ?? null);
 	let servicesData = $derived(servicesQuery.data ?? []);
@@ -363,6 +369,7 @@
 			subnets: () => subnetsData,
 			sites: () => sitesData,
 			tags: () => tagsData,
+			networkTierTags: () => networkTierTags,
 			discoveryRuns: () => discoveryRunsData,
 			virtualizationRoots: () => namedHosts,
 			hostIPAddresses,

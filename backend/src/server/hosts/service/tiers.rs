@@ -8,6 +8,7 @@
 use super::*;
 use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::tags::r#impl::base::Tag;
 use crate::server::topology::{
     service::tiers::{TierInputs, host_tiers},
     types::{
@@ -145,5 +146,121 @@ impl HostService {
             }));
         }
         Ok(tiers)
+    }
+}
+
+/// The hosts a search or filter finds by network tier, as [`HostService::site_tiers`] places
+/// them.
+#[derive(Debug, Default)]
+pub struct TierMatches {
+    /// Hosts whose tier's name contains the search text.
+    pub named: Vec<Uuid>,
+    /// Hosts in each tier asked for by tag, keyed by the tier's tag.
+    pub by_tag: HashMap<Uuid, Vec<Uuid>>,
+}
+
+impl TierMatches {
+    /// The hosts in the tier `tag_id` names. Empty for a tag that names no tier.
+    pub fn in_tier(&self, tag_id: &Uuid) -> &[Uuid] {
+        self.by_tag.get(tag_id).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// The hosts in any of the tiers asked for by tag.
+    pub fn in_any_tier(&self) -> Vec<Uuid> {
+        self.by_tag
+            .values()
+            .flatten()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+}
+
+/// Of the organization's `tier_tags`, those whose name contains `text` (case-insensitive, as a
+/// search's `ILIKE` reads), and those among `tag_ids`. Both empty means the search names no tier,
+/// so nothing needs placing.
+fn asked_tiers(
+    tier_tags: &[Tag],
+    text: &str,
+    tag_ids: &[Uuid],
+) -> (BTreeSet<Uuid>, BTreeSet<Uuid>) {
+    let text = text.trim().to_lowercase();
+    let named = tier_tags
+        .iter()
+        .filter(|t| !text.is_empty() && t.base.name.to_lowercase().contains(&text))
+        .map(|t| t.id)
+        .collect();
+    let asked = tier_tags
+        .iter()
+        .filter(|t| tag_ids.contains(&t.id))
+        .map(|t| t.id)
+        .collect();
+    (named, asked)
+}
+
+impl HostService {
+    /// The hosts on `site_ids` whose tier `text` names, and those in each tier `tag_ids` names.
+    /// Places the sites' hosts only when the search names a tier.
+    pub(crate) async fn tier_matches(
+        &self,
+        organization_id: &Uuid,
+        site_ids: &[Uuid],
+        text: &str,
+        tag_ids: &[Uuid],
+    ) -> Result<TierMatches> {
+        let (_, tier_tags) = self.tag_service.network_tier_tags(organization_id).await?;
+        let (named, asked) = asked_tiers(&tier_tags, text, tag_ids);
+        if named.is_empty() && asked.is_empty() {
+            return Ok(TierMatches::default());
+        }
+        let mut matches = TierMatches::default();
+        for (host_id, tier) in self.site_tiers(site_ids.iter().copied()).await? {
+            let Some(tag_id) = tier.tag_id else {
+                continue;
+            };
+            if named.contains(&tag_id) {
+                matches.named.push(host_id);
+            }
+            if asked.contains(&tag_id) {
+                matches.by_tag.entry(tag_id).or_default().push(host_id);
+            }
+        }
+        Ok(matches)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::tags::r#impl::base::TagBase;
+
+    fn tier(name: &str) -> Tag {
+        Tag::new(TagBase {
+            name: name.to_string(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn only_a_search_naming_a_tier_places_hosts() {
+        let tags = [tier("Core"), tier("Distribution"), tier("Access")];
+        let unrelated = Uuid::new_v4();
+
+        // Nothing to place: `tier_matches` returns before reading the sites' links.
+        for (text, tag_ids) in [("lisbon", vec![]), ("", vec![unrelated]), ("  ", vec![])] {
+            let (named, asked) = asked_tiers(&tags, text, &tag_ids);
+            assert!(
+                named.is_empty() && asked.is_empty(),
+                "{text:?} names no tier"
+            );
+        }
+
+        let (named, asked) = asked_tiers(&tags, " CORE ", &[tags[2].id, unrelated]);
+        assert_eq!(named, BTreeSet::from([tags[0].id]));
+        assert_eq!(asked, BTreeSet::from([tags[2].id]));
+        // A substring names every tier that contains it, as text search does.
+        let (named, _) = asked_tiers(&tags, "c", &[]);
+        assert_eq!(named, BTreeSet::from([tags[0].id, tags[2].id]));
     }
 }
