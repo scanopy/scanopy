@@ -240,15 +240,16 @@
 					</div>
 				{/if}
 
-				<!-- Content area: the tab's options, or the inspector. The inspector takes the canvas color
-				     (as under the minimap) and its header at either size; under a search, a rule sets it
-				     apart from the list, at part of the pane's height. Its scroller fades at an edge with
+				<!-- Content area: the tab's options, or the inspector, headed at either size. Under a search,
+				     a rule and the canvas color (as under the minimap) set it apart from the list, at part of
+				     the pane's height. At full height it is a raised sheet that slides up over the tab's
+				     content, as a window of its own. Its scroller fades at an edge with
 				     more past it. -->
 				<div
 					class="min-h-0 flex-col {pickUnderSearch
 						? 'mt-3 flex h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
 						: inspectorShown
-							? 'flex flex-1 bg-(--color-topology-bg)'
+							? 'animate-slide-over relative z-10 mx-1.5 mt-1.5 flex flex-1 rounded-t-xl border border-b-0 border-(--color-border) bg-(--color-bg-elevated) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)]'
 							: showingSearch
 								? 'hidden'
 								: 'flex flex-1'}"
