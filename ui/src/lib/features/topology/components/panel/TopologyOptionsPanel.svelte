@@ -23,6 +23,7 @@
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import TopologySearch from '../visualization/TopologySearch.svelte';
+	import OpenInInspectorButton from './inspectors/shared/OpenInInspectorButton.svelte';
 	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
 	import { searchOpen, isExporting, openSearch } from '../../interactions';
 	import {
@@ -120,6 +121,7 @@
 	let showingSearch = $derived(
 		activeTab === 'search' && !isTutorial && (showingOptions || $searchOpen)
 	);
+	let pickUnderSearch = $derived(showingSearch && !showingOptions);
 
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
 	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
@@ -200,12 +202,14 @@
 					</div>
 				{/if}
 
-				<!-- Content area. Under a search, a rule sets the picked result's inspector apart from the list. -->
+				<!-- Content area. Under a search, a rule and the canvas color (as under the minimap) set the picked result's inspector
+			     apart from the list, with the button that opens it on its own. -->
 				<div
-					class="min-h-0 flex-1 overflow-y-auto p-3 {showingSearch && !showingOptions
-						? 'mt-3 border-t border-(--color-border)'
+					class="min-h-0 flex-1 overflow-y-auto p-3 {pickUnderSearch
+						? 'mt-3 border-t border-(--color-border) bg-(--color-topology-bg)'
 						: ''}"
 				>
+					{#if pickUnderSearch}<OpenInInspectorButton />{/if}
 					{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
 						{@const editingDep = $editingDependencyId
 							? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ?? null)

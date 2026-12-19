@@ -6,6 +6,7 @@
 	import InspectorNode from '#lib/features/topology/components/panel/inspectors/InspectorNode.svelte';
 	import InspectorEdge from '#lib/features/topology/components/panel/inspectors/InspectorEdge.svelte';
 	import TopologySearch from '#lib/features/topology/components/visualization/TopologySearch.svelte';
+	import OpenInInspectorButton from '#lib/features/topology/components/panel/inspectors/shared/OpenInInspectorButton.svelte';
 	import { searchOpen } from '#lib/features/topology/interactions.ts';
 	import {
 		optionsPanelExpanded,
@@ -71,9 +72,12 @@
 
 			{#if inspecting}
 				<div
-					class="overflow-y-auto p-3 {showingSearch ? 'border-t border-(--color-border)' : 'pt-0'}"
+					class="overflow-y-auto rounded-b-xl p-3 {showingSearch
+						? 'border-t border-(--color-border) bg-(--color-topology-bg)'
+						: 'pt-0'}"
 					style="max-height: calc(100vh - {showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px);"
 				>
+					{#if showingSearch}<OpenInInspectorButton />{/if}
 					{#if $selectedNode}
 						{#key $selectedNode.id}
 							<InspectorNode node={$selectedNode} />
