@@ -763,6 +763,18 @@
 	animation: pulse-highlight 1s ease-in-out 1;
 }
 
+/* A sheet that slides up over the content beneath it (the topology inspector at full height). */
+.animate-slide-over {
+	animation: slide-over 160ms ease-out;
+}
+
+@keyframes slide-over {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
 .animate-pulse-highlight-once {
 	animation: pulse-highlight-subtle 1s ease-in-out 1;
 }
