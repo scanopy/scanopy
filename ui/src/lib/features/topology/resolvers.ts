@@ -10,7 +10,6 @@ import {
 import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 import { getTopologyIndex } from './entity-index';
 import type { FreshnessSubject } from '#lib/shared/utils/freshness.ts';
-import type { Interface } from '#lib/features/hosts/types/base.ts';
 
 /**
  * Where each entity type's instances live on a Topology.
