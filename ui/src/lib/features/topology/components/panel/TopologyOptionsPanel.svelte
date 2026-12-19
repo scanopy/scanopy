@@ -1,9 +1,6 @@
 <script lang="ts">
 	import {
 		optionsPanelExpanded,
-		selectedNode,
-		selectedEdge,
-		selectedNodes,
 		previewEdges,
 		topologyOptions,
 		editingDependencyId,
@@ -13,12 +10,13 @@
 	} from '../../queries';
 	import type { RenderableTopology } from '../../types/base';
 	import { get } from 'svelte/store';
+	import { untrack } from 'svelte';
 	import { ChevronLeft, ChevronRight, Filter, Eye, Map as MapIcon, Search } from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
-	import { clearSelection } from '../../selection';
+	import { clearSelection, useSelectionStores } from '../../selection';
 	import InspectorSection from './inspectors/shared/InspectorSection.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
@@ -38,9 +36,8 @@
 	} from '#lib/paraglide/messages.js';
 
 	type OptionsTab = 'search' | 'filter' | 'visual';
-	let activeTab = $state<OptionsTab>('filter');
 
-	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
+	const ALL_TABS: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
 		{ id: 'filter', label: common_filters(), icon: Filter },
 		{ id: 'search', label: common_search(), icon: Search },
 		{ id: 'visual', label: common_display(), icon: Eye }
@@ -52,7 +49,9 @@
 		isReadOnly = false,
 		onClearSelection,
 		onGroupCreated,
-		onDependencyTypeChange
+		onDependencyTypeChange,
+		shownTabs = ['filter', 'search', 'visual'],
+		showMinimap = true
 	}: {
 		topology: RenderableTopology | undefined;
 		tutorialTopology?: RenderableTopology;
@@ -60,7 +59,16 @@
 		onClearSelection?: () => void;
 		onGroupCreated?: (groupId: string) => void;
 		onDependencyTypeChange?: (type: string) => void;
+		/** The tabs to offer: all three in the app, Search alone in a share viewer, which has no options. */
+		shownTabs?: OptionsTab[];
+		/** A share can turn its minimap off. */
+		showMinimap?: boolean;
 	} = $props();
+
+	const selectionStores = useSelectionStores();
+	const { selectedNode, selectedEdge, selectedNodes } = selectionStores;
+	let tabs = $derived(ALL_TABS.filter((tab) => shownTabs.includes(tab.id)));
+	let activeTab = $state<OptionsTab>(untrack(() => shownTabs[0]));
 
 	let isTutorial = $derived(!!tutorialTopology);
 	let effectiveTopology = $derived(tutorialTopology ?? topology);
@@ -104,11 +112,12 @@
 	 */
 	function selectTab(id: OptionsTab) {
 		if (id === 'search') {
-			if (!showingOptions && !$searchOpen) (onClearSelection ?? clearSelection)();
+			if (!showingOptions && !$searchOpen)
+				(onClearSelection ?? (() => clearSelection(selectionStores)))();
 			openSearch();
 			return;
 		}
-		if (!showingOptions) (onClearSelection ?? clearSelection)();
+		if (!showingOptions) (onClearSelection ?? (() => clearSelection(selectionStores)))();
 		activeTab = id;
 	}
 
@@ -137,7 +146,7 @@
 			selectedEdge.set(null);
 			return;
 		}
-		(onClearSelection ?? clearSelection)();
+		(onClearSelection ?? (() => clearSelection(selectionStores)))();
 	}
 
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
@@ -286,7 +295,7 @@
 					</div>
 				</div>
 
-				{#if !isTutorial && !$isExporting}
+				{#if showMinimap && !isTutorial && !$isExporting}
 					<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
 			     the same option as the Display tab's minimap toggle. The heading keeps the pane's color;
 			     below it, the section is the canvas's color edge to edge, the same as the minimap. The heading's
