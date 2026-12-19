@@ -653,6 +653,7 @@
 			entityType="Host"
 			canEditTags={can('Tag', 'Write')}
 			getItemTags={getHostTags}
+			omitTagGroupTypes={['NetworkTier']}
 			getItemId={(item) => item.id}
 			serverPagination={hostsPagination}
 			onPageChange={handlePageChange}
