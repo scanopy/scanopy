@@ -25,8 +25,6 @@
 	import { provideTopologySearcher } from '#lib/features/topology/search.ts';
 	import { shareTopologySearcher } from '../queries';
 	import { createTopologyKeydownHandler } from '#lib/features/topology/keyboard.ts';
-	import { views } from '#lib/shared/stores/metadata.ts';
-	import type { SimpleOption } from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
 	import {
 		provideShareEdgeColoring,
 		type EdgeColoring
@@ -55,17 +53,9 @@
 
 	// The app's top bar, with what a share offers: its enabled views (a picker only for more than
 	// one), its name, the canvas controls it turns on, and export or, in an embed, the full view.
-	$: viewOptions =
-		enabledViews.length > 1
-			? enabledViews.map((viewId): SimpleOption => ({
-					value: viewId,
-					label: views.getName(viewId) ?? viewId,
-					icon: views.getIconComponent(viewId),
-					description: views.getDescription(viewId) ?? undefined
-				}))
-			: [];
+	$: viewIds = enabledViews.length > 1 ? enabledViews : [];
 	$: hasActions = showExport || (isEmbed && !!shareId);
-	$: showBar = !!shareName || viewOptions.length > 0 || showControls || hasActions;
+	$: showBar = !!shareName || viewIds.length > 0 || showControls || hasActions;
 
 	// The pane, docked as in the app, starts open with its search: localStorage state from the app
 	// doesn't carry into a share or an embed.
@@ -132,7 +122,7 @@
 	<div class="flex h-full w-full flex-col">
 		{#if showBar}
 			<TopologyBar
-				{viewOptions}
+				{viewIds}
 				selectedView={currentView}
 				{onViewChange}
 				viewDisabled={viewLoading}
@@ -142,8 +132,8 @@
 				{#snippet pickers()}
 					{#if shareName}
 						<div class="flex h-[38px] min-w-0 items-center gap-2">
-							<Share2 class="h-5 w-5 shrink-0 text-info" />
-							<h1 class="truncate font-semibold text-primary">{shareName}</h1>
+							<Share2 class="h-4 w-4 shrink-0 text-info" />
+							<h1 class="truncate text-sm font-medium text-primary">{shareName}</h1>
 						</div>
 						<div class="card-divider-v h-[38px]"></div>
 					{/if}
