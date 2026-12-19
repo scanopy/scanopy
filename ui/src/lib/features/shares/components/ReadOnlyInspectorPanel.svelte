@@ -2,19 +2,24 @@
 	import { getContext, setContext } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import type { Node, Edge } from '@xyflow/svelte';
-	import { ChevronLeft, ChevronRight, Info } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import InspectorNode from '#lib/features/topology/components/panel/inspectors/InspectorNode.svelte';
 	import InspectorEdge from '#lib/features/topology/components/panel/inspectors/InspectorEdge.svelte';
+	import TopologySearch from '#lib/features/topology/components/visualization/TopologySearch.svelte';
+	import { searchOpen } from '#lib/features/topology/interactions.ts';
 	import {
 		optionsPanelExpanded,
 		MINIMAP_FITVIEW_BOTTOM_PX
 	} from '#lib/features/topology/queries.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { topology_collapsePanel, topology_expandPanel } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		showMinimap?: boolean;
+		/** The share's inspect setting: without it, the panel holds only the search. */
+		showInspector?: boolean;
 	}
-	let { showMinimap = false }: Props = $props();
+	let { showMinimap = false, showInspector = true }: Props = $props();
 
 	setContext('staticTags', true);
 
@@ -30,62 +35,59 @@
 		optionsPanelExpanded.set(value);
 	}
 
-	// Automatically expand when something is selected
+	// A selection, or the search shortcut, opens the panel.
 	$effect(() => {
-		if ($selectedNode || $selectedEdge) {
-			setExpanded(true);
-		}
+		if ((showInspector && ($selectedNode || $selectedEdge)) || $searchOpen) setExpanded(true);
 	});
+
+	let inspecting = $derived(showInspector && !!($selectedNode || $selectedEdge));
 </script>
 
-<!-- Floating Panel -->
+<!-- The share's panel, floating over its canvas: the search at the top, as the app's Search tab draws
+     it, and below a rule the inspector of what is selected, a picked result included. -->
 <div
 	class="topology-options absolute top-4 left-4 z-10 duration-300 {expanded ? 'w-80' : 'w-auto'}"
 >
 	<div class="card p-0 shadow-lg">
 		{#if expanded}
-			<!-- Header with title and collapse button -->
-			<div class="flex items-center border-b border-gray-700">
-				<!-- Collapse button -->
+			<div class="flex items-start gap-1 p-3">
+				<div class="min-w-0 flex-1">
+					<TopologySearch />
+				</div>
 				<button
-					class="btn-icon rounded-xl p-3"
+					class="btn-icon h-[38px] shrink-0 px-1"
 					onclick={() => setExpanded(false)}
 					aria-label={topology_collapsePanel()}
+					data-tooltip={topology_collapsePanel()}
+					use:tooltip
 				>
-					<ChevronLeft class="h-5 w-5 text-secondary" />
+					<ChevronLeft class="h-4 w-4 text-secondary" />
 				</button>
-				<!-- Title -->
-				<div class="flex-1 px-4 py-3 text-sm font-medium text-primary">
-					<Info class="mr-1 inline h-4 w-4" />
-					Inspector
-				</div>
 			</div>
 
-			<!-- Content -->
-			<div
-				class="overflow-y-auto p-3"
-				style="max-height: calc(100vh - {showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px);"
-			>
-				{#if $selectedNode}
-					{#key $selectedNode.id}
-						<InspectorNode node={$selectedNode} />
-					{/key}
-				{:else if $selectedEdge}
-					{#key $selectedEdge.id}
-						<InspectorEdge edge={$selectedEdge} />
-					{/key}
-				{:else}
-					<div class="py-8 text-center text-sm text-tertiary">
-						Click on a node or edge to inspect it
-					</div>
-				{/if}
-			</div>
+			{#if inspecting}
+				<div
+					class="overflow-y-auto border-t border-(--color-border) p-3"
+					style="max-height: calc(100vh - {showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px);"
+				>
+					{#if $selectedNode}
+						{#key $selectedNode.id}
+							<InspectorNode node={$selectedNode} />
+						{/key}
+					{:else if $selectedEdge}
+						{#key $selectedEdge.id}
+							<InspectorEdge edge={$selectedEdge} />
+						{/key}
+					{/if}
+				</div>
+			{/if}
 		{:else}
-			<!-- Collapsed toggle button -->
 			<button
 				class="btn-icon rounded-2xl p-3"
 				onclick={() => setExpanded(true)}
 				aria-label={topology_expandPanel()}
+				data-tooltip={topology_expandPanel()}
+				use:tooltip
 			>
 				<ChevronRight class="h-5 w-5 text-secondary" />
 			</button>

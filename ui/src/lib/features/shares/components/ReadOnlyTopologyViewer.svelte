@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { SvelteFlowProvider, type Node, type Edge } from '@xyflow/svelte';
 	import BaseTopologyViewer from '#lib/features/topology/components/visualization/BaseTopologyViewer.svelte';
-	import SearchOverlay from '#lib/features/topology/components/visualization/SearchOverlay.svelte';
 	import ShortcutsHelpOverlay from '#lib/features/topology/components/visualization/ShortcutsHelpOverlay.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { setContext, onMount } from 'svelte';
@@ -150,9 +149,8 @@
 			</header>
 		{/if}
 		<div class="relative min-h-0 flex-1">
-			{#if showInspectPanel}
-				<ReadOnlyInspectorPanel {showMinimap} />
-			{/if}
+			<!-- Drawn with or without the inspect setting: it also holds the search. -->
+			<ReadOnlyInspectorPanel {showMinimap} showInspector={showInspectPanel} />
 
 			<div class="bottom-bar">
 				{#if showMinimap}
@@ -208,7 +206,6 @@
 				onOpenShortcuts={() => (shortcutsHelpOpen = true)}
 				onOpenSearch={openSearch}
 			/>
-			<SearchOverlay />
 			<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} readonly={true} />
 		</div>
 	</div>

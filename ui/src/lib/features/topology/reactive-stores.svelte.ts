@@ -39,6 +39,7 @@ import {
 	detailSimplified,
 	viewportZoom,
 	newNodeIds,
+	focusedNodeIds,
 	searchHiddenNodeIds,
 	searchMatchContainerMap,
 	hiddenEntityIds
@@ -62,6 +63,7 @@ export const searchHiddenNodes = fromStore(searchHiddenNodeIds);
 export const searchContainerMatches = fromStore(searchMatchContainerMap);
 export const hiddenEntities = fromStore(hiddenEntityIds);
 export const highlightedNewNodes = fromStore(newNodeIds);
+export const focusedNodes = fromStore(focusedNodeIds);
 export const multiSelectedNodes = fromStore(selectedNodes);
 export const currentHoveredTag = fromStore(hoveredTag);
 export const currentHoveredMetadata = fromStore(hoveredMetadata);

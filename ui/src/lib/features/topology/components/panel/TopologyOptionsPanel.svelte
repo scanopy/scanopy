@@ -196,7 +196,7 @@
 					<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
 			     list stays beside it. Leaving the tab ends the search. -->
 					<div class="shrink-0 px-3 pt-3">
-						<TopologySearch placement="panel" />
+						<TopologySearch />
 					</div>
 				{/if}
 
