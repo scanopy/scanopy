@@ -137,9 +137,12 @@ export function placeTiers(
 		joined.set(top, root);
 		return root;
 	};
+	// Every top in row 0 shares one line too: the server gives the root bridge and the secondary
+	// root no parent, so without this a core with nothing under it wraps below the other's tree.
+	const firstCore = tops.find((top) => rankOf(top) === 0);
 	for (const top of tops) {
 		const parent = tiers.get(top)?.parent;
-		const parentTop = parent ? topOf.get(parent) : undefined;
+		const parentTop = parent ? topOf.get(parent) : rankOf(top) === 0 ? firstCore : undefined;
 		if (parentTop) {
 			const [a, b] = [find(top), find(parentTop)];
 			if (a !== b) joined.set(a, b);
