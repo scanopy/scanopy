@@ -851,7 +851,6 @@
 								<span class="text-[10px]">Estimating...</span>
 							{/if}
 						</div>
-						<div class="card-divider-v h-[38px]"></div>
 					{/if}
 				{/if}
 
