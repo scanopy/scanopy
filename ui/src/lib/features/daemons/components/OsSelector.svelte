@@ -94,7 +94,12 @@
 			{@render afterLabel?.()}
 		</div>
 		<div class="mt-2 flex items-center justify-between gap-2">
-			<div class="flex flex-wrap {minimumOsTarget ? 'items-stretch' : 'items-center'} gap-2">
+			<!-- Floor cards sit in a 2x2 grid until the row fits them all, so none wraps alone. -->
+			<div
+				class="gap-2 {minimumOsTarget
+					? 'grid grid-cols-2 lg:flex lg:items-stretch'
+					: 'flex flex-wrap items-center'}"
+			>
 				{#each osOptions as option (option.id)}
 					<!-- With floors, each button is a card: the OS, then the oldest release it runs on. -->
 					<button
