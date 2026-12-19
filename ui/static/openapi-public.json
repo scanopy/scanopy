@@ -16656,19 +16656,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-18T20:24:22.591649Z",
+              "created_at": "2026-12-19T19:29:36.660245Z",
               "first_discovery_id": null,
-              "id": "d6822c78-4175-41ec-8217-b5a97c194a85",
+              "id": "379efe1c-356e-4495-84a3-c100cbece4ac",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T20:24:22.591649Z",
+              "last_seen_at": "2026-12-19T19:29:36.660245Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T20:24:22.591649Z",
-              "valid_from": "2026-12-18T20:24:22.591649Z",
+              "updated_at": "2026-12-19T19:29:36.660245Z",
+              "valid_from": "2026-12-19T19:29:36.660245Z",
               "valid_to": null
             }
           },
@@ -18586,19 +18586,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-18T20:24:22.544583Z",
+                      "created_at": "2026-12-19T19:29:36.623533Z",
                       "first_discovery_id": null,
-                      "id": "520006e7-937e-48e9-8636-3615cc00bfc0",
+                      "id": "fee4842e-5f2a-4c33-9269-f32c44b73c38",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-18T20:24:22.544583Z",
+                      "last_seen_at": "2026-12-19T19:29:36.623533Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-18T20:24:22.544583Z",
-                      "valid_from": "2026-12-18T20:24:22.544583Z",
+                      "updated_at": "2026-12-19T19:29:36.623533Z",
+                      "valid_from": "2026-12-19T19:29:36.623533Z",
                       "valid_to": null
                     }
                   ],
@@ -18611,7 +18611,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "mongo-express",
+                  "service_definition": "VMware Site Recovery Manager",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20597,19 +20597,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T20:24:22.584126Z",
+                  "created_at": "2026-12-19T19:29:36.653215Z",
                   "first_discovery_id": null,
-                  "id": "bc6bed16-7341-4975-98d5-5a22d4dc0c90",
+                  "id": "e2caba90-472f-4b8d-b367-853bfb8820a7",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T20:24:22.584126Z",
+                  "last_seen_at": "2026-12-19T19:29:36.653215Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T20:24:22.584126Z",
-                  "valid_from": "2026-12-18T20:24:22.584126Z",
+                  "updated_at": "2026-12-19T19:29:36.653215Z",
+                  "valid_from": "2026-12-19T19:29:36.653215Z",
                   "valid_to": null
                 }
               ],
@@ -20622,7 +20622,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "mongo-express",
+              "service_definition": "VMware Site Recovery Manager",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24184,19 +24184,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T20:24:22.541215Z",
+                        "created_at": "2026-12-19T19:29:36.620324Z",
                         "first_discovery_id": null,
-                        "id": "034376c9-5e33-4fb1-9bb7-cbcf2033168f",
+                        "id": "254e5fe0-3ce0-4009-b90d-d5ca4b3248f1",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T20:24:22.541215Z",
+                        "last_seen_at": "2026-12-19T19:29:36.620324Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T20:24:22.541215Z",
-                        "valid_from": "2026-12-18T20:24:22.541215Z",
+                        "updated_at": "2026-12-19T19:29:36.620324Z",
+                        "valid_from": "2026-12-19T19:29:36.620324Z",
                         "valid_to": null
                       }
                     ],
@@ -24209,7 +24209,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "mongo-express",
+                    "service_definition": "VMware Site Recovery Manager",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25511,19 +25511,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-18T20:24:22.545391Z",
+          "created_at": "2026-12-19T19:29:36.624290Z",
           "first_discovery_id": null,
-          "id": "b85185ac-8af9-46aa-9ff9-6d5d9ecd170c",
+          "id": "f3cccbc5-2ba2-461f-9385-d329c8b2c93f",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-18T20:24:22.545391Z",
+          "last_seen_at": "2026-12-19T19:29:36.624290Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-18T20:24:22.545391Z",
-          "valid_from": "2026-12-18T20:24:22.545391Z",
+          "updated_at": "2026-12-19T19:29:36.624290Z",
+          "valid_from": "2026-12-19T19:29:36.624290Z",
           "valid_to": null
         }
       },
@@ -26710,7 +26710,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "mongo-express",
+              "service_definition": "VMware Site Recovery Manager",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36061,19 +36061,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-18T20:24:22.543654Z",
+                  "created_at": "2026-12-19T19:29:36.622644Z",
                   "first_discovery_id": null,
-                  "id": "acb7b345-e577-4415-945e-6ac50bd58804",
+                  "id": "6d6d3c00-851e-49fa-aa7c-8feb552b0402",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-18T20:24:22.543654Z",
+                  "last_seen_at": "2026-12-19T19:29:36.622644Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-18T20:24:22.543654Z",
-                  "valid_from": "2026-12-18T20:24:22.543654Z",
+                  "updated_at": "2026-12-19T19:29:36.622644Z",
+                  "valid_from": "2026-12-19T19:29:36.622644Z",
                   "valid_to": null
                 }
               ],
@@ -36086,7 +36086,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "mongo-express",
+              "service_definition": "VMware Site Recovery Manager",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43699,19 +43699,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-18T20:24:22.520697Z",
+                        "created_at": "2026-12-19T19:29:36.600624Z",
                         "first_discovery_id": null,
-                        "id": "48e3d71b-8744-45f7-8645-d2e95fc166a6",
+                        "id": "134a39f6-4f17-4f2c-bcee-ec4a4dc31fdc",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-18T20:24:22.520697Z",
+                        "last_seen_at": "2026-12-19T19:29:36.600624Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-18T20:24:22.520697Z",
-                        "valid_from": "2026-12-18T20:24:22.520697Z",
+                        "updated_at": "2026-12-19T19:29:36.600624Z",
+                        "valid_from": "2026-12-19T19:29:36.600624Z",
                         "valid_to": null
                       }
                     ],
@@ -43724,7 +43724,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "mongo-express",
+                    "service_definition": "VMware Site Recovery Manager",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44061,19 +44061,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-18T20:24:22.583161Z",
+                    "created_at": "2026-12-19T19:29:36.652283Z",
                     "first_discovery_id": null,
-                    "id": "c83ed3bf-77f3-4ffe-99c7-6ef0433c89e4",
+                    "id": "1c929cb1-3067-4764-abe1-be643846298f",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-18T20:24:22.583161Z",
+                    "last_seen_at": "2026-12-19T19:29:36.652283Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-18T20:24:22.583161Z",
-                    "valid_from": "2026-12-18T20:24:22.583161Z",
+                    "updated_at": "2026-12-19T19:29:36.652283Z",
+                    "valid_from": "2026-12-19T19:29:36.652283Z",
                     "valid_to": null
                   }
                 ],
@@ -44086,7 +44086,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "mongo-express",
+                "service_definition": "VMware Site Recovery Manager",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47439,19 +47439,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-18T20:24:22.545085Z",
+              "created_at": "2026-12-19T19:29:36.623980Z",
               "first_discovery_id": null,
-              "id": "4b7b9456-1879-4a5f-8727-ee39f47cde7b",
+              "id": "3ff4be01-59d7-443b-9ba7-64b1771d77a3",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-18T20:24:22.545085Z",
+              "last_seen_at": "2026-12-19T19:29:36.623980Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-18T20:24:22.545085Z",
-              "valid_from": "2026-12-18T20:24:22.545085Z",
+              "updated_at": "2026-12-19T19:29:36.623980Z",
+              "valid_from": "2026-12-19T19:29:36.623980Z",
               "valid_to": null
             }
           ],
@@ -47464,7 +47464,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "mongo-express",
+          "service_definition": "VMware Site Recovery Manager",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50646,7 +50646,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "c926c475-3782-40aa-a65d-2a5710567cb8",
+                  "id": "0774fd73-6ecc-4afe-a2a0-3db4c2b20447",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50656,23 +50656,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "44577543-09ab-40e5-b2bb-4ffcc19786f1",
+                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "64166791-ad26-4a31-a41c-698526e7a091",
+                  "id": "5442b858-4c66-4263-abce-1857fc14c6cc",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "feec133f-4041-46c5-b3b6-0a8da870d0cd",
+                  "id": "186aab49-6afc-46e1-b0fc-445b485ec594",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "44577543-09ab-40e5-b2bb-4ffcc19786f1",
+                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
                   "rule": "ByHost"
                 }
               ]
@@ -50702,19 +50702,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d8e10339-3a35-48c2-b767-0b0e347d87e9",
+                "id": "cb1595a5-a703-4d11-82f8-f4b2acd0944b",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "dbf03a7e-a1bf-4d5d-b0ad-54af1e7ecde2",
+                "id": "cb640edf-dadf-4fad-941f-a568eec5991b",
                 "rule": "ByVLAN"
               },
               {
-                "id": "aa7d626c-9854-43bc-85a2-b729e6f94514",
+                "id": "e72d49d6-5d8e-49f4-8822-9edc7b3c5193",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "8d7ff84d-9773-425a-9710-0c7fbed2c808",
+                "id": "a0b0f03a-efe2-4fbb-9593-bdd3c824d1ba",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50735,7 +50735,7 @@
                 }
               },
               {
-                "id": "8f01d01e-dba9-4603-b1c2-b2bd2418e230",
+                "id": "7127b2d3-33d2-4a0f-b44a-ed9d6246cfbe",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50744,19 +50744,19 @@
                 }
               },
               {
-                "id": "b4c3b69a-8226-4020-b0b4-40a899d7f845",
+                "id": "f17a170a-fd5e-4d2e-b475-ec4ffab67c6f",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "19b14e59-8024-4c76-b820-d1c4202a897d",
+                "id": "e32fbe5a-30f1-43a8-894e-30b453cd02f7",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "db871c3f-48b0-4f65-b15d-2bdcf554e015",
+                "id": "32c0af0d-8219-4d14-9d38-75e86e45eef1",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "df8348e0-1b1b-4338-8362-8d55cea9f817",
+                "id": "926e11ae-529c-4db5-b13e-58ee69246788",
                 "rule": "ByStack"
               }
             ]
