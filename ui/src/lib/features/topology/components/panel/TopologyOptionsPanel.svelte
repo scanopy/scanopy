@@ -231,31 +231,31 @@
 				{#if showingSearch}
 					<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
 			     list stays beside it. Leaving the tab ends the search. -->
+					<!-- Behind a maximized pick it stays laid out, squeezed to nothing as the sheet grows over
+					     it, and out of reach of the keyboard. -->
 					<div
-						class="min-h-0 flex-1 flex-col px-3 pt-3 {pickMaximized
-							? 'hidden'
-							: 'flex'} {pickUnderSearch ? '' : 'pb-3'}"
+						class="flex min-h-0 flex-1 flex-col overflow-hidden px-3 {pickMaximized
+							? 'invisible'
+							: 'pt-3'} {pickUnderSearch || pickMaximized ? '' : 'pb-3'}"
+						inert={pickMaximized}
 					>
 						<TopologySearch />
 					</div>
 				{/if}
 
-				<!-- Content area: the tab's options, or the inspector, headed at either size. Under a search,
-				     a rule and the canvas color (as under the minimap) set it apart from the list, at part of
-				     the pane's height. At full height it is a raised sheet that slides up over the tab's
-				     content, as a window of its own. Its scroller fades at an edge with
-				     more past it. -->
+				<!-- Content area: the tab's options, or the inspector. The inspector is one raised sheet at
+				     either size, sliding up over what is beneath it as a window of its own: at part of the
+				     pane's height under a search's results, at full height otherwise. It grows between the two, over the results. Its scroller fades
+				     at an edge with more past it. -->
 				<div
-					class="min-h-0 flex-col {pickUnderSearch
-						? 'mt-3 flex h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
-						: inspectorShown
-							? 'animate-slide-over relative z-10 mx-1.5 mt-1.5 flex flex-1 rounded-t-xl border border-b-0 border-(--color-border) bg-(--color-bg-elevated) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)]'
-							: showingSearch
-								? 'hidden'
-								: 'flex flex-1'}"
+					class="min-h-0 flex-col {inspectorShown
+						? `animate-slide-over relative z-10 mx-1 mt-1 flex shrink-0 grow-0 rounded-t-xl border border-b-0 border-(--color-border) bg-(--color-bg-elevated) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] transition-[flex-basis] duration-200 ease-out dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)] ${pickUnderSearch ? 'basis-[45%]' : 'basis-[calc(100%-0.25rem)]'}`
+						: showingSearch
+							? 'hidden'
+							: 'flex flex-1'}"
 				>
 					{#if inspectorShown}
-						<div class="shrink-0 px-3 pt-3">
+						<div class="shrink-0 px-2 pt-2">
 							<InspectorHeader
 								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
 								onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
@@ -264,7 +264,7 @@
 						</div>
 					{/if}
 					<div
-						class="min-h-0 flex-1 overflow-y-auto p-3 {inspectorShown ? 'pt-0' : ''}"
+						class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pb-3' : 'p-3'}"
 						use:scrollFade={SEARCH_PANE_FADE}
 					>
 						{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
