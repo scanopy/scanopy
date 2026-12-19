@@ -72,7 +72,6 @@
 	import { clearSelection } from '../selection';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
 	import TopologyBar from './TopologyBar.svelte';
-	import { type SimpleOption } from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
 	import { telemetryId, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
@@ -401,25 +400,19 @@
 		return () => setTopologyHeld(siteId, false);
 	});
 
-	// View selector — built from fixture data
+	// The view picker's views, from fixture data; the bar builds their options.
 	import viewsJson from '#lib/data/views.json';
 
-	const allViewOptions: SimpleOption[] = viewsJson.map((p) => ({
-		value: p.id,
-		label: p.name,
-		description: p.description,
-		icon: views.getIconComponent(p.id),
-		iconColor: views.getColorHelper(p.id).icon
-	}));
+	const allViewIds = viewsJson.map((p) => p.id);
 
 	// A snapshot can only show views whose data it captured (you can't set up
 	// SNMP or create app tags on a historical snapshot), so restrict the picker
 	// to `available_views`. Live shows every view, with its setup prompts.
-	let viewOptions = $derived.by<SimpleOption[]>(() => {
-		if ($selectedSnapshotId == null) return allViewOptions;
+	let viewIds = $derived.by<string[]>(() => {
+		if ($selectedSnapshotId == null) return allViewIds;
 		const available = topologyDataQuery.data?.available_views;
-		if (!available) return allViewOptions;
-		return allViewOptions.filter((o) => available.includes(o.value as TopologyView));
+		if (!available) return allViewIds;
+		return allViewIds.filter((id) => available.includes(id as TopologyView));
 	});
 
 	// If the active view isn't available in the selected snapshot, fall back to
@@ -826,7 +819,7 @@
 			<!-- The top bar, shared with the share viewer: the view over the pane; the discovery progress,
 			     site and snapshot over the canvas; the topology's actions at the right end. -->
 			<TopologyBar
-				viewOptions={sitesData.length > 0 ? viewOptions : []}
+				viewIds={sitesData.length > 0 ? viewIds : []}
 				selectedView={$activeView}
 				onViewChange={handleViewChange}
 				bind:viewSwitcherEl

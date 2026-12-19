@@ -15,9 +15,10 @@
 		type SimpleOption
 	} from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
 	import { OPTIONS_PANEL_WIDTH_PX } from '../queries';
+	import { views } from '#lib/shared/stores/metadata.ts';
 
 	let {
-		viewOptions,
+		viewIds,
 		selectedView,
 		onViewChange,
 		viewDisabled = false,
@@ -27,7 +28,7 @@
 		actions
 	}: {
 		/** The views to pick from: the app's, or a share's enabled ones. None hides the picker. */
-		viewOptions: SimpleOption[];
+		viewIds: string[];
 		selectedView: string;
 		onViewChange: (view: string) => void;
 		viewDisabled?: boolean;
@@ -37,6 +38,16 @@
 		actions?: Snippet;
 	} = $props();
 
+	// One set of options for the app and a share: name, description, icon and its color.
+	let viewOptions = $derived(
+		viewIds.map((id): SimpleOption => ({
+			value: id,
+			label: views.getName(id) ?? id,
+			description: views.getDescription(id) ?? undefined,
+			icon: views.getIconComponent(id),
+			iconColor: views.getColorHelper(id).icon
+		}))
+	);
 	let showViewPicker = $derived(viewOptions.length > 0);
 </script>
 
