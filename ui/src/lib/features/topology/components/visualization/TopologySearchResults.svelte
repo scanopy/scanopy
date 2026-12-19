@@ -54,6 +54,8 @@
 	 * another entity than the row's own. */
 	interface Match {
 		entityType: EntityType | null;
+		/** The related entity's name, when the match is not the row's own entity. */
+		entityName: string | null;
 		label: string;
 		text: string;
 		more: number;
@@ -91,6 +93,7 @@
 			}
 			return {
 				entityType: isOwn ? null : type,
+				entityName: isOwn ? null : entityDisplayText(type, entity) || null,
 				label: entityFieldLabel(type, found.field),
 				text: found.text,
 				more: list.length - 1
@@ -170,6 +173,9 @@
 			<span class="flex min-w-0 items-center gap-1 text-xs text-tertiary">
 				{#if MatchIcon && match.entityType}
 					<MatchIcon class="h-3 w-3 shrink-0 {entities.getColorHelper(match.entityType).icon}" />
+				{/if}
+				{#if match.entityName}
+					<span class="max-w-[40%] shrink-0 truncate text-secondary">{match.entityName}</span>
 				{/if}
 				<span class="min-w-0 truncate">
 					{match.label}
