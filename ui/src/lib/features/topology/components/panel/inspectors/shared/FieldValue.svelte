@@ -101,6 +101,10 @@
 			{#each row.values as value (value)}
 				<CopyableValue {value} variant="inline" />
 			{/each}
+		{:else if row.mailto}
+			<a href="mailto:{row.mailto}" class="text-sm break-all text-blue-400 hover:text-blue-300">
+				{row.text}
+			</a>
 		{:else}
 			<span class="text-sm text-primary">{row.text}</span>
 		{/if}

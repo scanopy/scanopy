@@ -11,6 +11,7 @@ import { metadataTag } from '#lib/shared/stores/metadata.ts';
 import type { TagProps } from '#lib/shared/components/data/types.ts';
 import type { HostOs } from '#lib/features/hosts/host-os.ts';
 import type { AttributeSource } from '#lib/shared/utils/attribute-source.ts';
+import { sysContactEmail } from '#lib/features/hosts/sys-contact.ts';
 
 /** One field of the inspected entity, in the shape its row draws it. */
 export type DetailRow =
@@ -29,7 +30,14 @@ export type DetailRow =
 			os: HostOs;
 			source: AttributeSource | null | undefined;
 	  }
-	| { field: EntityField; label: string; type: 'text'; text: string };
+	| {
+			field: EntityField;
+			label: string;
+			type: 'text';
+			text: string;
+			/** Drawn as a mailto link to this address, as the host modal draws an SNMP contact. */
+			mailto: string | null;
+	  };
 
 /**
  * The rows for `fields` of one entity or edge, each labeled by `labelOf`. A field reached through
@@ -79,7 +87,10 @@ export function detailRows(
 				.map((value) => formatFieldValue(field, value))
 				.filter(Boolean)
 				.join(', ');
-			if (text) out.push({ field, label, type: 'text', text });
+			if (text) {
+				const mailto = field.id === 'sys_contact' ? sysContactEmail(text) : null;
+				out.push({ field, label, type: 'text', text, mailto });
+			}
 		}
 	}
 	return out;
