@@ -25,6 +25,7 @@
 		viewDisabled = false,
 		viewSwitcherEl = $bindable(),
 		controlsSlot = $bindable(null),
+		lead,
 		pickers,
 		actions
 	}: {
@@ -35,6 +36,8 @@
 		viewDisabled?: boolean;
 		viewSwitcherEl?: HTMLElement | null;
 		controlsSlot?: HTMLElement | null;
+		/** The first picker, over the pane (the app's site); the view picker then follows it. */
+		lead?: Snippet;
 		pickers?: Snippet;
 		actions?: Snippet;
 	} = $props();
@@ -53,27 +56,41 @@
 </script>
 
 <div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
-	{#if showViewPicker}
+	{#snippet viewPicker()}
+		<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
+			<RichSelect
+				label=""
+				toolbar
+				selectedValue={selectedView}
+				displayComponent={SimpleOptionDisplay}
+				onSelect={onViewChange}
+				options={viewOptions}
+				disabled={viewDisabled}
+				minWidth="14rem"
+			/>
+		</div>
+	{/snippet}
+
+	<!-- Over the pane, as wide as it: the first picker, the app's site, or a share's view. -->
+	{#if lead || showViewPicker}
 		<div class="flex shrink-0 items-start px-3 pt-4" style="width: {OPTIONS_PANEL_WIDTH_PX}px">
-			<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
-				<RichSelect
-					label=""
-					toolbar
-					selectedValue={selectedView}
-					displayComponent={SimpleOptionDisplay}
-					onSelect={onViewChange}
-					options={viewOptions}
-					disabled={viewDisabled}
-					minWidth="14rem"
-				/>
-			</div>
+			{#if lead}
+				<div class="min-w-0 flex-1">{@render lead()}</div>
+			{:else}
+				{@render viewPicker()}
+			{/if}
 		</div>
 	{/if}
 
 	<!-- Over the canvas, three groups: what is drawn, the canvas controls centered in the space
 	     between, and the topology's actions. Space alone sets them apart. Next to the view picker, it adds no inset of its own, so the gap between
 	     the view picker and the next control is the bar's 12px, like every other gap. -->
-	<div class="flex min-w-0 flex-1 items-start gap-3 pt-4 {showViewPicker ? 'pr-3' : 'px-3'}">
+	<div
+		class="flex min-w-0 flex-1 items-start gap-3 pt-4 {lead || showViewPicker ? 'pr-3' : 'px-3'}"
+	>
+		{#if lead && showViewPicker}
+			<div class="flex w-56 shrink-0">{@render viewPicker()}</div>
+		{/if}
 		{#if pickers}
 			{@render pickers()}
 		{/if}

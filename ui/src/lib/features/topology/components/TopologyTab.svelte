@@ -816,8 +816,8 @@
 				class="pointer-events-none absolute inset-y-0 left-0 z-30 w-2 bg-linear-to-r from-slate-900/8 to-transparent dark:from-black/40"
 				aria-hidden="true"
 			></div>
-			<!-- The top bar, shared with the share viewer: the view over the pane; the discovery progress,
-			     site and snapshot over the canvas; the topology's actions at the right end. -->
+			<!-- The top bar, shared with the share viewer: the site over the pane; the view, the discovery
+			     progress and the snapshot over the canvas; the topology's actions at the right end. -->
 			<TopologyBar
 				viewIds={sitesData.length > 0 ? viewIds : []}
 				selectedView={$activeView}
@@ -825,8 +825,20 @@
 				bind:viewSwitcherEl
 				bind:controlsSlot={canvasControlsSlot}
 				actions={currentTopology ? topologyActions : undefined}
+				lead={sitesData.length > 0 ? sitePicker : undefined}
 				pickers={sitesData.length > 0 ? topologyPickers : undefined}
 			/>
+
+			{#snippet sitePicker()}
+				<RichSelect
+					label=""
+					toolbar
+					selectedValue={$selectedSiteId ?? ''}
+					displayComponent={SiteDisplay}
+					onSelect={handleSiteChange}
+					options={sitesData}
+				/>
+			{/snippet}
 
 			{#snippet topologyPickers()}
 				{#if currentTopology && !isReadOnly}
@@ -855,16 +867,6 @@
 				{/if}
 
 				{#if sitesData.length > 0}
-					<RichSelect
-						label=""
-						toolbar
-						selectedValue={$selectedSiteId ?? ''}
-						displayComponent={SiteDisplay}
-						onSelect={handleSiteChange}
-						options={sitesData}
-						maxWidth="16rem"
-					/>
-
 					<RichSelect
 						label=""
 						toolbar

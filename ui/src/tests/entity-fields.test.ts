@@ -3,6 +3,7 @@ import {
 	collectionLookup,
 	entityFields,
 	fieldText,
+	matchedField,
 	resolveField,
 	type EntityField,
 	type EntityType
@@ -256,5 +257,26 @@ describe('node entity lookup', () => {
 		for (const type of [...elementTypes, ...containerEntityTypes]) {
 			expect(ENTITY_COLLECTIONS, `no topology collection for ${type}`).toHaveProperty(type);
 		}
+	});
+});
+
+describe('matchedField', () => {
+	const ip = { id: 'ip1', host_id: 'h1', ip_address: '10.40.42.18', name: null };
+	const lookup = collectionLookup({ Host: [{ id: 'h1', name: 'gw-218' }], IPAddress: [ip] });
+
+	it('names the searchable field holding the query, on the entity itself', () => {
+		const found = matchedField('IPAddress', ip, '10.40.42', lookup);
+		expect(found?.field.searchable).toBe(true);
+		expect(found?.text).toBe('10.40.42.18');
+	});
+
+	it('follows a searchable field through its relation', () => {
+		const found = matchedField('Host', { id: 'h1', name: 'gw-218' }, '10.40.42', lookup);
+		expect(found?.field.path.length).toBeGreaterThan(0);
+		expect(found?.text).toBe('10.40.42.18');
+	});
+
+	it('finds nothing when no searchable field holds the query', () => {
+		expect(matchedField('IPAddress', ip, '192.168', lookup)).toBeNull();
 	});
 });

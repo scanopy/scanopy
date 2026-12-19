@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import {
 	hiddenEntityIds,
 	searchMatchNodeIds,
+	searchMatchReasons,
 	tagHiddenNodeIds,
 	updateSearchFilter,
 	updateTagFilter
@@ -236,6 +237,10 @@ describe('search resolves matches through entity ids', () => {
 		const matches = get(searchMatchNodeIds);
 		expect(matches).toContain('n-port-8');
 		expect(matches).not.toContain('n-port');
+		// The results list says why: the address that brought the port in.
+		expect(get(searchMatchReasons).get('n-port-8')).toEqual([
+			{ entityType: 'IPAddress', entityId: 'ip-plc' }
+		]);
 	});
 
 	it('a matched interface selects its port card', () => {
