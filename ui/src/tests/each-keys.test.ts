@@ -54,6 +54,8 @@ const ALLOWED: Record<string, string> = {
 		'a feature, or a parent grouped through a record, once each',
 	'lib/features/billing/ProcurementDocumentsRequest.svelte::doc.name': STATIC,
 	'lib/features/billing/ToggleGroup.svelte::option.value': OPTIONS,
+	'lib/features/daemons/components/OsSelector.svelte::line':
+		"one OS's minimum lines name different architectures or releases",
 	'lib/features/credentials/components/CredentialForm.svelte::card.key':
 		'field groups are grouped by name, plus one identity card',
 	"lib/features/credentials/components/CredentialForm.svelte::group.name ?? '_ungrouped'":
