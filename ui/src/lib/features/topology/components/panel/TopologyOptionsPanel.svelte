@@ -133,7 +133,8 @@
 
 <!-- The options pane, docked at the canvas's left edge and styled as part of the app frame, like the
      sidebar beside it. Its width animates the way the sidebar's does; its content stays drawn until
-     a collapse finishes. ph-sensitive: the inspector shows the selected node's names and addresses. -->
+     a collapse finishes. ph-sensitive: the inspector shows the selected node's names and addresses. The
+     shadow on its left edge, cast from the app sidebar, sets it a step below that sidebar. -->
 <aside
 	class="topology-options ph-sensitive relative z-20 flex min-h-0 shrink-0 flex-col border-(--color-border) bg-(--color-bg-sidebar) transition-all duration-300 {$optionsPanelExpanded
 		? 'border-r'
@@ -143,6 +144,10 @@
 		if (e.target === e.currentTarget && !$optionsPanelExpanded) contentShown = false;
 	}}
 >
+	<div
+		class="pointer-events-none absolute inset-y-0 left-0 z-30 w-2 bg-linear-to-r from-slate-900/8 to-transparent dark:from-black/40"
+		aria-hidden="true"
+	></div>
 	{#if !isTutorial && !$optionsPanelExpanded}
 		<!-- Collapsed, the expand control is a tab off the pane's edge, on the canvas. Expanded, it is
 		     the last button of the tab row. -->
