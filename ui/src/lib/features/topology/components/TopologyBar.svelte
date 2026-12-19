@@ -71,14 +71,11 @@
 		</div>
 	{/snippet}
 
-	<!-- Over the pane, as wide as it: the first picker, the app's site, or a share's view. -->
-	{#if lead || showViewPicker}
+	<!-- A share with no site picker: the view over the pane, as wide as it. The app's site and view
+	     pickers sit side by side at the start of the row below, each as wide as its options. -->
+	{#if !lead && showViewPicker}
 		<div class="flex shrink-0 items-start px-3 pt-4" style="width: {OPTIONS_PANEL_WIDTH_PX}px">
-			{#if lead}
-				<div class="flex min-w-0">{@render lead()}</div>
-			{:else}
-				{@render viewPicker()}
-			{/if}
+			{@render viewPicker()}
 		</div>
 	{/if}
 
@@ -86,10 +83,13 @@
 	     between, and the topology's actions. Space alone sets them apart. Next to the view picker, it adds no inset of its own, so the gap between
 	     the view picker and the next control is the bar's 12px, like every other gap. -->
 	<div
-		class="flex min-w-0 flex-1 items-start gap-3 pt-4 {lead || showViewPicker ? 'pr-3' : 'px-3'}"
+		class="flex min-w-0 flex-1 items-start gap-3 pt-4 {!lead && showViewPicker ? 'pr-3' : 'px-3'}"
 	>
-		{#if lead && showViewPicker}
-			<div class="flex w-56 shrink-0">{@render viewPicker()}</div>
+		{#if lead}
+			<div class="flex shrink-0">{@render lead()}</div>
+			{#if showViewPicker}
+				<div class="flex w-56 shrink-0">{@render viewPicker()}</div>
+			{/if}
 		{/if}
 		{#if pickers}
 			{@render pickers()}
