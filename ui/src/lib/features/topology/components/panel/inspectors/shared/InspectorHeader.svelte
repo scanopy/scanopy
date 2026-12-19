@@ -22,10 +22,10 @@
 </script>
 
 <!-- A title bar: the panel's own controls, smaller than an entity's and set apart from the
-     content by its own surface and rule; the content scrolls off at its lower edge. The close
+     content by a faint rule, on the sheet's own surface; the content scrolls off at its lower edge. The close
      icon sits 7px from the top and from the right. -->
 <div
-	class="flex h-7 shrink-0 items-center justify-end gap-0.5 border-b border-(--color-border) bg-(--color-bg-sidebar) px-[5px]"
+	class="flex h-7 shrink-0 items-center justify-end gap-0.5 border-b border-(--color-border)/40 px-[5px]"
 >
 	{#if onMaximize}
 		<button
