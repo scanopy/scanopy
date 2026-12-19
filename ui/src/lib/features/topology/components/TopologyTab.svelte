@@ -48,7 +48,6 @@
 		showViewSwitcherHint,
 		showDependencyTutorial,
 		hiddenEntityTypesIn,
-		OPTIONS_PANEL_WIDTH_PX,
 		type TopologyView
 	} from '../queries';
 	import {
@@ -72,10 +71,8 @@
 	} from '../interactions';
 	import { clearSelection } from '../selection';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
-	import {
-		SimpleOptionDisplay,
-		type SimpleOption
-	} from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
+	import TopologyBar from './TopologyBar.svelte';
+	import { type SimpleOption } from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
 	import { telemetryId, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
@@ -826,42 +823,17 @@
 				class="pointer-events-none absolute inset-y-0 left-0 z-30 w-2 bg-linear-to-r from-slate-900/8 to-transparent dark:from-black/40"
 				aria-hidden="true"
 			></div>
-			<!-- Top bar, on the sidebar's rhythm: its 38px controls sit centered, level with the sidebar's
-			     logo row (16px down), and it ends where the sidebar's search begins (16px below the logo
-			     row), so the pane's tabs below line up with the search box. It is cut in two on the pane's
-			     columns, both halves starting at the pane's 12px content inset. Over the pane, as wide as
-			     it with its rule continuing the pane's right border: the view, which the pane's filters,
-			     layout and display apply to. Over the canvas: what is drawn (site and snapshot), the
-			     canvas controls, then the topology's actions at the right end. The bar is one row: one rule
-			     under it, none between its halves, so the view picker reads as part of the bar rather than the
-			     pane's heading. -->
-			<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
-				{#if sitesData.length > 0}
-					<div
-						class="flex shrink-0 items-start px-3 pt-4"
-						style="width: {OPTIONS_PANEL_WIDTH_PX}px"
-					>
-						<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
-							<RichSelect
-								label=""
-								toolbar
-								selectedValue={$activeView}
-								displayComponent={SimpleOptionDisplay}
-								onSelect={handleViewChange}
-								options={viewOptions}
-								minWidth="14rem"
-							/>
-						</div>
-					</div>
-				{/if}
-
-				<!-- Over the canvas. Next to the view picker, it adds no inset of its own, so the gap between
-				     the view and site pickers is the bar's 12px, like every other gap. -->
-				<div
-					class="flex min-w-0 flex-1 items-start gap-3 pt-4 {sitesData.length > 0
-						? 'pr-3'
-						: 'px-3'}"
-				>
+			<!-- The top bar, shared with the share viewer: the view over the pane; the discovery progress,
+			     site and snapshot over the canvas; the topology's actions at the right end. -->
+			<TopologyBar
+				viewOptions={sitesData.length > 0 ? viewOptions : []}
+				selectedView={$activeView}
+				onViewChange={handleViewChange}
+				bind:viewSwitcherEl
+				bind:controlsSlot={canvasControlsSlot}
+				actions={currentTopology ? topologyActions : undefined}
+			>
+				{#snippet pickers()}
 					{#if currentTopology && !isReadOnly}
 						{#if activeSession}
 							{@const estimate = activeSession.estimated_remaining_secs}
@@ -924,47 +896,41 @@
 
 						<div class="card-divider-v h-[38px]"></div>
 					{/if}
-					<!-- The canvas controls: expand and collapse, shortcuts, fit -->
-					<div bind:this={canvasControlsSlot} class="flex shrink-0"></div>
+				{/snippet}
+			</TopologyBar>
 
-					{#if currentTopology}
-						<div class="ml-auto flex shrink-0 items-start gap-3">
-							<!-- Sets the topology's actions apart from the canvas controls before them. -->
-							<div class="card-divider-v h-[38px]"></div>
-							<ExportButton onclick={() => openModal('topology-export')} />
-							<!-- A share always renders the LIVE view (the backend builds the share
+			{#snippet topologyActions()}
+				<ExportButton onclick={() => openModal('topology-export')} />
+				<!-- A share always renders the LIVE view (the backend builds the share
 						     graph from live entities + options), so the button stays available
 						     while viewing a snapshot; the share modal shows an inline notice
 						     clarifying that a share captures the live view, not the snapshot. -->
-							{#if can('Share', 'Write', currentTopologyRow?.site_id)}
-								<button
-									class="btn-secondary toolbar-control"
-									onclick={() => openModal('topology-share')}
-									title={common_share()}
-								>
-									<Share2 class="h-5 w-5" />
-								</button>
-							{/if}
-							{#if !isReadOnly && $selectedSnapshotId == null}
-								<button
-									class="btn-secondary toolbar-control"
-									onclick={handleTakeSnapshot}
-									disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
-									aria-label={topology_takeSnapshot()}
-									data-tooltip={topology_takeSnapshot()}
-									use:tooltip
-								>
-									<Camera class="h-5 w-5" />
-									{#if !snapshotsEnabled}
-										<!-- The button names the action; the badge only marks it as an upgrade. -->
-										<Tag {...upgradeTagProps()} title={null} />
-									{/if}
-								</button>
-							{/if}
-						</div>
-					{/if}
-				</div>
-			</div>
+				{#if can('Share', 'Write', currentTopologyRow?.site_id)}
+					<button
+						class="btn-secondary toolbar-control"
+						onclick={() => openModal('topology-share')}
+						title={common_share()}
+					>
+						<Share2 class="h-5 w-5" />
+					</button>
+				{/if}
+				{#if !isReadOnly && $selectedSnapshotId == null}
+					<button
+						class="btn-secondary toolbar-control"
+						onclick={handleTakeSnapshot}
+						disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
+						aria-label={topology_takeSnapshot()}
+						data-tooltip={topology_takeSnapshot()}
+						use:tooltip
+					>
+						<Camera class="h-5 w-5" />
+						{#if !snapshotsEnabled}
+							<!-- The button names the action; the badge only marks it as an upgrade. -->
+							<Tag {...upgradeTagProps()} title={null} />
+						{/if}
+					</button>
+				{/if}
+			{/snippet}
 
 			{#if $showViewSwitcherHint && viewSwitcherEl}
 				<ViewSwitcherHint anchor={viewSwitcherEl} />

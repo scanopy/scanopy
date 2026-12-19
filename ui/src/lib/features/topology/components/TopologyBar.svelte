@@ -1,0 +1,75 @@
+<!--
+	The topology's top bar, the same in the app and the share viewer. On the sidebar's rhythm: its
+	38px controls sit 16px down, level with the sidebar's logo row, and it ends where the sidebar's
+	search begins, so the pane's tabs below line up with the search box. Over the pane, as wide as it:
+	the view, which the pane applies to. Over the canvas: what is drawn (`pickers`: the app's site and
+	snapshot, a share's name), the canvas controls (the viewer moves them into `controlsSlot`), then
+	the topology's actions (`actions`) at the right end, after a divider. One rule runs under the
+	whole bar and none between its halves, so the view picker reads as part of the bar.
+-->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
+	import {
+		SimpleOptionDisplay,
+		type SimpleOption
+	} from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
+	import { OPTIONS_PANEL_WIDTH_PX } from '../queries';
+
+	let {
+		viewOptions,
+		selectedView,
+		onViewChange,
+		viewDisabled = false,
+		viewSwitcherEl = $bindable(null),
+		controlsSlot = $bindable(null),
+		pickers,
+		actions
+	}: {
+		/** The views to pick from: the app's, or a share's enabled ones. None hides the picker. */
+		viewOptions: SimpleOption[];
+		selectedView: string;
+		onViewChange: (view: string) => void;
+		viewDisabled?: boolean;
+		viewSwitcherEl?: HTMLElement | null;
+		controlsSlot?: HTMLElement | null;
+		pickers?: Snippet;
+		actions?: Snippet;
+	} = $props();
+
+	let showViewPicker = $derived(viewOptions.length > 0);
+</script>
+
+<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
+	{#if showViewPicker}
+		<div class="flex shrink-0 items-start px-3 pt-4" style="width: {OPTIONS_PANEL_WIDTH_PX}px">
+			<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
+				<RichSelect
+					label=""
+					toolbar
+					selectedValue={selectedView}
+					displayComponent={SimpleOptionDisplay}
+					onSelect={onViewChange}
+					options={viewOptions}
+					disabled={viewDisabled}
+					minWidth="14rem"
+				/>
+			</div>
+		</div>
+	{/if}
+
+	<!-- Over the canvas. Next to the view picker, it adds no inset of its own, so the gap between
+	     the view picker and the next control is the bar's 12px, like every other gap. -->
+	<div class="flex min-w-0 flex-1 items-start gap-3 pt-4 {showViewPicker ? 'pr-3' : 'px-3'}">
+		{@render pickers?.()}
+		<!-- The canvas controls: expand and collapse, shortcuts, fit -->
+		<div bind:this={controlsSlot} class="flex shrink-0"></div>
+		{#if actions}
+			<div class="ml-auto flex shrink-0 items-start gap-3">
+				<!-- Sets the topology's actions apart from the canvas controls before them. -->
+				<div class="card-divider-v h-[38px]"></div>
+				{@render actions()}
+			</div>
+		{/if}
+	</div>
+</div>

@@ -1,9 +1,6 @@
 <script lang="ts">
 	import {
 		optionsPanelExpanded,
-		selectedNode,
-		selectedEdge,
-		selectedNodes,
 		previewEdges,
 		topologyOptions,
 		editingDependencyId,
@@ -13,17 +10,18 @@
 	} from '../../queries';
 	import type { RenderableTopology } from '../../types/base';
 	import { get } from 'svelte/store';
+	import { untrack } from 'svelte';
 	import { ChevronLeft, ChevronRight, Filter, Eye, Map as MapIcon, Search } from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
-	import { clearSelection } from '../../selection';
+	import { clearSelection, useSelectionStores } from '../../selection';
 	import InspectorSection from './inspectors/shared/InspectorSection.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import TopologySearch from '../visualization/TopologySearch.svelte';
-	import OpenInInspectorButton from './inspectors/shared/OpenInInspectorButton.svelte';
+	import InspectorHeader from './inspectors/shared/InspectorHeader.svelte';
 	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
 	import { searchOpen, isExporting, openSearch, SEARCH_PANE_FADE } from '../../interactions';
 	import { scrollFade } from '#lib/shared/utils/scrollFade.ts';
@@ -38,9 +36,8 @@
 	} from '#lib/paraglide/messages.js';
 
 	type OptionsTab = 'search' | 'filter' | 'visual';
-	let activeTab = $state<OptionsTab>('filter');
 
-	const tabs: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
+	const ALL_TABS: { id: OptionsTab; label: string; icon: typeof Filter }[] = [
 		{ id: 'filter', label: common_filters(), icon: Filter },
 		{ id: 'search', label: common_search(), icon: Search },
 		{ id: 'visual', label: common_display(), icon: Eye }
@@ -52,7 +49,9 @@
 		isReadOnly = false,
 		onClearSelection,
 		onGroupCreated,
-		onDependencyTypeChange
+		onDependencyTypeChange,
+		shownTabs = ['filter', 'search', 'visual'],
+		showMinimap = true
 	}: {
 		topology: RenderableTopology | undefined;
 		tutorialTopology?: RenderableTopology;
@@ -60,7 +59,16 @@
 		onClearSelection?: () => void;
 		onGroupCreated?: (groupId: string) => void;
 		onDependencyTypeChange?: (type: string) => void;
+		/** The tabs to offer: all three in the app, Search alone in a share viewer, which has no options. */
+		shownTabs?: OptionsTab[];
+		/** A share can turn its minimap off. */
+		showMinimap?: boolean;
 	} = $props();
+
+	const selectionStores = useSelectionStores();
+	const { selectedNode, selectedEdge, selectedNodes } = selectionStores;
+	let tabs = $derived(ALL_TABS.filter((tab) => shownTabs.includes(tab.id)));
+	let activeTab = $state<OptionsTab>(untrack(() => shownTabs[0]));
 
 	let isTutorial = $derived(!!tutorialTopology);
 	let effectiveTopology = $derived(tutorialTopology ?? topology);
@@ -104,11 +112,12 @@
 	 */
 	function selectTab(id: OptionsTab) {
 		if (id === 'search') {
-			if (!showingOptions && !$searchOpen) (onClearSelection ?? clearSelection)();
+			if (!showingOptions && !$searchOpen)
+				(onClearSelection ?? (() => clearSelection(selectionStores)))();
 			openSearch();
 			return;
 		}
-		if (!showingOptions) (onClearSelection ?? clearSelection)();
+		if (!showingOptions) (onClearSelection ?? (() => clearSelection(selectionStores)))();
 		activeTab = id;
 	}
 
@@ -125,6 +134,20 @@
 		activeTab === 'search' && !isTutorial && (showingOptions || $searchOpen)
 	);
 	let pickUnderSearch = $derived(showingSearch && !showingOptions);
+
+	// The inspector is one view at two sizes: partial under a search, for the result it picked, and full
+	// on its own, for any other selection. Either size heads it with its close button.
+	let inspectorShown = $derived(!isTutorial && (!showingOptions || !!$editingDependencyId));
+
+	/** Close the inspector: under a search, back to the full list; on its own, back to the tab. */
+	function closeInspector() {
+		if (pickUnderSearch) {
+			selectedNode.set(null);
+			selectedEdge.set(null);
+			return;
+		}
+		(onClearSelection ?? (() => clearSelection(selectionStores)))();
+	}
 
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
 	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
@@ -205,21 +228,26 @@
 					</div>
 				{/if}
 
-				<!-- Content area. Under a search, a rule and the canvas color (as under the minimap) set the
-				     picked result's inspector apart from the list, at part of the pane's height, headed by
-				     the button that opens it on its own. Its scroller fades at an edge with more past it. -->
+				<!-- Content area: the tab's options, or the inspector. The inspector takes the canvas color
+				     (as under the minimap) and its header at either size; under a search, a rule sets it
+				     apart from the list, at part of the pane's height. Its scroller fades at an edge with
+				     more past it. -->
 				<div
 					class="min-h-0 flex-col {pickUnderSearch
 						? 'mt-3 flex h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
-						: showingSearch
-							? 'hidden'
-							: 'flex flex-1'}"
+						: inspectorShown
+							? 'flex flex-1 bg-(--color-topology-bg)'
+							: showingSearch
+								? 'hidden'
+								: 'flex flex-1'}"
 				>
-					{#if pickUnderSearch}
-						<div class="shrink-0 px-3 pt-3"><OpenInInspectorButton /></div>
+					{#if inspectorShown}
+						<div class="shrink-0 px-3 pt-3">
+							<InspectorHeader partial={pickUnderSearch} onClose={closeInspector} />
+						</div>
 					{/if}
 					<div
-						class="min-h-0 flex-1 overflow-y-auto p-3 {pickUnderSearch ? 'pt-0' : ''}"
+						class="min-h-0 flex-1 overflow-y-auto p-3 {inspectorShown ? 'pt-0' : ''}"
 						use:scrollFade={SEARCH_PANE_FADE}
 					>
 						{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
@@ -267,7 +295,7 @@
 					</div>
 				</div>
 
-				{#if !isTutorial && !$isExporting}
+				{#if showMinimap && !isTutorial && !$isExporting}
 					<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
 			     the same option as the Display tab's minimap toggle. The heading keeps the pane's color;
 			     below it, the section is the canvas's color edge to edge, the same as the minimap. The heading's
