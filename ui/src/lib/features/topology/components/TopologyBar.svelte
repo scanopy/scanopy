@@ -3,8 +3,9 @@
 	38px controls sit 16px down, level with the sidebar's logo row, and it ends where the sidebar's
 	search begins, so the pane's tabs below line up with the search box. Over the pane, as wide as it:
 	the view, which the pane applies to. Over the canvas: what is drawn (`pickers`: the app's site and
-	snapshot, a share's name), the canvas controls (the viewer moves them into `controlsSlot`), then
-	the topology's actions (`actions`) at the right end, after a divider. One rule runs under the
+	snapshot), the canvas controls centered in the space left (the viewer moves them into
+	`controlsSlot`), then the topology's actions (`actions`: a share's name heads its own) at the
+	right end. One rule runs under the
 	whole bar and none between its halves, so the view picker reads as part of the bar.
 -->
 <script lang="ts">
@@ -69,18 +70,22 @@
 		</div>
 	{/if}
 
-	<!-- Over the canvas. Next to the view picker, it adds no inset of its own, so the gap between
+	<!-- Over the canvas, three groups: what is drawn, the canvas controls centered in the space
+	     between, and the topology's actions. A divider marks each edge of the controls' space that
+	     has a group past it. Next to the view picker, it adds no inset of its own, so the gap between
 	     the view picker and the next control is the bar's 12px, like every other gap. -->
 	<div class="flex min-w-0 flex-1 items-start gap-3 pt-4 {showViewPicker ? 'pr-3' : 'px-3'}">
-		{@render pickers?.()}
+		{#if pickers}
+			{@render pickers()}
+			<div class="card-divider-v h-[38px] shrink-0"></div>
+		{/if}
 		<!-- The canvas controls: expand and collapse, shortcuts, fit -->
-		<div bind:this={controlsSlot} class="flex shrink-0"></div>
+		<div class="flex min-w-0 flex-1 justify-center">
+			<div bind:this={controlsSlot} class="flex shrink-0"></div>
+		</div>
 		{#if actions}
-			<div class="ml-auto flex shrink-0 items-start gap-3">
-				<!-- Sets the topology's actions apart from the canvas controls before them. -->
-				<div class="card-divider-v h-[38px]"></div>
-				{@render actions()}
-			</div>
+			<div class="card-divider-v h-[38px] shrink-0"></div>
+			{@render actions()}
 		{/if}
 	</div>
 </div>

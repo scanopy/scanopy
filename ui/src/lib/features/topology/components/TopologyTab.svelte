@@ -825,72 +825,71 @@
 				bind:viewSwitcherEl
 				bind:controlsSlot={canvasControlsSlot}
 				actions={currentTopology ? topologyActions : undefined}
-			>
-				{#snippet pickers()}
-					{#if currentTopology && !isReadOnly}
-						{#if activeSession}
-							{@const estimate = activeSession.estimated_remaining_secs}
-							<div
-								class="flex h-[38px] cursor-default flex-col items-center justify-center {discoveryColor.icon}"
-								data-tooltip={!hasCompletedFirstDiscovery && hasEmail
-									? common_firstDiscoveryEmailHint()
-									: ''}
-								use:tooltip
-							>
-								<div class="flex items-center">
-									<Radar class="mr-2 h-4 w-4 animate-pulse [animation-duration:5s]" />
-									{#if activeSession.progress > 0}
-										<span class="text-xs">{activeSession.progress}%</span>
-									{/if}
-								</div>
-								{#if estimate != null}
-									<span class="text-[10px]">~{Math.round(estimate / 60)} min left</span>
-								{:else}
-									<span class="text-[10px]">Estimating...</span>
+				pickers={sitesData.length > 0 ? topologyPickers : undefined}
+			/>
+
+			{#snippet topologyPickers()}
+				{#if currentTopology && !isReadOnly}
+					{#if activeSession}
+						{@const estimate = activeSession.estimated_remaining_secs}
+						<div
+							class="flex h-[38px] cursor-default flex-col items-center justify-center {discoveryColor.icon}"
+							data-tooltip={!hasCompletedFirstDiscovery && hasEmail
+								? common_firstDiscoveryEmailHint()
+								: ''}
+							use:tooltip
+						>
+							<div class="flex items-center">
+								<Radar class="mr-2 h-4 w-4 animate-pulse [animation-duration:5s]" />
+								{#if activeSession.progress > 0}
+									<span class="text-xs">{activeSession.progress}%</span>
 								{/if}
 							</div>
-							<div class="card-divider-v h-[38px]"></div>
-						{/if}
-					{/if}
-
-					{#if sitesData.length > 0}
-						<RichSelect
-							label=""
-							toolbar
-							selectedValue={$selectedSiteId ?? ''}
-							displayComponent={SiteDisplay}
-							onSelect={handleSiteChange}
-							options={sitesData}
-							maxWidth="16rem"
-						/>
-
-						<RichSelect
-							label=""
-							toolbar
-							selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
-							displayComponent={snapshotDisplayWithLive}
-							onSelect={handleSnapshotChange}
-							options={snapshotOptions}
-							fitToContent
-						/>
-
-						{#if !isReadOnly}
-							{#if $selectedSnapshotId}
-								<button
-									class="btn-danger toolbar-control"
-									onclick={handleDeleteSnapshot}
-									disabled={deleteSnapshotMutation.isPending}
-									title={common_delete()}
-								>
-									<Trash2 class="h-5 w-5" />
-								</button>
+							{#if estimate != null}
+								<span class="text-[10px]">~{Math.round(estimate / 60)} min left</span>
+							{:else}
+								<span class="text-[10px]">Estimating...</span>
 							{/if}
-						{/if}
-
+						</div>
 						<div class="card-divider-v h-[38px]"></div>
 					{/if}
-				{/snippet}
-			</TopologyBar>
+				{/if}
+
+				{#if sitesData.length > 0}
+					<RichSelect
+						label=""
+						toolbar
+						selectedValue={$selectedSiteId ?? ''}
+						displayComponent={SiteDisplay}
+						onSelect={handleSiteChange}
+						options={sitesData}
+						maxWidth="16rem"
+					/>
+
+					<RichSelect
+						label=""
+						toolbar
+						selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
+						displayComponent={snapshotDisplayWithLive}
+						onSelect={handleSnapshotChange}
+						options={snapshotOptions}
+						fitToContent
+					/>
+
+					{#if !isReadOnly}
+						{#if $selectedSnapshotId}
+							<button
+								class="btn-danger toolbar-control"
+								onclick={handleDeleteSnapshot}
+								disabled={deleteSnapshotMutation.isPending}
+								title={common_delete()}
+							>
+								<Trash2 class="h-5 w-5" />
+							</button>
+						{/if}
+					{/if}
+				{/if}
+			{/snippet}
 
 			{#snippet topologyActions()}
 				<ExportButton onclick={() => openModal('topology-export')} />
