@@ -928,9 +928,9 @@
 					<div bind:this={canvasControlsSlot} class="flex shrink-0"></div>
 
 					{#if currentTopology}
-						<div class="ml-auto flex shrink-0 items-center gap-2">
+						<div class="ml-auto flex shrink-0 items-start gap-3">
 							<!-- Sets the topology's actions apart from the canvas controls before them. -->
-							<div class="card-divider-v mr-1 h-[38px]"></div>
+							<div class="card-divider-v h-[38px]"></div>
 							<ExportButton onclick={() => openModal('topology-export')} />
 							<!-- A share always renders the LIVE view (the backend builds the share
 						     graph from live entities + options), so the button stays available

@@ -200,7 +200,7 @@
 				{#if showingSearch}
 					<!-- Mounted while its tab is open, and kept above the inspector a picked result opens, so the
 			     list stays beside it. Leaving the tab ends the search. -->
-					<div class="px-3 pt-3 {pickUnderSearch ? 'min-h-0 flex-1 overflow-y-auto' : 'shrink-0'}">
+					<div class="flex min-h-0 flex-1 flex-col px-3 pt-3 {pickUnderSearch ? '' : 'pb-3'}">
 						<TopologySearch />
 					</div>
 				{/if}
@@ -209,9 +209,11 @@
 				     picked result's inspector apart from the list, at part of the pane's height, headed by
 				     the button that opens it on its own. Its scroller fades at an edge with more past it. -->
 				<div
-					class="flex min-h-0 flex-col {pickUnderSearch
-						? 'mt-3 h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
-						: 'flex-1'}"
+					class="min-h-0 flex-col {pickUnderSearch
+						? 'mt-3 flex h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
+						: showingSearch
+							? 'hidden'
+							: 'flex flex-1'}"
 				>
 					{#if pickUnderSearch}
 						<div class="shrink-0 px-3 pt-3"><OpenInInspectorButton /></div>

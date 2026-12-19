@@ -186,7 +186,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div onkeydown={handleKeydown}>
+<!-- A column that fills its container, so the list takes whatever height it is given. -->
+<div class="flex min-h-0 flex-1 flex-col" onkeydown={handleKeydown}>
 	<form.Field name="query">
 		{#snippet children(field)}
 			<SearchInput
