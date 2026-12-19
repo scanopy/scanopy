@@ -2,9 +2,10 @@ const FADE = '1.5rem';
 
 /**
  * Fades `node`'s top or bottom edge, via mask-image, wherever content continues past it, and
- * clears the fade when it doesn't overflow. Returns whether content continues below.
+ * clears the fade when it doesn't overflow. Returns whether content continues below. `fade` is the
+ * faded band's height.
  */
-export function applyScrollFade(node: HTMLElement): boolean {
+export function applyScrollFade(node: HTMLElement, fade: string = FADE): boolean {
 	const { scrollTop, scrollHeight, clientHeight } = node;
 	if (scrollHeight - clientHeight <= 1) {
 		clearScrollFade(node);
@@ -16,11 +17,11 @@ export function applyScrollFade(node: HTMLElement): boolean {
 
 	let mask: string;
 	if (atTop) {
-		mask = `linear-gradient(to bottom, black calc(100% - ${FADE}), transparent)`;
+		mask = `linear-gradient(to bottom, black calc(100% - ${fade}), transparent)`;
 	} else if (atBottom) {
-		mask = `linear-gradient(to bottom, transparent, black ${FADE})`;
+		mask = `linear-gradient(to bottom, transparent, black ${fade})`;
 	} else {
-		mask = `linear-gradient(to bottom, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`;
+		mask = `linear-gradient(to bottom, transparent, black ${fade}, black calc(100% - ${fade}), transparent)`;
 	}
 
 	node.style.maskImage = mask;
@@ -34,11 +35,12 @@ export function clearScrollFade(node: HTMLElement) {
 }
 
 /**
- * Svelte action: adds top/bottom fade via mask-image when content overflows.
+ * Svelte action: adds top/bottom fade via mask-image when content overflows, `fade` tall (the
+ * modals' 1.5rem by default).
  * Usage: <div use:scrollFade class="max-h-32 overflow-y-auto">
  */
-export function scrollFade(node: HTMLElement) {
-	const update = () => applyScrollFade(node);
+export function scrollFade(node: HTMLElement, fade: string = FADE) {
+	const update = () => applyScrollFade(node, fade);
 
 	requestAnimationFrame(update);
 	node.addEventListener('scroll', update, { passive: true });

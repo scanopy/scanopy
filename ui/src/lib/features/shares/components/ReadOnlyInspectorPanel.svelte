@@ -7,7 +7,8 @@
 	import InspectorEdge from '#lib/features/topology/components/panel/inspectors/InspectorEdge.svelte';
 	import TopologySearch from '#lib/features/topology/components/visualization/TopologySearch.svelte';
 	import OpenInInspectorButton from '#lib/features/topology/components/panel/inspectors/shared/OpenInInspectorButton.svelte';
-	import { searchOpen } from '#lib/features/topology/interactions.ts';
+	import { searchOpen, SEARCH_PANE_FADE } from '#lib/features/topology/interactions.ts';
+	import { scrollFade } from '#lib/shared/utils/scrollFade.ts';
 	import {
 		optionsPanelExpanded,
 		MINIMAP_FITVIEW_BOTTOM_PX
@@ -44,6 +45,8 @@
 	// a result it picked. A selection on the canvas, or the search's open-in-inspector button, ends
 	// the search and leaves the inspector on its own.
 	let showingSearch = $derived(!inspecting || $searchOpen);
+	// Under the search, the picked result's inspector takes part of the height, leaving the list room;
+	// its open-in-inspector button gives it the whole panel.
 </script>
 
 <!-- The share's panel, floating over its canvas: the search, as the app's Search tab draws it, and
@@ -72,21 +75,27 @@
 
 			{#if inspecting}
 				<div
-					class="overflow-y-auto rounded-b-xl p-3 {showingSearch
+					class="flex flex-col rounded-b-xl {showingSearch
 						? 'border-t border-(--color-border) bg-(--color-topology-bg)'
-						: 'pt-0'}"
-					style="max-height: calc(100vh - {showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px);"
+						: ''}"
+					style="max-height: {showingSearch
+						? '45vh'
+						: `calc(100vh - ${showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px)`};"
 				>
-					{#if showingSearch}<OpenInInspectorButton />{/if}
-					{#if $selectedNode}
-						{#key $selectedNode.id}
-							<InspectorNode node={$selectedNode} />
-						{/key}
-					{:else if $selectedEdge}
-						{#key $selectedEdge.id}
-							<InspectorEdge edge={$selectedEdge} />
-						{/key}
+					{#if showingSearch}
+						<div class="shrink-0 px-3 pt-3"><OpenInInspectorButton /></div>
 					{/if}
+					<div class="min-h-0 flex-1 overflow-y-auto p-3 pt-0" use:scrollFade={SEARCH_PANE_FADE}>
+						{#if $selectedNode}
+							{#key $selectedNode.id}
+								<InspectorNode node={$selectedNode} />
+							{/key}
+						{:else if $selectedEdge}
+							{#key $selectedEdge.id}
+								<InspectorEdge edge={$selectedEdge} />
+							{/key}
+						{/if}
+					</div>
 				</div>
 			{/if}
 		{:else}
