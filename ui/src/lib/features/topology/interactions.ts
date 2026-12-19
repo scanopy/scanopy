@@ -152,6 +152,9 @@ export const searchMatchGroups = writable<SearchMatchGroup[]>([]);
 /** The id of the topology search input, in the options pane or the share viewer's floating bar. */
 export const TOPOLOGY_SEARCH_INPUT_ID = 'topology-search';
 
+/** The fade at a scrolling edge in the search's list and the inspector under it: half a modal's. */
+export const SEARCH_PANE_FADE = '0.75rem';
+
 /**
  * Open the topology search and put the cursor in its input. Focusing here, not on the store's
  * change, also covers a search that is already open: the store does not notify an unchanged value.

@@ -855,7 +855,13 @@
 					</div>
 				{/if}
 
-				<div class="flex min-w-0 flex-1 items-start gap-3 px-3 pt-4">
+				<!-- Over the canvas. Next to the view picker, it adds no inset of its own, so the gap between
+				     the view and site pickers is the bar's 12px, like every other gap. -->
+				<div
+					class="flex min-w-0 flex-1 items-start gap-3 pt-4 {sitesData.length > 0
+						? 'pr-3'
+						: 'px-3'}"
+				>
 					{#if currentTopology && !isReadOnly}
 						{#if activeSession}
 							{@const estimate = activeSession.estimated_remaining_secs}
@@ -923,6 +929,8 @@
 
 					{#if currentTopology}
 						<div class="ml-auto flex shrink-0 items-center gap-2">
+							<!-- Sets the topology's actions apart from the canvas controls before them. -->
+							<div class="card-divider-v mr-1 h-[38px]"></div>
 							<ExportButton onclick={() => openModal('topology-export')} />
 							<!-- A share always renders the LIVE view (the backend builds the share
 						     graph from live entities + options), so the button stays available

@@ -1,19 +1,20 @@
 <!--
-	The topology search's matches as a list: the options pane's search and the share viewer's floating
-	search both draw it. Matches sit under a heading for the outermost container they are drawn in,
+	The topology search's matches as a list: the app's Search tab and the share viewer's panel both draw it. Matches sit under a heading for the outermost container they are drawn in,
 	whatever the collapse state, in the order the arrows step through them. A row shows the entity's
-	name and type; the current row can carry actions (the pane's Focus buttons).
+	icon and name; the current row shows the Enter key that opens it.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
+	import { scrollFade } from '#lib/shared/utils/scrollFade.ts';
+	import { SEARCH_PANE_FADE } from '../../interactions';
 	import type { components } from '#lib/api/schema';
-	import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { entityDisplayText } from '#lib/shared/entity-fields/index.ts';
 	import type { RenderableTopology, TopologyNode } from '../../types/base';
 	import type { SearchMatchGroup } from '../../interactions';
 	import { nodeEntity } from '../../resolvers';
 	import { getTopologyIndex } from '../../entity-index';
-	import { formatEntityLabelTitle } from '../../labels';
 
 	type EntityType = components['schemas']['EntityDiscriminants'];
 
@@ -41,7 +42,6 @@
 
 	interface Label {
 		name: string;
-		typeLabel: string;
 		entityType: EntityType | null;
 	}
 
@@ -52,12 +52,7 @@
 			(resolved && entityDisplayText(resolved.entityType, resolved.entity)) ||
 			(node as (TopologyNode & { header?: string | null }) | undefined)?.header ||
 			id;
-		const typeLabel = resolved
-			? formatEntityLabelTitle([resolved.entityType], 1)
-			: node?.node_type === 'Container'
-				? (containerTypes.getName(node.container_type ?? null) ?? '')
-				: '';
-		return { name, typeLabel, entityType: resolved?.entityType ?? null };
+		return { name, entityType: resolved?.entityType ?? null };
 	}
 
 	type Item =
@@ -106,10 +101,14 @@
 	<span class="min-w-0 flex-1 truncate {heading ? 'font-medium text-primary' : ''}">
 		{label.name}
 	</span>
-	<span class="shrink-0 text-xs text-tertiary">{label.typeLabel}</span>
 {/snippet}
 
-<ul bind:this={listEl} class="max-h-72 overflow-y-auto py-1" role="listbox">
+<ul
+	bind:this={listEl}
+	class="max-h-72 overflow-y-auto py-1"
+	role="listbox"
+	use:scrollFade={SEARCH_PANE_FADE}
+>
 	{#each shown as item (item.type + item.id)}
 		{@const active = item.index !== null && item.index === activeIndex}
 		<li
@@ -132,6 +131,10 @@
 					onclick={() => onPick(index)}
 				>
 					{@render labelLine(item.label, item.type === 'heading')}
+					{#if active}
+						<!-- Enter in the search opens the current match. -->
+						<KbdKey key="↵" size="xs" class="shrink-0" />
+					{/if}
 				</button>
 				{#if active && activeActions}
 					{@render activeActions()}
