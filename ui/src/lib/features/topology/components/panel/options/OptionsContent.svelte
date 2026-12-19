@@ -726,7 +726,7 @@
 		{/snippet}
 
 		{#if viewWideFilters.some(filterOffersAChoice)}
-			<div class="filter-section space-y-1.5 border-t border-gray-300 pt-2 dark:border-gray-700">
+			<div class="filter-section space-y-1.5 pt-3">
 				<div class="flex items-center gap-1.5 select-none">
 					<span class="text-xs font-semibold tracking-wide text-secondary uppercase">
 						{viewWideLabel}
@@ -757,7 +757,7 @@
 			{@const hasContent = hasTagBody || metadataFilters.length > 0 || section.togglePresent}
 			{#if hasContent}
 				{@const sectionFilterCount = userFilterCountFor(section.entityType)}
-				<div class="filter-section space-y-1.5 border-t border-gray-300 pt-2 dark:border-gray-700">
+				<div class="filter-section space-y-1.5 pt-3">
 					<EntityFilterHeader
 						entityType={section.entityType}
 						hoverable={section.hoverable}

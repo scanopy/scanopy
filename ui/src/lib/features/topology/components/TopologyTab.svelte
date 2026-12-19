@@ -48,6 +48,7 @@
 		showViewSwitcherHint,
 		showDependencyTutorial,
 		hiddenEntityTypesIn,
+		optionsPanelExpanded,
 		OPTIONS_PANEL_WIDTH_PX,
 		type TopologyView
 	} from '../queries';
@@ -823,11 +824,16 @@
 			     columns, both halves starting at the pane's 12px content inset. Over the pane, as wide as
 			     it with its rule continuing the pane's right border: the view, which the pane's filters,
 			     layout and display apply to. Over the canvas: what is drawn (site and snapshot), the
-			     canvas controls, then the topology's actions at the right end. -->
-			<div class="flex h-[70px] shrink-0 border-b border-(--color-border) bg-(--color-bg-sidebar)">
+			     canvas controls, then the topology's actions at the right end. The rule under the bar runs
+			     only over the canvas: over the pane, the view picker reads as the pane's heading, and the tab
+			     row's rule below it separates them. -->
+			<div class="flex h-[70px] shrink-0 bg-(--color-bg-sidebar)">
 				{#if sitesData.length > 0}
 					<div
-						class="flex shrink-0 items-start border-r border-(--color-border) px-3 pt-4"
+						class="flex shrink-0 items-start border-r border-(--color-border) px-3 pt-4 {topologyAccess &&
+						$optionsPanelExpanded
+							? ''
+							: 'border-b'}"
 						style="width: {OPTIONS_PANEL_WIDTH_PX}px"
 					>
 						<div bind:this={viewSwitcherEl} class="min-w-0 flex-1">
@@ -844,7 +850,9 @@
 					</div>
 				{/if}
 
-				<div class="flex min-w-0 flex-1 items-start gap-3 px-3 pt-4">
+				<div
+					class="flex min-w-0 flex-1 items-start gap-3 border-b border-(--color-border) px-3 pt-4"
+				>
 					{#if currentTopology && !isReadOnly}
 						{#if activeSession}
 							{@const estimate = activeSession.estimated_remaining_secs}
