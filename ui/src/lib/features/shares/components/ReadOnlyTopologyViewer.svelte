@@ -54,8 +54,8 @@
 	// The app's top bar, with what a share offers: its enabled views (a picker only for more than
 	// one), its name, the canvas controls it turns on, and export or, in an embed, the full view.
 	$: viewIds = enabledViews.length > 1 ? enabledViews : [];
-	$: hasActions = showExport || (isEmbed && !!shareId);
-	$: showBar = !!shareName || viewIds.length > 0 || showControls || hasActions;
+	$: hasActions = !!shareName || showExport || (isEmbed && !!shareId);
+	$: showBar = viewIds.length > 0 || showControls || hasActions;
 
 	// The pane, docked as in the app, starts open with its search: localStorage state from the app
 	// doesn't carry into a share or an embed.
@@ -128,20 +128,17 @@
 				viewDisabled={viewLoading}
 				bind:controlsSlot
 				actions={hasActions ? shareActions : undefined}
-			>
-				{#snippet pickers()}
-					{#if shareName}
-						<div class="flex h-[38px] min-w-0 items-center gap-2">
-							<Share2 class="h-4 w-4 shrink-0 text-info" />
-							<h1 class="truncate text-sm font-medium text-primary">{shareName}</h1>
-						</div>
-						<div class="card-divider-v h-[38px]"></div>
-					{/if}
-				{/snippet}
-			</TopologyBar>
+			/>
 		{/if}
 
 		{#snippet shareActions()}
+			<!-- The share's name heads its actions, as what they act on. -->
+			{#if shareName}
+				<div class="flex h-[38px] min-w-0 items-center gap-2">
+					<Share2 class="h-4 w-4 shrink-0 text-info" />
+					<h1 class="truncate text-sm font-medium text-primary">{shareName}</h1>
+				</div>
+			{/if}
 			{#if showExport}
 				<ExportButton onclick={() => (isExportModalOpen = true)} />
 			{/if}
