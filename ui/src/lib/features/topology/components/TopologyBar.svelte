@@ -75,7 +75,7 @@
 	{#if lead || showViewPicker}
 		<div class="flex shrink-0 items-start px-3 pt-4" style="width: {OPTIONS_PANEL_WIDTH_PX}px">
 			{#if lead}
-				<div class="min-w-0">{@render lead()}</div>
+				<div class="flex min-w-0">{@render lead()}</div>
 			{:else}
 				{@render viewPicker()}
 			{/if}
