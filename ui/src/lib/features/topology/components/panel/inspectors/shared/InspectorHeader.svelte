@@ -21,7 +21,7 @@
 	}: { onMaximize?: () => void; onMinimize?: () => void; onClose: () => void } = $props();
 </script>
 
-<div class="-mt-1 mb-1 flex justify-end gap-0.5">
+<div class="mb-1 flex justify-end gap-0.5">
 	{#if onMaximize}
 		<button
 			class="btn-icon p-0.5"
