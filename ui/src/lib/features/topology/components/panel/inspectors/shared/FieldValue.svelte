@@ -12,13 +12,13 @@
 	import { neighborEvidenceTag } from '#lib/shared/utils/freshness.ts';
 	import { formatBitsPerSecond, formatRelativeTime } from '#lib/shared/utils/formatting.ts';
 	import type { TierField } from '../sections/tier-field';
-	import FocusHostButton from './FocusHostButton.svelte';
+	import FocusEntityButton from './FocusEntityButton.svelte';
 	import type { DetailRow } from './detail-rows';
 
 	/**
 	 * One registry field's value in an inspector row, drawn by its format. A few fields the map
-	 * gives more to draw by their id: a host's tier as its chip, the hosts above it as buttons
-	 * that go to them, a link's speeds as one note, and its neighbor report's age.
+	 * gives more to draw by their id: a host's tier as its chip, a link's speeds as one note, and
+	 * its neighbor report's age. Every related entity carries a button that goes to it on the map.
 	 */
 	let {
 		row,
@@ -57,13 +57,6 @@
 
 {#if tier && id === 'network_tier_tag_id'}
 	<Tag {...tier.chip} />
-{:else if (id === 'upstream_host_id' || id === 'root_bridge_host_id') && row.type === 'entities'}
-	<span class="inline-flex flex-wrap items-center justify-end gap-1">
-		<!-- stripe-exempt: values inside one row -->
-		{#each row.items as item (item.id)}
-			<FocusHostButton hostId={item.id} name={item.label} {topology} />
-		{/each}
-	</span>
 {:else if speeds.length > 0}
 	<span class="text-sm text-primary">
 		{speeds.length === 2 && speeds[0] !== speeds[1]
@@ -83,11 +76,15 @@
 			{@const target = fieldEntityType(row.field)!}
 			<!-- stripe-exempt: values inside one row -->
 			{#each row.items as item (item.id)}
-				<EntityTag
-					entityRef={entityRef(target, item.id, item.data)}
-					label={item.label}
-					color={entities.getColorHelper(target).color}
-				/>
+				<!-- The tag opens the entity; the crosshair, where the view draws it, goes to it. -->
+				<span class="inline-flex items-center">
+					<EntityTag
+						entityRef={entityRef(target, item.id, item.data)}
+						label={item.label}
+						color={entities.getColorHelper(target).color}
+					/>
+					<FocusEntityButton entityType={target} entityId={item.id} name={item.label} {topology} />
+				</span>
 			{/each}
 		{:else if row.type === 'tags'}
 			<!-- stripe-exempt: values inside one row -->

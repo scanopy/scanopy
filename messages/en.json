@@ -4215,7 +4215,7 @@
 	"topology_exportVsdxDesc": "Editable shapes and connectors for Microsoft Visio",
 	"topology_filtersApplyToView": "Filters apply to {viewName} view",
 	"topology_flowNotFound": "Flow element not found",
-	"topology_focusHost": "Go to {host}",
+	"topology_goTo": "Go to {name}",
 	"topology_focusNode": "Focus node",
 	"topology_focusSelection": "Focus selection",
 	"topology_groupRuleTitlePlaceholder": "Optional title",

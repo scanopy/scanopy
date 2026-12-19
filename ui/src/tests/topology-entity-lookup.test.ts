@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import {
+	entityFocusNodeIds,
 	hiddenEntityIds,
 	searchMatchNodeIds,
 	searchMatchReasons,
@@ -311,5 +312,17 @@ describe('hiding a Network Tier tag', () => {
 	it('matches only tags a host holds in a view not laid out by tier', () => {
 		updateTagFilter(tiered(), hideAccess, 'Workloads', undefined, [], site);
 		expect(get(tagHiddenNodeIds).has('c-pve')).toBe(false);
+	});
+});
+
+describe('going to a related entity from the inspector', () => {
+	it('lands on the port card for an interface, and on the host box for a host', () => {
+		const topo = buildTopology();
+		expect(entityFocusNodeIds(topo, 'L2Physical', 'Interface', 'if-2')).toEqual(['n-port-8']);
+		expect(entityFocusNodeIds(topo, 'Workloads', 'Host', 'pve')).toEqual(['c-pve']);
+	});
+
+	it('has nowhere to go for an entity the view does not draw', () => {
+		expect(entityFocusNodeIds(buildTopology(), 'L2Physical', 'Host', 'missing')).toEqual([]);
 	});
 });

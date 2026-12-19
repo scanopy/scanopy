@@ -1209,6 +1209,34 @@ interface EntityResolution {
 	containerNodeIds: string[];
 }
 
+const entityNodeIndexCache = new WeakMap<TopologyNode[], EntityNodeIndex>();
+
+/**
+ * The nodes standing for `entityId` in `view`, by the rules the search resolves matches by: the
+ * container drawn for it (a host's box in L2, a subnet's in L3) when there is one, else its cards.
+ * Empty when the view draws it nowhere.
+ */
+export function entityFocusNodeIds(
+	topology: RenderableTopology,
+	view: string | undefined,
+	entityType: string,
+	entityId: string
+): string[] {
+	let index = entityNodeIndexCache.get(topology.nodes);
+	if (!index) {
+		index = buildEntityNodeIndex(topology.nodes);
+		entityNodeIndexCache.set(topology.nodes, index);
+	}
+	const { elementNodeIds, containerNodeIds } = resolveEntityToNodes(
+		entityType,
+		entityId,
+		getViewElementConfig(view),
+		index,
+		topology
+	);
+	return [...new Set(containerNodeIds.length ? containerNodeIds : elementNodeIds)];
+}
+
 /**
  * Resolve an entity to topology node IDs based on the current view's element config.
  * Returns element and container node IDs separately so callers can decide behavior
