@@ -3,7 +3,8 @@
 	matches. The app's options pane draws it in its Search tab; the share viewer at the top of its panel.
 -->
 <script lang="ts">
-	import { ChevronUp, ChevronDown } from '@lucide/svelte';
+	import { ChevronUp, ChevronDown, Maximize2 } from '@lucide/svelte';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { createForm } from '@tanstack/svelte-form';
 	import SearchInput from '#lib/shared/components/forms/input/SearchInput.svelte';
 	import { views } from '#lib/shared/stores/metadata.ts';
@@ -38,11 +39,13 @@
 		topology_searchNoMatches,
 		topology_searchMatchCount,
 		common_next,
+		topology_openInInspector,
 		common_previous
 	} from '#lib/paraglide/messages.js';
 
 	const { fitBounds, getNode, getInternalNode } = useSvelteFlow();
 	const selectionStores = useSelectionStores();
+	const pickedNode = selectionStores.selectedNode;
 
 	const findShortcut = shortcutLabel('F');
 
@@ -245,6 +248,21 @@
 				{topology}
 				onPick={pickMatch}
 			/>
+		{/if}
+		{#if $pickedNode}
+			<!-- The picked result's inspector sits under the list; this ends the search and leaves the
+			     inspector on its own, as a selection on the canvas shows it. -->
+			<div class="flex justify-end pt-1.5">
+				<button
+					class="btn-icon p-0.5"
+					onclick={handleClear}
+					aria-label={topology_openInInspector()}
+					data-tooltip={topology_openInInspector()}
+					use:tooltip
+				>
+					<Maximize2 class="h-4 w-4" />
+				</button>
+			</div>
 		{/if}
 	{/if}
 </div>

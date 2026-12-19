@@ -93,7 +93,7 @@ export const focusedNodeIds = writable<Set<string>>(new Set());
 const FOCUS_RING_MS = 4000;
 /** The ring's color, and the glow it pulses with when it appears: blue-500, the selection's hue. */
 export const FOCUS_RING_COLOR = 'rgb(59, 130, 246)';
-/** A focused node's style: the ring, and the color `animate-pulse-highlight` glows in. */
+/** A focused node's style: the ring, and the color `animate-focus-flash` glows in. */
 export const FOCUS_RING_STYLE = `box-shadow: 0 0 0 3px ${FOCUS_RING_COLOR}; --pulse-color: ${FOCUS_RING_COLOR};`;
 let focusRingTimer: ReturnType<typeof setTimeout> | undefined;
 

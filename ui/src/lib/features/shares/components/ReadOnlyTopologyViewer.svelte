@@ -106,6 +106,7 @@
 
 	// Keyboard shortcuts — same shared handler, no edit-only callbacks
 	const handleKeydown = createTopologyKeydownHandler({
+		canSearch: () => showInspectPanel,
 		getBaseViewer: () => baseViewer,
 		getShortcutsHelpOpen: () => shortcutsHelpOpen,
 		setShortcutsHelpOpen: (open) => (shortcutsHelpOpen = open),
@@ -149,8 +150,9 @@
 			</header>
 		{/if}
 		<div class="relative min-h-0 flex-1">
-			<!-- Drawn with or without the inspect setting: it also holds the search. -->
-			<ReadOnlyInspectorPanel {showMinimap} showInspector={showInspectPanel} />
+			{#if showInspectPanel}
+				<ReadOnlyInspectorPanel {showMinimap} />
+			{/if}
 
 			<div class="bottom-bar">
 				{#if showMinimap}
@@ -204,7 +206,7 @@
 				{showMinimap}
 				sidebarCollapsed={true}
 				onOpenShortcuts={() => (shortcutsHelpOpen = true)}
-				onOpenSearch={openSearch}
+				onOpenSearch={showInspectPanel ? openSearch : null}
 			/>
 			<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} readonly={true} />
 		</div>

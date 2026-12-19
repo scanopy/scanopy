@@ -446,7 +446,7 @@
 			<div
 				class="rounded-xl text-center text-sm font-semibold shadow-lg transition-all duration-200"
 				class:lod-box={simplified}
-				class:animate-pulse-highlight={isFocused}
+				class:animate-focus-flash={isFocused}
 				style="background: var(--color-topology-node-bg); width: 100%; height: 100%; position: relative; overflow: hidden; transition: box-shadow 0.15s ease-in-out; border-top: 2px solid {colorHelper.rgb}; {isFocused &&
 				!tagHoverRingStyle
 					? FOCUS_RING_STYLE
