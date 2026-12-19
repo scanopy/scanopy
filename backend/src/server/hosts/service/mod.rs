@@ -241,6 +241,7 @@ mod virtualization_tree;
 pub(crate) use same_device::{
     SameDevice, hosts_proven_same_device, inferred_hosts_sharing_chassis_id,
 };
+pub(crate) use tiers::TierMatches;
 
 /// Statistics from LLDP link resolution.
 ///

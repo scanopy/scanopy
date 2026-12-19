@@ -5,7 +5,7 @@ use crate::server::{
     hosts::{
         handlers::{HostFilterQuery, HostOrderField},
         r#impl::{api::HostResponse, base::Host},
-        service::HostService,
+        service::{HostService, TierMatches},
     },
     shared::{
         handlers::{
@@ -42,7 +42,23 @@ impl CrudHandlers for Host {
         query: &HostFilterQuery,
         scope: &ListScope,
     ) -> ApiResult<StorableFilter<Host>> {
-        let filter = query.narrow(&scope.site_ids, scope.organization_id)?;
+        // An as-of read shows no tiers (`place_in_tiers`), so none match.
+        let tiers = match query.at {
+            Some(_) => TierMatches::default(),
+            None => {
+                state
+                    .services
+                    .host_service
+                    .tier_matches(
+                        &scope.organization_id,
+                        &scope.site_ids,
+                        query.search.as_deref().unwrap_or_default(),
+                        query.network_tier_tag_ids.as_deref().unwrap_or_default(),
+                    )
+                    .await?
+            }
+        };
+        let filter = query.narrow(&scope.site_ids, scope.organization_id, &tiers)?;
 
         // Staleness is per-site, so resolve each accessible site's cutoff and
         // let the filter compare every row against its own.
