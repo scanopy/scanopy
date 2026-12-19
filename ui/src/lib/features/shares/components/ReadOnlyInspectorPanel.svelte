@@ -6,7 +6,8 @@
 	import InspectorNode from '#lib/features/topology/components/panel/inspectors/InspectorNode.svelte';
 	import InspectorEdge from '#lib/features/topology/components/panel/inspectors/InspectorEdge.svelte';
 	import TopologySearch from '#lib/features/topology/components/visualization/TopologySearch.svelte';
-	import OpenInInspectorButton from '#lib/features/topology/components/panel/inspectors/shared/OpenInInspectorButton.svelte';
+	import InspectorHeader from '#lib/features/topology/components/panel/inspectors/shared/InspectorHeader.svelte';
+	import { clearSelection, useSelectionStores } from '#lib/features/topology/selection.ts';
 	import { searchOpen, SEARCH_PANE_FADE } from '#lib/features/topology/interactions.ts';
 	import { scrollFade } from '#lib/shared/utils/scrollFade.ts';
 	import {
@@ -45,8 +46,19 @@
 	// a result it picked. A selection on the canvas, or the search's open-in-inspector button, ends
 	// the search and leaves the inspector on its own.
 	let showingSearch = $derived(!inspecting || $searchOpen);
-	// Under the search, the picked result's inspector takes part of the height, leaving the list room;
-	// its open-in-inspector button gives it the whole panel.
+	// The inspector is one view at two sizes, as in the app: under the search, at part of the height,
+	// for the result it picked; on its own for any other selection.
+	const selectionStores = useSelectionStores();
+
+	/** Close the inspector: under the search, back to the full list; on its own, end the selection. */
+	function closeInspector() {
+		if ($searchOpen) {
+			selectedNode.set(null);
+			selectedEdge.set(null);
+			return;
+		}
+		clearSelection(selectionStores);
+	}
 </script>
 
 <!-- The share's panel, floating over its canvas: the search, as the app's Search tab draws it, and
@@ -56,7 +68,7 @@
 >
 	<div class="card p-0 shadow-lg">
 		{#if expanded}
-			<div class="flex items-start gap-1 p-3 {showingSearch ? '' : 'pb-0'}">
+			<div class="flex items-start gap-1 p-3">
 				<!-- The list fills up to half the window, leaving room for a picked result's inspector. -->
 				<div class="flex max-h-[50vh] min-w-0 flex-1 flex-col">
 					{#if showingSearch}
@@ -76,16 +88,14 @@
 
 			{#if inspecting}
 				<div
-					class="flex flex-col rounded-b-xl {showingSearch
-						? 'border-t border-(--color-border) bg-(--color-topology-bg)'
-						: ''}"
+					class="flex flex-col rounded-b-xl border-t border-(--color-border) bg-(--color-topology-bg)"
 					style="max-height: {showingSearch
 						? '45vh'
 						: `calc(100vh - ${showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px)`};"
 				>
-					{#if showingSearch}
-						<div class="shrink-0 px-3 pt-3"><OpenInInspectorButton /></div>
-					{/if}
+					<div class="shrink-0 px-3 pt-3">
+						<InspectorHeader partial={showingSearch} onClose={closeInspector} />
+					</div>
 					<div class="min-h-0 flex-1 overflow-y-auto p-3 pt-0" use:scrollFade={SEARCH_PANE_FADE}>
 						{#if $selectedNode}
 							{#key $selectedNode.id}

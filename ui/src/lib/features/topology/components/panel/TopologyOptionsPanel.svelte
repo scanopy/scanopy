@@ -23,7 +23,7 @@
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import TopologySearch from '../visualization/TopologySearch.svelte';
-	import OpenInInspectorButton from './inspectors/shared/OpenInInspectorButton.svelte';
+	import InspectorHeader from './inspectors/shared/InspectorHeader.svelte';
 	import TopologyMinimap from '../visualization/TopologyMinimap.svelte';
 	import { searchOpen, isExporting, openSearch, SEARCH_PANE_FADE } from '../../interactions';
 	import { scrollFade } from '#lib/shared/utils/scrollFade.ts';
@@ -126,6 +126,20 @@
 	);
 	let pickUnderSearch = $derived(showingSearch && !showingOptions);
 
+	// The inspector is one view at two sizes: partial under a search, for the result it picked, and full
+	// on its own, for any other selection. Either size heads it with its close button.
+	let inspectorShown = $derived(!isTutorial && (!showingOptions || !!$editingDependencyId));
+
+	/** Close the inspector: under a search, back to the full list; on its own, back to the tab. */
+	function closeInspector() {
+		if (pickUnderSearch) {
+			selectedNode.set(null);
+			selectedEdge.set(null);
+			return;
+		}
+		(onClearSelection ?? clearSelection)();
+	}
+
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
 	const MINIMAP_PANEL_WIDTH_PX = OPTIONS_PANEL_WIDTH_PX - 24;
 
@@ -205,21 +219,26 @@
 					</div>
 				{/if}
 
-				<!-- Content area. Under a search, a rule and the canvas color (as under the minimap) set the
-				     picked result's inspector apart from the list, at part of the pane's height, headed by
-				     the button that opens it on its own. Its scroller fades at an edge with more past it. -->
+				<!-- Content area: the tab's options, or the inspector. The inspector takes the canvas color
+				     (as under the minimap) and its header at either size; under a search, a rule sets it
+				     apart from the list, at part of the pane's height. Its scroller fades at an edge with
+				     more past it. -->
 				<div
 					class="min-h-0 flex-col {pickUnderSearch
 						? 'mt-3 flex h-[45%] flex-none border-t border-(--color-border) bg-(--color-topology-bg)'
-						: showingSearch
-							? 'hidden'
-							: 'flex flex-1'}"
+						: inspectorShown
+							? 'flex flex-1 bg-(--color-topology-bg)'
+							: showingSearch
+								? 'hidden'
+								: 'flex flex-1'}"
 				>
-					{#if pickUnderSearch}
-						<div class="shrink-0 px-3 pt-3"><OpenInInspectorButton /></div>
+					{#if inspectorShown}
+						<div class="shrink-0 px-3 pt-3">
+							<InspectorHeader partial={pickUnderSearch} onClose={closeInspector} />
+						</div>
 					{/if}
 					<div
-						class="min-h-0 flex-1 overflow-y-auto p-3 {pickUnderSearch ? 'pt-0' : ''}"
+						class="min-h-0 flex-1 overflow-y-auto p-3 {inspectorShown ? 'pt-0' : ''}"
 						use:scrollFade={SEARCH_PANE_FADE}
 					>
 						{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
