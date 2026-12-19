@@ -410,7 +410,7 @@
 	<div
 		bind:this={rootElement}
 		data-lod-simplified={simplified || undefined}
-		class={`${cardClass} ${isNewNode || isFocused ? 'animate-pulse-highlight' : ''} ${serviceHoverShadowStyle ? 'animate-pulse-highlight-once' : ''} ${isEntityTypeHover ? 'entity-type-hover-active' : ''}`}
+		class={`${cardClass} ${isNewNode ? 'animate-pulse-highlight' : isFocused ? 'animate-focus-flash' : ''} ${serviceHoverShadowStyle ? 'animate-pulse-highlight-once' : ''} ${isEntityTypeHover ? 'entity-type-hover-active' : ''}`}
 		style={`width: ${effectiveWidth}px; height: ${simplified && pinnedHeight !== undefined ? `${pinnedHeight}px` : '100%'}; ${simplified || veiled ? `background: ${reducedFill};` : ''} display: flex; flex-direction: column; padding: 0; opacity: ${nodeOpacity}; transition: opacity 0.2s ease-in-out, box-shadow 0.15s ease-in-out; ${isNewNode ? `--pulse-color: ${discoveryColorHelper.rgb};` : ''} ${serviceHoverShadowStyle} ${isFocused && !tagHoverRingStyle ? FOCUS_RING_STYLE : tagHoverRingStyle}`}
 	>
 		<!--

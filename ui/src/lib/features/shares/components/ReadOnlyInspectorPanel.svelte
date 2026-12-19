@@ -16,10 +16,8 @@
 
 	interface Props {
 		showMinimap?: boolean;
-		/** The share's inspect setting: without it, the panel holds only the search. */
-		showInspector?: boolean;
 	}
-	let { showMinimap = false, showInspector = true }: Props = $props();
+	let { showMinimap = false }: Props = $props();
 
 	setContext('staticTags', true);
 
@@ -37,22 +35,28 @@
 
 	// A selection, or the search shortcut, opens the panel.
 	$effect(() => {
-		if ((showInspector && ($selectedNode || $selectedEdge)) || $searchOpen) setExpanded(true);
+		if ($selectedNode || $selectedEdge || $searchOpen) setExpanded(true);
 	});
 
-	let inspecting = $derived(showInspector && !!($selectedNode || $selectedEdge));
+	let inspecting = $derived(!!($selectedNode || $selectedEdge));
+	// As in the app's Search tab: the search shows with nothing selected, and above the inspector of
+	// a result it picked. A selection on the canvas, or the search's open-in-inspector button, ends
+	// the search and leaves the inspector on its own.
+	let showingSearch = $derived(!inspecting || $searchOpen);
 </script>
 
-<!-- The share's panel, floating over its canvas: the search at the top, as the app's Search tab draws
-     it, and below a rule the inspector of what is selected, a picked result included. -->
+<!-- The share's panel, floating over its canvas: the search, as the app's Search tab draws it, and
+     the inspector of what is selected. -->
 <div
 	class="topology-options absolute top-4 left-4 z-10 duration-300 {expanded ? 'w-80' : 'w-auto'}"
 >
 	<div class="card p-0 shadow-lg">
 		{#if expanded}
-			<div class="flex items-start gap-1 p-3">
+			<div class="flex items-start gap-1 p-3 {showingSearch ? '' : 'pb-0'}">
 				<div class="min-w-0 flex-1">
-					<TopologySearch />
+					{#if showingSearch}
+						<TopologySearch />
+					{/if}
 				</div>
 				<button
 					class="btn-icon h-[38px] shrink-0 px-1"
@@ -67,7 +71,7 @@
 
 			{#if inspecting}
 				<div
-					class="overflow-y-auto border-t border-(--color-border) p-3"
+					class="overflow-y-auto p-3 {showingSearch ? 'border-t border-(--color-border)' : 'pt-0'}"
 					style="max-height: calc(100vh - {showMinimap ? MINIMAP_FITVIEW_BOTTOM_PX + 20 : 180}px);"
 				>
 					{#if $selectedNode}

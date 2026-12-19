@@ -13,6 +13,8 @@ export interface KeyboardShortcutHandlers {
 	selectionStores: SelectionStores;
 	/** Guard — return false to skip all shortcuts (e.g. tab not active) */
 	isEnabled?: () => boolean;
+	/** False where there is no search to open (a share without its panel): the find shortcut is left to the browser. */
+	canSearch?: () => boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ export function createTopologyKeydownHandler(handlers: KeyboardShortcutHandlers)
 		// Skip shortcuts when typing in inputs (except Escape handled above)
 		if (isEditableTarget(event.target)) return;
 
-		if (isFindShortcut(event)) {
+		if (isFindShortcut(event) && (handlers.canSearch?.() ?? true)) {
 			event.preventDefault();
 			openSearch();
 			return;

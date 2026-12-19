@@ -758,6 +758,11 @@
 	animation: pulse-highlight 1s ease-in-out 2;
 }
 
+/* A focused node: one flash as its ring appears. */
+.animate-focus-flash {
+	animation: pulse-highlight 1s ease-in-out 1;
+}
+
 .animate-pulse-highlight-once {
 	animation: pulse-highlight-subtle 1s ease-in-out 1;
 }
