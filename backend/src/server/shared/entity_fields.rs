@@ -231,6 +231,13 @@ const HOST: &[F] = &[
     F::new("upstream_host_id", "Upstream", G::Network)
         .entity(&[Hop::parent(Reference::new(E::Host, "upstream_host_id"))])
         .computed(),
+    // The hosts whose upstream is this one: `upstream_host_id` read the other way.
+    F::new("downstream_hosts", "Downstream", G::Network)
+        .entity(&[Hop::Children {
+            entity: E::Host,
+            key: "upstream_host_id",
+        }])
+        .computed(),
     F::new("root_bridge_host_id", "Root Bridge", G::Network)
         .entity(&[Hop::parent(Reference::new(E::Host, "root_bridge_host_id"))])
         .computed(),
