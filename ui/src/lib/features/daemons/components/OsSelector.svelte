@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { osLabel, type DaemonOS } from '../utils';
+	import { minimumOsLines, osLabel, type DaemonOS } from '../utils';
+	import type { components } from '#lib/api/schema';
 	import OsIcon from './OsIcon.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import OptionDocsPopover from './OptionDocsPopover.svelte';
@@ -39,6 +40,8 @@
 		osDisabled?: boolean;
 		/** The OSes offered, in order. The server setup offers only those the server runs on. */
 		osOptions?: DaemonOS[];
+		/** Show, in each OS button, the oldest release of that OS this install runs on. */
+		minimumOsTarget?: components['schemas']['InstallTarget'];
 	}
 
 	let {
@@ -55,10 +58,17 @@
 		showOs = true,
 		showMethods = true,
 		osDisabled = false,
-		osOptions: osOrder = ['linux', 'macos', 'windows', 'freebsd']
+		osOptions: osOrder = ['linux', 'macos', 'windows', 'freebsd'],
+		minimumOsTarget
 	}: Props = $props();
 
-	let osOptions = $derived(osOrder.map((id) => ({ id, label: osLabel(id) })));
+	let osOptions = $derived(
+		osOrder.map((id) => ({
+			id,
+			label: osLabel(id),
+			minimum: minimumOsTarget ? minimumOsLines(id, minimumOsTarget) : []
+		}))
+	);
 
 	let linuxMethodOptions = $derived([
 		{ value: 'binary', label: common_binary() },
@@ -84,19 +94,36 @@
 			{@render afterLabel?.()}
 		</div>
 		<div class="mt-2 flex items-center justify-between gap-2">
-			<div class="flex items-center gap-2">
+			<!-- Floor cards sit in a 2x2 grid until the row fits them all, so none wraps alone. -->
+			<div
+				class="gap-2 {minimumOsTarget
+					? 'grid grid-cols-2 lg:flex lg:items-stretch'
+					: 'flex flex-wrap items-center'}"
+			>
 				{#each osOptions as option (option.id)}
+					<!-- With floors, each button is a card: the OS, then the oldest release it runs on. -->
 					<button
 						type="button"
-						class="btn-secondary flex items-center gap-1.5 {selectedOS === option.id
+						class="btn-secondary {option.minimum.length
+							? 'min-w-44 flex-col items-start justify-start gap-1 text-left'
+							: 'flex items-center gap-1.5'} {selectedOS === option.id
 							? 'ring-primary ring-2'
 							: ''}"
 						aria-pressed={selectedOS === option.id}
 						disabled={osDisabled}
 						onclick={() => onOsSelect(option.id)}
 					>
-						<OsIcon os={option.id} class="h-4 w-4 shrink-0" />
-						{option.label}
+						<span class="flex items-center gap-1.5">
+							<OsIcon os={option.id} class="h-4 w-4 shrink-0" />
+							{option.label}
+						</span>
+						{#if option.minimum.length}
+							<span class="text-xs font-normal text-tertiary">
+								{#each option.minimum as line (line)}
+									<span class="block whitespace-nowrap">{line}</span>
+								{/each}
+							</span>
+						{/if}
 					</button>
 				{/each}
 			</div>
@@ -115,7 +142,11 @@
 				onchange={(e) => onOsSelect(e.currentTarget.value as DaemonOS)}
 			>
 				{#each osOptions as option (option.id)}
-					<option value={option.id}>{option.label}</option>
+					<option value={option.id}
+						>{option.minimum.length
+							? `${option.label} (${option.minimum.join('; ')})`
+							: option.label}</option
+					>
 				{/each}
 			</select>
 			{@render afterButtons?.()}
@@ -129,7 +160,9 @@
 {:else if afterLabel || afterButtons}
 	<!-- OS chosen elsewhere: keep the caller's hint and buttons on their own row. -->
 	<div class="flex items-center justify-between gap-2">
-		<div>{@render afterLabel?.()}</div>
+		<div>
+			{@render afterLabel?.()}
+		</div>
 		{@render afterButtons?.()}
 	</div>
 {/if}

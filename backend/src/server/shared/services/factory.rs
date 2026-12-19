@@ -487,6 +487,7 @@ impl ServiceFactory {
             organization_service.clone(),
             event_bus.clone(),
             entity_tag_service.clone(),
+            tag_service.clone(),
             discovery_warning_service.clone(),
         ));
 

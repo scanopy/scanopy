@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 
-vi.mock('#lib/shared/utils/analytics.ts', () => ({ trackEvent: vi.fn() }));
+vi.mock('#lib/shared/utils/analytics.ts', () => ({
+	trackEvent: vi.fn(),
+	redacted: (text: string) => text
+}));
 
 import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';

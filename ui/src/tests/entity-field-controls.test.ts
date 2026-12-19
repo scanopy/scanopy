@@ -94,6 +94,7 @@ const GUEST_STATE: ColumnDecision = {
 /** A hidden column holding an enum's wire value for the CSV export; the Issue column filters it. */
 const CSV_ONLY = none('Wire value for the CSV export; the Issue column covers it');
 const FOUND_BY = none('A scan run; Created and Last seen order by when');
+const TIER = "Computed from the site's links when read; not a stored column to query";
 
 /** Keyed by tab path relative to `src/lib/features`. */
 const DECISIONS: Record<string, TabDecisions> = {
@@ -132,6 +133,11 @@ const DECISIONS: Record<string, TabDecisions> = {
 			sys_location: server('sys_locations'),
 			os_family: server('os_families'),
 			device_type: none('Computed from services and OS when read; not a stored column to query'),
+			// The host's place in its site's tiered L2 map, worked out from the site's links when read.
+			// The server works out the tier for every host on the caller's sites to filter by it.
+			network_tier_tag_id: { sort: TIER, group: TIER, filter: { param: 'network_tier_tag_ids' } },
+			upstream_host_id: none(TIER),
+			root_bridge_host_id: none(TIER),
 			description: TEXT,
 			serial_number: none('Identifier, unique per device; search finds one'),
 			asset_tag: none('Identifier, unique per device; search finds one'),
@@ -268,6 +274,25 @@ const DECISIONS: Record<string, TabDecisions> = {
 			url: none('Unique per daemon'),
 			interfaced_subnet_ids: { ...SHARED_ARRAY, filter: { param: 'interfaced_subnet_ids' } },
 			tags: { ...SHARED_ARRAY, filter: { param: 'tag_ids' } }
+		}
+	},
+	'servers/ServersTab.svelte': {
+		listPath: '/api/v1/servers',
+		columns: {
+			name: IDENTITY,
+			status: server('statuses'),
+			non_production: server('non_production'),
+			key_type: server('key_types'),
+			server_version: server('versions'),
+			last_seen_at: DATE,
+			created_at: DATE,
+			updated_at: DATE,
+			// Registry columns the tab doesn't list, hidden by default. None is a ServerOrderField.
+			first_seen_at: none('Not an order field of the servers list; Created orders by age'),
+			entitlement_expires_at: none(
+				'Not an order field of the servers list; Last check-in orders by when it renews'
+			),
+			last_seen_ip: none('Near-unique per server, and not an order field of the servers list')
 		}
 	},
 	'daemon_api_keys/components/ApiKeyTab.svelte': {

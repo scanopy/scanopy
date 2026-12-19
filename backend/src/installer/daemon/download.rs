@@ -123,7 +123,7 @@ pub async fn run_download(args: DaemonDownloadArgs) -> Result<()> {
     steps()
         .run(&mut ctx)
         .await
-        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Daemon)))?;
+        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Daemon, &[])))?;
     println!(
         "Downloaded the daemon into {DAEMON_BUNDLE_FOLDER}. Copy that folder to the daemon's host, open a shell in it, and run the install command."
     );

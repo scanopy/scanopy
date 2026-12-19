@@ -216,10 +216,22 @@ impl InterfaceNeighborService {
         site_id: Uuid,
         snapshot_id: Option<Uuid>,
     ) -> Result<Vec<InterfaceNeighborRow>> {
+        self.resolved_for_sites(&[site_id], snapshot_id).await
+    }
+
+    /// Every resolved adjacency in any of `site_ids`, in two reads however many sites there are.
+    pub async fn resolved_for_sites(
+        &self,
+        site_ids: &[Uuid],
+        snapshot_id: Option<Uuid>,
+    ) -> Result<Vec<InterfaceNeighborRow>> {
+        if site_ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let base_interfaces_filter =
-            StorableFilter::<InterfaceNeighborInterface>::new_from_site_ids(&[site_id]);
+            StorableFilter::<InterfaceNeighborInterface>::new_from_site_ids(site_ids);
         let base_hosts_filter =
-            StorableFilter::<InterfaceNeighborHost>::new_from_site_ids(&[site_id]);
+            StorableFilter::<InterfaceNeighborHost>::new_from_site_ids(site_ids);
         let (interfaces_filter, hosts_filter) = match snapshot_id {
             None => (base_interfaces_filter.live(), base_hosts_filter.live()),
             Some(id) => (

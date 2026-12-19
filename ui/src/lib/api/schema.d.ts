@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-18T14:45:02.448247Z",
+             *       "created_at": "2026-12-19T19:29:36.549656Z",
              *       "first_discovery_id": null,
-             *       "id": "4070713d-9ac6-4fd7-8255-44feb254603b",
+             *       "id": "13d87241-c541-4c47-943c-bf9016760b69",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-18T14:45:02.448247Z",
+             *       "last_seen_at": "2026-12-19T19:29:36.549656Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-18T14:45:02.448247Z",
-             *       "valid_from": "2026-12-18T14:45:02.448247Z",
+             *       "updated_at": "2026-12-19T19:29:36.549656Z",
+             *       "valid_from": "2026-12-19T19:29:36.549656Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-18T14:45:02.406512Z",
+             *               "created_at": "2026-12-19T19:29:36.507412Z",
              *               "first_discovery_id": null,
-             *               "id": "5ba3dd9a-cfe4-4803-8c32-95f06b2a9e44",
+             *               "id": "c921ca8b-bd17-4b8c-9a79-f5ab9cf8da43",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-18T14:45:02.406512Z",
+             *               "last_seen_at": "2026-12-19T19:29:36.507412Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-18T14:45:02.406512Z",
-             *               "valid_from": "2026-12-18T14:45:02.406512Z",
+             *               "updated_at": "2026-12-19T19:29:36.507412Z",
+             *               "valid_from": "2026-12-19T19:29:36.507412Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "SolarWinds Orion",
+             *           "service_definition": "VMware Site Recovery Manager",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5841,6 +5841,13 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
+                 */
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -5855,6 +5862,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -5902,6 +5914,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -6963,19 +6980,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-18T14:45:02.440509Z",
+             *           "created_at": "2026-12-19T19:29:36.541817Z",
              *           "first_discovery_id": null,
-             *           "id": "0807cb7f-922d-4d7e-8596-b89c3336dfea",
+             *           "id": "0bd15475-c145-403b-a069-c363b1891447",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-18T14:45:02.440509Z",
+             *           "last_seen_at": "2026-12-19T19:29:36.541817Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-18T14:45:02.440509Z",
-             *           "valid_from": "2026-12-18T14:45:02.440509Z",
+             *           "updated_at": "2026-12-19T19:29:36.541817Z",
+             *           "valid_from": "2026-12-19T19:29:36.541817Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6988,7 +7005,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "SolarWinds Orion",
+             *       "service_definition": "VMware Site Recovery Manager",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8591,6 +8608,13 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
+                 */
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -8605,6 +8629,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -8652,6 +8681,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -9065,19 +9099,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-18T14:45:02.407251Z",
+         *       "created_at": "2026-12-19T19:29:36.508178Z",
          *       "first_discovery_id": null,
-         *       "id": "cbbce764-a069-45ab-90d1-11956449aa65",
+         *       "id": "a444a3f1-1dbe-4227-9a2a-2a5f5babf7ca",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-18T14:45:02.407251Z",
+         *       "last_seen_at": "2026-12-19T19:29:36.508178Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-18T14:45:02.407251Z",
-         *       "valid_from": "2026-12-18T14:45:02.407251Z",
+         *       "updated_at": "2026-12-19T19:29:36.508178Z",
+         *       "valid_from": "2026-12-19T19:29:36.508178Z",
          *       "valid_to": null
          *     }
          */
@@ -9577,7 +9611,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "VMware Site Recovery Manager",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12043,6 +12077,12 @@ export interface components {
         } | {
             /** @enum {string} */
             edge_type: "PhysicalLink";
+            /**
+             * Format: date-time
+             * @description When a scan last saw the neighbor record behind this link, the earliest of the two
+             *     ends' records. Filled when the topology is built.
+             */
+            neighbor_seen_at?: string | null;
             /** @description Neighbour-discovery protocol the link was learned from. */
             protocol: components["schemas"]["DiscoveryProtocol"];
             /**
@@ -12050,6 +12090,11 @@ export interface components {
              * @description Interface at one end of the cable.
              */
             source_entity_id: string;
+            /**
+             * @description Each end's reported speed, the source's first; one entry when only one end reports.
+             *     Filled when the topology is built (`TopologyData::stamp_link_facts`).
+             */
+            speed_bps?: number[];
             /**
              * Format: uuid
              * @description Interface at the other end.
@@ -13142,19 +13187,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-18T14:45:02.405614Z",
+         *               "created_at": "2026-12-19T19:29:36.506501Z",
          *               "first_discovery_id": null,
-         *               "id": "b2684757-03fa-4634-9575-81f6a817bca9",
+         *               "id": "68af61d7-f8df-433d-a9d0-ea71e8e93051",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-18T14:45:02.405614Z",
+         *               "last_seen_at": "2026-12-19T19:29:36.506501Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-18T14:45:02.405614Z",
-         *               "valid_from": "2026-12-18T14:45:02.405614Z",
+         *               "updated_at": "2026-12-19T19:29:36.506501Z",
+         *               "valid_from": "2026-12-19T19:29:36.506501Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13167,7 +13212,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "SolarWinds Orion",
+         *           "service_definition": "VMware Site Recovery Manager",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13320,6 +13365,13 @@ export interface components {
              *     caller.
              */
             readonly name_source?: components["schemas"]["AttributeSource"];
+            /**
+             * Format: uuid
+             * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+             *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+             *     tag names, and in an as-of read.
+             */
+            readonly network_tier_tag_id?: string | null;
             readonly os: components["schemas"]["HostOs"] | null;
             /**
              * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -13334,6 +13386,11 @@ export interface components {
              *     host. Read-only.
              */
             reported_by_host_ids?: string[];
+            /**
+             * Format: uuid
+             * @description The spanning tree's root bridge, for a host spanning tree placed.
+             */
+            readonly root_bridge_host_id?: string | null;
             /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
             readonly serial_number?: string | null;
             /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -13381,6 +13438,11 @@ export interface components {
              * @description When this record was last modified.
              */
             updated_at: string;
+            /**
+             * Format: uuid
+             * @description The host this one hangs under in its site's tiered L2 map.
+             */
+            readonly upstream_host_id?: string | null;
             /**
              * Format: int32
              * @description How many hosts sit above this one in its virtualization chain.
@@ -13939,6 +14001,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "os_mismatch";
+        } | {
+            /** @enum {string} */
+            type: "os_below_minimum";
         } | {
             /** @enum {string} */
             type: "connect_timeout";
@@ -15637,6 +15702,22 @@ export interface components {
          */
         MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types";
         /**
+         * @description One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
+         *     wizard and the website's docs table read.
+         */
+        MinimumOsVersion: {
+            arch: components["schemas"]["ServerArch"];
+            /** @description The version as its release is named: "11", "10.12", "3.2". */
+            short: string;
+            target: components["schemas"]["InstallTarget"];
+            /** @description The oldest supported version, compared with the running OS's. */
+            version: string;
+            /** @description Windows only: the oldest client release the floor covers. */
+            windows_client?: string | null;
+            /** @description Windows only: the oldest server release the floor covers. */
+            windows_server?: string | null;
+        };
+        /**
          * @description The Windows MSI install method. The MSI itself is a static release asset the UI links to; only
          *     the per-daemon pre-fill data is tenant-specific.
          */
@@ -16308,6 +16389,13 @@ export interface components {
                  *     caller.
                  */
                 readonly name_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description The Network Tier tag naming the host's row in its site's tiered L2 map, worked out from the
+                 *     whole site's links (`topology::service::tiers`). `None` for a host with no links, a row no
+                 *     tag names, and in an as-of read.
+                 */
+                readonly network_tier_tag_id?: string | null;
                 readonly os: components["schemas"]["HostOs"] | null;
                 /**
                  * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
@@ -16322,6 +16410,11 @@ export interface components {
                  *     host. Read-only.
                  */
                 reported_by_host_ids?: string[];
+                /**
+                 * Format: uuid
+                 * @description The spanning tree's root bridge, for a host spanning tree placed.
+                 */
+                readonly root_bridge_host_id?: string | null;
                 /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
                 readonly serial_number?: string | null;
                 /** @description What produced the serial number. Read-only: decided by whichever source read it. */
@@ -16369,6 +16462,11 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 updated_at: string;
+                /**
+                 * Format: uuid
+                 * @description The host this one hangs under in its site's tiered L2 map.
+                 */
+                readonly upstream_host_id?: string | null;
                 /**
                  * Format: int32
                  * @description How many hosts sit above this one in its virtualization chain.
@@ -18119,19 +18217,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-18T14:45:02.406966Z",
+         *           "created_at": "2026-12-19T19:29:36.507881Z",
          *           "first_discovery_id": null,
-         *           "id": "904d5183-366d-432d-b189-d2c6beec54f9",
+         *           "id": "8e828026-f2b9-46f0-b192-ba544e5efa38",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-18T14:45:02.406966Z",
+         *           "last_seen_at": "2026-12-19T19:29:36.507881Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-18T14:45:02.406966Z",
-         *           "valid_from": "2026-12-18T14:45:02.406966Z",
+         *           "updated_at": "2026-12-19T19:29:36.507881Z",
+         *           "valid_from": "2026-12-19T19:29:36.507881Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18144,7 +18242,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "SolarWinds Orion",
+         *       "service_definition": "VMware Site Recovery Manager",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19512,6 +19610,22 @@ export interface components {
             filter_values?: {
                 [key: string]: string;
             };
+            /**
+             * Format: uuid
+             * @description The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own
+             *     `host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].
+             */
+            readonly network_tier_tag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The spanning tree's root bridge, for a host spanning tree placed.
+             */
+            readonly root_bridge_host_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The host this one hangs under in the tiered L2 map.
+             */
+            readonly upstream_host_id?: string | null;
         };
         /**
          * @description An [`Interface`] as the topology bundle ships it: the domain row plus its metadata filter
@@ -19529,6 +19643,10 @@ export interface components {
             filter_values?: {
                 [key: string]: string;
             };
+            /** @description The devices at the far end: a far port's device, or a device whose port isn't known. */
+            neighbor_host_ids?: string[];
+            /** @description The far ports of this interface's resolved neighbors. */
+            neighbor_interface_ids?: string[];
         };
         /** @description Viewer settings. `hide_edge_types` and `tag_filter` are per view; the rest apply to every view. */
         TopologyLocalOptions: {
@@ -19606,7 +19724,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "1971bac1-25ad-463a-8b8b-1723f6632e1b",
+             *           "id": "6a35c00a-ab8a-4c14-841a-ccb120612be5",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19616,23 +19734,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "5cfb95a0-f0cf-44d9-a7c8-cbf9978883de",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "e41a7590-41d0-49a2-8e13-5bbb52febdc1",
+             *           "id": "22fbbef3-ee09-49da-b97e-c473fb2c7bf4",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "efdc87aa-edf1-4493-8c0a-3bbcd9ed106d",
+             *           "id": "7d1bddf3-302b-4103-8564-28aabdc7b593",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "11ec7591-b0bb-495d-aeb6-55e2a6bd2c30",
+             *           "id": "5cfb95a0-f0cf-44d9-a7c8-cbf9978883de",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19646,19 +19764,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "3816de70-45ce-4de8-8352-ff7129192b11",
+             *         "id": "3c809871-2633-4fe1-ae70-c9c13970d277",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d9d006f4-ebc7-4887-ac46-97fc315bdfd4",
+             *         "id": "c7c15803-cf5e-485f-9037-a945e6d59312",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "a601fa93-d543-4baf-88a8-d6ae762841e4",
+             *         "id": "c0853d8d-c3d2-45a5-a303-2b1ee2e7e71e",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b8dadee6-e5f1-49d9-b457-44bcfb765530",
+             *         "id": "4334f721-aac7-4fdc-a28a-21dc1f95ec21",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19679,7 +19797,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "1dfb64a9-1280-4c10-9f62-6e504c13ad4b",
+             *         "id": "83fdbbf0-981d-41f8-bb4a-4443553724d4",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19688,19 +19806,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "4418a282-337c-411d-9911-00d1e831a5fa",
+             *         "id": "26275f1f-4b9a-48a7-961b-0f7cc83f4b7d",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fd610b43-9c80-46bc-81bc-5772d568cd00",
+             *         "id": "d4883097-f870-4bf9-bc19-298346af8c39",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "10447122-97c9-4bab-82e7-da296347c6bb",
+             *         "id": "371cabff-45dc-4129-ad86-e16e6c6b61e2",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "5bb8e916-e386-414b-a947-fc947bd33338",
+             *         "id": "f240a7dc-c6cc-4add-9fb1-8e936e397c08",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -24895,6 +25013,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25245,6 +25369,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25357,6 +25487,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */
@@ -25471,6 +25607,12 @@ export interface operations {
                 sys_locations?: string[] | null;
                 /** @description Filter by operating system family. Repeat for several. */
                 os_families?: components["schemas"]["HostOsFamily"][] | null;
+                /**
+                 * @description Filter to hosts in one of these network tiers, given as Network Tier tag ids: the tier the
+                 *     host list shows, worked out from the site's links, a tier tag on the host overriding it.
+                 *     Repeat for several.
+                 */
+                network_tier_tag_ids?: string[] | null;
                 /** @description Filter to hosts assigned one of these credentials. Repeat for several. */
                 credential_ids?: string[] | null;
                 /** @description Filter by tag IDs (returns hosts that have ANY of the specified tags) */

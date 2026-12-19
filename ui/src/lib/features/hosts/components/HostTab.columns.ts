@@ -86,6 +86,8 @@ export interface HostColumnsContext {
 	subnets: () => Subnet[];
 	sites: () => Site[];
 	tags: () => Tag[];
+	/** The organization's Network Tier tags, in row order. */
+	networkTierTags: () => Tag[];
 	discoveryRuns: () => Discovery[];
 	/** The hosts that head a virtualization tree, by id. */
 	virtualizationRoots: () => ReadonlyMap<string, Host>;
@@ -436,6 +438,19 @@ export function hostColumns(ctx: HostColumnsContext) {
 					hiddenByDefault: true,
 					getItems: (host) => discoveryRunItems(host.last_discovery_id, ctx.discoveryRuns())
 				}
+			},
+			// The tier the site's links place the host in, a tier tag on it overriding them. The
+			// server works it out for every host on the caller's sites, so it filters every page.
+			{
+				key: 'network_tier_tag_id',
+				filterable: true,
+				serverFiltered: true,
+				queryParam: 'network_tier_tag_ids',
+				filterOptions: ctx.networkTierTags().map((t) => t.id),
+				filterLabel: (id) => ctx.tags().find((t) => t.id === id)?.name ?? id,
+				getFilterValue: (host) => host.network_tier_tag_id ?? null,
+				// Off by default, as the registry leaves it: populated only for linked hosts.
+				display: { hiddenByDefault: true }
 			},
 			{
 				key: 'tags',

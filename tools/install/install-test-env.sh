@@ -213,12 +213,25 @@ exec /usr/bin/curl "\$@"
 WRAPPER
 }
 
+# Builds the UI the server embeds, unless no file it builds from is newer than the last build. A
+# rebuild rewrites every file in ui/build, which makes cargo recompile the server crate.
+build_ui() {
+	if [ -f "$ROOT/ui/build/index.html" ] && [ -z "$(find "$ROOT/ui" "$ROOT/messages" "$ROOT/backend/THIRD-PARTY-NOTICES.txt" \
+		\( -name node_modules -o -name build -o -name .svelte-kit -o -name paraglide -o -name tests -o -name tests-support \) -prune \
+		-o -type f -newer "$ROOT/ui/build/index.html" -print -quit)" ]; then
+		echo "The UI build is current."
+		return
+	fi
+	(cd "$ROOT/ui" && ${SCANOPY_BUILD_WRAPPER:-} npm run build)
+}
+
 # Builds from this checkout and loads them into the stand-in: the scanopy CLI always, and whichever
-# of the daemon, the server binary and the server image are picked. The Linux binaries build in one
-# cargo run in a container, as static musl builds for this Mac's architecture, which is the
-# stand-in's too. Its target directory is a Docker volume, so the build neither clobbers
-# backend/target nor starts cold each time. It uses the dev profile: the release profile's LTO and
-# single codegen unit run Docker's VM out of memory.
+# of the daemon, the server binary and the server image are picked. The Linux binaries build on this
+# Mac in one `cargo zigbuild` run under the build wrapper, as static musl builds for the stand-in's
+# architecture. A compile inside Docker needs a VM larger than this Mac can spare. The build has
+# its own target directory, backend/target/install-test, so it neither clobbers the dev server's
+# backend/target/debug nor starts cold each time. It uses the dev profile: the release profile's
+# LTO and single codegen unit take several times the memory.
 load() {
 	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	local picks=("$@")
@@ -241,29 +254,33 @@ load() {
 		esac
 	done
 
-	local root=$ROOT stage arch wrap=${SCANOPY_BUILD_WRAPPER:-}
-	arch=$(docker exec "$NAME" uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+	local root=$ROOT stage arch machine target wrap=${SCANOPY_BUILD_WRAPPER:-}
+	machine=$(docker exec "$NAME" uname -m)
+	arch=$(echo "$machine" | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+	target=$machine-unknown-linux-musl
+	command -v cargo-zigbuild >/dev/null || { echo "The build needs cargo-zigbuild and zig: cargo install cargo-zigbuild && brew install zig"; exit 1; }
+	rustup target list --installed | grep -qx "$target" || rustup target add "$target"
 
-	# The server binary embeds the UI, which builds on the Mac.
-	if $server_binary; then
-		(cd "$root/ui" && $wrap npm run build)
+	# The server binary embeds the UI, and the server image serves it. Both build on the Mac.
+	local server=false
+	if $server_binary || $server_image; then server=true; fi
+	if $server; then
+		build_ui
 	fi
 
-	local bins="--bin scanopy" features=""
+	local bins="--bin scanopy" features="" out="$root/backend/target/install-test/$target/debug"
 	if $daemon; then bins="$bins --bin daemon"; fi
-	if $server_binary; then
+	if $server; then
 		bins="$bins --bin server"
 		features="--features embed-ui"
 	fi
+	# shellcheck disable=SC2086 # bins and features are word lists
+	(cd "$root/backend" && CARGO_TARGET_DIR="$root/backend/target/install-test" \
+		$wrap cargo zigbuild --target "$target" $bins $features)
 	stage=$(mktemp -d)
-	$wrap docker run --rm -v "$root":/src -w /src/backend -v "$stage":/out \
-		-v scanopy-cli-target:/src/backend/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
-		-v scanopy-cli-rustup:/usr/local/rustup \
-		rust:alpine sh -c "apk add --no-cache musl-dev build-base perl >/dev/null &&
-			cargo build $bins $features &&
-			cp target/debug/scanopy /out/scanopy-linux-$arch &&
-			{ ! $daemon || cp target/debug/daemon /out/scanopy-daemon-linux-$arch; } &&
-			{ ! $server_binary || cp target/debug/server /out/scanopy-server-linux-$arch; }"
+	cp "$out/scanopy" "$stage/scanopy-linux-$arch"
+	if $daemon; then cp "$out/daemon" "$stage/scanopy-daemon-linux-$arch"; fi
+	if $server_binary; then cp "$out/server" "$stage/scanopy-server-linux-$arch"; fi
 	cp "$root/cli.sh" "$stage/cli.sh"
 
 	# The Compose images file a release attaches: every image the compose file names, under its
@@ -272,7 +289,18 @@ load() {
 	local image=docker.scanopy.net/scanopy/scanopy/server:latest
 	local daemon_image=docker.scanopy.net/scanopy/scanopy/daemon:latest
 	if $server_image; then
-		$wrap docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
+		# backend/Dockerfile's runtime stage, with the two stages that compile inside Docker replaced
+		# by the Mac's builds: the server at the path the runtime stage copies from rust-builder, and
+		# the UI at the path it copies from ui-builder. The dev build sits at the release path.
+		local ctx
+		ctx=$(mktemp -d)
+		mkdir -p "$ctx/rust/app/target/release" "$ctx/ui/app/ui"
+		cp "$out/server" "$ctx/rust/app/target/release/server"
+		cp -R "$root/ui/build" "$ctx/ui/app/ui/build"
+		docker build -f "$root/backend/Dockerfile" --target runtime \
+			--build-context rust-builder="$ctx/rust" --build-context ui-builder="$ctx/ui" \
+			-t "$image" "$root"
+		rm -rf "$ctx"
 	else
 		docker pull --platform "linux/$arch" ghcr.io/scanopy/scanopy/server:latest
 		docker tag ghcr.io/scanopy/scanopy/server:latest "$image"
@@ -406,7 +434,7 @@ win_load() {
 		esac
 	done
 	if $server; then
-		(cd "$ROOT/ui" && ${SCANOPY_BUILD_WRAPPER:-} npm run build)
+		build_ui
 	fi
 
 	local stage paths=(backend cli.ps1) bins="--bin scanopy"

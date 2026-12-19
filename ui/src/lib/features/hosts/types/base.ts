@@ -11,6 +11,7 @@ import type { HostOs } from '#lib/features/hosts/host-os.ts';
  * table and topology consumer holds a `Host`, and `toHostPrimitive` already carries the field
  * through at runtime — so without this it is present in the payload and invisible to the compiler.
  * The rung it came from and the ladder behind it ride along the same way, for the host editor.
+ * So does the host's place in its site's tiered map, for the table.
  *
  * Both halves come from the generated schema. Read it with `hostDisplayName()`, never directly, and
  * never read `name` for display.
@@ -28,6 +29,9 @@ export type Host = components['schemas']['Host'] &
 		| 'virtualization_depth'
 		| 'reported_by_host_ids'
 		| 'found_by_discovery_id'
+		| 'network_tier_tag_id'
+		| 'upstream_host_id'
+		| 'root_bridge_host_id'
 	>;
 /** A host with its addresses, as the summary and picker queries return it. */
 export type HostWithAddresses = Host & Pick<components['schemas']['HostResponse'], 'ip_addresses'>;

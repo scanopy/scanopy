@@ -26,9 +26,9 @@ const STATIC = 'a static list';
 const OPTIONS = "a control's options: two with one value would be one choice";
 const ACTIONS = 'actions the caller writes: two with one label would read as one action';
 const ALLOWED: Record<string, string> = {
-	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::value':
+	'lib/features/topology/components/panel/inspectors/shared/FieldValue.svelte::value':
 		'deduplicated in detailRows (GH #906)',
-	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::tag.label':
+	'lib/features/topology/components/panel/inspectors/shared/FieldValue.svelte::tag.label':
 		'deduplicated by value in detailRows; one metadata value has one name',
 
 	'lib/features/auth/components/AuthMethodSelector.svelte::provider.slug':
@@ -54,6 +54,8 @@ const ALLOWED: Record<string, string> = {
 		'a feature, or a parent grouped through a record, once each',
 	'lib/features/billing/ProcurementDocumentsRequest.svelte::doc.name': STATIC,
 	'lib/features/billing/ToggleGroup.svelte::option.value': OPTIONS,
+	'lib/features/daemons/components/OsSelector.svelte::line':
+		"one OS's minimum lines name different architectures or releases",
 	'lib/features/credentials/components/CredentialForm.svelte::card.key':
 		'field groups are grouped by name, plus one identity card',
 	"lib/features/credentials/components/CredentialForm.svelte::group.name ?? '_ungrouped'":
@@ -90,6 +92,7 @@ const ALLOWED: Record<string, string> = {
 	'lib/features/release-notes/ReleaseNotesModal.svelte::release.version': 'one entry per release',
 	'lib/features/settings/ServerSetupModal/steps/InstallOutcome.svelte::link.href': STATIC,
 	'lib/features/settings/ServerSetupModal/steps/FeaturesStep.svelte::feature.field': STATIC,
+	'lib/features/settings/ServerSetupModal/steps/InstallCommand.svelte::option.value': OPTIONS,
 	'lib/features/settings/ServerSetupModal/ServerTroubleshootingChecklist.svelte::problem': STATIC,
 	'lib/features/settings/SupportTab.svelte::option.description': STATIC,
 	'lib/features/settings/SystemTab.svelte::credit.name': STATIC,

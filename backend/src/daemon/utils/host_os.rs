@@ -121,9 +121,63 @@ pub fn kernel_release() -> Option<String> {
     None
 }
 
+/// The running OS's version, in the terms [`DaemonOs::minimum_version`] states floors in: the
+/// kernel release on Linux and FreeBSD, the product version on macOS, and major.minor.build on
+/// Windows. `None` when it can't be read.
+pub fn running_os_version() -> Option<semver::Version> {
+    let host = own_host_os();
+    let version = match DaemonOs::current() {
+        DaemonOs::Linux | DaemonOs::FreeBsd => host.kernel_version,
+        DaemonOs::MacOS | DaemonOs::Windows => host.version,
+    };
+    parse_os_version(&version?)
+}
+
+/// The leading dotted numbers of an OS version string, padded to three: `5.15.0-91-generic` reads
+/// as 5.15.0, `13.2-RELEASE-p4` as 13.2.0, `14.5` as 14.5.0 and `10.0.22631` as 10.0.22631.
+fn parse_os_version(text: &str) -> Option<semver::Version> {
+    let numbers = text
+        .trim()
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .next()?;
+    let mut parts = numbers.split('.').map(|part| part.parse::<u64>().ok());
+    let major = parts.next()??;
+    let minor = parts.next().flatten().unwrap_or(0);
+    let patch = parts.next().flatten().unwrap_or(0);
+    Some(semver::Version::new(major, minor, patch))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn os_version_strings_read_as_their_leading_numbers() {
+        let v = |text| parse_os_version(text).map(|v| v.to_string());
+        assert_eq!(v("5.15.0-91-generic").as_deref(), Some("5.15.0"));
+        assert_eq!(v("6.12.54-linuxkit").as_deref(), Some("6.12.54"));
+        assert_eq!(v("3.10.0-1160.el7.x86_64").as_deref(), Some("3.10.0"));
+        assert_eq!(v("4.4.302+").as_deref(), Some("4.4.302"));
+        assert_eq!(v("13.2-RELEASE-p4").as_deref(), Some("13.2.0"));
+        assert_eq!(v("14.0-CURRENT").as_deref(), Some("14.0.0"));
+        assert_eq!(v("11").as_deref(), Some("11.0.0"));
+        assert_eq!(v("14.5").as_deref(), Some("14.5.0"));
+        assert_eq!(v("10.0.22631").as_deref(), Some("10.0.22631"));
+        assert_eq!(v(""), None);
+        assert_eq!(v("Rolling Release"), None);
+        assert_eq!(v(".5"), None);
+    }
+
+    #[test]
+    fn this_host_reads_a_version_at_or_above_its_floor() {
+        let floor = DaemonOs::current()
+            .minimum_version(
+                crate::server::license::install_artifacts::ServerArch::current().unwrap(),
+                crate::installer::report::InstallTarget::Daemon,
+            )
+            .unwrap();
+        assert!(running_os_version().unwrap() >= floor);
+    }
 
     #[test]
     fn a_distribution_names_a_linux_host() {

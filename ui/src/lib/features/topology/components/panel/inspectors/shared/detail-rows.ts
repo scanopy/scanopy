@@ -1,7 +1,5 @@
-import type { components } from '#lib/api/schema';
 import {
 	entityDisplayText,
-	entityFieldLabel,
 	fieldEntityType,
 	fieldSource,
 	formatFieldValue,
@@ -13,8 +11,6 @@ import { metadataTag } from '#lib/shared/stores/metadata.ts';
 import type { TagProps } from '#lib/shared/components/data/types.ts';
 import type { HostOs } from '#lib/features/hosts/host-os.ts';
 import type { AttributeSource } from '#lib/shared/utils/attribute-source.ts';
-
-type Entity = components['schemas']['EntityDiscriminants'];
 
 /** One field of the inspected entity, in the shape its row draws it. */
 export type DetailRow =
@@ -36,13 +32,13 @@ export type DetailRow =
 	| { field: EntityField; label: string; type: 'text'; text: string };
 
 /**
- * The rows for `fields` of one entity. A field reached through several related entities can read
- * one value more than once: a host with two IP address rows for one address (one per subnet row
- * with that range) lists the address twice. A row shows each value once, and its list is keyed
- * by the value.
+ * The rows for `fields` of one entity or edge, each labeled by `labelOf`. A field reached through
+ * several related entities can read one value more than once: a host with two IP address rows
+ * for one address (one per subnet row with that range) lists the address twice. A row shows each
+ * value once, and its list is keyed by the value.
  */
 export function detailRows(
-	entityType: Entity,
+	labelOf: (field: EntityField) => string,
 	entity: object,
 	fields: EntityField[],
 	lookup: EntityLookup
@@ -51,7 +47,7 @@ export function detailRows(
 	for (const field of fields) {
 		const values = resolveField(field, entity, lookup);
 		if (values.length === 0) continue;
-		const label = entityFieldLabel(entityType, field);
+		const label = labelOf(field);
 		const target = fieldEntityType(field);
 		if (field.format.type === 'Entity' && target) {
 			const seen = new Set<string>();

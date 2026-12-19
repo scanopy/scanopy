@@ -9,7 +9,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::installer::report::InstallTarget;
 use crate::server::credentials::r#impl::types::OsFamily;
+use crate::server::license::install_artifacts::ServerArch;
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::events::{
     log::{EntityLog, EventLog, changes_log},
@@ -241,6 +243,112 @@ impl DaemonOs {
             ),
         }
     }
+
+    /// The oldest release of this OS that a Scanopy `target` built for `arch` runs on, or `None`
+    /// when no such build is published. The installer CLI shares the daemon's floor. Each floor
+    /// comes from the release build, and the release workflow checks it:
+    ///
+    /// - Linux: the binaries are static musl, so no libc version applies. Rust's std needs kernel
+    ///   3.2 on x86_64 and 4.1 on aarch64 (rustc platform support). Nothing in the binary records
+    ///   it, so `backend/scripts/kernel-floor-boot-test.sh` boots an old kernel and runs them.
+    /// - macOS: the Mach-O minimum version the release build writes, 10.12 for x86_64 and 11.0
+    ///   for arm64 (Rust's deployment-target defaults).
+    /// - Windows: Rust's std imports `ProcessPrng`, which Windows 10 and Server 2016 added, and
+    ///   `backend/.cargo/config.toml` links with subsystem version 10.0 so the loader enforces it.
+    ///   The server installs PostgreSQL 17, whose installer supports Windows Server 2019 (build
+    ///   17763) and later.
+    /// - FreeBSD: the ABI version the cross build's 12.3 sysroot writes into the binary's
+    ///   `.note.tag`; it also links `pthread_setname_np` from libthr's FBSD_1.6 set.
+    ///
+    /// `os_floor::release_binaries_state_their_floor` compares the floors a binary records.
+    pub fn minimum_version(self, arch: ServerArch, target: InstallTarget) -> Option<Version> {
+        use InstallTarget::*;
+        use ServerArch::*;
+        match (self, arch, target) {
+            (Self::Linux, Amd64, _) => Some(Version::new(3, 2, 0)),
+            (Self::Linux, Arm64, _) => Some(Version::new(4, 1, 0)),
+            (Self::MacOS, Amd64, Daemon) => Some(Version::new(10, 12, 0)),
+            (Self::MacOS, Arm64, Daemon) => Some(Version::new(11, 0, 0)),
+            (Self::Windows, Amd64, Daemon) => Some(Version::new(10, 0, 0)),
+            (Self::Windows, Amd64, Server) => Some(Version::new(10, 0, 17763)),
+            (Self::FreeBsd, Amd64, Daemon) => Some(Version::new(12, 3, 0)),
+            (Self::MacOS | Self::FreeBsd, _, Server)
+            | (Self::Windows | Self::FreeBsd, Arm64, _) => None,
+        }
+    }
+
+    /// The Windows client and server releases the Windows floor for `target` covers.
+    fn windows_releases(target: InstallTarget) -> (&'static str, &'static str) {
+        match target {
+            InstallTarget::Daemon => ("Windows 10", "Windows Server 2016"),
+            InstallTarget::Server => ("Windows 10 version 1809", "Windows Server 2019"),
+        }
+    }
+
+    /// What this OS's version numbers count: the kernel on Linux, the OS release elsewhere.
+    pub fn version_subject(self) -> &'static str {
+        match self {
+            Self::Linux => "Linux kernel",
+            Self::MacOS | Self::Windows | Self::FreeBsd => self.name(),
+        }
+    }
+
+    /// The `target` floor `version` as people name it: "Linux kernel 3.2", "macOS 11", "Windows
+    /// 10 or Windows Server 2016".
+    pub fn release_name(self, target: InstallTarget, version: &Version) -> String {
+        match self {
+            Self::Windows => {
+                let (client, server) = Self::windows_releases(target);
+                format!("{client} or {server}")
+            }
+            _ => format!("{} {}", self.version_subject(), short_version(version)),
+        }
+    }
+
+    /// Every published floor of this OS, for the wizard and the docs table.
+    fn minimum_versions(self) -> Vec<MinimumOsVersion> {
+        use strum::IntoEnumIterator;
+        InstallTarget::iter()
+            .flat_map(|target| ServerArch::iter().map(move |arch| (target, arch)))
+            .filter_map(|(target, arch)| {
+                let version = self.minimum_version(arch, target)?;
+                let windows = (self == Self::Windows).then(|| Self::windows_releases(target));
+                Some(MinimumOsVersion {
+                    target,
+                    arch,
+                    version: version.to_string(),
+                    short: short_version(&version),
+                    windows_client: windows.map(|(client, _)| client.to_string()),
+                    windows_server: windows.map(|(_, server)| server.to_string()),
+                })
+            })
+            .collect()
+    }
+}
+
+/// One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
+/// wizard and the website's docs table read.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MinimumOsVersion {
+    pub target: InstallTarget,
+    pub arch: ServerArch,
+    /// The oldest supported version, compared with the running OS's.
+    pub version: String,
+    /// The version as its release is named: "11", "10.12", "3.2".
+    pub short: String,
+    /// Windows only: the oldest client release the floor covers.
+    pub windows_client: Option<String>,
+    /// Windows only: the oldest server release the floor covers.
+    pub windows_server: Option<String>,
+}
+
+/// A version as an OS release names it: "11" for 11.0.0, "10.12" for 10.12.0, "3.2.1" in full.
+fn short_version(version: &Version) -> String {
+    match (version.minor, version.patch) {
+        (0, 0) => version.major.to_string(),
+        (minor, 0) => format!("{}.{minor}", version.major),
+        _ => version.to_string(),
+    }
 }
 
 /// Stands in for the session id in the `log_command` that `daemon-os.json` carries; the UI swaps
@@ -294,6 +402,7 @@ impl TypeMetadataProvider for DaemonOs {
             "os_family": OsFamily::from(*self),
             "log_command": self.log_command(LOG_COMMAND_SESSION_PLACEHOLDER),
             "log_command_session_placeholder": LOG_COMMAND_SESSION_PLACEHOLDER,
+            "minimum_versions": self.minimum_versions(),
         })
     }
 }
@@ -598,5 +707,138 @@ mod tests {
             String::from_utf8(output.stdout).unwrap(),
             format!("{}\n{}\n", line("39:01", run), line("39:05", run))
         );
+    }
+}
+
+/// Checks [`DaemonOs::minimum_version`] against the floor each release binary records. The release
+/// workflow runs it on the built binaries, so a toolchain or SDK change that moves a floor fails
+/// the release instead of leaving the wizard and docs stating the old one. Linux binaries record
+/// no floor; the release workflow boots the floor kernel and runs them instead.
+#[cfg(test)]
+mod os_floor {
+    use super::*;
+    use object::read::macho::{LoadCommandVariant, MachOFile64};
+    use object::read::pe::{ImageNtHeaders, ImageOptionalHeader, PeFile64};
+    use object::{Endianness, Object, ObjectSection};
+
+    /// Mach-O packs a version as xxxx.yy.zz in one word.
+    fn unpack(word: u32) -> Version {
+        Version::new(
+            u64::from(word >> 16),
+            u64::from((word >> 8) & 0xff),
+            u64::from(word & 0xff),
+        )
+    }
+
+    /// The minimum macOS version in the binary's load commands.
+    fn macos_floor(data: &[u8]) -> Version {
+        let file = MachOFile64::<Endianness>::parse(data).expect("a 64-bit Mach-O");
+        let endian = file.endian();
+        for command in file.macho_load_commands().unwrap() {
+            match command.unwrap().variant().unwrap() {
+                LoadCommandVariant::BuildVersion(build) => return unpack(build.minos.get(endian)),
+                LoadCommandVariant::VersionMin(min) => return unpack(min.version.get(endian)),
+                _ => {}
+            }
+        }
+        panic!("no minimum version load command");
+    }
+
+    /// The `__FreeBSD_version` the binary's ABI note records (1203000 for 12.3), as major.minor.
+    fn freebsd_floor(data: &[u8]) -> Version {
+        let file = object::File::parse(data).expect("an ELF file");
+        let note = file
+            .section_by_name(".note.tag")
+            .expect("a .note.tag section")
+            .data()
+            .unwrap();
+        let word = |at: usize| u32::from_le_bytes(note[at..at + 4].try_into().unwrap());
+        // The first note: name size, descriptor size, type, the padded name "FreeBSD", then the
+        // descriptor. Type 1 is NT_FREEBSD_ABI_TAG.
+        assert_eq!(word(8), 1, "the first note is the ABI tag");
+        let abi = word(12 + (word(0) as usize).div_ceil(4) * 4);
+        Version::new(u64::from(abi / 100_000), u64::from(abi / 1000 % 100), 0)
+    }
+
+    /// The subsystem version the binary's PE header records, which the Windows loader enforces.
+    /// Also requires the C runtime to be linked in, since nothing installs the VC++ runtime.
+    fn windows_floor(name: &str, data: &[u8]) -> Version {
+        let file = PeFile64::parse(data).expect("a PE32+ file");
+        let header = file.nt_headers().optional_header();
+        let vc_runtime = file
+            .imports()
+            .unwrap()
+            .iter()
+            .map(|import| String::from_utf8_lossy(import.library()).to_lowercase())
+            .find(|library| library.starts_with("vcruntime"));
+        assert_eq!(vc_runtime, None, "{name} imports the VC++ runtime");
+        assert_eq!(
+            header.major_operating_system_version(),
+            header.major_subsystem_version(),
+            "{name}: OS and subsystem versions differ"
+        );
+        Version::new(
+            u64::from(header.major_subsystem_version()),
+            u64::from(header.minor_subsystem_version()),
+            0,
+        )
+    }
+
+    /// The release assets built for `os` on `arch` for `target`: the daemon and the installer CLI,
+    /// which shares its floor, or the server.
+    fn release_assets(os: DaemonOs, arch: ServerArch, target: InstallTarget) -> Vec<String> {
+        let os_slug = match os {
+            DaemonOs::MacOS => "darwin",
+            other => other.into(),
+        };
+        let ext = if os == DaemonOs::Windows { ".exe" } else { "" };
+        let platform = format!("{os_slug}-{}{ext}", arch.slug());
+        match target {
+            InstallTarget::Daemon => {
+                vec![
+                    format!("scanopy-daemon-{platform}"),
+                    format!("scanopy-{platform}"),
+                ]
+            }
+            InstallTarget::Server => vec![format!("scanopy-server-{platform}")],
+        }
+    }
+
+    #[test]
+    #[ignore = "reads release binaries from SCANOPY_RELEASE_ARTIFACTS; the release workflow runs it"]
+    fn release_binaries_state_their_floor() {
+        use strum::IntoEnumIterator;
+        let dir = std::path::PathBuf::from(
+            std::env::var("SCANOPY_RELEASE_ARTIFACTS")
+                .expect("SCANOPY_RELEASE_ARTIFACTS names the folder of release binaries"),
+        );
+        // Linux binaries record no floor; the kernel boot test covers them.
+        let published = DaemonOs::iter()
+            .filter(|os| *os != DaemonOs::Linux)
+            .flat_map(|os| ServerArch::iter().map(move |arch| (os, arch)))
+            .flat_map(|(os, arch)| InstallTarget::iter().map(move |target| (os, arch, target)));
+        for (os, arch, target) in published {
+            let Some(stated) = os.minimum_version(arch, target) else {
+                continue;
+            };
+            for name in release_assets(os, arch, target) {
+                let data = std::fs::read(dir.join(&name))
+                    .unwrap_or_else(|e| panic!("{name} in {}: {e}", dir.display()));
+                let recorded = match os {
+                    DaemonOs::MacOS => macos_floor(&data),
+                    DaemonOs::FreeBsd => freebsd_floor(&data),
+                    DaemonOs::Windows => windows_floor(&name, &data),
+                    DaemonOs::Linux => unreachable!("Linux is filtered out"),
+                };
+                match target {
+                    InstallTarget::Daemon => assert_eq!(stated, recorded, "{name}"),
+                    // The Windows server's floor comes from the PostgreSQL it installs, so it sits
+                    // above what the binary itself records.
+                    InstallTarget::Server => {
+                        assert!(stated >= recorded, "{name}: {stated} < {recorded}")
+                    }
+                }
+            }
+        }
     }
 }

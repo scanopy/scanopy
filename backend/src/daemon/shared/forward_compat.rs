@@ -244,6 +244,10 @@ impl DaemonResponse for HostResponse {
             virtualization_parent_host_id: _,
             virtualization_root_host_id: _,
             virtualization_depth: _,
+            // A number and two optional UUIDs, derived for the UI; the daemon never reads them.
+            network_tier_tag_id: _,
+            upstream_host_id: _,
+            root_bridge_host_id: _,
             hidden: _,
             tags: _,
             sys_descr: _,

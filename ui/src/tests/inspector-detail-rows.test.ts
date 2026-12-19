@@ -32,7 +32,7 @@ describe('inspector detail rows', () => {
 			]
 		});
 
-		const [row] = detailRows('Host', host, [addresses], lookup);
+		const [row] = detailRows((field) => field.label, host, [addresses], lookup);
 
 		expect(row).toMatchObject({ type: 'identifiers', values: ['10.0.20.20', '172.17.0.5'] });
 	});

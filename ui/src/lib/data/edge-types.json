@@ -488,6 +488,42 @@
           "summary": false,
           "table": true,
           "tooltip": false
+        },
+        {
+          "detail": false,
+          "field": "speed_bps",
+          "format": {
+            "type": "BitsPerSecond"
+          },
+          "group": "network",
+          "id": "speed_bps",
+          "inspector": true,
+          "label": "Speed",
+          "many": true,
+          "path": [],
+          "searchable": false,
+          "source_field": null,
+          "summary": false,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "detail": false,
+          "field": "neighbor_seen_at",
+          "format": {
+            "type": "Timestamp"
+          },
+          "group": "network",
+          "id": "neighbor_seen_at",
+          "inspector": true,
+          "label": "Neighbor Report",
+          "many": false,
+          "path": [],
+          "searchable": false,
+          "source_field": null,
+          "summary": false,
+          "table": true,
+          "tooltip": false
         }
       ],
       "has_end_marker": false,

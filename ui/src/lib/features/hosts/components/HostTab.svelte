@@ -25,7 +25,8 @@
 	import { hostColumns } from './HostTab.columns';
 	import { collectionLookup } from '#lib/shared/entity-fields/index.ts';
 	import { Trash2, RefreshCw, Replace, Edit, CircleDashedCheck } from '@lucide/svelte';
-	import { useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { tagsInGroup } from '#lib/features/tags/groups.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import {
@@ -172,11 +173,16 @@
 	const discoveryRunsQuery = useDiscoveriesByIds(() =>
 		discoveryRunIds(hostsQuery.data?.items ?? [])
 	);
-	// The hosts that head a virtualization tree on this page but sit on another, so the group
-	// header can name them.
-	const virtualizationRootsQuery = useHostsByIds(() =>
-		missingRootIds(hostsQuery.data?.items ?? [])
-	);
+	// Hosts this page names but lists on another: the heads of its virtualization trees, so the
+	// group header can name them, and the hosts above its hosts in the tiered map.
+	const namedHostsQuery = useHostsByIds(() => {
+		const hosts = hostsQuery.data?.items ?? [];
+		const present = new Set(hosts.map((h) => h.id));
+		const tierHosts = hosts
+			.flatMap((h) => [h.upstream_host_id, h.root_bridge_host_id])
+			.filter((id): id is string => !!id && !present.has(id));
+		return [...new Set([...missingRootIds(hosts), ...tierHosts])];
+	});
 
 	// Mutations
 	const createHostMutation = useCreateHostMutation();
@@ -191,13 +197,18 @@
 
 	// Derived data
 	let tagsData = $derived(tagsQuery.data ?? []);
+	const tagGroupsQuery = useTagGroupsQuery();
+	let networkTierTags = $derived.by(() => {
+		const group = (tagGroupsQuery.data ?? []).find((g) => g.group_type === 'NetworkTier');
+		return group ? tagsInGroup(tagsData, group.id) : [];
+	});
 	let hostsData = $derived(hostsQuery.data?.items ?? []);
 	let hostsPagination = $derived(hostsQuery.data?.pagination ?? null);
 	let servicesData = $derived(servicesQuery.data ?? []);
 	let presentingInterfacesData = $derived(presentingInterfacesQuery.data ?? []);
 	let discoveryRunsData = $derived(discoveryRunsQuery.data ?? []);
-	let virtualizationRoots = $derived(
-		new Map([...hostsData, ...(virtualizationRootsQuery.data ?? [])].map((h) => [h.id, h]))
+	let namedHosts = $derived(
+		new Map([...hostsData, ...(namedHostsQuery.data ?? [])].map((h) => [h.id, h]))
 	);
 	const servicesCacheQuery = useServicesCacheQuery();
 	let allServicesData = $derived(servicesCacheQuery.data ?? []);
@@ -339,7 +350,9 @@
 				...new Map([...interfacesData, ...presentingInterfacesData].map((i) => [i.id, i])).values()
 			],
 			Service: [...new Map([...allServicesData, ...servicesData].map((s) => [s.id, s])).values()],
-			Site: sitesData
+			Site: sitesData,
+			Host: [...namedHosts.values()],
+			Tag: tagsData
 		})
 	);
 
@@ -356,8 +369,9 @@
 			subnets: () => subnetsData,
 			sites: () => sitesData,
 			tags: () => tagsData,
+			networkTierTags: () => networkTierTags,
 			discoveryRuns: () => discoveryRunsData,
-			virtualizationRoots: () => virtualizationRoots,
+			virtualizationRoots: () => namedHosts,
 			hostIPAddresses,
 			siteValues: () => hostValuesQuery.data?.site_id,
 			virtualizedByValues: () => hostValuesQuery.data?.virtualized_by,

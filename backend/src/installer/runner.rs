@@ -132,6 +132,9 @@ impl<S: Send> Install<S> {
         ctx: &mut InstallContext<S>,
         reporter: Option<&dyn Reporter>,
     ) -> Result<(), StepError> {
+        // Failures this install warned about and carried on past. A later blocking failure names
+        // them, since one can be its cause.
+        let mut warned = Vec::new();
         for (index, step) in self.steps.iter().enumerate() {
             println!("==> {}", step.describe());
             let stage = step.stage();
@@ -161,9 +164,10 @@ impl<S: Send> Install<S> {
                 }
                 Err(err) if !err.blocking => {
                     println!("    Warning: {}", warning_line(&err));
+                    warned.push(err.failure);
                 }
                 Err(err) => {
-                    eprintln!("    Failed: {}", failure_line(&err, self.target));
+                    eprintln!("    Failed: {}", failure_line(&err, self.target, &warned));
                     send(
                         reporter,
                         err.failure.stage(),
@@ -217,16 +221,31 @@ async fn send(reporter: Option<&dyn Reporter>, stage: InstallStage, outcome: Ins
     }
 }
 
-pub(crate) fn failure_line(err: &StepError, target: InstallTarget) -> String {
+/// The terminal line for a blocking failure. `warned` are the failures this install warned about
+/// earlier; each is repeated with its remedy, since one can be the cause (an OS below the floor
+/// that later fails to start PostgreSQL).
+pub(crate) fn failure_line(
+    err: &StepError,
+    target: InstallTarget,
+    warned: &[InstallFailure],
+) -> String {
     use crate::server::shared::types::metadata::TypeMetadataProvider;
-    format!(
+    let mut line = format!(
         "{} ({}). {}\n    Details: {}\n    Help: {}",
         err.failure.name(),
         <&'static str>::from(err.failure),
         err.failure.description(),
         err.detail,
         err.failure.docs_url(target)
-    )
+    );
+    for earlier in warned {
+        line.push_str(&format!(
+            "\n    Earlier warning: {}. {}",
+            earlier.name(),
+            earlier.description()
+        ));
+    }
+    line
 }
 
 fn warning_line(err: &StepError) -> String {
@@ -391,6 +410,22 @@ mod tests {
             "one at the start, one per full interval, then the stage passing"
         );
         assert!(ctx.reporter.is_some(), "the context gets its reporter back");
+    }
+
+    #[test]
+    fn a_failure_after_a_warning_repeats_the_warnings_remedy() {
+        use crate::server::shared::types::metadata::TypeMetadataProvider;
+        let failed = StepError::new(InstallFailure::DatabaseInstallFailed, "initdb exited 1");
+        let remedy = InstallFailure::OsBelowMinimum.description();
+        assert!(
+            failure_line(
+                &failed,
+                InstallTarget::Server,
+                &[InstallFailure::OsBelowMinimum]
+            )
+            .contains(remedy)
+        );
+        assert!(!failure_line(&failed, InstallTarget::Server, &[]).contains(remedy));
     }
 
     #[tokio::test]

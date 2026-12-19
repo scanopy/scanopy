@@ -1,0 +1,10 @@
+# The Windows binaries link the C runtime in, since neither the exe nor the MSI installs the VC++
+# runtime, and declare Windows 10 as their minimum in the PE header, which the loader enforces.
+# Rust's std already needs Windows 10 (it imports ProcessPrng). DaemonOs::minimum_version states
+# the same floor, and the release workflow's floor check compares the two.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "link-arg=/SUBSYSTEM:CONSOLE,10.0",
+    "-C", "link-arg=/OSVERSION:10.0",
+]

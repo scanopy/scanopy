@@ -23,6 +23,7 @@ use crate::server::{
     services::r#impl::base::Service,
     shared::entities::EntityDiscriminants as E,
     shared::relations as R,
+    shared::storage::relation::Reference,
     shared::types::entity_field::{
         EntityField as F, FieldFormat, FieldGroup as G, FieldRule, FieldWrite, Hop,
         MetadataFixture as Fx,
@@ -221,6 +222,18 @@ const HOST: &[F] = &[
     F::column("device_type", "Device type", G::Device).computed(),
     F::column("mac_address", "MAC Address", G::Network).computed(),
     F::column("credentials", "Credentials", G::Relationships).computed(),
+    // The host's row in the tiered L2 map (`topology::service::tiers`), worked out from the site's
+    // links: on `HostResponse` for the whole site, on `TopologyHost` for the topology's filtered
+    // hosts. Absent for a host with no links.
+    F::new("network_tier_tag_id", "Network Tier", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Tag, "network_tier_tag_id"))])
+        .computed(),
+    F::new("upstream_host_id", "Upstream", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "upstream_host_id"))])
+        .computed(),
+    F::new("root_bridge_host_id", "Root Bridge", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "root_bridge_host_id"))])
+        .computed(),
     LAST_SEEN_AT,
     FIRST_FOUND_BY,
     LAST_FOUND_BY,
@@ -304,6 +317,22 @@ const INTERFACE: &[F] = &[
         .many()
         .searchable(),
     F::new("ip_address_id", "IP Address", G::Network).entity(&[Hop::parent(R::IP_ADDRESS_ID)]),
+    F::new("subnet", "Subnet", G::Network)
+        .entity(&[Hop::parent(R::IP_ADDRESS_ID), Hop::parent(R::SUBNET_ID)]),
+    // The interface's resolved neighbors (`InterfaceNeighborRow`), worked out from the stored
+    // neighbor rows: the far ports, and the devices at the far end (a port's device, or a device
+    // whose port isn't known).
+    F::new("neighbor_interface_ids", "Neighbor Ports", G::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "neighbor_interface_ids",
+        ))])
+        .many()
+        .computed(),
+    F::new("neighbor_host_ids", "Neighbor Devices", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "neighbor_host_ids"))])
+        .many()
+        .computed(),
     F::new("if_name", "ifName", G::Identity)
         .searchable()
         .keep_when_none(keep!(Interface, base.if_name)),

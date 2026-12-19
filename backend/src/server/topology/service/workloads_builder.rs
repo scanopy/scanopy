@@ -502,6 +502,8 @@ impl ViewBuilder for WorkloadsBuilder {
                     source_entity_id: source_entry.id,
                     target_entity_id: target_entry.id,
                     protocol: DiscoveryProtocol::default(),
+                    speed_bps: Vec::new(),
+                    neighbor_seen_at: None,
                 },
                 label,
                 source_handle: EdgeHandle::Bottom,

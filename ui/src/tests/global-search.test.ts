@@ -219,26 +219,44 @@ describe('responseGroups', () => {
 
 /**
  * A search result opens through `navigateToEntity`, which opens the type's `modalName`. That only
- * works when some tab resolves that modal from the URL, and the row only renders with a display.
+ * works when some tab, or the modal itself, resolves that modal from the URL, and the row only
+ * renders with a display.
  */
 describe('every entity modal a search result can open', () => {
-	const sources = (dir: string): string[] =>
+	/** Every `.svelte` file under `dir`, as `[file name without extension, source]`. */
+	const sources = (dir: string): [string, string][] =>
 		fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 			const full = path.join(dir, entry.name);
 			if (entry.isDirectory()) return sources(full);
-			return entry.name.endsWith('.svelte') ? [fs.readFileSync(full, 'utf8')] : [];
+			return entry.name.endsWith('.svelte')
+				? [
+						[entry.name.slice(0, -'.svelte'.length), fs.readFileSync(full, 'utf8')] as [
+							string,
+							string
+						]
+					]
+				: [];
 		});
+	// The app shell: a modal it mounts opens on any page.
+	const shell = fs.readFileSync(path.join(FEATURES, '../../routes/+page.svelte'), 'utf8');
+	// A tab resolves the modal's id through `resolveModalDeepLink`, or the modal is mounted by the
+	// app shell, opens on its own name and reads the id from `modalState` itself (ServerSetupModal).
 	const resolved = new Set(
-		sources(FEATURES).flatMap((source) =>
-			[...source.matchAll(/resolveModalDeepLink\(\s*[^,]+,\s*'([^']+)'/g)].map((m) => m[1])
-		)
+		sources(FEATURES).flatMap(([name, source]) => [
+			...[...source.matchAll(/resolveModalDeepLink\(\s*[^,]+,\s*'([^']+)'/g)].map((m) => m[1]),
+			...(shell.includes(`<${name} `) && source.includes('$modalState.id')
+				? [...source.matchAll(/isOpen = \$derived\(\$modalState\.name === '([^']+)'\)/g)].map(
+						(m) => m[1]
+					)
+				: [])
+		])
 	);
 	const configs = Object.entries(entityUIConfig).flatMap(([type, config]) =>
 		config ? [config, ...(config.variants ?? [])].map((c) => ({ type, ...c })) : []
 	);
 	const modals = configs.filter((config) => config.modalName);
 
-	it('is resolved by a tab, so opening it from a URL shows it', () => {
+	it('is resolved from the URL, so opening it from a URL shows it', () => {
 		expect(modals.filter((c) => !resolved.has(c.modalName!)).map((c) => c.modalName)).toEqual([]);
 	});
 
