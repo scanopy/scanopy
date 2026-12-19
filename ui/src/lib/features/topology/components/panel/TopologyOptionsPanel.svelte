@@ -110,15 +110,22 @@
 	 * leaves an inspector shown on its own (a canvas selection, or a result opened in the inspector),
 	 * so a new search starts with nothing picked.
 	 */
+	/** A tab click closes an open inspector and shows the tab: Search keeps a running search and
+	 * returns to its results; another tab ends the search with the selection. */
 	function selectTab(id: OptionsTab) {
 		if (id === 'search') {
-			if (!showingOptions && !$searchOpen)
-				(onClearSelection ?? (() => clearSelection(selectionStores)))();
+			if (!showingOptions) closeInspector();
 			openSearch();
 			return;
 		}
-		if (!showingOptions) (onClearSelection ?? (() => clearSelection(selectionStores)))();
+		if (!showingOptions) endSelection();
 		activeTab = id;
+	}
+
+	/** End the selection, and the search with it. */
+	function endSelection() {
+		clearSelection(selectionStores);
+		onClearSelection?.();
 	}
 
 	/** Whether `id`'s content is what the pane shows. */
@@ -153,8 +160,7 @@
 			selectedEdge.set(null);
 			return;
 		}
-		clearSelection(selectionStores);
-		onClearSelection?.();
+		endSelection();
 	}
 
 	/** The minimap fills the pane's width inside its section's padding (12px a side). */
@@ -248,11 +254,11 @@
 
 					<!-- Content area: the tab's options, or the inspector. The inspector is one raised sheet at
 				     either size, sliding up over what is beneath it as a window of its own: at part of the
-				     pane's height under a search's results, at full height otherwise, where it overlaps the tabs' bottom 12px. Its title bar holds its own buttons. It grows between the two, over the results. Its scroller fades
+				     pane's height under a search's results, at full height otherwise, where it overlaps the tabs' bottom 16px, short of their labels. Its title bar holds its own buttons. It grows between the two, over the results. Its scroller fades
 				     at an edge with more past it. -->
 					<div
 						class="min-h-0 flex-col {inspectorShown
-							? `animate-slide-over relative z-10 flex shrink-0 grow-0 overflow-hidden rounded-t-xl border-t border-(--color-border) bg-(--color-topology-bg) shadow-[0_-10px_28px_-4px_rgba(15,23,42,0.3)] transition-[flex-basis,margin] duration-200 ease-out dark:shadow-[0_-10px_28px_-4px_rgba(0,0,0,0.85)] ${pickUnderSearch ? 'basis-[45%]' : '-mt-3 basis-[calc(100%+0.75rem)]'}`
+							? `animate-slide-over relative z-10 flex shrink-0 grow-0 overflow-hidden rounded-t-xl border-t border-(--color-border) bg-(--color-topology-bg) shadow-[0_-10px_28px_-4px_rgba(15,23,42,0.3)] transition-[flex-basis,margin] duration-200 ease-out dark:shadow-[0_-10px_28px_-4px_rgba(0,0,0,0.85)] ${pickUnderSearch ? 'basis-[45%]' : '-mt-4 basis-[calc(100%+1rem)]'}`
 							: showingSearch
 								? 'hidden'
 								: 'flex flex-1'}"
