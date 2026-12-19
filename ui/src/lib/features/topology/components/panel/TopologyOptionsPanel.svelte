@@ -248,17 +248,18 @@
 
 					<!-- Content area: the tab's options, or the inspector. The inspector is one raised sheet at
 				     either size, sliding up over what is beneath it as a window of its own: at part of the
-				     pane's height under a search's results, at full height otherwise. It grows between the two, over the results. Its scroller fades
+				     pane's height under a search's results, at full height otherwise, where it overlaps the tabs' bottom 8px. It grows between the two, over the results. Its scroller fades
 				     at an edge with more past it. -->
 					<div
 						class="min-h-0 flex-col {inspectorShown
-							? `animate-slide-over relative z-10 flex shrink-0 grow-0 rounded-t-xl border-t border-(--color-border) bg-(--color-topology-bg) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] transition-[flex-basis] duration-200 ease-out dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)] ${pickUnderSearch ? 'basis-[45%]' : 'basis-full'}`
+							? `animate-slide-over relative z-10 flex shrink-0 grow-0 overflow-hidden rounded-t-xl border-t border-(--color-border) bg-(--color-topology-bg) shadow-[0_-6px_20px_-4px_rgba(15,23,42,0.18)] transition-[flex-basis,margin] duration-200 ease-out dark:shadow-[0_-6px_20px_-4px_rgba(0,0,0,0.6)] ${pickUnderSearch ? 'basis-[45%]' : '-mt-2 basis-[calc(100%+0.5rem)]'}`
 							: showingSearch
 								? 'hidden'
 								: 'flex flex-1'}"
 					>
 						{#if inspectorShown}
-							<div class="shrink-0 px-2 pt-2">
+							<!-- Over the scroller, so the content scrolls off at the sheet's top edge, under the buttons. -->
+							<div class="absolute top-2 right-2 z-10 rounded-md bg-(--color-topology-bg)">
 								<InspectorHeader
 									onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
 									onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
@@ -267,7 +268,7 @@
 							</div>
 						{/if}
 						<div
-							class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pb-3' : 'p-3'}"
+							class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pt-2 pb-3' : 'p-3'}"
 							use:scrollFade={SEARCH_PANE_FADE}
 						>
 							{#if multiSelectedNodes.length >= 2 || $editingDependencyId}
