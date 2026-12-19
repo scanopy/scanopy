@@ -21,7 +21,12 @@
 	}: { onMaximize?: () => void; onMinimize?: () => void; onClose: () => void } = $props();
 </script>
 
-<div class="flex gap-0.5">
+<!-- A title bar: the panel's own controls, smaller than an entity's and set apart from the
+     content by its own surface and rule; the content scrolls off at its lower edge. The close
+     icon sits 7px from the top and from the right. -->
+<div
+	class="flex h-7 shrink-0 items-center justify-end gap-0.5 border-b border-(--color-border) bg-(--color-bg-sidebar) px-[5px]"
+>
 	{#if onMaximize}
 		<button
 			class="btn-icon p-0.5"
@@ -30,7 +35,7 @@
 			data-tooltip={topology_openInInspector()}
 			use:tooltip
 		>
-			<Maximize2 class="h-4 w-4" />
+			<Maximize2 class="h-3.5 w-3.5" />
 		</button>
 	{/if}
 	{#if onMinimize}
@@ -41,7 +46,7 @@
 			data-tooltip={topology_showWithResults()}
 			use:tooltip
 		>
-			<Minimize2 class="h-4 w-4" />
+			<Minimize2 class="h-3.5 w-3.5" />
 		</button>
 	{/if}
 	<button
@@ -51,6 +56,6 @@
 		data-tooltip={common_close()}
 		use:tooltip
 	>
-		<X class="h-4 w-4" />
+		<X class="h-3.5 w-3.5" />
 	</button>
 </div>
