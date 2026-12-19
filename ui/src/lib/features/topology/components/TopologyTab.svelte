@@ -816,7 +816,16 @@
 	{:else}
 		<!-- Fills the content area edge to edge (the tab is full-bleed): the top bar and the options pane
 		     are part of the app frame, like the sidebar and banners, and the canvas is the content. -->
-		<div class="flex flex-col" style="height: calc(100dvh - var(--app-banner-height, 0px))">
+		<div
+			class="relative flex flex-col"
+			style="height: calc(100dvh - var(--app-banner-height, 0px))"
+		>
+			<!-- A shadow down the frame's left edge, the top bar and the pane alike, cast from the app
+			     sidebar: it sets the topology's own frame a step below that sidebar. -->
+			<div
+				class="pointer-events-none absolute inset-y-0 left-0 z-30 w-2 bg-linear-to-r from-slate-900/8 to-transparent dark:from-black/40"
+				aria-hidden="true"
+			></div>
 			<!-- Top bar, on the sidebar's rhythm: its 38px controls sit centered, level with the sidebar's
 			     logo row (16px down), and it ends where the sidebar's search begins (16px below the logo
 			     row), so the pane's tabs below line up with the search box. It is cut in two on the pane's
