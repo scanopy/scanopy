@@ -105,7 +105,7 @@
 
 <ul
 	bind:this={listEl}
-	class="max-h-72 overflow-y-auto py-1"
+	class="min-h-0 flex-1 overflow-y-auto py-1"
 	role="listbox"
 	use:scrollFade={SEARCH_PANE_FADE}
 >

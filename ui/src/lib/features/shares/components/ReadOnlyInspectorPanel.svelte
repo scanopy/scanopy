@@ -57,7 +57,8 @@
 	<div class="card p-0 shadow-lg">
 		{#if expanded}
 			<div class="flex items-start gap-1 p-3 {showingSearch ? '' : 'pb-0'}">
-				<div class="min-w-0 flex-1">
+				<!-- The list fills up to half the window, leaving room for a picked result's inspector. -->
+				<div class="flex max-h-[50vh] min-w-0 flex-1 flex-col">
 					{#if showingSearch}
 						<TopologySearch />
 					{/if}
