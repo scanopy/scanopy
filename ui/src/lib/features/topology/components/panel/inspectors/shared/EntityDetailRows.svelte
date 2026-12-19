@@ -23,7 +23,7 @@
 	import FieldValue from './FieldValue.svelte';
 	import { inspector_moveRow, inspector_resetRowOrder } from '#lib/paraglide/messages.js';
 	import type { InspectorSection } from '../view-config';
-	import { detailRows, type DetailRow } from './detail-rows';
+	import { detailRows } from './detail-rows';
 	import FieldRows from './FieldRows.svelte';
 	import { getContext } from 'svelte';
 	import type { SvelteSet } from 'svelte/reactivity';

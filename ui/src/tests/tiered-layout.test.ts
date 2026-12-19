@@ -96,6 +96,31 @@ describe('placeTiers', () => {
 		expect(overlaps(placed)).toBe(false);
 	});
 
+	it('keeps a secondary root beside the root when every switch hangs under the root', () => {
+		// As the server sends a core pair: both in row 0, neither with a parent, and each
+		// distribution switch's root port facing core1, so core2 has nothing under it.
+		const roots: string[] = ['core1', 'core2'];
+		const tiers = new Map<string, TierPlacement>([
+			['core1', { rank: 0 }],
+			['core2', { rank: 0 }]
+		]);
+		for (let d = 0; d < 24; d++) {
+			roots.push(`dist${d}`);
+			tiers.set(`dist${d}`, { rank: 1, parent: 'core1' });
+			for (let h = 0; h < 6; h++) {
+				roots.push(`dist${d}-h${h}`);
+				tiers.set(`dist${d}-h${h}`, { rank: 2, parent: `dist${d}` });
+			}
+		}
+		const sizes = new Map(roots.map((id) => [id, card]));
+
+		for (const aspect of [16 / 9, 1, 0.75]) {
+			const placed = placeTiers(roots, tiers, sizes, aspect);
+			expect(placed.get('core2')!.y).toBe(placed.get('core1')!.y);
+			expect(overlaps(placed)).toBe(false);
+		}
+	});
+
 	it('keeps a switch tagged into the top row beside the cores, with each core tree under its core', () => {
 		// Two cores, each over eight distribution switches with hosts. One access switch under
 		// dist0 is tagged Core: rank 0, with its spanning tree parent still dist0.

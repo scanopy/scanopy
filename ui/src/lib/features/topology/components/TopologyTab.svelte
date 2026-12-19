@@ -833,6 +833,7 @@
 				<RichSelect
 					label=""
 					toolbar
+					fitToContent
 					selectedValue={$selectedSiteId ?? ''}
 					displayComponent={SiteDisplay}
 					onSelect={handleSiteChange}

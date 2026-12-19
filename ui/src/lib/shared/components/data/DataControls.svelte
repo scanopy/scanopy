@@ -140,6 +140,7 @@
 		type KeyedAction
 	} from './controls/actionShortcuts';
 	import type { components } from '#lib/api/schema';
+	import type { TagGroupType } from '#lib/features/tags/types/base.ts';
 
 	type PaginationMeta = components['schemas']['PaginationMeta'];
 
@@ -153,6 +154,7 @@
 		entityType = null,
 		canEditTags = true,
 		getItemTags = null,
+		omitTagGroupTypes = [],
 		getItemId,
 		// The page the server returned, and how the parent fetches another.
 		serverPagination,
@@ -189,6 +191,9 @@
 		// gates editing them.
 		canEditTags?: boolean;
 		getItemTags?: ((item: T) => string[]) | null;
+		// Tag groups whose column the tab leaves out, because one of its own columns shows the same
+		// fact (the Hosts tab's Network Tier column shows a tier tag when one is set).
+		omitTagGroupTypes?: TagGroupType[];
 		getItemId: (item: T) => string;
 		// The server's pagination for the page in `items`; null until the first page arrives.
 		// `onPageChange` receives both page and pageSize so the parent can use them in its query.
@@ -234,7 +239,7 @@
 		...tabFields,
 		...(entityType && getItemTags
 			? tagGroupFields<T>({
-					groups: tagGroups,
+					groups: tagGroups.filter((g) => !omitTagGroupTypes.includes(g.group_type)),
 					tags: allTags,
 					entityType,
 					getItemTags,
