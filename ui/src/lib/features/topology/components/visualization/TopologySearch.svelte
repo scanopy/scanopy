@@ -1,10 +1,9 @@
 <!--
 	The topology search: the input, the match count with previous and next, clear, and the list of
-	matches. The options pane draws it at its top (`panel`); the share viewer, which has no options
-	pane, draws it in a floating bar (`floating`, inside `SearchOverlay`).
+	matches. The app's options pane draws it in its Search tab; the share viewer at the top of its panel.
 -->
 <script lang="ts">
-	import { X, ChevronUp, ChevronDown } from '@lucide/svelte';
+	import { ChevronUp, ChevronDown } from '@lucide/svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import SearchInput from '#lib/shared/components/forms/input/SearchInput.svelte';
 	import { views } from '#lib/shared/stores/metadata.ts';
@@ -38,12 +37,9 @@
 		topology_searchPlaceholder,
 		topology_searchNoMatches,
 		topology_searchMatchCount,
-		common_close,
 		common_next,
 		common_previous
 	} from '#lib/paraglide/messages.js';
-
-	let { placement }: { placement: 'panel' | 'floating' } = $props();
 
 	const { fitBounds, getNode, getInternalNode } = useSvelteFlow();
 	const selectionStores = useSelectionStores();
@@ -198,33 +194,21 @@
 				value={query}
 				id={TOPOLOGY_SEARCH_INPUT_ID}
 				bind:inputEl
-				inset={placement === 'floating'}
+				inset={false}
 				placeholder={topology_searchPlaceholder({
 					entities: formatEntityLabel(viewEntityTypes($activeView)),
 					view: views.getName($activeView) ?? $activeView
 				})}
 				shortcut={findShortcut}
 				onInput={handleInput}
-				onClear={placement === 'panel' ? handleClear : undefined}
-				clearShortcut={placement === 'panel' ? 'Esc' : undefined}
-			>
-				{#snippet trailing()}
-					{#if placement === 'floating'}
-						<button class="btn-icon p-0.5" onclick={handleClear} aria-label={common_close()}>
-							<X class="h-4 w-4" />
-						</button>
-					{/if}
-				{/snippet}
-			</SearchInput>
+				onClear={handleClear}
+				clearShortcut="Esc"
+			/>
 		{/snippet}
 	</form.Field>
 
 	{#if query}
-		<div
-			class="flex items-center justify-between gap-2 pt-1.5 {placement === 'floating'
-				? 'px-4'
-				: ''}"
-		>
+		<div class="flex items-center justify-between gap-2 pt-1.5">
 			<span class="text-xs whitespace-nowrap text-tertiary">
 				{#if $searchNavigableNodeIds.length === 0}
 					{topology_searchNoMatches()}
@@ -255,14 +239,12 @@
 			</div>
 		</div>
 		{#if $searchNavigableNodeIds.length > 0}
-			<div class={placement === 'floating' ? 'px-1 pb-1' : ''}>
-				<TopologySearchResults
-					groups={$searchMatchGroups}
-					activeIndex={$searchActiveIndex}
-					{topology}
-					onPick={pickMatch}
-				/>
-			</div>
+			<TopologySearchResults
+				groups={$searchMatchGroups}
+				activeIndex={$searchActiveIndex}
+				{topology}
+				onPick={pickMatch}
+			/>
 		{/if}
 	{/if}
 </div>
