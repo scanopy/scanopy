@@ -244,6 +244,19 @@ describe('search resolves matches through entity ids', () => {
 		]);
 	});
 
+	it('a matched tag brings in a host by its network tier, saying which field holds it', () => {
+		const topology = buildTopology();
+		const pve = topology.hosts.find((h) => h.id === 'pve')!;
+		(pve as { network_tier_tag_id?: string }).network_tier_tag_id = 'tag-dist';
+		updateSearchFilter(topology, 'dist', 'Workloads', matched({ Tag: ['tag-dist'] }));
+		expect(get(searchMatchNodeIds)).toContain('c-pve');
+		expect(get(searchMatchReasons).get('c-pve')).toContainEqual({
+			entityType: 'Tag',
+			entityId: 'tag-dist',
+			field: 'network_tier_tag_id'
+		});
+	});
+
 	it('a matched interface selects its port card', () => {
 		updateSearchFilter(buildTopology(), '1/0/8', 'L2Physical', matched({ Interface: ['if-2'] }));
 		expect(get(searchMatchNodeIds)).toContain('n-port-8');

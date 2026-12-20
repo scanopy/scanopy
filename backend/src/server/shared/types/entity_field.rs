@@ -191,6 +191,25 @@ pub enum MetadataFixture {
     CredentialTypes,
 }
 
+impl MetadataFixture {
+    /// Whether its values name products a person types into search (Nginx, Proxmox), rather than
+    /// one of a few categories the filters cover (Up, Docker bridge, SNMP).
+    pub const fn names_products(&self) -> bool {
+        match self {
+            MetadataFixture::ServiceDefinitions => true,
+            MetadataFixture::IfOperStatuses
+            | MetadataFixture::GuestStates
+            | MetadataFixture::SubnetTypes
+            | MetadataFixture::EntitySources
+            | MetadataFixture::DependencyTypes
+            | MetadataFixture::DiscoveryTypes
+            | MetadataFixture::DiscoveryProtocols
+            | MetadataFixture::Permissions
+            | MetadataFixture::CredentialTypes => false,
+        }
+    }
+}
+
 /// How a field's value is written. Chosen by the value's shape, never by where it is shown.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, ToSchema)]
 #[serde(tag = "type")]
@@ -233,6 +252,17 @@ pub enum FieldFormat {
     /// field.
     #[schema(title = "Entity")]
     Entity,
+}
+
+/// Whether free-text search matches a field. A field any surface shows is searched when its
+/// value reads as text ([`EntityField::reads_as_text`]), so a new field is findable unless its
+/// declaration says why not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Search {
+    /// Searched when a surface shows it and its format reads as text.
+    ByFormat,
+    /// Not searched though its format reads as text, for the reason given.
+    Never(&'static str),
 }
 
 /// Copies a value from the stored entity onto the incoming one. Both arguments are the entity type
@@ -329,10 +359,15 @@ pub struct EntityField {
     /// Whether one entity can hold several values: set by any `Children` or `Embedded` hop, and
     /// declared with [`EntityField::many`] for a key holding an array of ids or values.
     pub many: bool,
-    /// Matched by free-text search (global search, list search and the topology search): a value
-    /// that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
-    /// one hop to related rows matched on their own searchable columns (`storage::filter::search`).
-    pub searchable: bool,
+    /// Whether free-text search matches it (global search, list search and the topology search). See
+    /// [`Search`]. Searched where it is stored, a column, a JSON path, or one hop to related rows
+    /// matched on their own searchable columns (`storage::filter::search`); a computed field is
+    /// matched by the topology search in the browser, from the payload.
+    #[serde(skip)]
+    pub search: Search,
+    /// `search` worked out for this field, for the UI. Set only by [`EntityField::resolve_search`],
+    /// which `EntityDiscriminants::fields` runs on every field it hands out.
+    searchable: bool,
     /// Offered as a list-table column.
     pub table: bool,
     /// Shown by the topology inspector and diagram Shape Data, and read by the topology search.
@@ -378,6 +413,7 @@ impl EntityField {
             detail: false,
             tooltip: false,
             many: false,
+            search: Search::ByFormat,
             searchable: false,
             table: true,
             inspector: true,
@@ -474,12 +510,67 @@ impl EntityField {
         }
     }
 
-    /// Matched by free-text search. See the `searchable` field.
-    pub const fn searchable(self) -> Self {
+    /// Not matched by free-text search though its format would be, for `reason`. See [`Search`].
+    pub const fn unsearchable(self, reason: &'static str) -> Self {
         EntityField {
-            searchable: true,
+            search: Search::Never(reason),
             ..self
         }
+    }
+
+    /// Whether free-text search matches this field.
+    pub const fn is_searchable(&self) -> bool {
+        self.searchable
+    }
+
+    /// Whether the inspector draws this field as text a person would type into search:
+    /// written text, an identifier, a product name, a tag's name, or the rows the entity owns (a host
+    /// by its interfaces' MACs). Numbers, flags, times and metadata labels are not searched. An
+    /// owner (an interface's host) and a peer (an upstream host, a VLAN, a daemon) are found
+    /// themselves, or naming a switch would light every port on it. Ownership is read from the
+    /// relations `Storable::relations` declares.
+    pub fn reads_as_text(&self) -> bool {
+        match self.format {
+            FieldFormat::Text | FieldFormat::Prose | FieldFormat::Identifier => true,
+            FieldFormat::Metadata { fixture } => fixture.names_products(),
+            FieldFormat::Entity => match self.path {
+                [Hop::Parent { entity: to, .. }] => *to == EntityDiscriminants::Tag,
+                [Hop::Children { entity: child, key }] => (child.table().is_owner_key)(key),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether SQL can read the field: a stored value, or a computed one read from stored rows (a
+    /// site by the names of its subnets).
+    pub fn has_sql(&self) -> bool {
+        !self.computed || matches!(self.path, [Hop::Children { .. }])
+    }
+
+    /// Whether search reads this field unless it says otherwise: a surface shows it, its value reads
+    /// as text, and a search can reach it. SQL reads what is stored; the topology search matches a
+    /// computed tag reference (a host's network tier) in the browser, from the tags the server
+    /// matched. Any other computed value is found through what it is worked out from: a host's MAC
+    /// through its interfaces.
+    pub fn searched_by_format(&self) -> bool {
+        let tag = matches!(
+            self.path,
+            [Hop::Parent {
+                entity: EntityDiscriminants::Tag,
+                ..
+            }]
+        );
+        !self.is_internal() && self.reads_as_text() && (self.has_sql() || tag)
+    }
+
+    /// This field with `searchable` worked out from `search`.
+    pub(crate) fn resolve_search(self) -> Self {
+        let searchable = match self.search {
+            Search::Never(_) => false,
+            Search::ByFormat => self.searched_by_format(),
+        };
+        EntityField { searchable, ..self }
     }
 
     /// Read the value from `field` instead of the field named by `id`.
