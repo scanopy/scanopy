@@ -17,7 +17,14 @@ pub(super) fn add_water_utility_site(
     use_case: UseCase,
     now: DateTime<Utc>,
 ) {
-    let site = water_utility_site(organization_id, now);
+    let mut site = water_utility_site(organization_id, now);
+    // The utility is its own client's, from the Client group.
+    site.base.tags.extend(
+        data.tags
+            .iter()
+            .find(|t| t.base.name == "Riverbend Water District")
+            .map(|t| t.id),
+    );
     let params = RingParams::default();
     let estate = generate_ring_estate(&params, &site, now);
 

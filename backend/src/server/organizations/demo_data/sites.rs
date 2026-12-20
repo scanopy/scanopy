@@ -17,7 +17,7 @@ pub(super) fn generate_sites(
     _credentials: &[Credential],
     now: DateTime<Utc>,
 ) -> Vec<Site> {
-    // Each site is in production and serves one client, from the Client group.
+    // Both sites are in production and serve the same client, from the Client group.
     let tagged = |names: &[&str]| -> Vec<Uuid> {
         tags.iter()
             .filter(|t| names.contains(&t.base.name.as_str()))
@@ -50,7 +50,7 @@ pub(super) fn generate_sites(
             base: SiteBase {
                 name: "Data Center".to_string(),
                 organization_id,
-                tags: tagged(&["Production", "Harbor Dental"]),
+                tags: tagged(&["Production", "Northwind Logistics"]),
                 credential_ids: None,
                 stale_after_hours: Some(DEMO_DC_STALE_AFTER_HOURS),
             },
