@@ -18,11 +18,8 @@
 		topology_levelSubcontainersExpanded,
 		topology_levelFullyExpanded,
 		topology_levelGroupsExpanded,
-		topology_parseFailed,
-		topology_detailSimplified
+		topology_parseFailed
 	} from '#lib/paraglide/messages.js';
-	import { ZoomIn } from '@lucide/svelte';
-	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import { getViewportForBounds, type Rect } from '@xyflow/system';
@@ -193,7 +190,6 @@
 		sidebarCollapsed = false,
 		controlsTarget = null,
 		statusTarget = null,
-		noticesTarget = null,
 		showLinkSpeedLegend = true
 	}: {
 		topology: RenderableTopology;
@@ -220,8 +216,6 @@
 		controlsTarget?: HTMLElement | null;
 		/** Where the load's progress goes instead of the canvas's bottom center: the options pane. */
 		statusTarget?: HTMLElement | null;
-		/** Where simplified detail's zoom in goes instead of the canvas's bottom center: the top bar. */
-		noticesTarget?: HTMLElement | null;
 		/**
 		 * The link speed legend on the canvas. The options pane draws it where there is one; an export
 		 * draws it here either way, so the colours in the image keep their key.
@@ -660,11 +654,6 @@
 	// The load in progress, out of the way under the minimap. Absent during export: a run is never
 	// in flight mid-capture.
 	let shownLoad = $derived(!$isExporting && loadProgressShown ? $loadProgress : null);
-	// Simplified detail, with its zoom in. Absent during export, where `shouldSimplify` suspends.
-	let zoomToDetailShown = $derived(detailHidden && !$isExporting);
-	// With nowhere to go, both sit at the canvas's bottom center.
-	let floatLoad = $derived(statusTarget ? null : shownLoad);
-	let floatZoom = $derived(zoomToDetailShown && !noticesTarget);
 
 	/** Zoom in about the canvas's center to where `shouldSimplify` draws full detail again. */
 	function zoomToDetail() {
@@ -1959,19 +1948,6 @@
 	});
 </script>
 
-{#snippet zoomToDetailButton()}
-	<button
-		type="button"
-		class="btn-secondary toolbar-control"
-		onclick={zoomToDetail}
-		aria-label={topology_detailSimplified()}
-		data-tooltip={topology_detailSimplified()}
-		use:tooltip
-	>
-		<ZoomIn class="h-5 w-5" />
-	</button>
-{/snippet}
-
 <div
 	class="h-full w-full overflow-hidden p-0! {docked ? 'bg-(--color-bg-surface)' : ''}"
 	class:card={!isEmbed && !docked}
@@ -2040,6 +2016,7 @@
 				collapseLevel={$collapseLevel}
 				{collapseLevelTooltipExpand}
 				{collapseLevelTooltipCollapse}
+				onZoomToDetail={detailHidden && !$isExporting ? zoomToDetail : null}
 				target={controlsTarget}
 			/>
 		{/if}
@@ -2052,22 +2029,16 @@
 			<LinkSpeedLegend />
 		{/if}
 
-		<!-- The load goes under the options pane's minimap (`statusTarget`), and simplified detail's
-		     zoom in goes in the top bar (`noticesTarget`). Without them, both sit at the canvas's
+		<!-- Under the options pane's minimap (`statusTarget`); without the pane, at the canvas's
 		     bottom center (styles in `topology-viewer.css`). -->
-		{#if shownLoad && statusTarget}
-			<div class="flex" use:moveInto={statusTarget}>
-				<TopologyLoadStatus progress={shownLoad} />
-			</div>
-		{/if}
-		{#if zoomToDetailShown && noticesTarget}
-			<div class="flex" use:moveInto={noticesTarget}>{@render zoomToDetailButton()}</div>
-		{/if}
-		{#if floatLoad || floatZoom}
-			<div class="topology-status-float flex items-center gap-3">
-				{#if floatLoad}<TopologyLoadStatus progress={floatLoad} />{/if}
-				{#if floatZoom}{@render zoomToDetailButton()}{/if}
-			</div>
+		{#if shownLoad}
+			{#if statusTarget}
+				<div class="flex" use:moveInto={statusTarget}>
+					<TopologyLoadStatus progress={shownLoad} />
+				</div>
+			{:else}
+				<div class="topology-status-float"><TopologyLoadStatus progress={shownLoad} /></div>
+			{/if}
 		{/if}
 
 		{#if showBranding}

@@ -290,7 +290,12 @@
 						{#if inspectorShown}
 							<InspectorHeader
 								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
-								onMinimize={pickMaximized ? () => (pickMaximized = false) : undefined}
+								onMinimize={pickMaximized
+									? () => {
+											pickMaximized = false;
+											openSearch();
+										}
+									: undefined}
 								onClose={closeInspector}
 							/>
 						{/if}
