@@ -1,25 +1,19 @@
 //! The entities each node stands for beyond its own `entity_id`, for the topology search.
 //!
 //! A search match is an entity; the map draws nodes. Most entities are a node's own `entity_id`,
-//! but some are drawn inside another node or not drawn at all in a view: a device L2 draws no
-//! node for is a fact of the port it is reached through (its addresses are not: the port holds
-//! none of them), a service bound to all of a host's addresses sits on each of
-//! its IP cards, a guest's member services are rows on its card. Computed once, generically by node
+//! but some are drawn on another node: an IP card names its host and carries its services as
+//! badges, a guest's member services are rows on its card, a device's box holds its addresses. A
+//! node stands only for what it draws, never for an entity it merely reaches (the device behind a
+//! switch port, the host of a service card that has a card of its own). Computed once, by node
 //! shape rather than per view, so the frontend selects nodes by id and decides nothing itself.
 
 use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use crate::server::{
-    interface_neighbors::r#impl::base::Neighbor,
-    topology::{
-        service::fdb,
-        types::{
-            api::TopologyData,
-            nodes::{ContainerType, ElementEntityType, Node, NodeType},
-        },
-    },
+use crate::server::topology::types::{
+    api::TopologyData,
+    nodes::{ContainerType, ElementEntityType, Node, NodeType},
 };
 
 /// For every node with associations, the entity ids it also stands for.
@@ -28,54 +22,14 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
     for ip in &data.ip_addresses {
         ips_of_host.entry(ip.base.host_id).or_default().push(ip.id);
     }
-    let host_of_interface: HashMap<Uuid, Uuid> = data
-        .interfaces
-        .iter()
-        .map(|i| (i.interface.id, i.interface.base.host_id))
-        .collect();
     let ip_of_interface: HashMap<Uuid, Uuid> = data
         .interfaces
         .iter()
         .filter_map(|i| Some((i.interface.id, i.interface.base.ip_address_id?)))
         .collect();
-    // The far host each port's neighbour rows name.
-    let mut neighbour_hosts: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for row in &data.neighbours {
-        let host = match row.neighbor {
-            Neighbor::Host(host_id) => Some(host_id),
-            Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
-        };
-        neighbour_hosts
-            .entry(row.interface_id)
-            .or_default()
-            .extend(host);
-    }
-    // Devices the view draws as nodes of their own (a card, or a box with their ports): a search
-    // finds them there, so the ports facing them don't stand for them as well.
-    let drawn_hosts: HashSet<Uuid> = nodes
-        .iter()
-        .filter_map(|node| match &node.node_type {
-            NodeType::Element { host_id, .. } => Some(*host_id),
-            NodeType::Container {
-                container_type: ContainerType::Host,
-                entity_id,
-                ..
-            } => *entity_id,
-            NodeType::Container { .. } => None,
-        })
-        .collect();
-    // Every device a port reached, including those behind its link partner: a port stands for
-    // all of them. A partner's Wi-Fi interface stands for the devices drawn on it.
-    let learned = fdb::learned_hosts(
-        data.interfaces.iter().map(|i| &i.interface),
-        &data.ip_addresses,
-    );
-    let placed = fdb::learned_placement(
-        data.interfaces.iter().map(|i| &i.interface),
-        &data.ip_addresses,
-        &data.neighbours,
-    );
-    // Services bound to every address of their host: a port binding with no address.
+    // The services an IP card draws as badges: those bound to its address, and those bound to
+    // every address of its host (a port binding with no address).
+    let mut services_of_ip: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     let mut all_address_services: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     let host_of_service: HashMap<Uuid, Uuid> = data
         .services
@@ -83,13 +37,15 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
         .map(|s| (s.service.id, s.service.base.host_id))
         .collect();
     for binding in &data.bindings {
-        if binding.ip_address_id().is_none()
-            && let Some(host) = host_of_service.get(&binding.base.service_id)
-        {
-            let services = all_address_services.entry(*host).or_default();
-            if !services.contains(&binding.base.service_id) {
-                services.push(binding.base.service_id);
-            }
+        let services = match binding.ip_address_id() {
+            Some(ip) => services_of_ip.entry(ip).or_default(),
+            None => match host_of_service.get(&binding.base.service_id) {
+                Some(host) => all_address_services.entry(*host).or_default(),
+                None => continue,
+            },
+        };
+        if !services.contains(&binding.base.service_id) {
+            services.push(binding.base.service_id);
         }
     }
 
@@ -104,33 +60,24 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
                 ..
             } => {
                 match element {
-                    // A port stands for the address it holds, and for the devices reached through
-                    // it that the view draws nowhere else: those its forwarding table learned and
-                    // those its neighbour rows name. Not for their addresses, which it doesn't hold:
-                    // an address search lights the interface holding it, wherever that is drawn.
+                    // A port stands for the address it holds. The device cabled to it is a separate
+                    // entity the port only reaches.
                     ElementEntityType::Interface { interface_id } => {
                         related.extend(ip_of_interface.get(interface_id));
-                        let reached = learned
-                            .get(interface_id)
-                            .or_else(|| placed.by_port.get(interface_id));
-                        for host in reached.into_iter().flatten() {
-                            if drawn_hosts.contains(&host.host_id) {
-                                continue;
-                            }
-                            related.push(host.host_id);
-                        }
-                        related.extend(
-                            neighbour_hosts
-                                .get(interface_id)
-                                .into_iter()
-                                .flatten()
-                                .filter(|host| !drawn_hosts.contains(host)),
-                        );
                     }
-                    ElementEntityType::IPAddress { .. } => {
+                    // An IP card names its host and draws its services as badges.
+                    ElementEntityType::IPAddress { ip_address_id, .. } => {
+                        related.push(*host_id);
+                        related.extend(
+                            ip_address_id
+                                .and_then(|ip| services_of_ip.get(&ip))
+                                .into_iter()
+                                .flatten(),
+                        );
                         related.extend(all_address_services.get(host_id).into_iter().flatten());
                     }
-                    ElementEntityType::Service {} => related.push(*host_id),
+                    // A service card draws its service only: its host has a card of its own.
+                    ElementEntityType::Service {} => {}
                     ElementEntityType::Host {} => {}
                 }
                 related.extend(inline_groups.iter().map(|g| g.entity_id));
@@ -156,7 +103,7 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
 mod tests {
     use super::*;
     use crate::server::{
-        interface_neighbors::r#impl::base::InterfaceNeighborRow,
+        interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor},
         interfaces::r#impl::base::{Interface, InterfaceBase},
         ip_addresses::r#impl::base::{IPAddress, IPAddressBase},
         topology::types::api::TopologyInterface,
@@ -184,11 +131,10 @@ mod tests {
     }
 
     /// A NAS with a storage bond and a management port, each cabled to its own switch port. An
-    /// address search lights only the interface holding it: a switch port facing the NAS holds
-    /// none of its addresses. Drawn without its interfaces, the NAS itself is a fact of the ports
-    /// facing it, so a search for the NAS still finds where it is cabled.
+    /// address search lights only the interface holding it. Drawn without the NAS, the switch ports
+    /// cabled to it stand for none of the NAS: neither its addresses nor the NAS itself.
     #[test]
-    fn an_address_lights_only_the_interface_holding_it() {
+    fn a_port_stands_only_for_what_it_holds() {
         let storage = IPAddress::new(IPAddressBase {
             host_id: NAS,
             ..Default::default()
@@ -239,13 +185,19 @@ mod tests {
         assert_eq!(lit(&nodes, &management), HashSet::from([mgmt.id]));
 
         let switch_only: Vec<Node> = [&port_2, &port_7].into_iter().map(element).collect();
-        assert!(lit(&switch_only, &storage).is_empty());
-        assert!(lit(&switch_only, &management).is_empty());
-        let facing_nas: HashSet<Uuid> = node_entities(&switch_only, &data)
-            .into_iter()
-            .filter(|(_, ids)| ids.contains(&NAS))
-            .map(|(node, _)| node)
-            .collect();
-        assert_eq!(facing_nas, HashSet::from([port_2.id, port_7.id]));
+        assert!(node_entities(&switch_only, &data).is_empty());
+    }
+
+    /// A host matched on one of its services names that service, so the cards of its other
+    /// services, drawn beside the host's own card, don't stand for the host.
+    #[test]
+    fn a_service_card_stands_for_its_service_only() {
+        let card = Node::element(
+            Uuid::new_v4(),
+            Uuid::nil(),
+            NAS,
+            ElementEntityType::Service {},
+        );
+        assert!(node_entities(&[card], &TopologyData::default()).is_empty());
     }
 }

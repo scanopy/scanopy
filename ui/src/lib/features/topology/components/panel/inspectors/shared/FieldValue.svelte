@@ -83,7 +83,7 @@
 						label={item.label}
 						color={entities.getColorHelper(target).color}
 					/>
-					<FocusEntityButton entityType={target} entityId={item.id} name={item.label} {topology} />
+					<FocusEntityButton entityId={item.id} name={item.label} {topology} />
 				</span>
 			{/each}
 		{:else if row.type === 'tags'}
