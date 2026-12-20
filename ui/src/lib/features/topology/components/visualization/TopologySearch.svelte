@@ -106,12 +106,7 @@
 
 	// Reactively update search filter when query or view changes
 	$effect(() => {
-		updateSearchFilter(
-			topology ?? undefined,
-			query,
-			$activeView,
-			searchedText ? searchQuery.data : undefined
-		);
+		updateSearchFilter(topology ?? undefined, query, searchedText ? searchQuery.data : undefined);
 	});
 
 	// Recompute navigable IDs when matches or collapse state change

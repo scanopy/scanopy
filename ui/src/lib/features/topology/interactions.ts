@@ -1205,97 +1205,43 @@ export function elementEntityTypes(config: ViewElementConfig): string[] {
 	return config.element_entities.map((e) => e.entity_type);
 }
 
-interface EntityResolution {
-	elementNodeIds: string[];
-	containerNodeIds: string[];
+const entityNodeIndexCache = new WeakMap<TopologyNode[], EntityNodeIndex>();
+const standInCache = new WeakMap<object, Map<string, string[]>>();
+
+/** For each entity, the nodes that stand for it beyond their own (`node_entities`, from the backend). */
+function nodesStandingFor(topology: RenderableTopology): Map<string, string[]> {
+	let byEntity = standInCache.get(topology.node_entities);
+	if (byEntity) return byEntity;
+	byEntity = new Map();
+	for (const [nodeId, entityIds] of Object.entries(topology.node_entities)) {
+		for (const entityId of entityIds) {
+			const nodes = byEntity.get(entityId);
+			if (nodes) nodes.push(nodeId);
+			else byEntity.set(entityId, [nodeId]);
+		}
+	}
+	standInCache.set(topology.node_entities, byEntity);
+	return byEntity;
 }
 
-const entityNodeIndexCache = new WeakMap<TopologyNode[], EntityNodeIndex>();
-
 /**
- * The nodes standing for `entityId` in `view`, by the rules the search resolves matches by: the
- * container drawn for it (a host's box in L2, a subnet's in L3) when there is one, else its cards.
- * Empty when the view draws it nowhere.
+ * The nodes that stand for `entityId`: those drawn for it (its card, its box) and those the backend
+ * says draw it on themselves (`node_entities`: an IP card's host and service badges, a guest card's
+ * member rows). The same for every entity type and view. Empty when the view draws it nowhere.
  */
-export function entityFocusNodeIds(
-	topology: RenderableTopology,
-	view: string | undefined,
-	entityType: string,
-	entityId: string
-): string[] {
+export function entityNodeIds(topology: RenderableTopology, entityId: string): string[] {
 	let index = entityNodeIndexCache.get(topology.nodes);
 	if (!index) {
 		index = buildEntityNodeIndex(topology.nodes);
 		entityNodeIndexCache.set(topology.nodes, index);
 	}
-	const { elementNodeIds, containerNodeIds } = resolveEntityToNodes(
-		entityType,
-		entityId,
-		getViewElementConfig(view),
-		index,
-		topology
-	);
-	return [...new Set(containerNodeIds.length ? containerNodeIds : elementNodeIds)];
-}
-
-/**
- * Resolve an entity to topology node IDs based on the current view's element config.
- * Returns element and container node IDs separately so callers can decide behavior
- * (search: add both to matches; tag filter: hide containers + descendants).
- */
-function resolveEntityToNodes(
-	entityType: string,
-	entityId: string,
-	config: ViewElementConfig,
-	index: EntityNodeIndex,
-	topology: RenderableTopology
-): EntityResolution {
-	const elementNodeIds: string[] = [];
-	const containerNodeIds: string[] = [];
-
-	const isDirectElement = config.element_entities.some((e) => e.entity_type === entityType);
-
-	// 1. Direct element: entity type is an element in this view. A host matches every card on it
-	// (the services drawn beside its Host card), not only the card that stands for it.
-	if (isDirectElement) {
-		const byEntity = entityType === 'Host' ? index.hostIdToNodes : index.entityIdToNodes;
-		const nodeIds = byEntity.get(entityId);
-		if (nodeIds) elementNodeIds.push(...nodeIds);
-	}
-
-	// 2. Container: entity type is the container in this view
-	if (entityType === config.container_entity) {
-		const cids = index.entityIdToContainerIds.get(entityId);
-		if (cids) containerNodeIds.push(...cids);
-	}
-
-	// 3. Parent propagation: entity type is parent_taggable_entity of an element entity
-	const isParent = config.element_entities.some(
-		(e) => entities.getMetadata(e.entity_type)?.parent_taggable_entity === entityType
-	);
-	if (isParent && entityType !== config.container_entity && !isDirectElement) {
-		// hostIdToNodes maps host_id to all element nodes with that host_id,
-		// regardless of element type — works across views
-		const nodeIds = index.hostIdToNodes.get(entityId);
-		if (nodeIds) elementNodeIds.push(...nodeIds);
-	}
-
-	// 4. Inline entity: resolve through bindings to element nodes.
-	// Only Service is wired through here today; Port inline filtering would
-	// need a similar branch if product adds port tag filtering later.
-	if (viewInlinesEntity(config, entityType) && entityType === 'Service') {
-		const service = topology.services.find((s) => s.id === entityId);
-		if (service) {
-			for (const binding of service.bindings) {
-				if (binding.ip_address_id) {
-					const nodeIds = index.entityIdToNodes.get(binding.ip_address_id);
-					if (nodeIds) elementNodeIds.push(...nodeIds);
-				}
-			}
-		}
-	}
-
-	return { elementNodeIds, containerNodeIds };
+	return [
+		...new Set([
+			...(index.entityIdToNodes.get(entityId) ?? []),
+			...(index.entityIdToContainerIds.get(entityId) ?? []),
+			...(nodesStandingFor(topology).get(entityId) ?? [])
+		])
+	];
 }
 
 /**
@@ -1303,15 +1249,12 @@ function resolveEntityToNodes(
  *
  * `matches` are the entities the server matched on their searchable fields
  * (`GET /topologies/search`, or the share's search). Each selects the nodes
- * that stand for it in this view (`resolveEntityToNodes`) and every node the backend associates
- * with it (`node_entities`: the L2 ports an address is reached through, the cards a service bound
- * to every address sits on). A tagged entity matches through its tags' names, and a container
+ * that stand for it (`entityNodeIds`), the same for every entity type and view. A tagged entity matches through its tags' names, and a container
  * through the header drawn on it (a VLAN, a compose project, a hypervisor).
  */
 export function updateSearchFilter(
 	topology: RenderableTopology | undefined,
 	query: string,
-	view: string | undefined,
 	matched: TopologySearchMatches | undefined
 ) {
 	if (!topology || !query.trim()) {
@@ -1325,7 +1268,6 @@ export function updateSearchFilter(
 	const q = query.toLowerCase().trim();
 	const endIndex = perf.stage('search.index');
 	const index = buildEntityNodeIndex(topology.nodes);
-	const config = getViewElementConfig(view);
 	const matchingSet = new Set<string>();
 	const reasons = new Map<string, SearchMatchReason[]>();
 	/** Add `nodeId` to the matches, brought in by `reason`. */
@@ -1336,33 +1278,15 @@ export function updateSearchFilter(
 		else if (!list.some((r) => r.entityId === reason.entityId)) list.push(reason);
 	};
 
-	const nodesOfEntity = new Map<string, string[]>();
-	for (const [nodeId, entityIds] of Object.entries(topology.node_entities)) {
-		for (const entityId of entityIds) {
-			const nodes = nodesOfEntity.get(entityId);
-			if (nodes) nodes.push(nodeId);
-			else nodesOfEntity.set(entityId, [nodeId]);
-		}
-	}
 	endIndex();
 
-	/** Resolve an entity match to visible nodes and add them to matchingSet */
+	/** Add the nodes standing for a matched entity. */
 	const addResolved = (
 		entityType: string,
 		entityId: string,
 		reason: SearchMatchReason = { entityType, entityId }
 	) => {
-		const { elementNodeIds, containerNodeIds } = resolveEntityToNodes(
-			entityType,
-			entityId,
-			config,
-			index,
-			topology
-		);
-		for (const id of elementNodeIds) add(id, reason);
-		for (const id of containerNodeIds) add(id, reason);
-		for (const id of nodesOfEntity.get(entityId) ?? []) add(id, reason);
-		for (const id of index.entityIdToContainerIds.get(entityId) ?? []) add(id, reason);
+		for (const id of entityNodeIds(topology, entityId)) add(id, reason);
 	};
 
 	const matches = new Map((matched?.groups ?? []).map((g) => [g.entity_type as string, g.ids]));

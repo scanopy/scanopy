@@ -3,8 +3,7 @@
 	import { Crosshair } from '@lucide/svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
-	import { entityFocusNodeIds } from '#lib/features/topology/interactions.ts';
-	import { activeView } from '#lib/features/topology/queries.ts';
+	import { entityNodeIds } from '#lib/features/topology/interactions.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { topology_goTo } from '#lib/paraglide/messages.js';
 
@@ -15,16 +14,14 @@
 	 * when the view draws the entity somewhere.
 	 */
 	let {
-		entityType,
 		entityId,
 		name,
 		topology
-	}: { entityType: string; entityId: string; name: string; topology: RenderableTopology } =
-		$props();
+	}: { entityId: string; name: string; topology: RenderableTopology } = $props();
 
 	const flow = useSvelteFlow();
 
-	let nodeIds = $derived(entityFocusNodeIds(topology, $activeView, entityType, entityId));
+	let nodeIds = $derived(entityNodeIds(topology, entityId));
 </script>
 
 {#if nodeIds.length > 0}

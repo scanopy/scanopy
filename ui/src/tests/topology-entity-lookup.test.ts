@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import {
-	entityFocusNodeIds,
+	entityNodeIds,
 	hiddenEntityIds,
 	searchMatchNodeIds,
 	searchMatchReasons,
@@ -134,8 +134,8 @@ function buildTopology(): RenderableTopology {
 				parent_container_id: 'c-pve'
 			}
 		],
-		// What the backend associates: the device and address reached through port 8.
-		node_entities: { 'n-port-8': ['plc'] }
+		// What the backend associates: the IP card draws its host and the services bound to it.
+		node_entities: { 'n-ip': ['pve', 'svc-proxmox', 'svc-vm'] }
 	} as unknown as RenderableTopology;
 }
 
@@ -208,52 +208,35 @@ describe('search resolves matches through entity ids', () => {
 		}))
 	});
 
-	it('a matched host selects the host’s card and the service cards on it', () => {
-		updateSearchFilter(buildTopology(), 'guest-vm', 'Workloads', matched({ Host: ['vm-host'] }));
+	it('a matched host selects its own card, not the service cards beside it', () => {
+		updateSearchFilter(buildTopology(), 'guest-vm', matched({ Host: ['vm-host'] }));
 		const matches = get(searchMatchNodeIds);
 		expect(matches).toContain('n-guest');
-		expect(matches).toContain('n-svc-guest');
-		expect(matches).not.toContain('n-svc-vm');
+		expect(matches).not.toContain('n-svc-guest');
 	});
 
 	it('a matched address selects the IP card, and a matched subnet the subnet box', () => {
-		updateSearchFilter(
-			buildTopology(),
-			'10.0.0.5',
-			'L3Logical',
-			matched({ IPAddress: ['ip-pve'] })
-		);
+		updateSearchFilter(buildTopology(), '10.0.0.5', matched({ IPAddress: ['ip-pve'] }));
 		expect(get(searchMatchNodeIds)).toContain('n-ip');
-		updateSearchFilter(buildTopology(), '10.0.0.0/24', 'L3Logical', matched({ Subnet: ['s1'] }));
+		updateSearchFilter(buildTopology(), '10.0.0.0/24', matched({ Subnet: ['s1'] }));
 		expect(get(searchMatchNodeIds)).toContain('c-subnet');
 	});
 
-	it('in L2 a matched device L2 draws no card for selects the switch port it is reached through, and no other port', () => {
-		updateSearchFilter(buildTopology(), 'plc', 'L2Physical', matched({ Host: ['plc'] }));
-		const matches = get(searchMatchNodeIds);
-		expect(matches).toContain('n-port-8');
-		expect(matches).not.toContain('n-port');
-		// The results list says why: the device that brought the port in.
-		expect(get(searchMatchReasons).get('n-port-8')).toEqual([
-			{ entityType: 'Host', entityId: 'plc' }
-		]);
+	it('a matched service selects the IP card it is a badge on', () => {
+		updateSearchFilter(buildTopology(), 'proxmox', matched({ Service: ['svc-proxmox'] }));
+		expect(get(searchMatchNodeIds)).toContain('n-ip');
 	});
 
-	it('in L2 an address of that device selects no port: the port holds none', () => {
-		updateSearchFilter(
-			buildTopology(),
-			'10.0.9.7',
-			'L2Physical',
-			matched({ IPAddress: ['ip-plc'] })
-		);
-		expect(get(searchMatchNodeIds)).not.toContain('n-port-8');
+	it('a matched host with no box selects no port, though a port faces it', () => {
+		updateSearchFilter(buildTopology(), 'plc', matched({ Host: ['plc'] }));
+		expect(get(searchMatchNodeIds)).toEqual([]);
 	});
 
 	it('a matched tag brings in a host by its network tier, saying which field holds it', () => {
 		const topology = buildTopology();
 		const pve = topology.hosts.find((h) => h.id === 'pve')!;
 		(pve as { network_tier_tag_id?: string }).network_tier_tag_id = 'tag-dist';
-		updateSearchFilter(topology, 'dist', 'Workloads', matched({ Tag: ['tag-dist'] }));
+		updateSearchFilter(topology, 'dist', matched({ Tag: ['tag-dist'] }));
 		expect(get(searchMatchNodeIds)).toContain('c-pve');
 		expect(get(searchMatchReasons).get('c-pve')).toContainEqual({
 			entityType: 'Tag',
@@ -263,12 +246,12 @@ describe('search resolves matches through entity ids', () => {
 	});
 
 	it('a matched interface selects its port card', () => {
-		updateSearchFilter(buildTopology(), '1/0/8', 'L2Physical', matched({ Interface: ['if-2'] }));
+		updateSearchFilter(buildTopology(), '1/0/8', matched({ Interface: ['if-2'] }));
 		expect(get(searchMatchNodeIds)).toContain('n-port-8');
 	});
 
 	it('a subcontainer is found by the header drawn on it, with no entity matched', () => {
-		updateSearchFilter(buildTopology(), 'shop floor', 'L2Physical', undefined);
+		updateSearchFilter(buildTopology(), 'shop floor', undefined);
 		expect(get(searchMatchNodeIds)).toContain('c-vlan');
 	});
 });
@@ -334,13 +317,13 @@ describe('hiding a Network Tier tag', () => {
 });
 
 describe('going to a related entity from the inspector', () => {
-	it('lands on the port card for an interface, and on the host box for a host', () => {
+	it('lands on the port card for an interface, and on the host box and the cards drawing the host', () => {
 		const topo = buildTopology();
-		expect(entityFocusNodeIds(topo, 'L2Physical', 'Interface', 'if-2')).toEqual(['n-port-8']);
-		expect(entityFocusNodeIds(topo, 'Workloads', 'Host', 'pve')).toEqual(['c-pve']);
+		expect(entityNodeIds(topo, 'if-2')).toEqual(['n-port-8']);
+		expect(entityNodeIds(topo, 'pve').sort()).toEqual(['c-pve', 'n-ip']);
 	});
 
 	it('has nowhere to go for an entity the view does not draw', () => {
-		expect(entityFocusNodeIds(buildTopology(), 'L2Physical', 'Host', 'missing')).toEqual([]);
+		expect(entityNodeIds(buildTopology(), 'missing')).toEqual([]);
 	});
 });
