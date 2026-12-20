@@ -17,7 +17,6 @@
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { getSuggestions } from '../suggestions';
 	import { concepts } from '#lib/shared/stores/metadata.ts';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import {
 		appWizard_convertExisting,
@@ -28,8 +27,7 @@
 		appWizard_docsHintLinkText,
 		appWizard_membershipFootnote,
 		appWizard_noGroupsYet,
-		appWizard_suggestedGroups,
-		appWizard_mspCallout
+		appWizard_suggestedGroups
 	} from '#lib/paraglide/messages.js';
 
 	let {
@@ -49,7 +47,6 @@
 
 	let organization = $derived(organizationQuery.data);
 	let useCase = $derived(organization?.use_case ?? null);
-	let isMsp = $derived(useCase === 'msp');
 
 	let suggestions = $derived(getSuggestions(useCase));
 	let allTags = $derived(tagsQuery.data ?? []);
@@ -130,11 +127,6 @@
 			linkText={appWizard_docsHintLinkText()}
 		/>
 	</div>
-
-	<!-- MSP callout -->
-	{#if isMsp}
-		<InlineInfo title={appWizard_mspCallout()} dismissableKey="msp-client-callout" />
-	{/if}
 
 	<!-- Suggested groups as application-styled tags -->
 	{#if availableSuggestions.length > 0}
