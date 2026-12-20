@@ -15,12 +15,13 @@ use crate::server::shared::{
 
 /// What kind of tag group this is.
 ///
-/// `Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization
-/// has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
+/// `Application`, `Status`, `Visibility`, `NetworkTier` and `Client` are system groups: every
+/// organization has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
 /// drive the application view. Status tags track where an asset is on its way from planned to
 /// decommissioned, on entities that have no status of their own. A host holding a Visibility tag
 /// is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
-/// row spanning tree or link distance gives it. `Custom` groups are named by the organization.
+/// row spanning tree or link distance gives it. A Client tag names the client a site serves, for an
+/// MSP. `Custom` groups are named by the organization.
 #[derive(
     Debug,
     Clone,
@@ -41,6 +42,7 @@ pub enum TagGroupType {
     Status,
     Visibility,
     NetworkTier,
+    Client,
     #[default]
     Custom,
 }
@@ -56,7 +58,8 @@ impl TagGroupType {
             TagGroupType::Application
             | TagGroupType::Status
             | TagGroupType::Visibility
-            | TagGroupType::NetworkTier => true,
+            | TagGroupType::NetworkTier
+            | TagGroupType::Client => true,
             TagGroupType::Custom => false,
         }
     }
@@ -69,11 +72,11 @@ impl TagGroupType {
         }
     }
 
-    /// Whether a new group of this type orders its tags. Applications and visibility have no
-    /// sequence.
+    /// Whether a new group of this type orders its tags. Applications, visibility and clients have
+    /// no sequence.
     pub fn default_ordered(&self) -> bool {
         match self {
-            TagGroupType::Application | TagGroupType::Visibility => false,
+            TagGroupType::Application | TagGroupType::Visibility | TagGroupType::Client => false,
             TagGroupType::Status | TagGroupType::NetworkTier | TagGroupType::Custom => true,
         }
     }
@@ -92,7 +95,8 @@ impl TagGroupType {
             TagGroupType::Application
             | TagGroupType::Status
             | TagGroupType::Visibility
-            | TagGroupType::NetworkTier => true,
+            | TagGroupType::NetworkTier
+            | TagGroupType::Client => true,
             TagGroupType::Custom => false,
         }
     }
@@ -119,6 +123,7 @@ impl TagGroupType {
             TagGroupType::Status => !entity_type.has_status(),
             TagGroupType::Visibility => entity_type.drawn_in_topology(),
             TagGroupType::NetworkTier => entity_type == EntityDiscriminants::Host,
+            TagGroupType::Client => entity_type == EntityDiscriminants::Site,
             TagGroupType::Custom => true,
         }
     }
@@ -137,6 +142,10 @@ impl TagGroupType {
             TagGroupType::NetworkTier => Some(
                 "Which row of the L2 map a host sits in, top row first. A tag here overrides the \
                  row spanning tree or link distance gives it.",
+            ),
+            TagGroupType::Client => Some(
+                "Tag a site with the client it serves, so the Sites tab can list sites under each \
+                 client.",
             ),
             TagGroupType::Custom => None,
         }
@@ -424,6 +433,26 @@ mod tests {
             ..application
         };
         assert!(with_subnet.validate().is_err());
+    }
+
+    #[test]
+    fn client_covers_only_sites_and_its_name_is_reserved() {
+        let client = TagGroupBase::new(Uuid::nil(), "Client".into(), TagGroupType::Client);
+        assert_eq!(client.allowed_types(), vec![EntityDiscriminants::Site]);
+        assert!(client.validate().is_ok());
+        assert!(
+            TagGroupBase {
+                entity_types: Some(vec![EntityDiscriminants::Site, EntityDiscriminants::Host]),
+                ..client
+            }
+            .validate()
+            .is_err()
+        );
+        let custom = TagGroupBase {
+            name: " client ".to_string(),
+            ..Default::default()
+        };
+        assert!(custom.validate().is_err());
     }
 
     #[test]

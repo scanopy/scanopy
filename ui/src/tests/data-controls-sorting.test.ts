@@ -4,6 +4,7 @@ import {
 	sortableFields,
 	groupableFields,
 	defaultOrderingViolations,
+	showDefaultGroupColumn,
 	type SortState
 } from '#lib/shared/components/data/controls/sorting.ts';
 import {
@@ -165,6 +166,12 @@ describe('defaultOrderingViolations', () => {
 		// The list orders by rendered columns only, so the tab would open ungrouped.
 		const defaults = { group: 'site', sort: { field: 'site', direction: 'asc' as const } };
 		expect(defaultOrderingViolations([hiddenSite], defaults)).toHaveLength(2);
+	});
+
+	it('shows a hidden column the tab groups by default, so the grouping applies', () => {
+		const fields = showDefaultGroupColumn([hiddenSite], 'site');
+		expect(defaultOrderingViolations(fields, { group: 'site' })).toEqual([]);
+		expect(showDefaultGroupColumn([hiddenSite], undefined)[0].display?.hiddenByDefault).toBe(true);
 	});
 
 	it('flags a default on a missing field, or one the server cannot order', () => {

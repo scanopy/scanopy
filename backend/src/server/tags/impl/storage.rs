@@ -489,7 +489,13 @@ mod tests {
         .collect();
         assert_eq!(
             system_groups,
-            vec!["Application", "NetworkTier", "Status", "Visibility"]
+            vec![
+                "Application",
+                "Client",
+                "NetworkTier",
+                "Status",
+                "Visibility"
+            ]
         );
 
         // Every hidden host row holds the Hidden tag over the same span, in the same snapshot.
