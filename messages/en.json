@@ -15,7 +15,6 @@
 	"appWizard_docsHint": "Learn more: %link%",
 	"appWizard_docsHintLinkText": "Map your applications",
 	"appWizard_membershipFootnote": "You can edit the tag's name or type later.",
-	"appWizard_mspCallout": "Create an application tag for each client using the \"Create Your Own\" section below.",
 	"appWizard_noGroupsYet": "Add at least one application tag to continue.",
 	"appWizard_selectedCount": "{summary} selected",
 	"appWizard_suggestedGroups": "Suggested application tags",
