@@ -71,11 +71,12 @@
 		{/if}
 	</span>
 {:else}
-	<!-- Entities stack one a line, so each crosshair sits at the row's right edge, under the one above. -->
+	<!-- Entities stack one a line at the row's right edge, so each crosshair sits under the one above,
+	     also when the list wraps below its name and fills the line there. -->
 	<span
-		class="inline-flex justify-end gap-1 {row.type === 'entities'
-			? 'flex-col items-end'
-			: 'flex-wrap items-center'}"
+		class="justify-end gap-1 {row.type === 'entities'
+			? 'flex flex-col items-end'
+			: 'inline-flex flex-wrap items-center'}"
 	>
 		{#if row.type === 'entities'}
 			{@const target = fieldEntityType(row.field)!}

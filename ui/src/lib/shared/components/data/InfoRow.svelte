@@ -51,7 +51,7 @@
 		class:font-mono={mono}
 		class:text-xs={mono}
 		style="text-align: {wrapped ? 'left' : 'right'}; color: var(--color-text-primary); {wrapped
-			? 'border-left: 2px solid var(--color-border); padding-left: 8px;'
+			? 'flex-grow: 1; border-left: 2px solid var(--color-border); padding-left: 8px;'
 			: ''}"
 	>
 		{@render children()}

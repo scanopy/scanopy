@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import type { Node } from '@xyflow/svelte';
 	import { GripVertical } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
@@ -186,11 +187,20 @@
 		if (described) moveRow(described.key, described.defaults, id, targetId, position);
 	}
 
-	function handleDragStart(event: DragEvent, id: string) {
+	/** What the pointer carries while a row is dragged: the row's name, as the rows then show it. */
+	let dragPreviewEl = $state<HTMLElement>();
+
+	function handleDragStart(event: DragEvent, id: string, label: string) {
 		draggingId = id;
 		if (event.dataTransfer) {
 			event.dataTransfer.effectAllowed = 'move';
 			event.dataTransfer.setData('text/plain', id);
+			// The browser takes its picture of the drag now, before the values collapse, so the row
+			// itself would be carried with them. Written directly: a state change renders too late.
+			if (dragPreviewEl) {
+				dragPreviewEl.textContent = label;
+				event.dataTransfer.setDragImage(dragPreviewEl, 12, dragPreviewEl.offsetHeight / 2);
+			}
 		}
 		requestAnimationFrame(() => {
 			if (draggingId) namesOnly = true;
@@ -237,6 +247,14 @@
 </script>
 
 {#if rows.length > 0 || children}
+	<!-- The drag's picture (`handleDragStart`). Off screen at the body's level, where no pane clips it:
+	     the browser can only picture an element that is laid out. -->
+	<div
+		bind:this={dragPreviewEl}
+		use:moveInto={document.body}
+		class="pointer-events-none fixed top-0 -left-[9999px] rounded-md border border-(--color-border) bg-(--color-bg-surface) px-2 py-1 text-sm whitespace-nowrap text-secondary"
+		aria-hidden="true"
+	></div>
 	<div bind:this={blockEl} class="space-y-1">
 		<FieldRows>
 			{#each rows as row (row.field.id)}
@@ -251,7 +269,7 @@
 					data-row={row.field.id}
 					role="listitem"
 					draggable="true"
-					ondragstart={(e) => handleDragStart(e, row.field.id)}
+					ondragstart={(e) => handleDragStart(e, row.field.id, row.label)}
 					ondragover={(e) => handleDragOver(e, row.field.id)}
 					ondrop={handleDrop}
 					ondragend={clearDrag}
