@@ -170,9 +170,9 @@
 	let isNewNode = $derived(nodeRenderData ? highlightedNewNodes.has(id) : false);
 	let isFocused = $derived(sharedStores.focusedNodes.current.has(id));
 
+	// By the card's own node id, which every view sets: in L3 it is the address, in L2 the port.
 	let isNodeSelected = $derived(
-		selectedNode?.id === nodeRenderData?.ip_address_id ||
-			multiSelectedNodes.some((n) => n.id === nodeRenderData?.ip_address_id)
+		selectedNode?.id === id || multiSelectedNodes.some((n) => n.id === id)
 	);
 
 	// Fade signals "focus elsewhere" (search, selection) — not filter state.

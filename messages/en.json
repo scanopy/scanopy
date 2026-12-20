@@ -4167,6 +4167,7 @@
 	"topology_addContainerRule": "Add structure rule",
 	"topology_addElementRule": "Add grouping rule",
 	"topology_asOf": "As of {date}",
+	"topology_backTo": "Back to {name}",
 	"topology_bundleEdges": "Bundle Edges",
 	"topology_bundleEdgesHelp": "Group multiple edges between the same containers into a single edge with a count badge",
 	"topology_byTagRuleDescription": "Group elements by tag. In the {view} view, this rule considers tags applied to {entities}.",

@@ -18,7 +18,7 @@
 	import { common_moreItems, common_tags, common_via } from '#lib/paraglide/messages.js';
 	import type { RenderableTopology, TopologyNode } from '../../types/base';
 	import type { SearchMatchGroup, SearchMatchReason } from '../../interactions';
-	import { nodeEntity, topologyLookup } from '../../resolvers';
+	import { nodeEntity, nodeName, topologyLookup } from '../../resolvers';
 	import { getTopologyIndex } from '../../entity-index';
 
 	type EntityType = components['schemas']['EntityDiscriminants'];
@@ -135,10 +135,7 @@
 	function labelFor(id: string): Label {
 		const node = topology ? getTopologyIndex(topology).nodesById.get(id) : undefined;
 		const resolved = node && topology ? nodeEntity(node, topology) : null;
-		const name =
-			(resolved && entityDisplayText(resolved.entityType, resolved.entity)) ||
-			(node as (TopologyNode & { header?: string | null }) | undefined)?.header ||
-			id;
+		const name = node && topology ? nodeName(node, topology) : id;
 		const own = resolved ? { entityType: resolved.entityType, entityId: resolved.entity.id } : null;
 		return { name, entityType: resolved?.entityType ?? null, match: matchFor(id, own) };
 	}

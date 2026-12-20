@@ -11,7 +11,7 @@
 	} from '../../queries';
 	import { effectiveEdgeColoring, useShareEdgeColoring } from '../../edge-speed';
 	import LinkSpeedLegend from '../visualization/LinkSpeedLegend.svelte';
-	import type { RenderableTopology } from '../../types/base';
+	import type { RenderableTopology, TopologyNode } from '../../types/base';
 	import { get } from 'svelte/store';
 	import { untrack } from 'svelte';
 	import {
@@ -51,8 +51,10 @@
 		common_display,
 		topology_tutorialPanelHint,
 		topology_showMinimapHelp,
-		topology_linkSpeedLegendTitle
+		topology_linkSpeedLegendTitle,
+		topology_backTo
 	} from '#lib/paraglide/messages.js';
+	import { nodeName } from '../../resolvers';
 
 	type OptionsTab = 'search' | 'filter' | 'visual';
 
@@ -98,6 +100,13 @@
 	let backShown = $derived(
 		canGoBack($trail, { node: $selectedNode, edge: $selectedEdge, nodes: $selectedNodes })
 	);
+	// Back names the node it returns to. A link or a multi-selection keeps the plain label.
+	let backLabel = $derived.by(() => {
+		const to = $trail.at(-1)?.node;
+		return to && effectiveTopology
+			? topology_backTo({ name: nodeName(to.data as TopologyNode, effectiveTopology) })
+			: undefined;
+	});
 	let tabs = $derived(ALL_TABS.filter((tab) => shownTabs.includes(tab.id)));
 	let activeTab = $state<OptionsTab>(untrack(() => shownTabs[0]));
 
@@ -303,6 +312,7 @@
 						{#if inspectorShown}
 							<InspectorHeader
 								onBack={backShown ? () => goBack(flow, selectionStores) : undefined}
+								{backLabel}
 								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
 								onMinimize={pickMaximized
 									? () => {
