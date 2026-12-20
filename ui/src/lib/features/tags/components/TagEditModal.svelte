@@ -156,7 +156,18 @@
 		form.reset(defaults);
 		selectedGroupId = defaults.tag_group_id ?? null;
 		selectedIcon = defaults.icon ?? null;
+		awaitingGroup = !tag && !!groupType && !defaults.tag_group_id;
 	}
+
+	// A new tag opened for a system group before the groups loaded takes the group once they arrive.
+	let awaitingGroup = $state(false);
+	$effect(() => {
+		if (!awaitingGroup || !groupType) return;
+		const group = systemGroup(tagGroups, groupType);
+		if (!group) return;
+		awaitingGroup = false;
+		handleGroupChange(group.id);
+	});
 
 	async function handleSubmit() {
 		await submitForm(form);
