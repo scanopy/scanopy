@@ -27,6 +27,7 @@ use crate::server::{
     hosts::r#impl::base::Host,
     organizations::r#impl::base::Organization,
     shared::{
+        storage::relation::Ownership,
         storage::traits::{Entity as EntityTrait, Storable},
         types::{
             Color, Icon,
@@ -293,13 +294,22 @@ impl EntityDiscriminants {
         Entity::from(*self).entity_names().1
     }
 
-    /// The table this type's rows are stored in, and whether it keeps SCD2 history: what a query
-    /// that reaches these rows from another entity needs. Read from each type's `Storable` impl.
+    /// The table this type's rows are stored in, whether it keeps SCD2 history, and which of its keys
+    /// name an owner: what a query that reaches these rows from another entity needs. Read from each
+    /// type's `Storable` impl.
     pub fn table(&self) -> StoredTable {
         fn of<T: Storable>() -> StoredTable {
             StoredTable {
                 name: T::table_name(),
                 has_scd2: T::HAS_SCD2,
+                // `site_id` cascades like an owner relation; storage scopes by it rather than listing
+                // it as one (`shared/relations.rs`).
+                is_owner_key: |key| {
+                    key == "site_id"
+                        || T::relations()
+                            .iter()
+                            .any(|r| r.column == key && r.ownership == Ownership::Owner)
+                },
             }
         }
         match self {
@@ -332,10 +342,14 @@ impl EntityDiscriminants {
 }
 
 /// Where an entity type's rows are stored. See [`EntityDiscriminants::table`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct StoredTable {
     pub name: &'static str,
     pub has_scd2: bool,
+    /// Whether `key` names a row this one belongs to (an `Ownership::Owner` relation in
+    /// `Storable::relations`, or its site): an address's `host_id`, not an interface's
+    /// `ip_address_id`.
+    pub is_owner_key: fn(&str) -> bool,
 }
 
 impl EntityDiscriminants {

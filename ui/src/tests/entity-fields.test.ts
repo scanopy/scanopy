@@ -3,7 +3,7 @@ import {
 	collectionLookup,
 	entityFields,
 	fieldText,
-	matchedField,
+	matchedFields,
 	resolveField,
 	type EntityField,
 	type EntityType
@@ -260,23 +260,31 @@ describe('node entity lookup', () => {
 	});
 });
 
-describe('matchedField', () => {
+describe('matchedFields', () => {
 	const ip = { id: 'ip1', host_id: 'h1', ip_address: '10.40.42.18', name: null };
 	const lookup = collectionLookup({ Host: [{ id: 'h1', name: 'gw-218' }], IPAddress: [ip] });
 
 	it('names the searchable field holding the query, on the entity itself', () => {
-		const found = matchedField('IPAddress', ip, '10.40.42', lookup);
+		const [found] = matchedFields('IPAddress', ip, '10.40.42', lookup);
 		expect(found?.field.searchable).toBe(true);
 		expect(found?.text).toBe('10.40.42.18');
 	});
 
 	it('follows a searchable field through its relation', () => {
-		const found = matchedField('Host', { id: 'h1', name: 'gw-218' }, '10.40.42', lookup);
+		const found = matchedFields('Host', { id: 'h1', name: 'gw-218' }, '10.40.42', lookup).find(
+			(f) => f.field.path.length > 0
+		);
 		expect(found?.field.path.length).toBeGreaterThan(0);
 		expect(found?.text).toBe('10.40.42.18');
 	});
 
 	it('finds nothing when no searchable field holds the query', () => {
-		expect(matchedField('IPAddress', ip, '192.168', lookup)).toBeNull();
+		expect(matchedFields('IPAddress', ip, '192.168', lookup)).toEqual([]);
+	});
+
+	it('names every field holding the query, not only the first', () => {
+		const host = { id: 'h1', name: 'dist-sw-01', sys_location: 'Plant / Distribution' };
+		const found = matchedFields('Host', host, 'dist', lookup).map((f) => f.text);
+		expect(found).toEqual(expect.arrayContaining(['dist-sw-01', 'Plant / Distribution']));
 	});
 });

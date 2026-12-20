@@ -33,6 +33,7 @@ import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
 import * as perf from './perf';
+import { fieldEntityType } from '#lib/shared/entity-fields/index.ts';
 import { common_byTag, common_untagged } from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 
@@ -1375,10 +1376,24 @@ export function updateSearchFilter(
 	const matchedTags = new Set(matches.get('Tag') ?? []);
 	if (matchedTags.size) {
 		for (const type of Object.keys(ENTITY_COLLECTIONS)) {
+			// Its own tags (an internal field, absent from the fixture), and every searchable registry field
+			// whose values are tags, such as a host's network tier.
+			const tagFields = [
+				{ field: 'tags', key: 'tags' },
+				...(entities.getMetadata(type as Entity).fields ?? []).flatMap((f) => {
+					const hop = f.path.length === 1 ? f.path[0] : null;
+					return f.searchable && hop?.type === 'Parent' && fieldEntityType(f) === 'Tag'
+						? [{ field: f.id, key: hop.key }]
+						: [];
+				})
+			];
 			for (const entity of entityCollection(topology, type) ?? []) {
-				const tags = (entity as { tags?: string[] }).tags ?? [];
-				const tag = tags.find((t) => matchedTags.has(t));
-				if (tag) addResolved(type, entity.id, { entityType: 'Tag', entityId: tag });
+				for (const { field, key } of tagFields) {
+					const held = (entity as Record<string, unknown>)[key];
+					const ids = Array.isArray(held) ? held : held ? [held] : [];
+					const tag = ids.find((t): t is string => matchedTags.has(t as string));
+					if (tag) addResolved(type, entity.id, { entityType: 'Tag', entityId: tag, field });
+				}
 			}
 		}
 		for (const tagId of matchedTags) {
@@ -1417,6 +1432,8 @@ export function updateSearchFilter(
 export interface SearchMatchReason {
 	entityType: string;
 	entityId: string;
+	/** For a tag, the field of the matched entity that holds it (`tags`, `network_tier_tag_id`). */
+	field?: string;
 }
 
 /** The matches inside one outermost container, as the search's results list groups them. */

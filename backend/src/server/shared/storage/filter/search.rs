@@ -63,7 +63,7 @@ fn stored_matches(entity: EntityDiscriminants, alias: &str) -> Result<Vec<String
     entity
         .fields()
         .iter()
-        .filter(|f| f.searchable && f.path.is_empty())
+        .filter(|f| f.is_searchable() && !f.computed && f.path.is_empty())
         .map(|f| Ok(format!("{} ILIKE {PATTERN}", stored_value(alias, f)?)))
         .collect()
 }
@@ -121,7 +121,7 @@ pub fn derive_fragments(
     entity
         .fields()
         .iter()
-        .filter(|f| f.searchable)
+        .filter(|f| f.is_searchable() && f.has_sql())
         .map(|f| {
             if f.path.is_empty() {
                 Ok(format!("{} ILIKE {PATTERN}", stored_value(table, f)?))
@@ -163,6 +163,28 @@ pub fn is_searchable(entity: EntityDiscriminants) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::shared::types::entity_field::Search;
+
+    /// `unsearchable` on a field search wouldn't read anyway is a declaration nobody reads.
+    #[test]
+    fn every_unsearchable_field_would_otherwise_be_searched() {
+        for entity in EntityDiscriminants::iter() {
+            for f in entity.fields() {
+                let by_format = f.searched_by_format();
+                match f.search {
+                    Search::Never(reason) => {
+                        assert!(by_format, "{entity}.{} isn't searched by its format", f.id);
+                        assert!(
+                            !reason.trim().is_empty(),
+                            "{entity}.{} needs a reason",
+                            f.id
+                        );
+                    }
+                    Search::ByFormat => {}
+                }
+            }
+        }
+    }
 
     /// Every searchable field is stored where search can read it: a column, a JSON path, or one
     /// hop to an entity with searchable columns.

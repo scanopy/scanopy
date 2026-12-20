@@ -124,10 +124,12 @@ async fn hosts_and_services_are_found_by_stored_and_related_fields_live_and_in_a
         matches::<Host>(&storage, "192.168.1.100", None).await,
         vec![h.id]
     );
-    // And back: a service is found by its host's name.
-    assert_eq!(
-        matches::<Service>(&storage, "Test Host", None).await,
-        vec![container.id]
+    // Not back: a service isn't found by its host's name, or naming a host would list everything
+    // on it.
+    assert!(
+        matches::<Service>(&storage, "Test Host", None)
+            .await
+            .is_empty()
     );
     // A closed related row no longer describes the host.
     assert!(matches::<Host>(&storage, CLOSED_MAC, None).await.is_empty());
@@ -149,7 +151,7 @@ async fn hosts_and_services_are_found_by_stored_and_related_fields_live_and_in_a
         matches::<Host>(&storage, "socat", Some(snapshot.id)).await,
         snapshot_hosts
     );
-    let snapshot_services = matches::<Service>(&storage, "Test Host", Some(snapshot.id)).await;
+    let snapshot_services = matches::<Service>(&storage, "socat", Some(snapshot.id)).await;
     assert_eq!(snapshot_services.len(), 1);
     assert_ne!(snapshot_services[0], container.id);
     // The live search still finds only the live rows.
@@ -157,4 +159,34 @@ async fn hosts_and_services_are_found_by_stored_and_related_fields_live_and_in_a
         matches::<Host>(&storage, INTERFACE_MAC, None).await,
         vec![h.id]
     );
+}
+
+/// Every entity's derived search runs against the migrated schema, live and in a snapshot: a field
+/// the registry declares stored, where no column holds it, fails here rather than in a search.
+#[tokio::test]
+async fn every_derived_search_runs_against_the_schema() {
+    use strum::IntoEnumIterator;
+
+    use crate::server::shared::{
+        entities::EntityDiscriminants,
+        storage::filter::{PATTERN, fragments},
+    };
+
+    let (pool, _url, _db) = super::setup_migrated_test_db().await;
+    let mut failures = Vec::new();
+    for entity in EntityDiscriminants::iter() {
+        for scope in [RowScope::Live, RowScope::Snapshot] {
+            for condition in fragments(entity, scope) {
+                let sql = format!(
+                    "SELECT 1 FROM {} WHERE {} LIMIT 0",
+                    entity.table().name,
+                    condition.replace(PATTERN, "$1")
+                );
+                if let Err(e) = sqlx::query(&sql).bind("%x%").execute(&pool).await {
+                    failures.push(format!("{entity} ({scope:?}): {e}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

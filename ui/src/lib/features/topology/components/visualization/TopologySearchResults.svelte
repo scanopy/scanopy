@@ -13,9 +13,9 @@
 	import {
 		entityDisplayText,
 		entityFieldLabel,
-		matchedField
+		matchedFields
 	} from '#lib/shared/entity-fields/index.ts';
-	import { common_moreItems, common_via } from '#lib/paraglide/messages.js';
+	import { common_moreItems, common_tags, common_via } from '#lib/paraglide/messages.js';
 	import type { RenderableTopology, TopologyNode } from '../../types/base';
 	import type { SearchMatchGroup, SearchMatchReason } from '../../interactions';
 	import { nodeEntity, topologyLookup } from '../../resolvers';
@@ -69,37 +69,57 @@
 
 	let lookup = $derived(topology ? topologyLookup(topology) : null);
 
-	/** The first of `id`'s match reasons a field of the payload explains, unless it is the name. */
-	function matchFor(
-		id: string,
-		own: { entityType: EntityType; entityId: string } | null
-	): Match | null {
+	type Hit = Omit<Match, 'more'>;
+
+	/**
+	 * Every field the payload explains `id`'s match reasons by, without the row's own name (the row
+	 * already shows it): the row's own fields, a tag it holds under the field holding it, and a
+	 * related entity's field, via that entity.
+	 */
+	function hitsFor(id: string, own: { entityType: EntityType; entityId: string } | null): Hit[] {
 		const list = reasons.get(id) ?? [];
-		if (!lookup || list.length === 0) return null;
+		if (!lookup || list.length === 0) return [];
+		const hits: Hit[] = [];
 		for (const reason of list) {
 			const type = reason.entityType as EntityType;
 			const entity = lookup.byColumn(type, 'id', reason.entityId)[0];
 			if (!entity) continue;
-			const found = matchedField(type, entity, query, lookup);
-			if (!found) continue;
+			if (type === 'Tag' && reason.field && own) {
+				const field = (entities.getMetadata(own.entityType).fields ?? []).find(
+					(f) => f.id === reason.field
+				);
+				hits.push({
+					entityType: null,
+					entityName: null,
+					label: field ? entityFieldLabel(own.entityType, field) : common_tags(),
+					text: entityDisplayText(type, entity)
+				});
+				continue;
+			}
 			const isOwn = own?.entityId === reason.entityId;
 			const displayFields = entities.getMetadata(type).display_fields ?? [];
-			if (
-				isOwn &&
-				found.field.path.length === 0 &&
-				displayFields.includes(found.field.field ?? '')
-			) {
-				return null;
+			const found = matchedFields(type, entity, query, lookup).filter(
+				(f) => !(isOwn && f.field.path.length === 0 && displayFields.includes(f.field.field ?? ''))
+			);
+			for (const f of isOwn ? found : found.slice(0, 1)) {
+				hits.push({
+					entityType: isOwn ? null : type,
+					entityName: isOwn ? null : entityDisplayText(type, entity) || null,
+					label: entityFieldLabel(type, f.field),
+					text: f.text
+				});
 			}
-			return {
-				entityType: isOwn ? null : type,
-				entityName: isOwn ? null : entityDisplayText(type, entity) || null,
-				label: entityFieldLabel(type, found.field),
-				text: found.text,
-				more: list.length - 1
-			};
 		}
-		return null;
+		return hits;
+	}
+
+	/** The first of `id`'s hits, and how many more there are. */
+	function matchFor(
+		id: string,
+		own: { entityType: EntityType; entityId: string } | null
+	): Match | null {
+		const [first, ...rest] = hitsFor(id, own);
+		return first ? { ...first, more: rest.length } : null;
 	}
 
 	/** `text` cut around the first case-insensitive occurrence of the query. */
