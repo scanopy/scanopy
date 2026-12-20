@@ -33,8 +33,8 @@ function serverGroupKey(tag: Tag | null): string | null {
 }
 
 /**
- * One column per tag group that applies to `entityType`, hidden until the user shows it unless it is
- * `shownByDefault`. Each shows the tag the row holds from its group, sorts and groups in the group's tag order, and
+ * One column per tag group that applies to `entityType`, hidden until the user shows it. Each
+ * shows the tag the row holds from its group, sorts and groups in the group's tag order, and
  * filters by the group's tags, all on the server: the parent maps their keys through
  * {@link tagGroupIdOf}.
  */
@@ -43,15 +43,12 @@ export function tagGroupFields<T>({
 	tags,
 	entityType,
 	getItemTags,
-	shownByDefault = null,
 	cell
 }: {
 	groups: TagGroup[];
 	tags: Tag[];
 	entityType: EntityDiscriminants;
 	getItemTags: (item: T) => string[];
-	/** The type of the one group whose column renders until the user hides it. */
-	shownByDefault?: TagGroup['group_type'] | null;
 	/** Renders an editable cell, called with the row and the column id; absent for read-only viewers. */
 	cell?: Snippet<[T, string]>;
 }): FieldConfig<T>[] {
@@ -74,7 +71,7 @@ export function tagGroupFields<T>({
 			getValue: (item: T) => held(item)?.name ?? null,
 			getFilterValue: (item: T) => held(item)?.id ?? null,
 			display: {
-				hiddenByDefault: group.group_type !== shownByDefault,
+				hiddenByDefault: true,
 				section: { id: 'tag_groups', label: tags_tagGroups() },
 				cell,
 				getItems: (item: T) => {

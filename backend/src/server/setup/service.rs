@@ -180,8 +180,14 @@ impl SetupService {
                 }
                 None => false,
             };
-        // Clients are named before any site is tagged, so a Client tag existing is enough.
-        let has_client_tag = !org.has_setup(SetupItemDiscriminants::ClientTags)
+        // Clients are named before any site is tagged, so a Client tag existing is enough. Read
+        // only for a use case that lists the step.
+        let has_client_tag = org
+            .base
+            .use_case
+            .setup_items()
+            .contains(&SetupItemDiscriminants::ClientTags)
+            && !org.has_setup(SetupItemDiscriminants::ClientTags)
             && !self
                 .tag_service
                 .system_group_tags(&org_id, TagGroupType::Client)

@@ -16,6 +16,7 @@
 		nextSortState,
 		sortableFields as sortableFieldsOf,
 		groupableFields as groupableFieldsOf,
+		showDefaultGroupColumn,
 		type SortState
 	} from './controls/sorting';
 	import {
@@ -181,8 +182,6 @@
 		entityLabel = null,
 		// The grouping and sort the tab opens with until the user picks their own.
 		defaults = {},
-		// A tag group the tab opens grouped by, its column shown, until the user picks their own.
-		defaultGroupTagGroupType = null,
 		// The page's own actions (Create), last in the toolbar.
 		toolbarActions = undefined,
 		// The page title and its hover note, first in the toolbar row.
@@ -223,7 +222,6 @@
 		// Accessible name for the table, e.g. "Hosts".
 		entityLabel?: string | null;
 		defaults?: TableDefaults;
-		defaultGroupTagGroupType?: TagGroupType | null;
 		toolbarActions?: Snippet;
 		title?: string | null;
 		subtitle?: string | null;
@@ -240,21 +238,25 @@
 	/**
 	 * The tab's fields, then one per tag group that applies to the rows, built here so every
 	 * taggable table gets them: hidden until shown, and sorted, filtered and grouped like any other
-	 * column.
+	 * column. The column the tab groups by default renders by default, so ungrouping shows it.
 	 */
-	let fields = $derived<FieldConfig<T>[]>([
-		...tabFields,
-		...(entityType && getItemTags
-			? tagGroupFields<T>({
-					groups: tagGroups.filter((g) => !omitTagGroupTypes.includes(g.group_type)),
-					tags: allTags,
-					entityType,
-					getItemTags,
-					shownByDefault: defaultGroupTagGroupType,
-					cell: canEditTags ? tagGroupCell : undefined
-				})
-			: [])
-	]);
+	let fields = $derived<FieldConfig<T>[]>(
+		showDefaultGroupColumn(
+			[
+				...tabFields,
+				...(entityType && getItemTags
+					? tagGroupFields<T>({
+							groups: tagGroups.filter((g) => !omitTagGroupTypes.includes(g.group_type)),
+							tags: allTags,
+							entityType,
+							getItemTags,
+							cell: canEditTags ? tagGroupCell : undefined
+						})
+					: [])
+			],
+			defaults.group
+		)
+	);
 
 	/** What the server applies from the query. */
 	let server = $derived<ServerQuery>({ tags: true, stale: true, search: true, ...serverQuery });
@@ -280,16 +282,8 @@
 	// Sort and grouping: only what the user picked is held and stored, and the
 	// tab's defaults fill whatever they didn't.
 	let ordering = $state<OrderingChoice>({});
-	// The tab's defaults, grouped by `defaultGroupTagGroupType` when the tab names no grouping and
-	// the org has that group.
-	let tabDefaults = $derived.by<TableDefaults>(() => {
-		const group = defaultGroupTagGroupType
-			? tagGroups.find((g) => g.group_type === defaultGroupTagGroupType)
-			: undefined;
-		return group && !defaults.group ? { ...defaults, group: tagGroupFieldKey(group.id) } : defaults;
-	});
 	let fieldKeys = $derived(new Set(fields.map((f) => getFieldKey(f))));
-	let resolvedOrdering = $derived(resolveOrdering(ordering, tabDefaults, fieldKeys));
+	let resolvedOrdering = $derived(resolveOrdering(ordering, defaults, fieldKeys));
 	let sortState = $derived(resolvedOrdering.sortState);
 	let selectedGroupField = $derived(resolvedOrdering.groupField);
 
@@ -776,7 +770,7 @@
 		fields,
 		server: { tags: server.tags }
 	}));
-	guardTableDefaults(() => ({ fields, defaults: tabDefaults }));
+	guardTableDefaults(() => ({ fields, defaults }));
 
 	// Every pagination number comes from the server's metadata, whose total already accounts for
 	// search and filters, so the count and the rows beneath it cannot fall out of step.

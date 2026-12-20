@@ -23,7 +23,7 @@
 	import { Trash2, Edit } from '@lucide/svelte';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
-	import { applicationGroupId } from '../groups';
+	import { applicationGroupId, isSystemTagGroupType, type SystemTagGroupType } from '../groups';
 	import type { components } from '#lib/api/schema';
 	import { downloadCsv } from '#lib/shared/utils/csvExport.ts';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
@@ -50,6 +50,8 @@
 
 	let showTagEditor = $state(false);
 	let editingTag: Tag | null = $state(null);
+	// The system group a deep link starts a new tag in (the Setup list's Client step).
+	let newTagGroupType: SystemTagGroupType | null = $state(null);
 
 	// Deep-link: open tag editor from URL (handles both fresh open and entity switch)
 	$effect(() => {
@@ -62,6 +64,8 @@
 		);
 		if (result !== undefined) {
 			editingTag = result;
+			const prefilled = $modalState.prefill?.tagGroup;
+			newTagGroupType = !result && isSystemTagGroupType(prefilled) ? prefilled : null;
 			showTagEditor = true;
 		}
 	});
@@ -98,6 +102,7 @@
 
 	function handleCreateTag() {
 		editingTag = null;
+		newTagGroupType = null;
 		showTagEditor = true;
 	}
 
@@ -220,6 +225,7 @@
 	name="tag-editor"
 	isOpen={showTagEditor}
 	tag={editingTag}
+	groupType={newTagGroupType}
 	onCreate={handleTagCreate}
 	onUpdate={handleTagUpdate}
 	onClose={handleCloseTagEditor}

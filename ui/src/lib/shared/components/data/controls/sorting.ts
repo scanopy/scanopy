@@ -53,6 +53,22 @@ export function groupableFields<T>(fields: FieldConfig<T>[]): FieldConfig<T>[] {
 }
 
 /**
+ * `fields` with the column `defaultGroup` names rendering by default, so a tab can open grouped by
+ * a column it otherwise hides until shown (a tag group's), and ungrouping shows that column.
+ */
+export function showDefaultGroupColumn<T>(
+	fields: FieldConfig<T>[],
+	defaultGroup: string | undefined
+): FieldConfig<T>[] {
+	if (!defaultGroup) return fields;
+	return fields.map((field) =>
+		getFieldKey(field) === defaultGroup && field.display?.hiddenByDefault
+			? { ...field, display: { ...field.display, hiddenByDefault: false } }
+			: field
+	);
+}
+
+/**
  * Default group and sort keys a list cannot apply.
  *
  * A list groups and sorts only by rendered columns, so a default on a missing

@@ -20,7 +20,7 @@
 		TagGroupOptionDisplay
 	} from '#lib/shared/components/forms/selection/display/TagGroupDisplay.svelte';
 	import { useTagGroupsQuery } from '../queries';
-	import { modalState } from '#lib/shared/stores/modal-registry.ts';
+	import { systemGroup, type SystemTagGroupType } from '../groups';
 	import tagIconsFixture from '#lib/data/tag-icons.json';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
@@ -52,7 +52,8 @@
 		onUpdate,
 		onClose,
 		onDelete = null,
-		name = undefined
+		name = undefined,
+		groupType = null
 	}: {
 		tag?: Tag | null;
 		isOpen?: boolean;
@@ -61,6 +62,8 @@
 		onClose: () => void;
 		onDelete?: ((id: string) => Promise<void> | void) | null;
 		name?: string;
+		/** The system group a new tag starts in. */
+		groupType?: SystemTagGroupType | null;
 	} = $props();
 
 	// TanStack Query for organization
@@ -90,9 +93,7 @@
 	function getDefaultValues(): TagFormValues {
 		if (tag) return formValues(tag);
 		const values = formValues(createDefaultTag(organization?.id ?? ''));
-		// A link that names a system group (the Setup list's Client step) starts the tag in it.
-		const prefilled = $modalState.name === name ? $modalState.prefill?.tagGroup : undefined;
-		const group = prefilled && tagGroups.find((g) => g.group_type === prefilled);
+		const group = groupType ? systemGroup(tagGroups, groupType) : null;
 		return group ? { ...values, tag_group_id: group.id } : values;
 	}
 

@@ -97,11 +97,11 @@ impl SetupContext {
         use SetupItemDiscriminants as T;
         match item_type {
             T::InstallServer | T::InstallDaemon | T::RunFirstScan | T::OpenTopology => 1,
-            T::ClientTags => 2,
-            _ if self
-                .intents
-                .iter()
-                .any(|intent| intent.setup_items().contains(&item_type)) =>
+            _ if self.use_case.setup_items().contains(&item_type)
+                || self
+                    .intents
+                    .iter()
+                    .any(|intent| intent.setup_items().contains(&item_type)) =>
             {
                 2
             }
@@ -302,7 +302,9 @@ impl SetupItemDiscriminants {
             T::AnswerProfile => step(ctx.cloud, SetupItem::AnswerProfile),
             // For an MSP, whose sites belong to its clients.
             T::ClientTags => step(
-                ctx.use_case == UseCase::Msp && features.tagging && ctx.can_write(Resource::Tag),
+                ctx.use_case.setup_items().contains(&T::ClientTags)
+                    && features.tagging
+                    && ctx.can_write(Resource::Tag),
                 SetupItem::ClientTags,
             ),
             T::ExploreViews => step(features.includes_topology(), SetupItem::ExploreViews),
