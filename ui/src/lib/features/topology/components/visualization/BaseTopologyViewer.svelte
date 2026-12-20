@@ -53,6 +53,7 @@
 	import {
 		baseFlowEdges,
 		topologyOptions,
+		updateTopologyOptions,
 		optionsPanelExpanded,
 		editingDependencyId,
 		OPTIONS_PANEL_FITVIEW_PADDING_PX,
@@ -655,8 +656,14 @@
 	// in flight mid-capture.
 	let shownLoad = $derived(!$isExporting && loadProgressShown ? $loadProgress : null);
 
-	/** Zoom in about the canvas's center to where `shouldSimplify` draws full detail again. */
+	/**
+	 * Zoom in about the canvas's center to where `shouldSimplify` draws full detail again, and open
+	 * the minimap, which then shows where the zoomed view sits in the whole graph.
+	 */
 	function zoomToDetail() {
+		if (!get(topologyOptions).local.show_minimap) {
+			updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: true } }));
+		}
 		// A hair past the threshold, so rounding in the transform cannot land just under it.
 		const zoom = detailZoom({ nodeCount: $nodes.length, widestNodeWidth }) * 1.01;
 		const { x, y, zoom: from } = getViewport();

@@ -366,7 +366,7 @@
 
 				{#if showMinimap && !isTutorial && !$isExporting}
 					<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes
-			     the same option as the Display tab's minimap toggle. The heading keeps the pane's color;
+			     the saved show_minimap option, which simplified detail's zoom in also opens. The heading keeps the pane's color;
 			     below it, the section is the canvas's color edge to edge, the same as the minimap. The heading's
 			     16px padding around its 16px icon makes it 48px, so collapsed, its rule lines up with the rule
 			     over the sidebar's bottom icons. -->
