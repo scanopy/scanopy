@@ -35,4 +35,8 @@
 	>
 		<Crosshair class="h-3.5 w-3.5" />
 	</button>
+{:else}
+	<!-- Nothing drawn to go to: the button's space stays, so the tags beside it line up with those that
+	     have one. -->
+	<span class="p-1" aria-hidden="true"><span class="block h-3.5 w-3.5"></span></span>
 {/if}
