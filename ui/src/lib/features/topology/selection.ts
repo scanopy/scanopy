@@ -1,6 +1,7 @@
 import { getContext } from 'svelte';
-import { get, type Writable } from 'svelte/store';
-import type { Node, Edge } from '@xyflow/svelte';
+import { get, writable, type Writable } from 'svelte/store';
+import type { Node, Edge, Viewport } from '@xyflow/svelte';
+import { focusNodes, type FocusableFlow } from './viewport-fit';
 import type { TopologyNode } from './types/base';
 import type { NodeDetail } from './pipeline/render-mode';
 import {
@@ -177,4 +178,95 @@ export function handleBoxSelect(newNodes: Node[], stores: SelectionStores = defa
 		cancelDependencyEdit();
 		stores.selectedNodes.set([]);
 	}
+}
+
+/** The selection and camera Go to left, and the node it selected, for Back. */
+interface TrailEntry {
+	node: Node | null;
+	edge: Edge | null;
+	nodes: Node[];
+	viewport: Viewport;
+	/** The node Go to selected. Back applies while it is still the selection. */
+	arrivedAt: string;
+}
+
+/** What Go to and Back need of the flow: the camera, and the drawn nodes and edges by id. */
+export interface NavigableFlow extends FocusableFlow {
+	getViewport: () => Viewport;
+	setViewport: (viewport: Viewport, options?: { duration?: number }) => Promise<boolean>;
+	getNode: (id: string) => Node | undefined;
+	getEdge: (id: string) => Edge | undefined;
+}
+
+const trails = new WeakMap<Writable<Node | null>, Writable<TrailEntry[]>>();
+
+/** The Go to trail of one set of selection stores, so a share or embed keeps its own. */
+export function selectionTrail(stores: SelectionStores = defaultStores): Writable<TrailEntry[]> {
+	let trail = trails.get(stores.selectedNode);
+	if (!trail) {
+		trail = writable<TrailEntry[]>([]);
+		trails.set(stores.selectedNode, trail);
+	}
+	return trail;
+}
+
+/**
+ * Whether Back applies: the selection is still the node the last Go to selected. Any other way of
+ * changing the selection leaves the trail behind, so Back goes away with it.
+ */
+export function canGoBack(
+	trail: TrailEntry[],
+	selection: { node: Node | null; edge: Edge | null; nodes: Node[] }
+): boolean {
+	const last = trail.at(-1);
+	return (
+		!!last &&
+		selection.node?.id === last.arrivedAt &&
+		!selection.edge &&
+		selection.nodes.length === 0
+	);
+}
+
+function currentSelection(stores: SelectionStores) {
+	return {
+		node: get(stores.selectedNode),
+		edge: get(stores.selectedEdge),
+		nodes: get(stores.selectedNodes)
+	};
+}
+
+/**
+ * Go to an entity the inspector names: move the camera onto its nodes, ring them, and select the
+ * first, so the inspector shows it and the map dims around it. What was selected before goes on
+ * the trail for Back. A search stays open.
+ */
+export function goToNodes(
+	flow: NavigableFlow,
+	ids: readonly string[],
+	stores: SelectionStores = defaultStores
+) {
+	const trail = selectionTrail(stores);
+	const from = currentSelection(stores);
+	const earlier = canGoBack(get(trail), from) ? get(trail) : [];
+	const viewport = flow.getViewport();
+	focusNodes(flow, ids, () => {
+		const node = flow.getNode(ids[0]);
+		if (!node) return;
+		selectNode(node, stores, { keepSearch: true });
+		trail.set([...earlier, { ...from, viewport, arrivedAt: node.id }]);
+	});
+}
+
+/** Back: the selection and camera before the last Go to. */
+export function goBack(flow: NavigableFlow, stores: SelectionStores = defaultStores) {
+	const trail = selectionTrail(stores);
+	const entries = get(trail);
+	const last = entries.at(-1);
+	if (!last || !canGoBack(entries, currentSelection(stores))) return;
+	trail.set(entries.slice(0, -1));
+	cancelDependencyEdit();
+	stores.selectedNode.set(last.node ? (flow.getNode(last.node.id) ?? last.node) : null);
+	stores.selectedEdge.set(last.edge ? (flow.getEdge(last.edge.id) ?? last.edge) : null);
+	stores.selectedNodes.set(last.nodes.map((n) => flow.getNode(n.id) ?? n));
+	void flow.setViewport(last.viewport, { duration: 300 });
 }

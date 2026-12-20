@@ -27,7 +27,14 @@
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
-	import { clearSelection, useSelectionStores } from '../../selection';
+	import { useSvelteFlow } from '@xyflow/svelte';
+	import {
+		canGoBack,
+		clearSelection,
+		goBack,
+		selectionTrail,
+		useSelectionStores
+	} from '../../selection';
 	import InspectorSection from './inspectors/shared/InspectorSection.svelte';
 	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
@@ -85,6 +92,12 @@
 
 	const selectionStores = useSelectionStores();
 	const { selectedNode, selectedEdge, selectedNodes } = selectionStores;
+	const flow = useSvelteFlow();
+	// Back, after a Go to, while its target is still the selection.
+	const trail = selectionTrail(selectionStores);
+	let backShown = $derived(
+		canGoBack($trail, { node: $selectedNode, edge: $selectedEdge, nodes: $selectedNodes })
+	);
 	let tabs = $derived(ALL_TABS.filter((tab) => shownTabs.includes(tab.id)));
 	let activeTab = $state<OptionsTab>(untrack(() => shownTabs[0]));
 
@@ -289,6 +302,7 @@
 					>
 						{#if inspectorShown}
 							<InspectorHeader
+								onBack={backShown ? () => goBack(flow, selectionStores) : undefined}
 								onMaximize={pickUnderSearch ? () => (pickMaximized = true) : undefined}
 								onMinimize={pickMaximized
 									? () => {
