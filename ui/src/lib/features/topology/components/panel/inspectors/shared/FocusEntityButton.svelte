@@ -2,16 +2,16 @@
 	import { useSvelteFlow } from '@xyflow/svelte';
 	import { Crosshair } from '@lucide/svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
-	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
+	import { goToNodes, useSelectionStores } from '#lib/features/topology/selection.ts';
 	import { entityNodeIds } from '#lib/features/topology/interactions.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { topology_goTo } from '#lib/paraglide/messages.js';
 
 	/**
 	 * Beside an entity the inspector names (a neighbor port, the root bridge, a service's host): a
-	 * click moves the view onto the nodes standing for it in the view on screen and rings them, as
-	 * the inspected entity's own Focus button does. The inspector stays on what it shows. Drawn only
-	 * when the view draws the entity somewhere.
+	 * click moves the view onto the nodes standing for it in the view on screen, rings them and
+	 * selects the first, so the inspector shows it and the map dims around it. The inspector's Back
+	 * returns to what it showed before. Drawn only when the view draws the entity somewhere.
 	 */
 	let {
 		entityId,
@@ -20,6 +20,7 @@
 	}: { entityId: string; name: string; topology: RenderableTopology } = $props();
 
 	const flow = useSvelteFlow();
+	const selectionStores = useSelectionStores();
 
 	let nodeIds = $derived(entityNodeIds(topology, entityId));
 </script>
@@ -28,7 +29,7 @@
 	<button
 		type="button"
 		class="btn-icon p-1"
-		onclick={() => focusNodes(flow, nodeIds)}
+		onclick={() => goToNodes(flow, nodeIds, selectionStores)}
 		aria-label={topology_goTo({ name })}
 		data-tooltip={topology_goTo({ name })}
 		use:tooltip
