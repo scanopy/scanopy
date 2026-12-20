@@ -320,12 +320,30 @@
 		}
 	});
 
+	// The editor's host when it is off this page: opened from the topology, a search, or another
+	// entity's link. Its children reach the child caches only through this fetch, and the form copies
+	// them once on open, so the editor waits for it: opened on the bare host it was passed, a save
+	// would send empty address, port and service lists.
+	let linkedHostId = $derived(
+		$modalState.name === 'host-editor' &&
+			$modalState.id &&
+			!hostsData.some((h) => h.id === $modalState.id)
+			? $modalState.id
+			: null
+	);
+	const linkedHostQuery = useHostsByIds(() => (linkedHostId ? [linkedHostId] : []), {
+		children: true
+	});
+
 	// Deep-link: open host editor from URL (handles both fresh open and entity switch)
 	$effect(() => {
+		const linked = linkedHostQuery.data ?? [];
+		const waiting = linkedHostId != null && !linked.some((h) => h.id === linkedHostId);
+		const state = waiting ? { ...$modalState, entityData: undefined } : $modalState;
 		const result = resolveModalDeepLink(
-			$modalState,
+			state,
 			'host-editor',
-			hostsData,
+			waiting ? [] : [...hostsData, ...linked],
 			showHostEditor,
 			editingHost?.id
 		);
