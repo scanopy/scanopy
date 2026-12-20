@@ -180,7 +180,8 @@
 }
 
 /*
- * The status chip (`TopologyStatusChip`) where there is no top bar to hold it: an embed. Bottom
+ * The status rows (`TopologyStatusList`) with no options pane to hold them: the pane collapsed, a
+ * share or embed without it, or the load before the pane mounts. Bottom
  * center, out of the way of the minimap (bottom-left), the sidebar controls (right) and the
  * branding badge.
  */
@@ -190,6 +191,9 @@
 	left: 50%;
 	transform: translateX(-50%);
 	z-index: 5;
+	min-width: 12rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-border);
 	border-radius: 0.375rem;
 	background: var(--color-topology-node-bg, #fff);
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);

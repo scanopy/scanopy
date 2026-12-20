@@ -63,7 +63,8 @@
 		onGroupCreated,
 		onDependencyTypeChange,
 		shownTabs = ['filter', 'search', 'visual'],
-		showMinimap = true
+		showMinimap = true,
+		statusSlot = $bindable(null)
 	}: {
 		topology: RenderableTopology | undefined;
 		tutorialTopology?: RenderableTopology;
@@ -75,6 +76,11 @@
 		shownTabs?: OptionsTab[];
 		/** A share can turn its minimap off. */
 		showMinimap?: boolean;
+		/**
+		 * Where the viewer moves its status rows (an update held during a scan, a load, simplified
+		 * detail). Null while the pane is collapsed, and the viewer floats them on the canvas.
+		 */
+		statusSlot?: HTMLElement | null;
 	} = $props();
 
 	const selectionStores = useSelectionStores();
@@ -337,6 +343,13 @@
 						</div>
 					</div>
 				</div>
+
+				<!-- The view's status, first in the stack under the tabs and the inspector, so it stays put
+				     through tab switches and selections. Plain rows, not controls: only a row's action is one. -->
+				<div
+					bind:this={statusSlot}
+					class="shrink-0 border-t border-(--color-border) px-3 py-3 empty:hidden"
+				></div>
 
 				{#if legendShown && !isTutorial}
 					<!-- Directly above the minimap, so the minimap stays the pane's last section. Its collapse is

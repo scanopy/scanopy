@@ -87,7 +87,7 @@
 	import CustomEdge from './CustomEdge.svelte';
 	import TopologySidebarControls from './TopologySidebarControls.svelte';
 	import LinkSpeedLegend from './LinkSpeedLegend.svelte';
-	import TopologyStatusChip, { loadStatus, type TopologyStatus } from './TopologyStatusChip.svelte';
+	import TopologyStatusList, { loadStatus, type TopologyStatus } from './TopologyStatusList.svelte';
 	import ContainerLabelLayer from './ContainerLabelLayer.svelte';
 	import {
 		beginLoad,
@@ -221,7 +221,7 @@
 		sidebarCollapsed?: boolean;
 		/** Where the canvas controls go instead of the canvas's top-right corner: the app's top bar. */
 		controlsTarget?: HTMLElement | null;
-		/** Where the status chip goes instead of the canvas's bottom center: the top bar. */
+		/** Where the status rows go instead of the canvas's bottom center: the options pane. */
 		statusTarget?: HTMLElement | null;
 		/**
 		 * The link speed legend on the canvas. The options pane draws it where there is one; an export
@@ -2049,14 +2049,14 @@
 		{/if}
 
 		{#if statuses.length > 0}
-			<!-- In the top bar (`statusTarget`); an embed with no bar keeps it at the canvas's bottom
-			     center (styles in `topology-viewer.css`). -->
+			<!-- In the options pane (`statusTarget`); with the pane collapsed or absent, at the canvas's
+			     bottom center (styles in `topology-viewer.css`). -->
 			{#if statusTarget}
 				<div class="flex" use:moveInto={statusTarget}>
-					<TopologyStatusChip states={statuses} />
+					<TopologyStatusList states={statuses} />
 				</div>
 			{:else}
-				<div class="topology-status-float"><TopologyStatusChip states={statuses} /></div>
+				<div class="topology-status-float"><TopologyStatusList states={statuses} /></div>
 			{/if}
 		{/if}
 
