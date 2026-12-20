@@ -20,6 +20,7 @@
 		TagGroupOptionDisplay
 	} from '#lib/shared/components/forms/selection/display/TagGroupDisplay.svelte';
 	import { useTagGroupsQuery } from '../queries';
+	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import tagIconsFixture from '#lib/data/tag-icons.json';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
@@ -88,8 +89,11 @@
 
 	function getDefaultValues(): TagFormValues {
 		if (tag) return formValues(tag);
-		if (organization) return formValues(createDefaultTag(organization.id));
-		return formValues(createDefaultTag(''));
+		const values = formValues(createDefaultTag(organization?.id ?? ''));
+		// A link that names a system group (the Setup list's Client step) starts the tag in it.
+		const prefilled = $modalState.name === name ? $modalState.prefill?.tagGroup : undefined;
+		const group = prefilled && tagGroups.find((g) => g.group_type === prefilled);
+		return group ? { ...values, tag_group_id: group.id } : values;
 	}
 
 	// Create form

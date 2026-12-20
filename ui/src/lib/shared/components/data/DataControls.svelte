@@ -78,7 +78,11 @@
 	import ColumnVisibilityMenu from './table/ColumnVisibilityMenu.svelte';
 	import TagCell from './TagCell.svelte';
 	import { tagItems } from '#lib/features/tags/columns.ts';
-	import { tagGroupFields, tagGroupIdOf } from '#lib/features/tags/groupFields.ts';
+	import {
+		tagGroupFieldKey,
+		tagGroupFields,
+		tagGroupIdOf
+	} from '#lib/features/tags/groupFields.ts';
 	import {
 		fieldsToColumns,
 		reconcileColumnState,
@@ -177,6 +181,8 @@
 		entityLabel = null,
 		// The grouping and sort the tab opens with until the user picks their own.
 		defaults = {},
+		// A tag group the tab opens grouped by, its column shown, until the user picks their own.
+		defaultGroupTagGroupType = null,
 		// The page's own actions (Create), last in the toolbar.
 		toolbarActions = undefined,
 		// The page title and its hover note, first in the toolbar row.
@@ -217,6 +223,7 @@
 		// Accessible name for the table, e.g. "Hosts".
 		entityLabel?: string | null;
 		defaults?: TableDefaults;
+		defaultGroupTagGroupType?: TagGroupType | null;
 		toolbarActions?: Snippet;
 		title?: string | null;
 		subtitle?: string | null;
@@ -243,6 +250,7 @@
 					tags: allTags,
 					entityType,
 					getItemTags,
+					shownByDefault: defaultGroupTagGroupType,
 					cell: canEditTags ? tagGroupCell : undefined
 				})
 			: [])
@@ -272,8 +280,16 @@
 	// Sort and grouping: only what the user picked is held and stored, and the
 	// tab's defaults fill whatever they didn't.
 	let ordering = $state<OrderingChoice>({});
+	// The tab's defaults, grouped by `defaultGroupTagGroupType` when the tab names no grouping and
+	// the org has that group.
+	let tabDefaults = $derived.by<TableDefaults>(() => {
+		const group = defaultGroupTagGroupType
+			? tagGroups.find((g) => g.group_type === defaultGroupTagGroupType)
+			: undefined;
+		return group && !defaults.group ? { ...defaults, group: tagGroupFieldKey(group.id) } : defaults;
+	});
 	let fieldKeys = $derived(new Set(fields.map((f) => getFieldKey(f))));
-	let resolvedOrdering = $derived(resolveOrdering(ordering, defaults, fieldKeys));
+	let resolvedOrdering = $derived(resolveOrdering(ordering, tabDefaults, fieldKeys));
 	let sortState = $derived(resolvedOrdering.sortState);
 	let selectedGroupField = $derived(resolvedOrdering.groupField);
 
@@ -760,7 +776,7 @@
 		fields,
 		server: { tags: server.tags }
 	}));
-	guardTableDefaults(() => ({ fields, defaults }));
+	guardTableDefaults(() => ({ fields, defaults: tabDefaults }));
 
 	// Every pagination number comes from the server's metadata, whose total already accounts for
 	// search and filters, so the count and the rows beneath it cannot fall out of step.

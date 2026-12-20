@@ -15,6 +15,7 @@ enum Group {
     None,
     Application,
     BackupSchedule,
+    Client,
 }
 
 /// The demo's own group, limited to hosts: how often a storage host is backed up.
@@ -68,11 +69,15 @@ pub(super) fn generate_tags(
             .iter()
             .find(|g| g.base.name == BACKUP_SCHEDULE)
             .map(|g| g.id),
+        Group::Client => groups
+            .iter()
+            .find(|g| g.base.group_type == TagGroupType::Client)
+            .map(|g| g.id),
     };
 
     // (name, description, color, group, icon), in each group's order. Application tags draw the
     // application icon, so they carry none of their own.
-    let tag_definitions: [(&str, &str, Color, Group, Option<Icon>); 14] = [
+    let tag_definitions: [(&str, &str, Color, Group, Option<Icon>); 16] = [
         (
             "Backup Target",
             "Backup destinations",
@@ -170,6 +175,20 @@ pub(super) fn generate_tags(
             Color::Blue,
             Group::BackupSchedule,
             Some(Icon::CalendarDays),
+        ),
+        (
+            "Northwind Logistics",
+            "Freight and warehousing client",
+            Color::Emerald,
+            Group::Client,
+            Some(Icon::Building2),
+        ),
+        (
+            "Harbor Dental",
+            "Dental practice group client",
+            Color::Sky,
+            Group::Client,
+            Some(Icon::Building2),
         ),
     ];
 

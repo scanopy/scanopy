@@ -18466,6 +18466,9 @@ export interface components {
             type: "AnswerProfile";
         } | {
             /** @enum {string} */
+            type: "ClientTags";
+        } | {
+            /** @enum {string} */
             type: "ExploreViews";
         } | {
             /** @enum {string} */
@@ -18493,7 +18496,7 @@ export interface components {
             type: "Share";
         };
         /** @enum {string} */
-        SetupItemDiscriminants: "InstallServer" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
+        SetupItemDiscriminants: "InstallServer" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ClientTags" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
         /**
          * @description Where a Setup step stands.
          * @enum {string}
@@ -19367,15 +19370,16 @@ export interface components {
         /**
          * @description What kind of tag group this is.
          *
-         *     `Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization
-         *     has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
+         *     `Application`, `Status`, `Visibility`, `NetworkTier` and `Client` are system groups: every
+         *     organization has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
          *     drive the application view. Status tags track where an asset is on its way from planned to
          *     decommissioned, on entities that have no status of their own. A host holding a Visibility tag
          *     is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
-         *     row spanning tree or link distance gives it. `Custom` groups are named by the organization.
+         *     row spanning tree or link distance gives it. A Client tag names the client a site serves, for an
+         *     MSP. `Custom` groups are named by the organization.
          * @enum {string}
          */
-        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Custom";
+        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Client" | "Custom";
         /**
          * @description A lucide icon a person chose for a tag.
          *

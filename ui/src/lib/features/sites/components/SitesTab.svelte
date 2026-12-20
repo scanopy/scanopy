@@ -203,6 +203,8 @@
 	const tableDefaults: TableDefaults<SiteOrderField> = {
 		sort: { field: 'name', direction: 'asc' }
 	};
+	// An MSP's sites belong to its clients, so the list opens grouped by client.
+	let defaultGroupTagGroupType = $derived(org?.use_case === 'msp' ? ('Client' as const) : null);
 
 	// The registry's site fields reach no related entity.
 	const lookup = collectionLookup({});
@@ -272,6 +274,7 @@
 			getItemTags={getSiteTags}
 			storageKey="scanopy-sites-table-state"
 			defaults={tableDefaults}
+			{defaultGroupTagGroupType}
 			getItemId={(item) => item.id}
 			serverPagination={sitesPagination}
 			onPageChange={page.onPageChange}

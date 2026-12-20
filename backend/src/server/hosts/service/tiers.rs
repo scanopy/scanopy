@@ -8,6 +8,7 @@
 use super::*;
 use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::tags::groups::base::TagGroupType;
 use crate::server::tags::r#impl::base::Tag;
 use crate::server::topology::{
     service::tiers::{TierInputs, host_tiers},
@@ -101,7 +102,7 @@ impl HostService {
         };
         let (network_tier_group_id, tier_tags) = self
             .tag_service
-            .network_tier_tags(&site.base.organization_id)
+            .system_group_tags(&site.base.organization_id, TagGroupType::NetworkTier)
             .await?;
 
         // Each row belongs to its local interface's site.
@@ -209,7 +210,10 @@ impl HostService {
         text: &str,
         tag_ids: &[Uuid],
     ) -> Result<TierMatches> {
-        let (_, tier_tags) = self.tag_service.network_tier_tags(organization_id).await?;
+        let (_, tier_tags) = self
+            .tag_service
+            .system_group_tags(organization_id, TagGroupType::NetworkTier)
+            .await?;
         let (named, asked) = asked_tiers(&tier_tags, text, tag_ids);
         if named.is_empty() && asked.is_empty() {
             return Ok(TierMatches::default());

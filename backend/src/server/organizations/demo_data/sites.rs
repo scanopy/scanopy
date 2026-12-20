@@ -21,6 +21,16 @@ pub(super) fn generate_sites(
         .iter()
         .find(|t| t.base.name == "Production")
         .map(|t| t.id);
+    // Each site serves one client, from the Client group.
+    let client_tag = |name: &str| tags.iter().find(|t| t.base.name == name).map(|t| t.id);
+    let headquarters_tags: Vec<Uuid> = production_tag
+        .into_iter()
+        .chain(client_tag("Northwind Logistics"))
+        .collect();
+    let data_center_tags: Vec<Uuid> = production_tag
+        .into_iter()
+        .chain(client_tag("Harbor Dental"))
+        .collect();
 
     // Note: credential_ids are hydrated from junction tables, not stored on the site.
     // Site-credential associations would be created via credential_service.set_site_credentials().
@@ -34,7 +44,7 @@ pub(super) fn generate_sites(
             base: SiteBase {
                 name: "Headquarters".to_string(),
                 organization_id,
-                tags: production_tag.into_iter().collect(),
+                tags: headquarters_tags,
                 credential_ids: None,
                 stale_after_hours: Some(DEMO_STALE_AFTER_HOURS),
             },
@@ -47,7 +57,7 @@ pub(super) fn generate_sites(
             base: SiteBase {
                 name: "Data Center".to_string(),
                 organization_id,
-                tags: production_tag.into_iter().collect(),
+                tags: data_center_tags,
                 credential_ids: None,
                 stale_after_hours: Some(DEMO_DC_STALE_AFTER_HOURS),
             },

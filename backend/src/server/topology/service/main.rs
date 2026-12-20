@@ -15,6 +15,7 @@ use super::bundle_closure::OrphanRows;
 use super::metadata_filter;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event};
+use crate::server::tags::groups::base::TagGroupType;
 use crate::server::topology::types::views::{
     FilterValueContext, MetadataFilterType, ViewLayoutAlgorithm,
 };
@@ -621,7 +622,7 @@ impl TopologyService {
         match self.site_service.get_by_id(&site_id).await? {
             Some(site) => {
                 self.tag_service
-                    .network_tier_tags(&site.base.organization_id)
+                    .system_group_tags(&site.base.organization_id, TagGroupType::NetworkTier)
                     .await
             }
             None => Ok((None, vec![])),

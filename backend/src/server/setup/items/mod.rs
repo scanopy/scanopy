@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::types::{SetupItem, SetupItemDiscriminants, SetupItemState, SetupListEntry};
 use crate::server::issues::types::{server_setup_path, troubleshoot_daemon_path};
+use crate::server::organizations::r#impl::base::UseCase;
 use crate::server::organizations::r#impl::intent::SignupIntent;
 use crate::server::topology::types::views::TopologyView;
 use crate::server::{auth::access::Resource, billing::types::base::BillingPlan};
@@ -46,6 +47,10 @@ pub struct SetupContext {
     pub has_tag_assignment: bool,
     /// Some service holds a tag of the org's application group.
     pub has_application_tag_assignment: bool,
+    /// The org's Client group holds a live tag.
+    pub has_client_tag: bool,
+    /// What the org said it uses Scanopy for at signup. An MSP lists the ClientTags step.
+    pub use_case: UseCase,
     pub plan: BillingPlan,
     /// Whether this is Scanopy Cloud. The two questions are asked only there.
     pub cloud: bool,
@@ -86,12 +91,13 @@ impl SetupContext {
     }
 
     /// Where a type sorts in the list: the first steps (daemon, first scan, topology) keep their
-    /// place, then the steps the org's intents name, then the rest. Ties keep declaration order.
+    /// place, then the steps the org's intents or use case name, then the rest. Ties keep declaration order.
     /// Locks are unaffected, so a step moved up can still read Locked.
     pub fn list_rank(&self, item_type: SetupItemDiscriminants) -> u8 {
         use SetupItemDiscriminants as T;
         match item_type {
             T::InstallServer | T::InstallDaemon | T::RunFirstScan | T::OpenTopology => 1,
+            T::ClientTags => 2,
             _ if self
                 .intents
                 .iter()
@@ -148,6 +154,8 @@ impl SetupItem {
             // The questions' dialogs are the Setup tab's own, so they open over it.
             Self::AnswerReferralSource => "?modal=setup-referral-source#setup".to_string(),
             Self::AnswerProfile => "?modal=setup-profile#setup".to_string(),
+            // The tag editor opens with the Client group chosen.
+            Self::ClientTags => "?modal=tag-editor&tagGroup=Client#tags".to_string(),
             Self::ExploreViews => "?view_switcher_hint=true#topology".to_string(),
             Self::ApplicationTags => {
                 let view: &'static str = TopologyView::Application.into();
@@ -198,6 +206,7 @@ impl SetupItemDiscriminants {
             Self::OpenTopology => vec![SetupItem::OpenTopology],
             Self::AnswerReferralSource => vec![SetupItem::AnswerReferralSource],
             Self::AnswerProfile => vec![SetupItem::AnswerProfile],
+            Self::ClientTags => vec![SetupItem::ClientTags],
             Self::ExploreViews => vec![SetupItem::ExploreViews],
             Self::ApplicationTags => vec![SetupItem::ApplicationTags],
             Self::DependencyTutorial => vec![SetupItem::DependencyTutorial],
@@ -291,6 +300,11 @@ impl SetupItemDiscriminants {
             // Cloud only.
             T::AnswerReferralSource => step(ctx.cloud, SetupItem::AnswerReferralSource),
             T::AnswerProfile => step(ctx.cloud, SetupItem::AnswerProfile),
+            // For an MSP, whose sites belong to its clients.
+            T::ClientTags => step(
+                ctx.use_case == UseCase::Msp && features.tagging && ctx.can_write(Resource::Tag),
+                SetupItem::ClientTags,
+            ),
             T::ExploreViews => step(features.includes_topology(), SetupItem::ExploreViews),
             T::ApplicationTags => step(
                 features.tagging && ctx.can_write(Resource::Tag),
@@ -346,6 +360,7 @@ impl SetupItemDiscriminants {
             | T::InstallDaemon
             | T::AnswerReferralSource
             | T::AnswerProfile
+            | T::ClientTags
             | T::Dependencies
             | T::InviteTeam
             | T::MultiSite => None,
@@ -377,6 +392,7 @@ impl SetupItemDiscriminants {
             | Self::ExploreViews => false,
             Self::Tags => ctx.has_tag_assignment,
             Self::ApplicationTags => ctx.has_application_tag_assignment,
+            Self::ClientTags => ctx.has_client_tag,
             // A dependency made without the tutorial means it isn't needed.
             Self::DependencyTutorial | Self::Dependencies => ctx.counts.dependencies > 0,
             Self::InviteTeam => ctx.counts.members > 1 || ctx.counts.pending_invites > 0,
