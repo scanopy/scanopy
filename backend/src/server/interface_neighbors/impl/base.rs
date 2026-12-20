@@ -588,8 +588,14 @@ pub struct InterfaceNeighbours {
     #[serde(default)]
     pub manual_neighbour_warnings: Vec<ManualNeighbourWarning>,
     /// How each adjacency is known, by row: the protocol the topology labels its link with.
+    /// Covers `far_end_neighbours` too.
     #[serde(default)]
     pub neighbour_protocols: Vec<NeighbourProtocol>,
+    /// Links the topology draws on this interface that only the far device reports: another
+    /// device's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names
+    /// the far end from this interface. A person edits them on the device that stores them.
+    #[serde(default)]
+    pub far_end_neighbours: Vec<InterfaceNeighborRow>,
 }
 
 impl InterfaceNeighbours {

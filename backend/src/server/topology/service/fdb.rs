@@ -15,6 +15,7 @@ use crate::server::{
     interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor},
     interfaces::r#impl::base::{Interface, if_type},
     ip_addresses::r#impl::base::IPAddress,
+    shared::attribution::AttributeSource,
 };
 
 /// A known host a port's forwarding table learned, with the addresses and interfaces that carry
@@ -306,6 +307,128 @@ pub fn learned_placement<'a>(
     placement
 }
 
+/// The links the topology draws on `interface` that no row on it stores, each as a row on it
+/// naming the far end. Only the far device reports these links: a switch port's row, or its
+/// forwarding table, says what is at the other end, and the device at that end has no row of its
+/// own.
+///
+/// They are, in order: a row on another device's port naming this interface, or naming this
+/// device when that port's table learned it on this interface; a device this port's table placed
+/// on it; a port whose table placed this interface behind it; and a link partner a device was
+/// reached through. A stored row keeps its id and source. A placement takes the far end's id and
+/// `ForwardingTable`. A far device listed once, after `interface`'s own rows, and a placement is
+/// left out for a device a stored row already joins to this one, as the topology leaves out its
+/// edge.
+pub fn far_end_rows(
+    interface: &Interface,
+    rows: &[InterfaceNeighborRow],
+    placement: &LearnedPlacement,
+    host_of_interface: impl Fn(Uuid) -> Option<Uuid>,
+) -> Vec<InterfaceNeighborRow> {
+    let here = interface.id;
+    let this_host = interface.base.host_id;
+    let far_host = |neighbor: Neighbor| match neighbor {
+        Neighbor::Host(id) => Some(id),
+        Neighbor::Interface(id) => host_of_interface(id),
+    };
+    // The topology draws a placed device from its first interface.
+    let placed_here = |learned: &LearnedHost| {
+        learned.host_id == this_host && learned.interface_ids.first() == Some(&here)
+    };
+    let placed_on = |port: Uuid| {
+        placement
+            .by_port
+            .get(&port)
+            .is_some_and(|learned| learned.iter().any(placed_here))
+    };
+    let row_to = |id: Uuid, neighbor: Neighbor, source: AttributeSource| InterfaceNeighborRow {
+        id,
+        interface_id: here,
+        neighbor,
+        neighbor_seen_at: None,
+        source,
+    };
+
+    let mut joined: HashSet<Uuid> = HashSet::new();
+    let mut found: Vec<(InterfaceNeighborRow, Uuid)> = Vec::new();
+    for row in rows {
+        let (Some(local), Some(far)) =
+            (host_of_interface(row.interface_id), far_host(row.neighbor))
+        else {
+            continue;
+        };
+        if local == this_host {
+            joined.insert(far);
+        } else if far == this_host {
+            joined.insert(local);
+            let names_here = match row.neighbor {
+                Neighbor::Interface(id) => id == here,
+                Neighbor::Host(_) => placed_on(row.interface_id),
+            };
+            if names_here {
+                let mirrored = InterfaceNeighborRow {
+                    interface_id: here,
+                    neighbor: Neighbor::Interface(row.interface_id),
+                    ..*row
+                };
+                found.push((mirrored, local));
+            }
+        }
+    }
+
+    let mut placed: Vec<(InterfaceNeighborRow, Uuid)> = Vec::new();
+    for learned in placement.by_port.get(&here).into_iter().flatten() {
+        let neighbor = learned
+            .interface_ids
+            .first()
+            .map_or(Neighbor::Host(learned.host_id), |id| {
+                Neighbor::Interface(*id)
+            });
+        let id = neighbor.interface_id().unwrap_or(learned.host_id);
+        placed.push((
+            row_to(id, neighbor, AttributeSource::ForwardingTable),
+            learned.host_id,
+        ));
+    }
+    let mut ports: Vec<(&Uuid, &Vec<LearnedHost>)> = placement.by_port.iter().collect();
+    ports.sort_by_key(|(port, _)| **port);
+    for (port, learned) in ports {
+        if *port != here
+            && learned.iter().any(placed_here)
+            && let Some(host) = host_of_interface(*port)
+        {
+            let neighbor = Neighbor::Interface(*port);
+            placed.push((
+                row_to(*port, neighbor, AttributeSource::ForwardingTable),
+                host,
+            ));
+        }
+    }
+    let mut partners: Vec<(&Uuid, &Vec<LearnedHost>)> = placement.through_host.iter().collect();
+    partners.sort_by_key(|(host, _)| **host);
+    for (partner, learned) in partners {
+        if learned.iter().any(placed_here) {
+            let neighbor = Neighbor::Host(*partner);
+            placed.push((
+                row_to(*partner, neighbor, AttributeSource::ForwardingTable),
+                *partner,
+            ));
+        }
+    }
+    found.extend(placed.into_iter().filter(|(_, far)| !joined.contains(far)));
+
+    let mut listed: HashSet<Uuid> = rows
+        .iter()
+        .filter(|row| row.interface_id == here)
+        .filter_map(|row| far_host(row.neighbor))
+        .collect();
+    found
+        .into_iter()
+        .filter(|(_, far)| *far != this_host && listed.insert(*far))
+        .map(|(row, _)| row)
+        .collect()
+}
+
 /// The interfaces some port's forwarding table reached: the far ends of the ports in `learned`.
 pub fn learned_interfaces(learned: &HashMap<Uuid, Vec<LearnedHost>>) -> HashSet<Uuid> {
     learned
@@ -585,5 +708,65 @@ mod tests {
 
         assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP]);
         assert_eq!(hosts_of(placed.by_port.get(&ap_radio.id)), vec![LAPTOP]);
+    }
+
+    fn wired(host_id: Uuid, raw_mac: &str) -> Interface {
+        Interface::new(InterfaceBase {
+            host_id,
+            mac_address: Some(mac(raw_mac)),
+            ..Default::default()
+        })
+    }
+
+    /// The dev lab's boardroom AP and the laptop on its Wi-Fi: only switch port 8 reports either
+    /// link. Each end lists the link the topology draws to it, and the row the switch stores keeps
+    /// its source.
+    #[test]
+    fn each_end_lists_the_link_only_the_far_device_reports() {
+        let port8 = port(SWITCH, &[AP_MAC, LAPTOP_MAC]);
+        let ap_uplink = wired(AP, AP_MAC);
+        let ap_radio = radio(AP);
+        let laptop_port = wired(LAPTOP, LAPTOP_MAC);
+        let interfaces = [
+            port8.clone(),
+            ap_uplink.clone(),
+            ap_radio.clone(),
+            laptop_port.clone(),
+        ];
+        let rows = [partner_row(&port8, AP)];
+        let placed = learned_placement(&interfaces, &[], &rows);
+        let host_of = |id: Uuid| {
+            interfaces
+                .iter()
+                .find(|i| i.id == id)
+                .map(|i| i.base.host_id)
+        };
+        let far = |interface: &Interface| -> Vec<(Neighbor, AttributeSource)> {
+            far_end_rows(interface, &rows, &placed, host_of)
+                .into_iter()
+                .map(|row| (row.neighbor, row.source))
+                .collect()
+        };
+
+        assert_eq!(
+            far(&ap_uplink),
+            vec![(Neighbor::Interface(port8.id), AttributeSource::Manual)]
+        );
+        assert_eq!(
+            far(&ap_radio),
+            vec![(
+                Neighbor::Interface(laptop_port.id),
+                AttributeSource::ForwardingTable
+            )]
+        );
+        assert_eq!(
+            far(&laptop_port),
+            vec![(
+                Neighbor::Interface(ap_radio.id),
+                AttributeSource::ForwardingTable
+            )]
+        );
+        // The switch port stores its row, so it lists nothing more.
+        assert!(far(&port8).is_empty());
     }
 }
