@@ -99,7 +99,7 @@
 		useRecordSetupItemMutation
 	} from '#lib/features/organizations/queries.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
-	import { billingPlans, edgeTypes, entities, views } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, edgeTypes, views } from '#lib/shared/stores/metadata.ts';
 	import { getInspectorConfig } from './panel/inspectors/view-config';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import {

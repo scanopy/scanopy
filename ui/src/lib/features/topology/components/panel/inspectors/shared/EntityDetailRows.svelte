@@ -198,6 +198,7 @@
 			// The browser takes its picture of the drag now, before the values collapse, so the row
 			// itself would be carried with them. Written directly: a state change renders too late.
 			if (dragPreviewEl) {
+				// eslint-disable-next-line svelte/no-dom-manipulating -- the preview element holds no Svelte content
 				dragPreviewEl.textContent = label;
 				event.dataTransfer.setDragImage(dragPreviewEl, 12, dragPreviewEl.offsetHeight / 2);
 			}

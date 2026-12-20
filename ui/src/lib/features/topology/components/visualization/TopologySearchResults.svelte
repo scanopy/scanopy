@@ -111,6 +111,7 @@
 				});
 			}
 		}
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one call, never read reactively
 		const seen = new Set<string>();
 		return hits.filter((h) => !seen.has(h.text) && seen.add(h.text));
 	}

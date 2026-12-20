@@ -508,7 +508,7 @@ mod tests {
             })
         };
         let (source, target) = (port(Some(1_000_000_000)), port(Some(100_000_000)));
-        let seen = chrono::Utc::now();
+        let seen = crate::server::shared::clock::now();
         let link = Edge {
             id: Uuid::new_v4(),
             source: Uuid::new_v4(),
