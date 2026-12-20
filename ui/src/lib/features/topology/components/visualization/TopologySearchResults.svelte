@@ -15,7 +15,7 @@
 		entityFieldLabel,
 		matchedField
 	} from '#lib/shared/entity-fields/index.ts';
-	import { common_moreItems } from '#lib/paraglide/messages.js';
+	import { common_moreItems, common_via } from '#lib/paraglide/messages.js';
 	import type { RenderableTopology, TopologyNode } from '../../types/base';
 	import type { SearchMatchGroup, SearchMatchReason } from '../../interactions';
 	import { nodeEntity, topologyLookup } from '../../resolvers';
@@ -171,18 +171,21 @@
 			{@const MatchIcon = match.entityType ? entities.getIconComponent(match.entityType) : null}
 			{@const [before, hit, after] = marked(match.text)}
 			<span class="flex min-w-0 items-center gap-1 text-xs text-tertiary">
-				{#if MatchIcon && match.entityType}
-					<MatchIcon class="h-3 w-3 shrink-0 {entities.getColorHelper(match.entityType).icon}" />
+				<!-- The matched value never truncates: the name or label before it gives way first. A
+				     match through another entity reads "via <that entity>" in place of the field's
+				     label, so the row says it is listed for what it reaches. -->
+				{#if match.entityName && match.entityType}
+					<span class="shrink-0">{common_via()}</span>
+					{#if MatchIcon}
+						<MatchIcon class="h-3 w-3 shrink-0 {entities.getColorHelper(match.entityType).icon}" />
+					{/if}
+					<span class="min-w-0 truncate text-secondary">{match.entityName}</span>
+				{:else}
+					<span class="min-w-0 truncate">{match.label}</span>
 				{/if}
-				{#if match.entityName}
-					<span class="max-w-[40%] shrink-0 truncate text-secondary">{match.entityName}</span>
-				{/if}
-				<span class="min-w-0 truncate">
-					{match.label}
-					<span class="text-secondary"
-						>{before}<span class="font-medium text-primary">{hit}</span>{after}</span
-					>
-				</span>
+				<span class="shrink-0 text-secondary"
+					>{before}<span class="font-medium text-primary">{hit}</span>{after}</span
+				>
 				{#if match.more > 0}
 					<span class="shrink-0">{common_moreItems({ count: match.more })}</span>
 				{/if}

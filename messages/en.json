@@ -623,6 +623,7 @@
 	"common_utilization": "Utilization",
 	"common_validation_entityField": "{name}: {field}",
 	"common_validation_fixFields": "Please fix the following fields: {fields}",
+	"common_via": "via",
 	"common_view": "View",
 	"common_viewTopology": "View Topology",
 	"common_virtualization": "Virtualization",
