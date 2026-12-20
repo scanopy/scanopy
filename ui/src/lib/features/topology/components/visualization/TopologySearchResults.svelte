@@ -74,7 +74,8 @@
 	/**
 	 * Every field the payload explains `id`'s match reasons by, without the row's own name (the row
 	 * already shows it): the row's own fields, a tag it holds under the field holding it, and a
-	 * related entity's field, via that entity.
+	 * related entity's field, via that entity. A text already listed is listed once: a host's
+	 * addresses field and its address's own field show the same value.
 	 */
 	function hitsFor(id: string, own: { entityType: EntityType; entityId: string } | null): Hit[] {
 		const list = reasons.get(id) ?? [];
@@ -110,7 +111,8 @@
 				});
 			}
 		}
-		return hits;
+		const seen = new Set<string>();
+		return hits.filter((h) => !seen.has(h.text) && seen.add(h.text));
 	}
 
 	/** The first of `id`'s hits, and how many more there are. */
