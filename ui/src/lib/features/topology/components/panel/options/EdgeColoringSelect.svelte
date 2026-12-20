@@ -7,7 +7,8 @@
 	import { activeView, topologyOptions, updateTopologyOptions } from '../../../queries';
 	import { edgeColoringsFor, effectiveEdgeColoring, type EdgeColoring } from '../../../edge-speed';
 	import { metaName, metaDescription } from '#lib/i18n/metadata.ts';
-	import { common_color, topology_edgeColoringHelp } from '#lib/paraglide/messages.js';
+	import { views } from '#lib/shared/stores/metadata.ts';
+	import { common_color, topology_activeViewOnly } from '#lib/paraglide/messages.js';
 
 	let colorings = $derived(edgeColoringsFor($activeView));
 
@@ -44,6 +45,6 @@
 		{options}
 		onSelect={handleSelect}
 		displayComponent={SimpleOptionDisplay}
-		helpText={topology_edgeColoringHelp()}
+		helpText={topology_activeViewOnly({ view: views.getName($activeView) ?? $activeView })}
 	/>
 {/if}
