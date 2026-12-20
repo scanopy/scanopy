@@ -6,12 +6,23 @@
 		editingDependencyId,
 		OPTIONS_PANEL_WIDTH_PX,
 		MINIMAP_HEIGHT_PX,
-		updateTopologyOptions
+		updateTopologyOptions,
+		activeView
 	} from '../../queries';
+	import { effectiveEdgeColoring, useShareEdgeColoring } from '../../edge-speed';
+	import LinkSpeedLegend from '../visualization/LinkSpeedLegend.svelte';
 	import type { RenderableTopology } from '../../types/base';
 	import { get } from 'svelte/store';
 	import { untrack } from 'svelte';
-	import { ChevronLeft, ChevronRight, Filter, Eye, Map as MapIcon, Search } from '@lucide/svelte';
+	import {
+		ChevronLeft,
+		ChevronRight,
+		Filter,
+		Eye,
+		Gauge,
+		Map as MapIcon,
+		Search
+	} from '@lucide/svelte';
 	import OptionsContent from './options/OptionsContent.svelte';
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
@@ -32,7 +43,8 @@
 		common_search,
 		common_display,
 		topology_tutorialPanelHint,
-		topology_showMinimapHelp
+		topology_showMinimapHelp,
+		topology_linkSpeedLegendTitle
 	} from '#lib/paraglide/messages.js';
 
 	type OptionsTab = 'search' | 'filter' | 'visual';
@@ -171,6 +183,12 @@
 	function setMinimapShown(shown: boolean) {
 		updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: shown } }));
 	}
+
+	// The key to links coloured by speed, while the view colours them by speed.
+	const shareEdgeColoring = useShareEdgeColoring();
+	let legendShown = $derived(
+		effectiveEdgeColoring($topologyOptions.local, $activeView, shareEdgeColoring) === 'Speed'
+	);
 </script>
 
 <!-- The options pane, docked at the canvas's left edge and styled as part of the app frame, like the
@@ -319,6 +337,21 @@
 						</div>
 					</div>
 				</div>
+
+				{#if legendShown && !isTutorial}
+					<!-- Directly above the minimap, so the minimap stays the pane's last section. Its collapse is
+					     the section's own saved key: no Display option stands behind it. -->
+					<div class="shrink-0 border-t border-(--color-border) px-3 py-4">
+						<InspectorSection
+							id="linkSpeedLegend"
+							icon={Gauge}
+							title={topology_linkSpeedLegendTitle()}
+							guide={false}
+						>
+							<LinkSpeedLegend floating={false} />
+						</InspectorSection>
+					</div>
+				{/if}
 
 				{#if showMinimap && !isTutorial && !$isExporting}
 					<!-- The minimap, below everything else in the pane behind its own rule. Collapsing it writes

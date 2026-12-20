@@ -295,6 +295,7 @@
 
 	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
 	let canvasControlsSlot = $state<HTMLElement | null>(null);
+	let canvasStatusSlot = $state<HTMLElement | null>(null);
 
 	// Expose the enriched topology to descendant inspectors via context. They
 	// resolve it through `useTopology()` and read entity arrays off it.
@@ -824,6 +825,7 @@
 				onViewChange={handleViewChange}
 				bind:viewSwitcherEl
 				bind:controlsSlot={canvasControlsSlot}
+				bind:statusSlot={canvasStatusSlot}
 				actions={currentTopology ? topologyActions : undefined}
 				lead={sitesData.length > 0 ? sitePicker : undefined}
 				pickers={sitesData.length > 0 ? topologyPickers : undefined}
@@ -935,7 +937,9 @@
 			{#if topologyLoad.failed}
 				<div class="p-4"><LoadFailedState onRetry={topologyLoad.retry} /></div>
 			{:else if sitesQuery.isPending || topologiesQuery.isPending}
-				<div class="min-h-0 flex-1"><TopologyCanvasPlaceholder scope={loadScope} /></div>
+				<div class="min-h-0 flex-1">
+					<TopologyCanvasPlaceholder scope={loadScope} statusTarget={canvasStatusSlot} />
+				</div>
 			{:else if sitesData.length === 0}
 				<div class="p-4">
 					<div class="card-static card text-secondary">
@@ -977,6 +981,7 @@
 							topology={currentTopology}
 							{isActive}
 							controlsTarget={canvasControlsSlot}
+							statusTarget={canvasStatusSlot}
 						/>
 						{#if !topologyAccess}
 							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
@@ -1010,7 +1015,9 @@
 				</div>
 			{:else}
 				<!-- A site is being selected, or the selected view's data is on its way. -->
-				<div class="min-h-0 flex-1"><TopologyCanvasPlaceholder scope={loadScope} /></div>
+				<div class="min-h-0 flex-1">
+					<TopologyCanvasPlaceholder scope={loadScope} statusTarget={canvasStatusSlot} />
+				</div>
 			{/if}
 		</div>
 

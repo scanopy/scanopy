@@ -50,6 +50,7 @@
 	let shortcutsHelpOpen = false;
 	let baseViewer: BaseTopologyViewer | null = null;
 	let controlsSlot: HTMLElement | null = null;
+	let statusSlot: HTMLElement | null = null;
 
 	// The app's top bar, with what a share offers: its enabled views (a picker only for more than
 	// one), its name, the canvas controls it turns on, and export or, in an embed, the full view.
@@ -127,6 +128,7 @@
 				{onViewChange}
 				viewDisabled={viewLoading}
 				bind:controlsSlot
+				bind:statusSlot
 				actions={hasActions ? shareActions : undefined}
 			/>
 		{/if}
@@ -188,6 +190,8 @@
 					showMinimap={showMinimap && !showInspectPanel}
 					sidebarCollapsed={true}
 					controlsTarget={showBar ? controlsSlot : null}
+					statusTarget={showBar ? statusSlot : null}
+					showLinkSpeedLegend={!showInspectPanel}
 					onOpenShortcuts={() => (shortcutsHelpOpen = true)}
 					onOpenSearch={showInspectPanel ? openSearch : null}
 				/>

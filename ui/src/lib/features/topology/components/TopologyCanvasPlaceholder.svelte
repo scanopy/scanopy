@@ -1,26 +1,34 @@
 <script lang="ts">
 	import './visualization/topology-viewer.css';
-	import TopologyLoadProgress from './visualization/TopologyLoadProgress.svelte';
-	import { beginLoad, LOAD_STAGES } from '../pipeline/load-progress';
+	import TopologyStatusChip, { loadStatus } from './visualization/TopologyStatusChip.svelte';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
+	import { beginLoad, loadProgress, LOAD_STAGES } from '../pipeline/load-progress';
 
 	/**
 	 * The canvas as it stands before there is a topology to draw: the viewer's frame and
-	 * background, with the load's progress where the viewer shows it. The viewer cannot mount until
-	 * the data has arrived, and a spinner in its place made the page change shape twice on the way
-	 * to the graph.
+	 * background, with the load's progress in the top bar's status chip, where the viewer shows it.
+	 * The viewer cannot mount until the data has arrived, and a spinner in its place made the page
+	 * change shape twice on the way to the graph.
 	 */
-	let { scope }: { scope: string } = $props();
+	let { scope, statusTarget = null }: { scope: string; statusTarget?: HTMLElement | null } =
+		$props();
 
 	$effect(() => {
 		beginLoad(scope, LOAD_STAGES);
 	});
+
+	let statuses = $derived($loadProgress ? [loadStatus($loadProgress)] : []);
 </script>
 
 <div class="relative h-full w-full">
 	<div class="topology-canvas-placeholder h-full w-full overflow-hidden bg-(--color-bg-surface)">
-		<div class="topology-status-pill">
-			<span class="topology-status-row"><TopologyLoadProgress /></span>
-		</div>
+		{#if statuses.length > 0}
+			{#if statusTarget}
+				<div class="flex" use:moveInto={statusTarget}><TopologyStatusChip states={statuses} /></div>
+			{:else}
+				<div class="topology-status-float"><TopologyStatusChip states={statuses} /></div>
+			{/if}
+		{/if}
 	</div>
 </div>
 
