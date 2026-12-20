@@ -8,7 +8,12 @@
 	import { effectiveElementSort, elementSortsFor, type ElementSort } from '../../../element-sort';
 	import { metaName, metaDescription } from '#lib/i18n/metadata.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { common_sortByLabel, topology_elementSortHelp } from '#lib/paraglide/messages.js';
+	import { views } from '#lib/shared/stores/metadata.ts';
+	import {
+		common_sortByLabel,
+		topology_activeViewOnly,
+		topology_elementSortHelp
+	} from '#lib/paraglide/messages.js';
 
 	let {
 		disabled = false,
@@ -49,6 +54,6 @@
 		{disabled}
 		onSelect={handleSelect}
 		displayComponent={SimpleOptionDisplay}
-		helpText={topology_elementSortHelp()}
+		helpText={`${topology_activeViewOnly({ view: views.getName($activeView) ?? $activeView })} ${topology_elementSortHelp()}`}
 	/>
 </div>
