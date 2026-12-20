@@ -71,7 +71,12 @@
 		{/if}
 	</span>
 {:else}
-	<span class="inline-flex flex-wrap items-center justify-end gap-1">
+	<!-- Entities stack one a line, so each crosshair sits at the row's right edge, under the one above. -->
+	<span
+		class="inline-flex justify-end gap-1 {row.type === 'entities'
+			? 'flex-col items-end'
+			: 'flex-wrap items-center'}"
+	>
 		{#if row.type === 'entities'}
 			{@const target = fieldEntityType(row.field)!}
 			<!-- stripe-exempt: values inside one row -->
