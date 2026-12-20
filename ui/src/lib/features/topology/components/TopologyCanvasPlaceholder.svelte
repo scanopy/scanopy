@@ -1,12 +1,12 @@
 <script lang="ts">
 	import './visualization/topology-viewer.css';
-	import TopologyStatusList, { loadStatus } from './visualization/TopologyStatusList.svelte';
+	import TopologyLoadStatus from './visualization/TopologyLoadStatus.svelte';
 	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { beginLoad, loadProgress, LOAD_STAGES } from '../pipeline/load-progress';
 
 	/**
 	 * The canvas as it stands before there is a topology to draw: the viewer's frame and
-	 * background, with the load's progress in the status rows, where the viewer shows them.
+	 * background, with the load's progress where the viewer shows it.
 	 * The viewer cannot mount until the data has arrived, and a spinner in its place made the page
 	 * change shape twice on the way to the graph.
 	 */
@@ -16,17 +16,17 @@
 	$effect(() => {
 		beginLoad(scope, LOAD_STAGES);
 	});
-
-	let statuses = $derived($loadProgress ? [loadStatus($loadProgress)] : []);
 </script>
 
 <div class="relative h-full w-full">
 	<div class="topology-canvas-placeholder h-full w-full overflow-hidden bg-(--color-bg-surface)">
-		{#if statuses.length > 0}
+		{#if $loadProgress}
 			{#if statusTarget}
-				<div class="flex" use:moveInto={statusTarget}><TopologyStatusList states={statuses} /></div>
+				<div class="flex" use:moveInto={statusTarget}>
+					<TopologyLoadStatus progress={$loadProgress} />
+				</div>
 			{:else}
-				<div class="topology-status-float"><TopologyStatusList states={statuses} /></div>
+				<div class="topology-status-float"><TopologyLoadStatus progress={$loadProgress} /></div>
 			{/if}
 		{/if}
 	</div>

@@ -3,7 +3,9 @@
 	38px controls sit 16px down, level with the sidebar's logo row, and it ends where the sidebar's
 	search begins, so the pane's tabs below line up with the search box. Over the pane, as wide as it:
 	the view, which the pane applies to. Over the canvas: what is drawn (`pickers`: the app's site and
-	snapshot), the canvas controls centered in the space left (the viewer moves them into `controlsSlot`), then the topology's actions (`actions`: a share's name heads its own) at the
+	snapshot, then a running scan and what asks for a click), the viewer's own such notices
+	(`noticesSlot`), the canvas controls centered in the space left (the viewer moves them into
+	`controlsSlot`), then the topology's actions (`actions`: a share's name heads its own) at the
 	right end. One rule runs under the
 	whole bar and none between its halves, so the view picker reads as part of the bar.
 -->
@@ -24,6 +26,7 @@
 		viewDisabled = false,
 		viewSwitcherEl = $bindable(),
 		controlsSlot = $bindable(null),
+		noticesSlot = $bindable(null),
 		lead,
 		pickers,
 		actions
@@ -35,6 +38,8 @@
 		viewDisabled?: boolean;
 		viewSwitcherEl?: HTMLElement | null;
 		controlsSlot?: HTMLElement | null;
+		/** Where the viewer puts what asks for a click (simplified detail), after the pickers. */
+		noticesSlot?: HTMLElement | null;
 		/** The first picker, over the pane (the app's site); the view picker then follows it. */
 		lead?: Snippet;
 		pickers?: Snippet;
@@ -93,6 +98,7 @@
 		{#if pickers}
 			{@render pickers()}
 		{/if}
+		<div bind:this={noticesSlot} class="flex shrink-0 gap-3 empty:hidden"></div>
 		<!-- The canvas controls: expand and collapse, shortcuts, fit -->
 		<div class="flex min-w-0 flex-1 justify-center">
 			<div bind:this={controlsSlot} class="flex shrink-0"></div>
