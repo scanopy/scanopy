@@ -135,7 +135,7 @@ function buildTopology(): RenderableTopology {
 			}
 		],
 		// What the backend associates: the device and address reached through port 8.
-		node_entities: { 'n-port-8': ['plc', 'ip-plc'] }
+		node_entities: { 'n-port-8': ['plc'] }
 	} as unknown as RenderableTopology;
 }
 
@@ -228,20 +228,25 @@ describe('search resolves matches through entity ids', () => {
 		expect(get(searchMatchNodeIds)).toContain('c-subnet');
 	});
 
-	it('in L2 a matched address selects the switch port it is reached through, and no other port', () => {
+	it('in L2 a matched device L2 draws no card for selects the switch port it is reached through, and no other port', () => {
+		updateSearchFilter(buildTopology(), 'plc', 'L2Physical', matched({ Host: ['plc'] }));
+		const matches = get(searchMatchNodeIds);
+		expect(matches).toContain('n-port-8');
+		expect(matches).not.toContain('n-port');
+		// The results list says why: the device that brought the port in.
+		expect(get(searchMatchReasons).get('n-port-8')).toEqual([
+			{ entityType: 'Host', entityId: 'plc' }
+		]);
+	});
+
+	it('in L2 an address of that device selects no port: the port holds none', () => {
 		updateSearchFilter(
 			buildTopology(),
 			'10.0.9.7',
 			'L2Physical',
 			matched({ IPAddress: ['ip-plc'] })
 		);
-		const matches = get(searchMatchNodeIds);
-		expect(matches).toContain('n-port-8');
-		expect(matches).not.toContain('n-port');
-		// The results list says why: the address that brought the port in.
-		expect(get(searchMatchReasons).get('n-port-8')).toEqual([
-			{ entityType: 'IPAddress', entityId: 'ip-plc' }
-		]);
+		expect(get(searchMatchNodeIds)).not.toContain('n-port-8');
 	});
 
 	it('a matched tag brings in a host by its network tier, saying which field holds it', () => {
