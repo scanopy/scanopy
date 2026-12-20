@@ -215,10 +215,14 @@ async fn get_interface_neighbours(
     let mut response = InterfaceNeighbours {
         neighbours,
         candidates,
-        manual_neighbour_warnings: Vec::new(),
-        neighbour_protocols: Vec::new(),
+        ..Default::default()
     };
     response.compute_neighbour_protocols();
+    state
+        .services
+        .host_service
+        .compute_far_end_neighbours(&interface, &mut response)
+        .await?;
     if response
         .neighbours
         .iter()

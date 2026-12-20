@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-19T19:29:36.549656Z",
+             *       "created_at": "2026-12-20T16:15:52.176080Z",
              *       "first_discovery_id": null,
-             *       "id": "13d87241-c541-4c47-943c-bf9016760b69",
+             *       "id": "0c87dcfa-a780-480c-971e-aefef104ad8b",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-19T19:29:36.549656Z",
+             *       "last_seen_at": "2026-12-20T16:15:52.176080Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-19T19:29:36.549656Z",
-             *       "valid_from": "2026-12-19T19:29:36.549656Z",
+             *       "updated_at": "2026-12-20T16:15:52.176080Z",
+             *       "valid_from": "2026-12-20T16:15:52.176080Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-19T19:29:36.507412Z",
+             *               "created_at": "2026-12-20T16:15:52.129462Z",
              *               "first_discovery_id": null,
-             *               "id": "c921ca8b-bd17-4b8c-9a79-f5ab9cf8da43",
+             *               "id": "675ff76f-99c3-4ddf-8240-193cb653be28",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-19T19:29:36.507412Z",
+             *               "last_seen_at": "2026-12-20T16:15:52.129462Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-19T19:29:36.507412Z",
-             *               "valid_from": "2026-12-19T19:29:36.507412Z",
+             *               "updated_at": "2026-12-20T16:15:52.129462Z",
+             *               "valid_from": "2026-12-20T16:15:52.129462Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "VMware Site Recovery Manager",
+             *           "service_definition": "Ghost",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6210,11 +6210,20 @@ export interface components {
                 /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
                 candidates: components["schemas"]["InterfaceNeighborCandidate"][];
                 /**
+                 * @description Links the topology draws on this interface that only the far device reports: another
+                 *     device's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names
+                 *     the far end from this interface. A person edits them on the device that stores them.
+                 */
+                far_end_neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+                /**
                  * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
                  *     with. Computed when read; a warning never removes the row.
                  */
                 manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
-                /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+                /**
+                 * @description How each adjacency is known, by row: the protocol the topology labels its link with.
+                 *     Covers `far_end_neighbours` too.
+                 */
                 neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
                 /** @description Adjacencies resolved for this interface. */
                 neighbours: components["schemas"]["InterfaceNeighborRow"][];
@@ -6980,19 +6989,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-19T19:29:36.541817Z",
+             *           "created_at": "2026-12-20T16:15:52.167410Z",
              *           "first_discovery_id": null,
-             *           "id": "0bd15475-c145-403b-a069-c363b1891447",
+             *           "id": "72b898f2-89de-41e1-a15d-e40f602e1416",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-19T19:29:36.541817Z",
+             *           "last_seen_at": "2026-12-20T16:15:52.167410Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-19T19:29:36.541817Z",
-             *           "valid_from": "2026-12-19T19:29:36.541817Z",
+             *           "updated_at": "2026-12-20T16:15:52.167410Z",
+             *           "valid_from": "2026-12-20T16:15:52.167410Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7005,7 +7014,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "VMware Site Recovery Manager",
+             *       "service_definition": "Ghost",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9099,19 +9108,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-19T19:29:36.508178Z",
+         *       "created_at": "2026-12-20T16:15:52.130314Z",
          *       "first_discovery_id": null,
-         *       "id": "a444a3f1-1dbe-4227-9a2a-2a5f5babf7ca",
+         *       "id": "b2abcc6e-61ab-48c8-ae8c-f6cf8910a879",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-19T19:29:36.508178Z",
+         *       "last_seen_at": "2026-12-20T16:15:52.130314Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-19T19:29:36.508178Z",
-         *       "valid_from": "2026-12-19T19:29:36.508178Z",
+         *       "updated_at": "2026-12-20T16:15:52.130314Z",
+         *       "valid_from": "2026-12-20T16:15:52.130314Z",
          *       "valid_to": null
          *     }
          */
@@ -9611,7 +9620,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "VMware Site Recovery Manager",
+         *           "service_definition": "Ghost",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12348,9 +12357,8 @@ export interface components {
             /** @description Steps from the entity to the objects the value is read from. Empty for the entity itself. */
             path: components["schemas"]["Hop"][];
             /**
-             * @description Matched by free-text search (global search, list search and the topology search): a value
-             *     that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
-             *     one hop to related rows matched on their own searchable columns (`storage::filter::search`).
+             * @description `search` worked out for this field, for the UI. Set only by [`EntityField::resolve_search`],
+             *     which `EntityDiscriminants::fields` runs on every field it hands out.
              */
             searchable: boolean;
             /** @description Sibling field holding the value's attribution, for attributed host facts. */
@@ -13187,19 +13195,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-19T19:29:36.506501Z",
+         *               "created_at": "2026-12-20T16:15:52.128447Z",
          *               "first_discovery_id": null,
-         *               "id": "68af61d7-f8df-433d-a9d0-ea71e8e93051",
+         *               "id": "ae30549a-ef33-4d30-a3d1-11c3ac0c92ea",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-19T19:29:36.506501Z",
+         *               "last_seen_at": "2026-12-20T16:15:52.128447Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-19T19:29:36.506501Z",
-         *               "valid_from": "2026-12-19T19:29:36.506501Z",
+         *               "updated_at": "2026-12-20T16:15:52.128447Z",
+         *               "valid_from": "2026-12-20T16:15:52.128447Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13212,7 +13220,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "VMware Site Recovery Manager",
+         *           "service_definition": "Ghost",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14490,11 +14498,20 @@ export interface components {
             /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
             candidates: components["schemas"]["InterfaceNeighborCandidate"][];
             /**
+             * @description Links the topology draws on this interface that only the far device reports: another
+             *     device's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names
+             *     the far end from this interface. A person edits them on the device that stores them.
+             */
+            far_end_neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+            /**
              * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
              *     with. Computed when read; a warning never removes the row.
              */
             manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
-            /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+            /**
+             * @description How each adjacency is known, by row: the protocol the topology labels its link with.
+             *     Covers `far_end_neighbours` too.
+             */
             neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
             /** @description Adjacencies resolved for this interface. */
             neighbours: components["schemas"]["InterfaceNeighborRow"][];
@@ -18217,19 +18234,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-19T19:29:36.507881Z",
+         *           "created_at": "2026-12-20T16:15:52.129989Z",
          *           "first_discovery_id": null,
-         *           "id": "8e828026-f2b9-46f0-b192-ba544e5efa38",
+         *           "id": "e0683388-68a8-48b5-9869-12de3ce9b9f7",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-19T19:29:36.507881Z",
+         *           "last_seen_at": "2026-12-20T16:15:52.129989Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-19T19:29:36.507881Z",
-         *           "valid_from": "2026-12-19T19:29:36.507881Z",
+         *           "updated_at": "2026-12-20T16:15:52.129989Z",
+         *           "valid_from": "2026-12-20T16:15:52.129989Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18242,7 +18259,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "VMware Site Recovery Manager",
+         *       "service_definition": "Ghost",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19724,7 +19741,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "6a35c00a-ab8a-4c14-841a-ccb120612be5",
+             *           "id": "ccaa5363-1245-4af4-9856-4f612c9ce694",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19734,23 +19751,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "5cfb95a0-f0cf-44d9-a7c8-cbf9978883de",
+             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "22fbbef3-ee09-49da-b97e-c473fb2c7bf4",
+             *           "id": "41497e3b-d097-4a8c-898c-3ebfbdf79087",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "7d1bddf3-302b-4103-8564-28aabdc7b593",
+             *           "id": "81db98bd-899d-4fde-a51f-25d5d809f665",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "5cfb95a0-f0cf-44d9-a7c8-cbf9978883de",
+             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19764,19 +19781,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "3c809871-2633-4fe1-ae70-c9c13970d277",
+             *         "id": "d1f7662c-dc2b-4259-9623-6e56a7d39c50",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "c7c15803-cf5e-485f-9037-a945e6d59312",
+             *         "id": "691fb77c-8016-4009-97d2-1524f3d81ec2",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "c0853d8d-c3d2-45a5-a303-2b1ee2e7e71e",
+             *         "id": "f3dbb66d-2f6c-4cb6-90af-cded666a19e1",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "4334f721-aac7-4fdc-a28a-21dc1f95ec21",
+             *         "id": "ed5ad63f-edfc-4bd1-93d2-2e26561f4441",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19797,7 +19814,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "83fdbbf0-981d-41f8-bb4a-4443553724d4",
+             *         "id": "f9bb666f-b717-4e18-8b78-97be125653b0",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19806,19 +19823,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "26275f1f-4b9a-48a7-961b-0f7cc83f4b7d",
+             *         "id": "67c6b37b-f46b-4413-9059-7dca6715e607",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "d4883097-f870-4bf9-bc19-298346af8c39",
+             *         "id": "fb3ec367-ff36-42a5-ab6c-032a33d8b232",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "371cabff-45dc-4129-ad86-e16e6c6b61e2",
+             *         "id": "17d269d1-49aa-468d-8657-15460de390f5",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "f240a7dc-c6cc-4add-9fb1-8e936e397c08",
+             *         "id": "a184b004-2470-4e38-b866-4feddb3a5356",
              *         "rule": "ByStack"
              *       }
              *     ]

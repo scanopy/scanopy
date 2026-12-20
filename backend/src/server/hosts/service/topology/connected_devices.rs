@@ -10,12 +10,68 @@
 use super::*;
 use crate::daemon::discovery::types::warnings::ConnectedDeviceNotSeen;
 use crate::server::interface_neighbors::r#impl::base::{
-    InterfaceNeighbours, ManualNeighbourWarningType,
+    InterfaceNeighbours, ManualNeighbourWarningType, NeighbourProtocol,
 };
 use crate::server::interfaces::r#impl::base::IfOperStatus;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
+use crate::server::topology::service::fdb;
+use crate::server::topology::types::edges::DiscoveryProtocol;
 
 impl HostService {
+    /// Fill `neighbours`' far-end rows for `interface`, and their protocols, from its site's live
+    /// interfaces, addresses and rows: the links the topology draws on it that only the far
+    /// device reports (`fdb::far_end_rows`).
+    pub async fn compute_far_end_neighbours(
+        &self,
+        interface: &Interface,
+        neighbours: &mut InterfaceNeighbours,
+    ) -> Result<()> {
+        let site = [interface.base.site_id];
+        let interfaces = self
+            .interface_service
+            .get_all(StorableFilter::<Interface>::new_from_site_ids(&site).live())
+            .await?;
+        let ip_addresses = self
+            .ip_address_service
+            .get_all(StorableFilter::<IPAddress>::new_from_site_ids(&site).live())
+            .await?;
+        let rows = self
+            .interface_neighbor_service
+            .resolved_for_site(interface.base.site_id, None)
+            .await?;
+        let placement = fdb::learned_placement(&interfaces, &ip_addresses, &rows);
+        let host_of: HashMap<Uuid, Uuid> =
+            interfaces.iter().map(|i| (i.id, i.base.host_id)).collect();
+        let far_end =
+            fdb::far_end_rows(interface, &rows, &placement, |id| host_of.get(&id).copied());
+
+        // A stored row's protocol follows the LLDP evidence on the port that stores it.
+        let reporters: Vec<Uuid> = far_end
+            .iter()
+            .filter(|row| row.source != AttributeSource::ForwardingTable)
+            .filter_map(|row| row.neighbor.interface_id())
+            .collect();
+        let candidates = self
+            .interface_neighbor_service
+            .candidates_for_interfaces(&reporters)
+            .await?;
+        neighbours
+            .neighbour_protocols
+            .extend(far_end.iter().map(|row| {
+                let has_lldp = row
+                    .neighbor
+                    .interface_id()
+                    .and_then(|id| candidates.get(&id))
+                    .is_some_and(|c| c.iter().any(|c| c.base.evidence.has_lldp_data()));
+                NeighbourProtocol {
+                    neighbour_id: row.id,
+                    protocol: DiscoveryProtocol::of_row(row.source, has_lldp),
+                }
+            }));
+        neighbours.far_end_neighbours = far_end;
+        Ok(())
+    }
+
     /// Fill `neighbours`' warnings for its person-set rows from `interface`'s last scan: the MACs
     /// each far end carries, on its interfaces and its addresses, checked against the port.
     pub async fn compute_manual_neighbour_warnings(

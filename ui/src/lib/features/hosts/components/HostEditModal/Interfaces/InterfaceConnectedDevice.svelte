@@ -41,6 +41,7 @@
 		hosts_interfaces_deviceAlreadySet,
 		hosts_interfaces_discoveredNeighborCannotRemove,
 		hosts_interfaces_discoveryAlreadyConnects,
+		hosts_interfaces_farEndNeighborEditThere,
 		hosts_interfaces_selectDevice,
 		hosts_interfaces_warningAlsoDiscovered,
 		hosts_interfaces_warningAlsoDiscoveredTag,
@@ -64,8 +65,12 @@
 	let { iface, neighbours, staged, onChange }: Props = $props();
 
 	let rows = $derived(neighbours?.neighbours ?? []);
+	// Links only the far device reports, listed with the discovered ones and changed on that device.
+	let farEndRows = $derived(neighbours?.far_end_neighbours ?? []);
 	const rowFarInterfacesQuery = useInterfacesByIds(() =>
-		rows.flatMap((row) => (row.neighbor.type === 'Interface' ? [row.neighbor.id] : []))
+		[...rows, ...farEndRows].flatMap((row) =>
+			row.neighbor.type === 'Interface' ? [row.neighbor.id] : []
+		)
 	);
 	// Each stored row as the device at its far end. A row naming an interface not loaded yet waits.
 	function asDevice(row: (typeof rows)[number]): ConnectedDevice | null {
@@ -78,12 +83,14 @@
 	}
 
 	let discovered: ConnectedDeviceItem[] = $derived(
-		rows.flatMap((row) => {
-			if (row.source === 'Manual') return [];
+		[
+			...rows.filter((row) => row.source !== 'Manual').map((row) => ({ row, far_end: false })),
+			...farEndRows.map((row) => ({ row, far_end: true }))
+		].flatMap(({ row, far_end }) => {
 			const device = asDevice(row);
 			const protocol =
 				neighbours?.neighbour_protocols?.find((p) => p.neighbour_id === row.id)?.protocol ?? null;
-			return device ? [{ ...device, protocol, source: row.source }] : [];
+			return device ? [{ ...device, protocol, source: row.source, far_end }] : [];
 		})
 	);
 	let storedManual: ConnectedDevice[] = $derived(
@@ -201,6 +208,16 @@
 		onChange(manual.map((d) => (d.id === item.id ? { ...d, ...updates } : d)));
 	}
 
+	// A person changes only the devices set on this port. One set on the far device is changed there.
+	function isEditable(item: ConnectedDeviceItem): boolean {
+		return item.source === 'Manual' && !item.far_end;
+	}
+	function lockedReason(item: ConnectedDeviceItem): string {
+		return item.far_end && item.source === 'Manual'
+			? hosts_interfaces_farEndNeighborEditThere()
+			: hosts_interfaces_discoveredNeighborCannotRemove();
+	}
+
 	function remove(index: number) {
 		const removed = items[index];
 		onChange(manual.filter((d) => d.id !== removed.id));
@@ -233,10 +250,8 @@
 	allowItemEdit={true}
 	allowItemRemove={true}
 	itemClickAction={null}
-	itemEditUnavailable={(item) =>
-		hiddenWhen(item.source !== 'Manual', hosts_interfaces_discoveredNeighborCannotRemove())}
-	itemRemoveUnavailable={(item) =>
-		disabledWhen(item.source !== 'Manual', hosts_interfaces_discoveredNeighborCannotRemove())}
+	itemEditUnavailable={(item) => hiddenWhen(!isEditable(item), lockedReason(item))}
+	itemRemoveUnavailable={(item) => disabledWhen(!isEditable(item), lockedReason(item))}
 	onAdd={add}
 	onRemove={remove}
 	onItemUpdate={(item, _index, updates) => update(item, updates)}

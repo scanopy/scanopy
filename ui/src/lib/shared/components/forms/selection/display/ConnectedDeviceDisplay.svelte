@@ -23,6 +23,8 @@
 		protocol: components['schemas']['DiscoveryProtocol'] | null;
 		/** What reported it. `Manual` for a device a person set. */
 		source: AttributeSource;
+		/** Set or found on the far device, not this port, so changed there. */
+		far_end?: boolean;
 	}
 
 	/** What a connected-device row reads to name the device and its interface. */
