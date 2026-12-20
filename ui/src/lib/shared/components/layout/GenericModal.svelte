@@ -329,6 +329,22 @@
 	// both isn't darkened at full strength twice.
 	const stackToken = Symbol();
 	let stacked = $derived(isStackedModal($openModalStack, stackToken));
+
+	/**
+	 * A modal mounted inside another modal's body (a checklist's "Report a bug") moves to the end
+	 * of the page. Left in place, the body's scroll-fade mask clips and fades it, and the outer
+	 * modal's header paints over it. A modal anchored to its container stays where it is.
+	 */
+	function leaveParentModal(node: HTMLElement) {
+		if (anchor !== 'container' && node.parentElement?.closest('.modal-page')) {
+			document.body.appendChild(node);
+		}
+		return {
+			destroy() {
+				node.remove();
+			}
+		};
+	}
 	$effect(() => {
 		if (!isOpen) return;
 		return registerOpenModal(stackToken, showBackdrop && anchor !== 'container');
@@ -714,6 +730,7 @@
 		style:--modal-viewport-height={keyboardViewport ? `${keyboardViewport.height}px` : undefined}
 		inert={!isOpen}
 		aria-hidden={!isOpen}
+		use:leaveParentModal
 		onclick={handleBackdropClick}
 		role="dialog"
 		aria-modal="true"
