@@ -6,7 +6,7 @@
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
 	import TopologyViewer from './visualization/TopologyViewer.svelte';
 	import TopologyOptionsPanel from './panel/TopologyOptionsPanel.svelte';
-	import { Camera, RefreshCw, Share2, Trash2 } from '@lucide/svelte';
+	import { Camera, Plus, RefreshCw, Share2, Trash2 } from '@lucide/svelte';
 	import LiveDot from './LiveDot.svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
@@ -197,6 +197,8 @@
 	// Sentinel constant for the "Current" (live) option in the snapshot dropdown.
 	// Snapshot ids are UUIDv4, never match this string.
 	const CURRENT_VIEW_SENTINEL = '__live__';
+	// The list's last entry, an action rather than a snapshot: take one of the live view.
+	const TAKE_SNAPSHOT_SENTINEL = '__take_snapshot__';
 
 	// Mutations
 	const takeSnapshotMutation = useTakeSnapshotMutation();
@@ -604,17 +606,22 @@
 
 	// Build snapshot dropdown options. Includes a synthetic "Current" entry
 	// at the top with id CURRENT_VIEW_SENTINEL.
-	let snapshotOptions = $derived<Snapshot[]>([
-		{
-			id: CURRENT_VIEW_SENTINEL,
-			site_id: $selectedSiteId ?? '',
-			taken_at: new Date(0).toISOString(),
-			created_by_user_id: null,
-			created_at: new Date(0).toISOString(),
-			updated_at: new Date(0).toISOString()
-		} as Snapshot,
-		...snapshotsData
-	]);
+	let snapshotOptions = $derived.by((): Snapshot[] => {
+		const synthetic = (id: string) =>
+			({
+				id,
+				site_id: $selectedSiteId ?? '',
+				taken_at: new Date(0).toISOString(),
+				created_by_user_id: null,
+				created_at: new Date(0).toISOString(),
+				updated_at: new Date(0).toISOString()
+			}) as Snapshot;
+		return [
+			synthetic(CURRENT_VIEW_SENTINEL),
+			...snapshotsData,
+			...(!isReadOnly && $selectedSiteId ? [synthetic(TAKE_SNAPSHOT_SENTINEL)] : [])
+		];
+	});
 
 	// "Current" subtitle: "As of" the most recent `last_seen_at` across the live
 	// host set (discovery refreshes it on every observation). Empty when nothing
@@ -642,24 +649,46 @@
 	// subtitle from before the hosts loaded while the open list showed it.
 	let snapshotDisplayWithLive = $derived.by(() => {
 		const liveDescription = asOfDescription;
+		const enabled = snapshotsEnabled;
+		const taking = takeSnapshotMutation.isPending;
 		return {
 			...SnapshotDisplay,
 			getLabel: (s: Snapshot, ctx: object) =>
-				s.id === CURRENT_VIEW_SENTINEL ? common_current() : SnapshotDisplay.getLabel(s, ctx),
+				s.id === CURRENT_VIEW_SENTINEL
+					? common_current()
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? topology_takeSnapshot()
+						: SnapshotDisplay.getLabel(s, ctx),
 			getDescription: (s: Snapshot, ctx: object) =>
 				s.id === CURRENT_VIEW_SENTINEL
 					? liveDescription
-					: (SnapshotDisplay.getDescription?.(s, ctx) ?? ''),
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? ''
+						: (SnapshotDisplay.getDescription?.(s, ctx) ?? ''),
 			getIcon: (s: Snapshot, ctx: object) =>
-				s.id === CURRENT_VIEW_SENTINEL ? LiveDotIcon : (SnapshotDisplay.getIcon?.(s, ctx) ?? null),
+				s.id === CURRENT_VIEW_SENTINEL
+					? LiveDotIcon
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? Plus
+						: (SnapshotDisplay.getIcon?.(s, ctx) ?? null),
 			getIconColor: (s: Snapshot, ctx: object) =>
 				s.id === CURRENT_VIEW_SENTINEL
 					? liveDotColor
-					: (SnapshotDisplay.getIconColor?.(s, ctx) ?? '')
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? 'text-secondary'
+						: (SnapshotDisplay.getIconColor?.(s, ctx) ?? ''),
+			// Like the bar's snapshot button: the badge only marks the action as an upgrade.
+			getTags: (s: Snapshot) =>
+				s.id === TAKE_SNAPSHOT_SENTINEL && !enabled ? [upgradeTagProps()] : [],
+			getDisabled: (s: Snapshot) => s.id === TAKE_SNAPSHOT_SENTINEL && taking
 		};
 	});
 
 	function handleSnapshotChange(value: string) {
+		if (value === TAKE_SNAPSHOT_SENTINEL) {
+			void handleTakeSnapshot();
+			return;
+		}
 		const next = value === CURRENT_VIEW_SENTINEL ? null : value;
 		selectedSnapshotId.set(next);
 		clearSelection();
@@ -835,7 +864,6 @@
 				<RichSelect
 					label=""
 					toolbar
-					fitToContent
 					selectedValue={$selectedSiteId ?? ''}
 					displayComponent={SiteDisplay}
 					onSelect={handleSiteChange}
@@ -852,7 +880,6 @@
 						displayComponent={snapshotDisplayWithLive}
 						onSelect={handleSnapshotChange}
 						options={snapshotOptions}
-						fitToContent
 					/>
 
 					{#if !isReadOnly}
@@ -873,13 +900,13 @@
 				     the one click that brings the map up to date. -->
 				{#if currentTopology && holdLayout && $heldTopologyUpdates.has(currentTopology.site_id) && !$isExporting && !$isRenderingTopology}
 					<button
-						class="btn-secondary toolbar-control gap-2"
+						class="btn-secondary toolbar-control shrink-0"
 						onclick={() => refreshHeldTopology(currentTopology.site_id)}
+						aria-label={common_refresh()}
 						data-tooltip={topology_updatedDuringScan()}
 						use:tooltip
 					>
-						<RefreshCw class="h-4 w-4" />
-						<span class="text-sm">{common_refresh()}</span>
+						<RefreshCw class="h-5 w-5" />
 					</button>
 				{/if}
 			{/snippet}

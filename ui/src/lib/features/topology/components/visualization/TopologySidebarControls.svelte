@@ -82,7 +82,7 @@
 )}
 	<button
 		type="button"
-		class="btn-secondary toolbar-control gap-1.5 px-2.5 {join}"
+		class="btn-secondary toolbar-control shrink-0 gap-1.5 px-2.5 {join}"
 		{onclick}
 		{disabled}
 		aria-label={title}

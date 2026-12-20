@@ -67,13 +67,12 @@
 				onSelect={onViewChange}
 				options={viewOptions}
 				disabled={viewDisabled}
-				minWidth="14rem"
 			/>
 		</div>
 	{/snippet}
 
 	<!-- A share with no site picker: the view over the pane, as wide as it. The app's site and view
-	     pickers sit side by side at the start of the row below, each as wide as its options. -->
+	     pickers sit side by side at the start of the row below, each as wide as its selected option; the open list fits the longest. -->
 	{#if !lead && showViewPicker}
 		<div class="flex shrink-0 items-start px-3 pt-4" style="width: {OPTIONS_PANEL_WIDTH_PX}px">
 			{@render viewPicker()}
@@ -89,14 +88,14 @@
 		{#if lead}
 			<div class="flex shrink-0">{@render lead()}</div>
 			{#if showViewPicker}
-				<div class="flex w-56 shrink-0">{@render viewPicker()}</div>
+				<div class="flex shrink-0">{@render viewPicker()}</div>
 			{/if}
 		{/if}
 		{#if pickers}
 			{@render pickers()}
 		{/if}
 		<!-- The canvas controls: expand and collapse, shortcuts, fit -->
-		<div class="flex min-w-0 flex-1 justify-center">
+		<div class="flex min-w-0 flex-1 justify-center-safe">
 			<div bind:this={controlsSlot} class="flex shrink-0"></div>
 		</div>
 		{#if actions}

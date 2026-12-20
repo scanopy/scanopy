@@ -54,8 +54,6 @@
 		topology_bundleEdgesHelp,
 		topology_dontFadeEdges,
 		topology_dontFadeEdgesHelp,
-		topology_showMinimap,
-		topology_showMinimapHelp,
 		topology_showContainerNames,
 		topology_showContainerNamesHelp,
 		common_byTag,
@@ -603,15 +601,6 @@
 			path: 'local',
 			key: 'no_fade_edges',
 			helpText: () => topology_dontFadeEdgesHelp(),
-			section: () => common_visual()
-		},
-		{
-			id: 'show_minimap',
-			label: () => topology_showMinimap(),
-			type: 'boolean',
-			path: 'local',
-			key: 'show_minimap',
-			helpText: () => topology_showMinimapHelp(),
 			section: () => common_visual()
 		},
 		{
