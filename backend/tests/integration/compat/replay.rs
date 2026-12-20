@@ -260,8 +260,10 @@ const SKIP_PATH_PREFIXES: &[&str] = &[];
 const SKIP_PATH_SUFFIXES: &[&str] = &["/register", "/startup"];
 
 /// Paths that should be skipped during daemon replay tests.
-/// Note: Intentionally empty - we cancel discovery sessions between fixtures.
-const SKIP_DAEMON_PATH_PREFIXES: &[&str] = &[];
+/// `/api/initialize`: the replay targets the ServerPoll daemon, which stopped serving it
+/// (GHSA-8hwq-f6qq-p4c5). Released servers send it only to the integrated DaemonPoll daemon
+/// (`initialize_local_daemon`), which still serves it.
+const SKIP_DAEMON_PATH_PREFIXES: &[&str] = &["/api/initialize"];
 
 /// Check if an exchange path should be skipped.
 fn should_skip_path(path: &str, is_daemon_test: bool) -> bool {
