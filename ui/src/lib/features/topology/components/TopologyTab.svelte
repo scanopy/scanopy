@@ -895,20 +895,6 @@
 			{/snippet}
 
 			{#snippet topologyActions()}
-				<ExportButton onclick={() => openModal('topology-export')} />
-				<!-- A share always renders the LIVE view (the backend builds the share
-						     graph from live entities + options), so the button stays available
-						     while viewing a snapshot; the share modal shows an inline notice
-						     clarifying that a share captures the live view, not the snapshot. -->
-				{#if can('Share', 'Write', currentTopologyRow?.site_id)}
-					<button
-						class="btn-secondary toolbar-control"
-						onclick={() => openModal('topology-share')}
-						title={common_share()}
-					>
-						<Share2 class="h-5 w-5" />
-					</button>
-				{/if}
 				{#if !isReadOnly && $selectedSnapshotId == null}
 					<button
 						class="btn-secondary toolbar-control"
@@ -925,6 +911,20 @@
 						{/if}
 					</button>
 				{/if}
+				<!-- A share always renders the LIVE view (the backend builds the share
+						     graph from live entities + options), so the button stays available
+						     while viewing a snapshot; the share modal shows an inline notice
+						     clarifying that a share captures the live view, not the snapshot. -->
+				{#if can('Share', 'Write', currentTopologyRow?.site_id)}
+					<button
+						class="btn-secondary toolbar-control"
+						onclick={() => openModal('topology-share')}
+						title={common_share()}
+					>
+						<Share2 class="h-5 w-5" />
+					</button>
+				{/if}
+				<ExportButton onclick={() => openModal('topology-export')} />
 			{/snippet}
 
 			{#if $showViewSwitcherHint && viewSwitcherEl}

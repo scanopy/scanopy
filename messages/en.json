@@ -4178,7 +4178,7 @@
 	"topology_containerGroupingHelp": "What the top-level boxes in this view represent — for example, subnets, hosts, or applications.",
 	"topology_containerGroupingPerspective": "{perspective} Structure",
 	"topology_createdUsing": "Created using scanopy.net",
-	"topology_detailSimplified": "Detail simplified at this zoom — zoom in to show it",
+	"topology_detailSimplified": "Detail is simplified at this zoom. Zoom in to show it.",
 	"topology_displayHelp": "Adjust visual settings for the topology view.",
 	"topology_dontFadeEdges": "Don't Fade Edges",
 	"topology_dontFadeEdgesHelp": "Show edges at full opacity at all times",
