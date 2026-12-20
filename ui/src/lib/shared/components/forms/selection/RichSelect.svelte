@@ -285,7 +285,7 @@
 		<div class="invisible col-start-1 row-start-1 h-0 overflow-hidden" aria-hidden="true">
 			{#each options as option, i (displayComponent.getId(option))}
 				{@const sizerContext = getOptionContext(option, i)}
-				<div class="flex items-center gap-3 px-3">
+				<div class="flex items-center gap-4 px-3">
 					<ListSelectItem
 						context={sizerContext}
 						item={option}
@@ -303,7 +303,7 @@
 		bind:this={triggerElement}
 		type="button"
 		onclick={handleToggle}
-		class="select-trigger flex w-full items-center justify-between rounded-md px-3 {toolbar
+		class="select-trigger flex w-full items-center justify-between gap-4 rounded-md px-3 {toolbar
 			? 'toolbar-control'
 			: 'py-2'} text-primary phone:min-h-11
            {fitToContent ? 'col-start-1 row-start-1' : ''}
@@ -314,6 +314,8 @@
 			.join('; ') || undefined}
 		disabled={disabled || options.length == 0}
 	>
+		<!-- The chevron sits as far from the label as the label from its icon's glyph: the 28px icon slot
+		     centers a 20px glyph, so 4px plus the item's 12px gap. -->
 		<div class="flex min-w-0 flex-1 items-center gap-3">
 			{#if selectedItem}
 				{@const context = toolbar
