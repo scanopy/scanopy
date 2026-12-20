@@ -102,7 +102,7 @@ erDiagram
 "public.discovery_warnings" }o--o| "public.subnets" : "FOREIGN KEY (subnet_id) REFERENCES subnets(id) ON DELETE SET NULL"
 "public.discovery_warnings" }o--|| "public.discovery" : "FOREIGN KEY (discovery_id) REFERENCES discovery(id) ON DELETE CASCADE"
 "public.discovery_warnings" }o--o| "public.credentials" : "FOREIGN KEY (credential_id) REFERENCES credentials(id) ON DELETE SET NULL"
-"public.license_instances" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+"public.servers" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.site_assignments" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
 "public.site_assignments" }o--o| "public.sites" : "FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE"
 "public.site_assignments" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
@@ -267,6 +267,7 @@ erDiagram
   boolean standby
   timestamp_with_time_zone standby_cleared_at
   text os
+  jsonb install_report
 }
 "public.services" {
   uuid id
@@ -347,6 +348,7 @@ erDiagram
   text use_case_other
   text__ intents
   text intent_other
+  timestamp_with_time_zone license_unpaid_from
 }
 "public.topologies" {
   uuid id
@@ -675,7 +677,7 @@ erDiagram
   text email_last_error
   timestamp_with_time_zone email_last_error_at
 }
-"public.license_instances" {
+"public.servers" {
   uuid id
   uuid organization_id FK
   uuid instance_id
@@ -688,6 +690,11 @@ erDiagram
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
   timestamp_with_time_zone entitlement_expires_at
+  text key_type
+  text name
+  boolean confirmed_running
+  jsonb install_settings
+  jsonb install_report
 }
 "public.site_assignments" {
   uuid id
