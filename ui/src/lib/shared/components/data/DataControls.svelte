@@ -79,11 +79,7 @@
 	import ColumnVisibilityMenu from './table/ColumnVisibilityMenu.svelte';
 	import TagCell from './TagCell.svelte';
 	import { tagItems } from '#lib/features/tags/columns.ts';
-	import {
-		tagGroupFieldKey,
-		tagGroupFields,
-		tagGroupIdOf
-	} from '#lib/features/tags/groupFields.ts';
+	import { tagGroupFields, tagGroupIdOf } from '#lib/features/tags/groupFields.ts';
 	import {
 		fieldsToColumns,
 		reconcileColumnState,

@@ -4149,7 +4149,7 @@
 	"tags_notAvailableHere": "A tag named \"{name}\" exists, but it can't go on these.",
 	"tags_orderByName": "By name",
 	"tags_orderByNameHelp": "Tags are listed alphabetically, for a group with no sequence, such as applications.",
-	"tags_orderSet": "In an order you set",
+	"tags_orderSet": "In a set order",
 	"tags_orderSetHelp": "Tables, pickers and the topology list the tags in the order below.",
 	"tags_planRequired": "Upgrade to a paid plan to add and remove tags.",
 	"tags_scopeComputedHelp": "Scanopy works out this list from what each entity type supports, so it can't be edited.",
