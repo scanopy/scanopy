@@ -19,6 +19,7 @@
 import { browser } from '$app/env';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { TopologyEdge, TopologyNode } from '../types/base';
+import type { components } from '#lib/api/schema';
 import type { LayoutResult } from '../layout/engine';
 import { DEFAULT_ASPECT } from '../layout/box-packing';
 import { affectsLayout, affectsLayoutWithinContainer } from '../layout/edge-classification';
@@ -28,7 +29,7 @@ import type { LayoutState, XY } from './types';
  * Part of every key. Bump it when a change makes stored layouts wrong without changing any input
  * the key covers: ELK options, card markup or styling that alters a card's size.
  */
-export const LAYOUT_STORE_VERSION = 10;
+export const LAYOUT_STORE_VERSION = 11;
 
 /** Entries kept, most recently used first. A fully expanded large view is about a megabyte. */
 const MAX_ENTRIES = 8;
@@ -61,6 +62,8 @@ export interface LayoutKeyInputs {
 	edges: TopologyEdge[];
 	/** The node rows handed to the layout engine. */
 	nodes: TopologyNode[];
+	/** Each host's row in the tiered layout, by host id (`TopologyData.host_tiers`). */
+	hostTiers: Record<string, components['schemas']['HostTier']>;
 	/** The pane's aspect the layout packs to, from [`paneAspect`]. */
 	aspect: number;
 }
@@ -98,6 +101,9 @@ function hashString(text: string, seed = 0): string {
  *   Sorted, because the backend mints edge ids per request and does not order them.
  * - **Nodes**: the node rows themselves, which carry the header text and everything else the
  *   backend decides a card shows. Sorted by id for the same reason.
+ * - **Tiers**: the row and parent the server gives each host, which place the root containers in
+ *   a tiered view. No node row carries them, so a re-tiered host (a new spanning tree root, a
+ *   Network Tier tag) changes nothing else in the key. Sorted by host id.
  * - **Environment**: locale and root font size, which change text widths, and the pane's aspect,
  *   which the root containers are packed to.
  */
@@ -111,12 +117,17 @@ export function layoutStoreKey(inputs: LayoutKeyInputs): string {
 		.sort((a, b) => a.id.localeCompare(b.id))
 		.map((node) => JSON.stringify(node))
 		.join('\n');
+	const tiers = Object.entries(inputs.hostTiers)
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([host, tier]) => `${host}=${JSON.stringify(tier)}`)
+		.join('\n');
 	const rootFontSize = browser ? getComputedStyle(document.documentElement).fontSize : '';
 	return [
 		`v${LAYOUT_STORE_VERSION}`,
 		hashString(inputs.structureKey),
 		hashString(edges),
 		hashString(nodes),
+		hashString(tiers),
 		hashString(
 			`${inputs.deferCollapse}|${[...inputs.hiddenEdgeTypes].sort().join(',')}|${getLocale()}|${rootFontSize}|${inputs.aspect}`
 		)
