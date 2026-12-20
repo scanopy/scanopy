@@ -181,21 +181,21 @@ pub(super) fn generate_tags(
             "Freight and warehousing client: head office and data center",
             Color::Emerald,
             Group::Client,
-            Some(Icon::Building2),
+            Some(Icon::Truck),
         ),
         (
             "Ironbridge Manufacturing",
             "Metal fabrication client with one production plant",
             Color::Orange,
             Group::Client,
-            Some(Icon::Building2),
+            Some(Icon::Factory),
         ),
         (
             "Riverbend Water District",
             "Municipal water client: two treatment plants and their field stations",
             Color::Sky,
             Group::Client,
-            Some(Icon::Building2),
+            Some(Icon::Droplets),
         ),
     ];
 
