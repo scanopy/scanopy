@@ -825,7 +825,6 @@
 				onViewChange={handleViewChange}
 				bind:viewSwitcherEl
 				bind:controlsSlot={canvasControlsSlot}
-				bind:statusSlot={canvasStatusSlot}
 				actions={currentTopology ? topologyActions : undefined}
 				lead={sitesData.length > 0 ? sitePicker : undefined}
 				pickers={sitesData.length > 0 ? topologyPickers : undefined}
@@ -959,6 +958,7 @@
 					{#if topologyAccess}
 						<TopologyOptionsPanel
 							topology={currentTopology}
+							bind:statusSlot={canvasStatusSlot}
 							tutorialTopology={$showDependencyTutorial ? TUTORIAL_TOPOLOGY : undefined}
 							{isReadOnly}
 							onClearSelection={$showDependencyTutorial

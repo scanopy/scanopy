@@ -1,12 +1,12 @@
 <script lang="ts">
 	import './visualization/topology-viewer.css';
-	import TopologyStatusChip, { loadStatus } from './visualization/TopologyStatusChip.svelte';
+	import TopologyStatusList, { loadStatus } from './visualization/TopologyStatusList.svelte';
 	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { beginLoad, loadProgress, LOAD_STAGES } from '../pipeline/load-progress';
 
 	/**
 	 * The canvas as it stands before there is a topology to draw: the viewer's frame and
-	 * background, with the load's progress in the top bar's status chip, where the viewer shows it.
+	 * background, with the load's progress in the status rows, where the viewer shows them.
 	 * The viewer cannot mount until the data has arrived, and a spinner in its place made the page
 	 * change shape twice on the way to the graph.
 	 */
@@ -24,9 +24,9 @@
 	<div class="topology-canvas-placeholder h-full w-full overflow-hidden bg-(--color-bg-surface)">
 		{#if statuses.length > 0}
 			{#if statusTarget}
-				<div class="flex" use:moveInto={statusTarget}><TopologyStatusChip states={statuses} /></div>
+				<div class="flex" use:moveInto={statusTarget}><TopologyStatusList states={statuses} /></div>
 			{:else}
-				<div class="topology-status-float"><TopologyStatusChip states={statuses} /></div>
+				<div class="topology-status-float"><TopologyStatusList states={statuses} /></div>
 			{/if}
 		{/if}
 	</div>
