@@ -77,7 +77,7 @@ pub(super) fn generate_tags(
 
     // (name, description, color, group, icon), in each group's order. Application tags draw the
     // application icon, so they carry none of their own.
-    let tag_definitions: [(&str, &str, Color, Group, Option<Icon>); 16] = [
+    let tag_definitions: [(&str, &str, Color, Group, Option<Icon>); 17] = [
         (
             "Backup Target",
             "Backup destinations",
@@ -178,14 +178,21 @@ pub(super) fn generate_tags(
         ),
         (
             "Northwind Logistics",
-            "Freight and warehousing client",
+            "Freight and warehousing client: head office and data center",
             Color::Emerald,
             Group::Client,
             Some(Icon::Building2),
         ),
         (
-            "Harbor Dental",
-            "Dental practice group client",
+            "Ironbridge Manufacturing",
+            "Metal fabrication client with one production plant",
+            Color::Orange,
+            Group::Client,
+            Some(Icon::Building2),
+        ),
+        (
+            "Riverbend Water District",
+            "Municipal water client: two treatment plants and their field stations",
             Color::Sky,
             Group::Client,
             Some(Icon::Building2),
