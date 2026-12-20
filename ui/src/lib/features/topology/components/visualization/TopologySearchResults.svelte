@@ -16,7 +16,7 @@
 		matchedFields
 	} from '#lib/shared/entity-fields/index.ts';
 	import { common_moreItems, common_tags, common_via } from '#lib/paraglide/messages.js';
-	import type { RenderableTopology, TopologyNode } from '../../types/base';
+	import type { RenderableTopology } from '../../types/base';
 	import type { SearchMatchGroup, SearchMatchReason } from '../../interactions';
 	import { nodeEntity, nodeName, topologyLookup } from '../../resolvers';
 	import { getTopologyIndex } from '../../entity-index';
