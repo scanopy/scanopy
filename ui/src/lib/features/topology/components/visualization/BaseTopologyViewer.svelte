@@ -21,8 +21,12 @@
 		topology_parseFailed,
 		topology_detailSimplified,
 		topology_updatedDuringScan,
+		topology_statusSimplified,
+		common_updated,
 		common_refresh
 	} from '#lib/paraglide/messages.js';
+	import { RefreshCw, ZoomIn } from '@lucide/svelte';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import { getViewportForBounds, type Rect } from '@xyflow/system';
 	import {
@@ -83,7 +87,7 @@
 	import CustomEdge from './CustomEdge.svelte';
 	import TopologySidebarControls from './TopologySidebarControls.svelte';
 	import LinkSpeedLegend from './LinkSpeedLegend.svelte';
-	import TopologyLoadProgress from './TopologyLoadProgress.svelte';
+	import TopologyStatusChip, { loadStatus, type TopologyStatus } from './TopologyStatusChip.svelte';
 	import ContainerLabelLayer from './ContainerLabelLayer.svelte';
 	import {
 		beginLoad,
@@ -191,7 +195,9 @@
 		editMode = false,
 		onToggleEditMode = null,
 		sidebarCollapsed = false,
-		controlsTarget = null
+		controlsTarget = null,
+		statusTarget = null,
+		showLinkSpeedLegend = true
 	}: {
 		topology: RenderableTopology;
 		readonly?: boolean;
@@ -215,6 +221,13 @@
 		sidebarCollapsed?: boolean;
 		/** Where the canvas controls go instead of the canvas's top-right corner: the app's top bar. */
 		controlsTarget?: HTMLElement | null;
+		/** Where the status chip goes instead of the canvas's bottom center: the top bar. */
+		statusTarget?: HTMLElement | null;
+		/**
+		 * The link speed legend on the canvas. The options pane draws it where there is one; an export
+		 * draws it here either way, so the colours in the image keep their key.
+		 */
+		showLinkSpeedLegend?: boolean;
 	} = $props();
 
 	// Create a context store for the topology so child nodes can access it.
@@ -647,6 +660,33 @@
 
 	// The running scan changed this site and the layout is held (see `heldTopologySites`).
 	let heldUpdatePending = $derived(!$isExporting && $heldTopologyUpdates.has(topology.site_id));
+
+	// What the view is doing to itself, most urgent first: a held update asks for a click, a load
+	// will end on its own, and simplified detail only explains what is drawn. Absent during export,
+	// because `shouldSimplify` suspends there and a run is never in flight mid-capture.
+	let statuses = $derived.by((): TopologyStatus[] => {
+		if ($isExporting) return [];
+		const list: TopologyStatus[] = [];
+		if (heldUpdatePending && !$isRenderingTopology) {
+			list.push({
+				id: 'updated',
+				icon: RefreshCw,
+				label: common_updated(),
+				detail: topology_updatedDuringScan(),
+				action: { label: common_refresh(), onclick: () => refreshHeldTopology(topology.site_id) }
+			});
+		}
+		if (loadProgressShown && $loadProgress) list.push(loadStatus($loadProgress));
+		if (detailHidden) {
+			list.push({
+				id: 'simplified',
+				icon: ZoomIn,
+				label: topology_statusSimplified(),
+				detail: topology_detailSimplified()
+			});
+		}
+		return list;
+	});
 
 	// Publish rather than let each node decide: the size term above is not visible to a node, and
 	// one refcounted subscription beats a viewport read per node. See `detailSimplified`.
@@ -2005,38 +2045,20 @@
 			<TopologyMinimap width={MINIMAP_WIDTH_PX} height={MINIMAP_HEIGHT_PX} />
 		{/if}
 
-		<LinkSpeedLegend />
+		{#if showLinkSpeedLegend || $isExporting}
+			<LinkSpeedLegend />
+		{/if}
 
-		{#if loadProgressShown || detailHidden || heldUpdatePending}
-			<!--
-				One pill for what the view is doing to itself (styles in `topology-viewer.css`).
-
-				Both lines can be true at once — a large graph is usually the reason a run is slow and
-				the reason detail is off — so they stack rather than compete. Absent during export,
-				because `shouldSimplify` suspends there and a run is never in flight mid-capture.
-			-->
-			<div class="topology-status-pill">
-				{#if loadProgressShown}
-					<span class="topology-status-row"><TopologyLoadProgress /></span>
-				{/if}
-				{#if detailHidden}
-					<span class="topology-status-row">
-						{topology_detailSimplified()}
-					</span>
-				{/if}
-				{#if heldUpdatePending && !$isRenderingTopology}
-					<span class="topology-status-row">
-						{topology_updatedDuringScan()}
-						<button
-							type="button"
-							class="held-refresh"
-							onclick={() => refreshHeldTopology(topology.site_id)}
-						>
-							{common_refresh()}
-						</button>
-					</span>
-				{/if}
-			</div>
+		{#if statuses.length > 0}
+			<!-- In the top bar (`statusTarget`); an embed with no bar keeps it at the canvas's bottom
+			     center (styles in `topology-viewer.css`). -->
+			{#if statusTarget}
+				<div class="flex" use:moveInto={statusTarget}>
+					<TopologyStatusChip states={statuses} />
+				</div>
+			{:else}
+				<div class="topology-status-float"><TopologyStatusChip states={statuses} /></div>
+			{/if}
 		{/if}
 
 		{#if showBranding}
@@ -2069,15 +2091,6 @@
 	.cold-measure :global(.svelte-flow__minimap) {
 		opacity: 0;
 		pointer-events: none;
-	}
-
-	/* The pill ignores the pointer so the graph under it stays usable; this one control takes it. */
-	.held-refresh {
-		pointer-events: auto;
-		font-weight: 600;
-		color: var(--color-text-primary, #0f172a);
-		text-decoration: underline;
-		text-underline-offset: 2px;
 	}
 
 	.branding-badge {

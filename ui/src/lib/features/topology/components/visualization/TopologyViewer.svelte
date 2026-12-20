@@ -22,12 +22,14 @@
 	let {
 		topology,
 		isActive = false,
-		controlsTarget = null
+		controlsTarget = null,
+		statusTarget = null
 	}: {
 		topology: RenderableTopology | null | undefined;
 		isActive?: boolean;
 		/** The top bar's slot the canvas controls render into. */
 		controlsTarget?: HTMLElement | null;
+		statusTarget?: HTMLElement | null;
 	} = $props();
 
 	// Layout-override mutations are DISABLED — node position / edge handle
@@ -172,6 +174,8 @@
 			onOpenShortcuts={() => (shortcutsHelpOpen = true)}
 			onOpenSearch={openSearch}
 			{controlsTarget}
+			{statusTarget}
+			showLinkSpeedLegend={false}
 		/>
 		<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} />
 	</div>
