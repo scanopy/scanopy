@@ -116,7 +116,8 @@ jobs:
       if: steps.phase.outputs.phase == 'notes'
       run: |
         PREV_TAG="${{ steps.prev_tag.outputs.prev_tag }}"
-        COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges "$PREV_TAG"..HEAD | head -100)
+        # Every commit: a cap keeps only the newest, and a large release then loses its older work.
+        COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges "$PREV_TAG"..HEAD)
         MERGES=$(git log --pretty=format:"%s" --merges "$PREV_TAG"..HEAD \
           | grep -oE '#[0-9]+' | sort -u | tr '\n' ' ' || true)
 
@@ -127,13 +128,46 @@ jobs:
         echo "Related PRs: $MERGES" >> $GITHUB_OUTPUT
         echo "$EOF" >> $GITHUB_OUTPUT
 
+    # Security fixes are committed under neutral messages until their advisories are published, so the
+    # commit list can't reveal them. The advisories that name this version as patched are the source:
+    # the notes get a Security section with one bullet and link for each. The workflow's own token
+    # can't read draft advisories, so ADVISORY_READ_TOKEN is a fine-grained token with read access to
+    # this repository's security advisories. The step fails without it rather than drop the section.
+    # Only each advisory's id and summary go on: a step's environment shows in the public run log, and
+    # a description carries exploit detail before the advisory is published.
+    - name: Find the security advisories this release fixes
+      id: advisories
+      if: steps.phase.outputs.phase == 'notes'
+      env:
+        GH_TOKEN: ${{ secrets.ADVISORY_READ_TOKEN }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        if [ -z "$GH_TOKEN" ]; then
+          echo "❌ ADVISORY_READ_TOKEN is not set: the notes can't list this release's security fixes."
+          exit 1
+        fi
+        # Every state but closed and withdrawn: a draft is published with the release.
+        ADVISORIES=$(gh api --paginate "repos/${{ github.repository }}/security-advisories?per_page=100" \
+          | jq -s --arg v "$VERSION" '[.[][]
+              | select(.state != "closed" and .state != "withdrawn")
+              | select(any(.vulnerabilities[]?; (.patched_versions // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | index($v)))
+              | {ghsa_id, summary,
+                 daemon: any(.vulnerabilities[]?; .package.name == "scanopy-daemon")}]')
+        echo "Advisories fixed in v${VERSION}: $(echo "$ADVISORIES" | jq -r 'map(.ghsa_id) | join(", ") | if . == "" then "none" else . end')"
+        EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+        {
+          echo "json<<$EOF"
+          echo "$ADVISORIES"
+          echo "$EOF"
+        } >> "$GITHUB_OUTPUT"
+
     - name: Generate release notes with AI
       id: ai_notes
       if: steps.phase.outputs.phase == 'notes'
       run: .github/scripts/claude-generate.sh
       env:
         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        JSON_SCHEMA: '{"type":"object","properties":{"title":{"type":"string","description":"A short title for the release"},"notes":{"type":"string","description":"The release notes in markdown"}},"required":["title","notes"],"additionalProperties":false}'
+        JSON_SCHEMA: '{"type":"object","properties":{"title":{"type":"string","description":"A short title for the release"},"notes":{"type":"string","description":"The release notes in markdown"},"security":{"type":"array","description":"One entry per security advisory listed in the prompt","items":{"type":"object","properties":{"ghsa_id":{"type":"string"},"text":{"type":"string","description":"One sentence starting with Fix, saying what the fix protects against"}},"required":["ghsa_id","text"],"additionalProperties":false}}},"required":["title","notes","security"],"additionalProperties":false}'
         PROMPT: |
           Write the release notes described below and return them in the `notes` field, with a title in the `title` field.
 
@@ -173,6 +207,12 @@ jobs:
           - Test-only changes
           - Internal refactoring unless user-visible
           - Improvements or fixes to features that are brand new in this same release
+          - Security fixes. The workflow writes the Security section itself from the `security` field.
+
+          Security advisories fixed in this release (JSON; an empty list means none):
+          ${{ steps.advisories.outputs.json }}
+
+          For each advisory above, return one `security` entry with its `ghsa_id` and a `text` of one sentence. Start it with "Fix", and say what an attacker could have done, in plain words an operator understands. Don't name endpoints, parameters or internal fields, don't say how to exploit it, and leave out the link and any update instruction: the workflow adds both. Return an empty `security` list when there are none. Leave these fixes out of `notes`, even if a commit below is one of them.
 
           ---
 
@@ -210,6 +250,9 @@ jobs:
         NOTES_FILE: ${{ steps.phase.outputs.notes_file }}
         TITLE: ${{ fromJSON(steps.ai_notes.outputs.structured_output || '{}').title }}
         RAW_NOTES: ${{ fromJSON(steps.ai_notes.outputs.structured_output || '{}').notes }}
+        SECURITY_TEXT: ${{ toJSON(fromJSON(steps.ai_notes.outputs.structured_output || '{}').security) }}
+        ADVISORIES: ${{ steps.advisories.outputs.json }}
+        REPOSITORY: ${{ github.repository }}
         EMAIL: ${{ steps.announcement.outputs.email }}
         MODAL: ${{ steps.announcement.outputs.modal }}
         LICENSED_EMAIL: ${{ inputs.email_licensed_owners == 'yes' }}
@@ -221,6 +264,27 @@ jobs:
 
         # Strip any h1 headings the AI might have added (the title is in frontmatter).
         NOTES=$(printf '%s\n' "$RAW_NOTES" | sed '/^# /d')
+
+        # One bullet per advisory, from the advisory list rather than the AI's reply, so none is dropped.
+        # The AI's sentence when it gave one, else the advisory's summary; then the daemon instruction
+        # for a daemon advisory, and the link.
+        SECURITY=$(jq -rn --argjson adv "${ADVISORIES:-[]}" --argjson text "${SECURITY_TEXT:-null}" \
+          --arg repo "$REPOSITORY" '
+          ($text // []) as $t
+          | $adv[]
+          | . as $a
+          | (($t | map(select(.ghsa_id == $a.ghsa_id)) | first | .text) // $a.summary) as $line
+          | "- \($line | rtrimstr("."))."
+            + (if $a.daemon then " Update your daemons as well as the server." else "" end)
+            + " ([\($a.ghsa_id)](https://github.com/\($repo)/security/advisories/\($a.ghsa_id)))"')
+        if [ -n "$SECURITY" ]; then
+          SECTION=$(printf '## Security\n\n%s\n' "$SECURITY")
+          # Above the first section, after any theme sentence the AI opened with.
+          NOTES=$(printf '%s\n' "$NOTES" | SECTION="$SECTION" awk '
+            !done && /^## / { print ENVIRON["SECTION"]; print ""; done = 1 }
+            { print }
+            END { if (!done) { print ""; print ENVIRON["SECTION"] } }')
+        fi
         # Single-quoted YAML scalar: a literal apostrophe is doubled.
         TITLE=$(printf '%s' "$TITLE" | tr '\n' ' ' | sed "s/'/''/g")
         mkdir -p backend/release-notes
@@ -251,6 +315,7 @@ jobs:
         LICENSED_EMAIL: ${{ inputs.email_licensed_owners == 'yes' }}
         DAEMON_UPGRADE: ${{ steps.announcement.outputs.daemon_upgrade }}
         PREV_TAG: ${{ steps.prev_tag.outputs.prev_tag }}
+        ADVISORIES: ${{ steps.advisories.outputs.json }}
       run: |
         BRANCH="release/v${VERSION}"
         git config user.name "github-actions[bot]"
@@ -301,6 +366,10 @@ jobs:
           for TERMS_FILE in $TERMS_FILES; do
             echo "- [ ] Read the terms update \`${TERMS_FILE}\`. Scanopy Cloud emails it to every user once v${VERSION} deploys."
           done
+          printf '%s' "${ADVISORIES:-[]}" | jq -r '.[] | "- [ ] Publish [\(.ghsa_id)](https://github.com/'"${GITHUB_REPOSITORY}"'/security/advisories/\(.ghsa_id)) when v'"${VERSION}"' is out: the Security section links to it."'
+          if printf '%s' "${ADVISORIES:-[]}" | jq -e 'any(.daemon)' > /dev/null && [ "$DAEMON_UPGRADE" != "true" ]; then
+            echo "- [ ] A daemon security fix ships, but \`daemon_upgrade\` is false: daemons won't show Outdated. Re-run Prepare Release with the daemon upgrade notice."
+          fi
           echo ""
           echo "Merging this PR publishes v${VERSION}: it creates the release, which builds the images. If the publish or the build fails, re-run **Prepare Release** for \`${VERSION}\`; it reuses these notes."
         } > "$RUNNER_TEMP/pr_body.md"
