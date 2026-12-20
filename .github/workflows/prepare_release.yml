@@ -146,11 +146,15 @@ jobs:
           echo "❌ ADVISORY_READ_TOKEN is not set: the notes can't list this release's security fixes."
           exit 1
         fi
-        # Every state but closed and withdrawn: a draft is published with the release.
+        # Every state but closed and withdrawn: a draft is published with the release. Only advisories
+        # that name a package self-hosters install (scanopy-server, scanopy-daemon): a Cloud-only
+        # advisory names none, isn't published, and stays out of the notes, like everything Cloud-only.
         ADVISORIES=$(gh api --paginate "repos/${{ github.repository }}/security-advisories?per_page=100" \
           | jq -s --arg v "$VERSION" '[.[][]
               | select(.state != "closed" and .state != "withdrawn")
-              | select(any(.vulnerabilities[]?; (.patched_versions // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | index($v)))
+              | select(any(.vulnerabilities[]?;
+                  ((.patched_versions // "") | split(",") | map(gsub("^\\s+|\\s+$"; "")) | index($v))
+                  and ((.package.name // "") | IN("scanopy-server", "scanopy-daemon"))))
               | {ghsa_id, summary,
                  daemon: any(.vulnerabilities[]?; .package.name == "scanopy-daemon")}]')
         echo "Advisories fixed in v${VERSION}: $(echo "$ADVISORIES" | jq -r 'map(.ghsa_id) | join(", ") | if . == "" then "none" else . end')"
@@ -201,6 +205,7 @@ jobs:
           - Fix duplicate host entries that could appear after re-running network discovery ([#108](https://github.com/scanopy/scanopy/pull/108)).
 
           Do NOT include:
+          - Anything specific to Scanopy Cloud (fixes and changes that only Cloud orgs see). The notes cover what self-hosted users install and run.
           - Version bump commits (chore: bump version)
           - Merge commits
           - CI/CD or workflow changes
