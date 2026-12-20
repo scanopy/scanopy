@@ -10,8 +10,8 @@
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import {
 		common_close,
-		topology_openInInspector,
-		topology_showWithResults
+		common_maximize,
+		topology_showSearchResults
 	} from '#lib/paraglide/messages.js';
 
 	let {
@@ -31,8 +31,8 @@
 		<button
 			class="btn-icon p-0.5"
 			onclick={onMaximize}
-			aria-label={topology_openInInspector()}
-			data-tooltip={topology_openInInspector()}
+			aria-label={common_maximize()}
+			data-tooltip={common_maximize()}
 			use:tooltip
 		>
 			<Maximize2 class="h-3.5 w-3.5" />
@@ -42,8 +42,8 @@
 		<button
 			class="btn-icon p-0.5"
 			onclick={onMinimize}
-			aria-label={topology_showWithResults()}
-			data-tooltip={topology_showWithResults()}
+			aria-label={topology_showSearchResults()}
+			data-tooltip={topology_showSearchResults()}
 			use:tooltip
 		>
 			<Minimize2 class="h-3.5 w-3.5" />

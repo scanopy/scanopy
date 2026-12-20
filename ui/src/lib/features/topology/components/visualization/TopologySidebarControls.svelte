@@ -8,7 +8,8 @@
 		ZoomIn,
 		ZoomOut,
 		Maximize,
-		Search
+		Search,
+		SearchAlert
 	} from '@lucide/svelte';
 	import {
 		topology_shortcutsTitle,
@@ -18,6 +19,7 @@
 		topology_zoomOut,
 		topology_shortcutFitView,
 		topology_shortcutSearch,
+		topology_detailSimplified,
 		common_collapse,
 		common_edit,
 		common_expand,
@@ -44,6 +46,7 @@
 		collapseLevel,
 		collapseLevelTooltipExpand,
 		collapseLevelTooltipCollapse,
+		onZoomToDetail = null,
 		target = null
 	}: {
 		editMode?: boolean;
@@ -59,6 +62,8 @@
 		collapseLevel: number;
 		collapseLevelTooltipExpand: string;
 		collapseLevelTooltipCollapse: string;
+		/** Shown while detail is simplified: zoom in until it shows. */
+		onZoomToDetail?: (() => void) | null;
 		/** The app's top bar: the controls render there as a row instead of on the canvas. */
 		target?: HTMLElement | null;
 	} = $props();
@@ -94,8 +99,12 @@
 {#if target}
 	<!-- In the app's top bar (`target`): one row of toolbar buttons with their keys, the label in each
 	     tooltip. Search stays out (the pane's Search tab sits below it), and so does zoom, which has
-	     no key and which the wheel and trackpad do. -->
+	     no key and which the wheel and trackpad do. While detail is simplified, a zoom to detail
+	     leads the row. -->
 	<div class="flex items-center gap-3" use:moveInto={target}>
+		{#if onZoomToDetail}
+			{@render barButton(onZoomToDetail, topology_detailSimplified(), SearchAlert)}
+		{/if}
 		{#if onToggleEditMode}
 			{@render barButton(
 				onToggleEditMode,
@@ -138,6 +147,18 @@
 	</div>
 {:else}
 	<Panel position="top-right" class="m-[10px]! flex! flex-col! items-end! gap-2! p-0!">
+		{#if onZoomToDetail}
+			<TopologySidebarButton
+				onclick={onZoomToDetail}
+				title={topology_detailSimplified()}
+				label={topology_zoomIn()}
+				collapsed={sidebarCollapsed}
+			>
+				{#snippet icon()}
+					<SearchAlert class="h-4 w-4" />
+				{/snippet}
+			</TopologySidebarButton>
+		{/if}
 		{#if onToggleEditMode}
 			<TopologySidebarButton
 				onclick={onToggleEditMode}
