@@ -167,6 +167,20 @@
 		return ids;
 	});
 
+	// The editor's host with its children: the binding choices are its ports and addresses, read
+	// from the child caches, which only the Hosts tab's page fills otherwise.
+	useHostsByIds(
+		() => {
+			const ms = $modalState;
+			if (ms.name !== 'service-editor' || !ms.id) return [];
+			const hostId =
+				(servicesQuery.data?.items ?? []).find((s) => s.id === ms.id)?.host_id ??
+				(ms.entityData?.id === ms.id ? (ms.entityData?.host_id as string | undefined) : undefined);
+			return hostId ? [hostId] : [];
+		},
+		{ children: true }
+	);
+
 	// Mutations
 	const updateServiceMutation = useUpdateServiceMutation();
 	const deleteServiceMutation = useDeleteServiceMutation();
