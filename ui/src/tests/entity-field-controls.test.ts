@@ -138,6 +138,7 @@ const DECISIONS: Record<string, TabDecisions> = {
 			network_tier_tag_id: { sort: TIER, group: TIER, filter: { param: 'network_tier_tag_ids' } },
 			upstream_host_id: none(TIER),
 			root_bridge_host_id: none(TIER),
+			downstream_hosts: none(TIER),
 			description: TEXT,
 			serial_number: none('Identifier, unique per device; search finds one'),
 			asset_tag: none('Identifier, unique per device; search finds one'),
