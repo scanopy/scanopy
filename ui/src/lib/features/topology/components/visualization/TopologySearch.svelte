@@ -44,6 +44,7 @@
 
 	const { fitBounds, getNode, getInternalNode } = useSvelteFlow();
 	const selectionStores = useSelectionStores();
+	const { selectedNode } = selectionStores;
 
 	const findShortcut = shortcutLabel('F');
 
@@ -140,6 +141,15 @@
 	}
 
 	/**
+	 * The next or previous match, from the arrows. While the inspector shows a pick under the
+	 * results, the step picks too, so the inspector follows the current match.
+	 */
+	function stepMatch(index: number) {
+		if ($selectedNode) pickMatch(index);
+		else focusMatch(index);
+	}
+
+	/**
 	 * Keys anywhere in the search: the input, or a row the pointer picked, which takes the focus.
 	 * Enter picks the current match from the input only; on a button it presses that button.
 	 */
@@ -154,10 +164,10 @@
 			pickMatch($searchActiveIndex);
 		} else if (event.key === 'ArrowDown') {
 			event.preventDefault();
-			focusMatch($searchActiveIndex + 1);
+			stepMatch($searchActiveIndex + 1);
 		} else if (event.key === 'ArrowUp') {
 			event.preventDefault();
-			focusMatch($searchActiveIndex - 1);
+			stepMatch($searchActiveIndex - 1);
 		}
 	}
 
@@ -219,7 +229,7 @@
 			<div class="flex items-center gap-0.5">
 				<button
 					class="btn-icon p-0.5"
-					onclick={() => focusMatch($searchActiveIndex - 1)}
+					onclick={() => stepMatch($searchActiveIndex - 1)}
 					disabled={$searchNavigableNodeIds.length === 0}
 					aria-label={common_previous()}
 				>
@@ -227,7 +237,7 @@
 				</button>
 				<button
 					class="btn-icon p-0.5"
-					onclick={() => focusMatch($searchActiveIndex + 1)}
+					onclick={() => stepMatch($searchActiveIndex + 1)}
 					disabled={$searchNavigableNodeIds.length === 0}
 					aria-label={common_next()}
 				>
