@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	shouldCull,
 	shouldSimplify,
+	detailZoom,
 	detailKeptIds,
 	nodeDetail,
 	BOX_MIN_PX,
@@ -190,4 +191,21 @@ describe('detailKeptIds', () => {
 		const selected = { ...large, nodeCount: LOD_MIN_NODES - 1, selectedNode: { id: 'card' } };
 		expect(detailKeptIds(selected).size).toBe(0);
 	});
+});
+
+describe('detailZoom', () => {
+	const cases = [
+		{ name: 'a large graph of wide cards', nodeCount: LOD_MIN_NODES, widestNodeWidth: 400 },
+		{ name: 'a large graph of narrow cards', nodeCount: LOD_MIN_NODES, widestNodeWidth: 20 },
+		{ name: 'a small graph', nodeCount: 10, widestNodeWidth: 300 }
+	];
+	for (const c of cases) {
+		it(`is where ${c.name} stops simplifying`, () => {
+			const at = (zoom: number) =>
+				shouldSimplify({ ...c, zoom, measuring: false, exporting: false });
+			const zoom = detailZoom(c);
+			expect(at(zoom * 1.01)).toBe(false);
+			expect(at(zoom * 0.99)).toBe(true);
+		});
+	}
 });

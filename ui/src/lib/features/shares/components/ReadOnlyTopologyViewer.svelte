@@ -51,6 +51,7 @@
 	let baseViewer: BaseTopologyViewer | null = null;
 	let controlsSlot: HTMLElement | null = null;
 	let statusSlot: HTMLElement | null = null;
+	let noticesSlot: HTMLElement | null = null;
 	// The pane's status rows, when the pane is drawn; the viewer floats them on the canvas otherwise.
 	$: statusTarget = showInspectPanel ? statusSlot : null;
 
@@ -130,6 +131,7 @@
 				{onViewChange}
 				viewDisabled={viewLoading}
 				bind:controlsSlot
+				bind:noticesSlot
 				actions={hasActions ? shareActions : undefined}
 			/>
 		{/if}
@@ -197,6 +199,7 @@
 					showMinimap={showMinimap && !showInspectPanel}
 					sidebarCollapsed={true}
 					controlsTarget={showBar ? controlsSlot : null}
+					noticesTarget={showBar ? noticesSlot : null}
 					{statusTarget}
 					showLinkSpeedLegend={!showInspectPanel}
 					onOpenShortcuts={() => (shortcutsHelpOpen = true)}

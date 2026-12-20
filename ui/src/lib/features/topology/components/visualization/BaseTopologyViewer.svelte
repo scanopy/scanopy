@@ -19,13 +19,10 @@
 		topology_levelFullyExpanded,
 		topology_levelGroupsExpanded,
 		topology_parseFailed,
-		topology_detailSimplified,
-		topology_updatedDuringScan,
-		topology_statusSimplified,
-		common_updated,
-		common_refresh
+		topology_detailSimplified
 	} from '#lib/paraglide/messages.js';
-	import { RefreshCw, ZoomIn } from '@lucide/svelte';
+	import { ZoomIn } from '@lucide/svelte';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import { getViewportForBounds, type Rect } from '@xyflow/system';
@@ -36,6 +33,7 @@
 		PREWARM_ZOOM,
 		detailIsStaged,
 		detailKeptIds,
+		detailZoom,
 		shouldSimplify,
 		simplifiedEdgeWidth
 	} from '../../pipeline/render-mode';
@@ -69,9 +67,7 @@
 		topologyReadOnly,
 		topologyOptionsHydrated,
 		activeView,
-		hiddenEdgeTypes,
-		heldTopologyUpdates,
-		refreshHeldTopology
+		hiddenEdgeTypes
 	} from '../../queries';
 	import {
 		isExporting,
@@ -87,7 +83,7 @@
 	import CustomEdge from './CustomEdge.svelte';
 	import TopologySidebarControls from './TopologySidebarControls.svelte';
 	import LinkSpeedLegend from './LinkSpeedLegend.svelte';
-	import TopologyStatusList, { loadStatus, type TopologyStatus } from './TopologyStatusList.svelte';
+	import TopologyLoadStatus from './TopologyLoadStatus.svelte';
 	import ContainerLabelLayer from './ContainerLabelLayer.svelte';
 	import {
 		beginLoad,
@@ -197,6 +193,7 @@
 		sidebarCollapsed = false,
 		controlsTarget = null,
 		statusTarget = null,
+		noticesTarget = null,
 		showLinkSpeedLegend = true
 	}: {
 		topology: RenderableTopology;
@@ -221,8 +218,10 @@
 		sidebarCollapsed?: boolean;
 		/** Where the canvas controls go instead of the canvas's top-right corner: the app's top bar. */
 		controlsTarget?: HTMLElement | null;
-		/** Where the status rows go instead of the canvas's bottom center: the options pane. */
+		/** Where the load's progress goes instead of the canvas's bottom center: the options pane. */
 		statusTarget?: HTMLElement | null;
+		/** Where simplified detail's zoom in goes instead of the canvas's bottom center: the top bar. */
+		noticesTarget?: HTMLElement | null;
 		/**
 		 * The link speed legend on the canvas. The options pane draws it where there is one; an export
 		 * draws it here either way, so the colours in the image keep their key.
@@ -658,35 +657,26 @@
 					($searchHiddenNodeIds.size > 0 ? DETAIL_ZOOM : FULL_CARD_NAMES_ZOOM))
 	);
 
-	// The running scan changed this site and the layout is held (see `heldTopologySites`).
-	let heldUpdatePending = $derived(!$isExporting && $heldTopologyUpdates.has(topology.site_id));
+	// The load in progress, out of the way under the minimap. Absent during export: a run is never
+	// in flight mid-capture.
+	let shownLoad = $derived(!$isExporting && loadProgressShown ? $loadProgress : null);
+	// Simplified detail, with its zoom in. Absent during export, where `shouldSimplify` suspends.
+	let zoomToDetailShown = $derived(detailHidden && !$isExporting);
+	// With nowhere to go, both sit at the canvas's bottom center.
+	let floatLoad = $derived(statusTarget ? null : shownLoad);
+	let floatZoom = $derived(zoomToDetailShown && !noticesTarget);
 
-	// What the view is doing to itself, most urgent first: a held update asks for a click, a load
-	// will end on its own, and simplified detail only explains what is drawn. Absent during export,
-	// because `shouldSimplify` suspends there and a run is never in flight mid-capture.
-	let statuses = $derived.by((): TopologyStatus[] => {
-		if ($isExporting) return [];
-		const list: TopologyStatus[] = [];
-		if (heldUpdatePending && !$isRenderingTopology) {
-			list.push({
-				id: 'updated',
-				icon: RefreshCw,
-				label: common_updated(),
-				detail: topology_updatedDuringScan(),
-				action: { label: common_refresh(), onclick: () => refreshHeldTopology(topology.site_id) }
-			});
-		}
-		if (loadProgressShown && $loadProgress) list.push(loadStatus($loadProgress));
-		if (detailHidden) {
-			list.push({
-				id: 'simplified',
-				icon: ZoomIn,
-				label: topology_statusSimplified(),
-				detail: topology_detailSimplified()
-			});
-		}
-		return list;
-	});
+	/** Zoom in about the canvas's center to where `shouldSimplify` draws full detail again. */
+	function zoomToDetail() {
+		// A hair past the threshold, so rounding in the transform cannot land just under it.
+		const zoom = detailZoom({ nodeCount: $nodes.length, widestNodeWidth }) * 1.01;
+		const { x, y, zoom: from } = getViewport();
+		// The canvas point at the center stays at the center.
+		const cx = (containerElement?.clientWidth ?? 0) / 2;
+		const cy = (containerElement?.clientHeight ?? 0) / 2;
+		const k = zoom / from;
+		void setViewport({ x: cx - (cx - x) * k, y: cy - (cy - y) * k, zoom }, { duration: 300 });
+	}
 
 	// Publish rather than let each node decide: the size term above is not visible to a node, and
 	// one refcounted subscription beats a viewport read per node. See `detailSimplified`.
@@ -1969,6 +1959,19 @@
 	});
 </script>
 
+{#snippet zoomToDetailButton()}
+	<button
+		type="button"
+		class="btn-secondary toolbar-control"
+		onclick={zoomToDetail}
+		aria-label={topology_detailSimplified()}
+		data-tooltip={topology_detailSimplified()}
+		use:tooltip
+	>
+		<ZoomIn class="h-5 w-5" />
+	</button>
+{/snippet}
+
 <div
 	class="h-full w-full overflow-hidden p-0! {docked ? 'bg-(--color-bg-surface)' : ''}"
 	class:card={!isEmbed && !docked}
@@ -2049,16 +2052,22 @@
 			<LinkSpeedLegend />
 		{/if}
 
-		{#if statuses.length > 0}
-			<!-- In the options pane (`statusTarget`); with the pane collapsed or absent, at the canvas's
-			     bottom center (styles in `topology-viewer.css`). -->
-			{#if statusTarget}
-				<div class="flex" use:moveInto={statusTarget}>
-					<TopologyStatusList states={statuses} />
-				</div>
-			{:else}
-				<div class="topology-status-float"><TopologyStatusList states={statuses} /></div>
-			{/if}
+		<!-- The load goes under the options pane's minimap (`statusTarget`), and simplified detail's
+		     zoom in goes in the top bar (`noticesTarget`). Without them, both sit at the canvas's
+		     bottom center (styles in `topology-viewer.css`). -->
+		{#if shownLoad && statusTarget}
+			<div class="flex" use:moveInto={statusTarget}>
+				<TopologyLoadStatus progress={shownLoad} />
+			</div>
+		{/if}
+		{#if zoomToDetailShown && noticesTarget}
+			<div class="flex" use:moveInto={noticesTarget}>{@render zoomToDetailButton()}</div>
+		{/if}
+		{#if floatLoad || floatZoom}
+			<div class="topology-status-float flex items-center gap-3">
+				{#if floatLoad}<TopologyLoadStatus progress={floatLoad} />{/if}
+				{#if floatZoom}{@render zoomToDetailButton()}{/if}
+			</div>
 		{/if}
 
 		{#if showBranding}

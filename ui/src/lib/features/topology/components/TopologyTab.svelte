@@ -6,7 +6,7 @@
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
 	import TopologyViewer from './visualization/TopologyViewer.svelte';
 	import TopologyOptionsPanel from './panel/TopologyOptionsPanel.svelte';
-	import { Camera, Radar, Share2, Trash2 } from '@lucide/svelte';
+	import { Camera, Radar, RefreshCw, SearchAlert, Share2, Trash2 } from '@lucide/svelte';
 	import LiveDot from './LiveDot.svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
@@ -29,6 +29,8 @@
 		markTopologyViewed,
 		loadTopologyData,
 		setTopologyHeld,
+		heldTopologyUpdates,
+		refreshHeldTopology,
 		selectedTopologyId,
 		selectedSiteId,
 		selectedSnapshotId,
@@ -67,7 +69,9 @@
 		newNodeIds,
 		updateTagFilter,
 		tagHiddenNodeIds,
-		activeViewFilters
+		activeViewFilters,
+		isExporting,
+		isRenderingTopology
 	} from '../interactions';
 	import { clearSelection } from '../selection';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
@@ -109,7 +113,11 @@
 		topology_noSites,
 		topology_siteTopologyMissing,
 		topology_snapshotDeleteConfirm,
-		topology_takeSnapshot
+		topology_takeSnapshot,
+		topology_scanMinutesLeft,
+		common_estimating,
+		topology_updatedDuringScan,
+		topology_autoRefreshPaused
 	} from '#lib/paraglide/messages.js';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 
@@ -296,6 +304,7 @@
 	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
 	let canvasControlsSlot = $state<HTMLElement | null>(null);
 	let canvasStatusSlot = $state<HTMLElement | null>(null);
+	let canvasNoticesSlot = $state<HTMLElement | null>(null);
 
 	// Expose the enriched topology to descendant inspectors via context. They
 	// resolve it through `useTopology()` and read entity arrays off it.
@@ -825,6 +834,7 @@
 				onViewChange={handleViewChange}
 				bind:viewSwitcherEl
 				bind:controlsSlot={canvasControlsSlot}
+				bind:noticesSlot={canvasNoticesSlot}
 				actions={currentTopology ? topologyActions : undefined}
 				lead={sitesData.length > 0 ? sitePicker : undefined}
 				pickers={sitesData.length > 0 ? topologyPickers : undefined}
@@ -843,31 +853,6 @@
 			{/snippet}
 
 			{#snippet topologyPickers()}
-				{#if currentTopology && !isReadOnly}
-					{#if activeSession}
-						{@const estimate = activeSession.estimated_remaining_secs}
-						<div
-							class="flex h-[38px] cursor-default flex-col items-center justify-center {discoveryColor.icon}"
-							data-tooltip={!hasCompletedFirstDiscovery && hasEmail
-								? common_firstDiscoveryEmailHint()
-								: ''}
-							use:tooltip
-						>
-							<div class="flex items-center">
-								<Radar class="mr-2 h-4 w-4 animate-pulse [animation-duration:5s]" />
-								{#if activeSession.progress > 0}
-									<span class="text-xs">{activeSession.progress}%</span>
-								{/if}
-							</div>
-							{#if estimate != null}
-								<span class="text-[10px]">~{Math.round(estimate / 60)} min left</span>
-							{:else}
-								<span class="text-[10px]">Estimating...</span>
-							{/if}
-						</div>
-					{/if}
-				{/if}
-
 				{#if sitesData.length > 0}
 					<RichSelect
 						label=""
@@ -890,6 +875,48 @@
 								<Trash2 class="h-5 w-5" />
 							</button>
 						{/if}
+					{/if}
+				{/if}
+
+				<!-- What asks for a click, after what is drawn: the scan, and while it holds the layout,
+				     its refresh; then the viewer's own (`noticesSlot`). -->
+				{#if currentTopology && !isReadOnly && activeSession}
+					{@const estimate = activeSession.estimated_remaining_secs}
+					<div
+						class="flex h-[38px] cursor-default flex-col items-center justify-center {discoveryColor.icon}"
+						data-tooltip={!hasCompletedFirstDiscovery && hasEmail
+							? common_firstDiscoveryEmailHint()
+							: ''}
+						use:tooltip
+					>
+						<div class="flex items-center">
+							<Radar class="mr-2 h-4 w-4 animate-pulse [animation-duration:5s]" />
+							{#if activeSession.progress > 0}
+								<span class="text-xs">{activeSession.progress}%</span>
+							{/if}
+						</div>
+						<span class="text-[10px]">
+							{estimate != null
+								? topology_scanMinutesLeft({ minutes: Math.round(estimate / 60) })
+								: common_estimating()}
+						</span>
+					</div>
+					{#if holdLayout && !$isExporting && !$isRenderingTopology}
+						{@const updated = $heldTopologyUpdates.has(currentTopology.site_id)}
+						{@const label = updated ? topology_updatedDuringScan() : topology_autoRefreshPaused()}
+						<button
+							class="btn-secondary toolbar-control"
+							onclick={() => refreshHeldTopology(currentTopology.site_id)}
+							aria-label={label}
+							data-tooltip={label}
+							use:tooltip
+						>
+							{#if updated}
+								<RefreshCw class="h-5 w-5" />
+							{:else}
+								<SearchAlert class="h-5 w-5" />
+							{/if}
+						</button>
 					{/if}
 				{/if}
 			{/snippet}
@@ -982,6 +1009,7 @@
 							{isActive}
 							controlsTarget={canvasControlsSlot}
 							statusTarget={canvasStatusSlot}
+							noticesTarget={canvasNoticesSlot}
 						/>
 						{#if !topologyAccess}
 							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,

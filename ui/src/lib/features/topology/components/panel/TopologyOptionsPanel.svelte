@@ -77,8 +77,8 @@
 		/** A share can turn its minimap off. */
 		showMinimap?: boolean;
 		/**
-		 * Where the viewer moves its status rows (an update held during a scan, a load, simplified
-		 * detail). Null while the pane is collapsed, and the viewer floats them on the canvas.
+		 * Where the viewer moves the load in progress. Null while the pane is collapsed, and the
+		 * viewer floats it on the canvas.
 		 */
 		statusSlot?: HTMLElement | null;
 	} = $props();
@@ -344,15 +344,8 @@
 					</div>
 				</div>
 
-				<!-- The view's status, first in the stack under the tabs and the inspector, so it stays put
-				     through tab switches and selections. Plain rows, not controls: only a row's action is one. -->
-				<div
-					bind:this={statusSlot}
-					class="shrink-0 border-t border-(--color-border) px-3 py-3 empty:hidden"
-				></div>
-
 				{#if legendShown && !isTutorial}
-					<!-- Directly above the minimap, so the minimap stays the pane's last section. Its collapse is
+					<!-- Directly above the minimap. Its collapse is
 					     the section's own saved key: no Display option stands behind it. -->
 					<div class="shrink-0 border-t border-(--color-border) px-3 py-4">
 						<InspectorSection
@@ -389,6 +382,13 @@
 						</InspectorSection>
 					</div>
 				{/if}
+
+				<!-- The load in progress, last in the pane under the minimap: out of the way, and only
+				     while a load runs. -->
+				<div
+					bind:this={statusSlot}
+					class="shrink-0 border-t border-(--color-border) px-3 py-2 empty:hidden"
+				></div>
 			</div>
 		</div>
 	{/if}
