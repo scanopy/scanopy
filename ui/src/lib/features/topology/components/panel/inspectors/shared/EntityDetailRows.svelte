@@ -174,6 +174,13 @@
 	let draggingId = $state<string | null>(null);
 	let dropTarget = $state<{ id: string; position: 'before' | 'after' } | null>(null);
 	let blockEl = $state<HTMLElement>();
+	/**
+	 * While a row moves, every row shows its name alone, so the order is what there is to read: a
+	 * drag in progress, or a handle that moved its row with the arrow keys and still has focus.
+	 * Set a frame after the drag starts: changing the dragged element's contents inside
+	 * `dragstart` can cancel the drag.
+	 */
+	let namesOnly = $state(false);
 
 	function drop(id: string, targetId: string, position: 'before' | 'after') {
 		if (described) moveRow(described.key, described.defaults, id, targetId, position);
@@ -185,6 +192,9 @@
 			event.dataTransfer.effectAllowed = 'move';
 			event.dataTransfer.setData('text/plain', id);
 		}
+		requestAnimationFrame(() => {
+			if (draggingId) namesOnly = true;
+		});
 	}
 
 	function handleDragOver(event: DragEvent, id: string) {
@@ -206,6 +216,7 @@
 	function clearDrag() {
 		draggingId = null;
 		dropTarget = null;
+		namesOnly = false;
 	}
 
 	/** ArrowUp and ArrowDown on a row's handle move it one row, and keep focus on its handle. */
@@ -216,9 +227,12 @@
 		const up = event.key === 'ArrowUp';
 		const target = rows[index + (up ? -1 : 1)];
 		if (!target) return;
+		namesOnly = true;
 		drop(id, target.field.id, up ? 'before' : 'after');
 		await tick();
 		blockEl?.querySelector<HTMLButtonElement>(`[data-row-handle="${id}"]`)?.focus();
+		// Moving the row's element can blur its handle on the way, which showed the values again.
+		namesOnly = true;
 	}
 </script>
 
@@ -249,19 +263,24 @@
 						aria-label={inspector_moveRow({ row: row.label })}
 						title={inspector_moveRow({ row: row.label })}
 						onkeydown={(e) => handleKey(e, row.field.id)}
+						onblur={() => {
+							if (!draggingId) namesOnly = false;
+						}}
 					>
 						<GripVertical class="h-3.5 w-3.5" />
 					</button>
 					<!-- One field that fails to draw shows its own error state; the panel's other rows stay. -->
 					<RegionBoundary region={`inspector:field:${row.field.id}`}>
 						<InfoRow label={row.label}>
-							<FieldValue
-								{row}
-								subject={described?.subject ?? {}}
-								{topology}
-								{tier}
-								site={edge?.site}
-							/>
+							{#if !namesOnly}
+								<FieldValue
+									{row}
+									subject={described?.subject ?? {}}
+									{topology}
+									{tier}
+									site={edge?.site}
+								/>
+							{/if}
 						</InfoRow>
 					</RegionBoundary>
 				</div>
