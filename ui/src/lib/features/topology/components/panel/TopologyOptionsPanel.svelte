@@ -295,7 +295,7 @@
 							/>
 						{/if}
 						<div
-							class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-2 pt-2 pb-3' : 'p-3'}"
+							class="min-h-0 flex-1 overflow-y-auto {inspectorShown ? 'px-3 pt-2 pb-3' : 'p-3'}"
 							use:scrollFade={SEARCH_PANE_FADE}
 						>
 							{#if multiSelectedNodes.length >= 2 || $editingDependencyId}

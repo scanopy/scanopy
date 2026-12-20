@@ -12,6 +12,9 @@ import {
 } from '#lib/features/topology/pipeline/layout-store.ts';
 import { createInitialState } from '#lib/features/topology/pipeline/types.ts';
 import type { TopologyEdge, TopologyNode } from '#lib/features/topology/types/base.ts';
+import type { components } from '#lib/api/schema';
+
+type HostTier = components['schemas']['HostTier'];
 
 const node = (id: string, header = id): TopologyNode =>
 	({ id, node_type: 'Container', header }) as unknown as TopologyNode;
@@ -31,6 +34,7 @@ const inputs = (overrides: Partial<LayoutKeyInputs> = {}): LayoutKeyInputs => ({
 	hiddenEdgeTypes: [],
 	edges: [edge('a', 'b', true)],
 	nodes: [node('a'), node('b')],
+	hostTiers: {},
 	aspect: paneAspect(2560, 1440),
 	...overrides
 });
@@ -84,6 +88,25 @@ describe('layoutStoreKey', () => {
 		// The structure key only counts edges, so a moved link leaves it unchanged.
 		const moved = inputs({ edges: [edge('b', 'a', true)] });
 		expect(layoutStoreKey(moved)).not.toBe(layoutStoreKey(inputs()));
+	});
+
+	it("changes when a host's tier changes, which no node row carries", () => {
+		// Plant: the root bridge and the secondary root both in row 0 with no parent. A server
+		// restart that re-tiers a core leaves every node row and edge as it was.
+		const tier = (rank: number, parent: string | null = null): HostTier => ({
+			rank,
+			parent_host_id: parent,
+			source: { type: 'SpanningTree', root_host_id: 'core-1', vlan: null },
+			tag_id: null
+		});
+		const cores = { 'core-1': tier(0), 'core-2': tier(0) };
+		const secondaryUnder = { 'core-1': tier(0), 'core-2': tier(1, 'core-1') };
+		expect(layoutStoreKey(inputs({ hostTiers: cores }))).toBe(
+			layoutStoreKey(inputs({ hostTiers: { 'core-2': tier(0), 'core-1': tier(0) } }))
+		);
+		expect(layoutStoreKey(inputs({ hostTiers: secondaryUnder }))).not.toBe(
+			layoutStoreKey(inputs({ hostTiers: cores }))
+		);
 	});
 
 	it('ignores edges that do not steer layout', () => {

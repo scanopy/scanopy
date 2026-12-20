@@ -1188,6 +1188,7 @@
 				hiddenEdgeTypes: prep.hiddenEdgeTypes,
 				edges: prep.elevatedEdges,
 				nodes: prep.layoutNodes,
+				hostTiers: topology.host_tiers ?? {},
 				aspect
 			});
 			const storedLayout = distrustedLayoutKeys.has(layoutKey)
