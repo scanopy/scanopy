@@ -314,6 +314,31 @@ impl UserService {
         Ok(true)
     }
 
+    /// Undo [`Self::mark_terms_notified`] for a notice that wasn't sent, putting the user's
+    /// `terms_notice_version` back to `previous`. Leaves it when something else has moved it
+    /// off `version` since.
+    pub async fn release_terms_notice(
+        &self,
+        user_id: &Uuid,
+        version: NaiveDate,
+        previous: Option<NaiveDate>,
+    ) -> Result<()> {
+        let Some(mut user) = self.get_by_id(user_id).await? else {
+            return Ok(());
+        };
+        if user.base.terms_notice_version != Some(version) {
+            return Ok(());
+        }
+        user.base.terms_notice_version = previous;
+        self.update(
+            &mut user,
+            AuthenticatedEntity::System,
+            UpdateReason::UserTermsNoticeDeferred,
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn get_organization_owners(&self, organization_id: &Uuid) -> Result<Vec<User>> {
         let filter = StorableFilter::<User>::new_from_org_id(organization_id)
             .user_permissions(&UserOrgPermissions::Owner);

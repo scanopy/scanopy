@@ -229,9 +229,14 @@ export const queryKeys = {
 	licenses: {
 		all: ['licenses'] as const,
 		currentKey: () => [...queryKeys.licenses.all, 'current-key'] as const,
-		instances: () => [...queryKeys.licenses.all, 'instances'] as const,
 		installCommand: (settings: unknown) =>
 			[...queryKeys.licenses.all, 'install-command', settings] as const
+	},
+	servers: {
+		all: ['servers'] as const,
+		fieldValues: () => [...queryKeys.servers.all, 'field-values'] as const,
+		usage: () => [...queryKeys.servers.all, 'usage'] as const,
+		upgrade: (id: string | null) => [...queryKeys.servers.all, 'upgrade', id] as const
 	},
 	shares: {
 		all: ['shares'] as const,

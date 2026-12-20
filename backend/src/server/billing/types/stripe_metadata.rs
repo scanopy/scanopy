@@ -5,7 +5,7 @@
 //! struct so the contract stays in one place. Stringly-typed `metadata.get`
 //! calls everywhere else are an anti-pattern; the typed instance is the
 //! source of truth. `StripeOrgMetadata` plays the same role for the
-//! org-only metadata on customers, SetupIntents and Checkout sessions.
+//! org-only metadata on customers and SetupIntents.
 //!
 //! Stripe's update API preserves keys that aren't sent, so a partial
 //! instance can be written without disturbing identification fields like
@@ -146,7 +146,7 @@ impl StripeSubscriptionMetadata {
 }
 
 /// Identity metadata for Stripe objects that only need to name their org:
-/// customers, SetupIntents and Checkout sessions. `get_or_create_customer`
+/// customers and SetupIntents. `get_or_create_customer`
 /// searches customers by this key, so the writer and the search query share
 /// `KEY_ORGANIZATION_ID`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

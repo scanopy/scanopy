@@ -6,7 +6,7 @@
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
 	import TopologyViewer from './visualization/TopologyViewer.svelte';
 	import TopologyOptionsPanel from './panel/TopologyOptionsPanel.svelte';
-	import { Camera, Radar, Share2, Trash2 } from '@lucide/svelte';
+	import { Camera, Plus, RefreshCw, Share2, Trash2 } from '@lucide/svelte';
 	import LiveDot from './LiveDot.svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
@@ -29,6 +29,8 @@
 		markTopologyViewed,
 		loadTopologyData,
 		setTopologyHeld,
+		heldTopologyUpdates,
+		refreshHeldTopology,
 		selectedTopologyId,
 		selectedSiteId,
 		selectedSnapshotId,
@@ -67,15 +69,14 @@
 		newNodeIds,
 		updateTagFilter,
 		tagHiddenNodeIds,
-		activeViewFilters
+		activeViewFilters,
+		isExporting,
+		isRenderingTopology
 	} from '../interactions';
 	import { clearSelection } from '../selection';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
-	import {
-		SimpleOptionDisplay,
-		type SimpleOption
-	} from '#lib/shared/components/forms/selection/display/SimpleOptionDisplay.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import TopologyBar from './TopologyBar.svelte';
+	import { telemetryId, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { entityBundleFrom, toRenderableTopology } from '#lib/features/topology/enriched.ts';
@@ -98,12 +99,11 @@
 		useRecordSetupItemMutation
 	} from '#lib/features/organizations/queries.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
-	import { billingPlans, edgeTypes, entities, views } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, edgeTypes, views } from '#lib/shared/stores/metadata.ts';
 	import { getInspectorConfig } from './panel/inspectors/view-config';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import {
 		common_delete,
-		common_firstDiscoveryEmailHint,
 		common_share,
 		daemons_installPromptTopology,
 		topology_asOf,
@@ -112,7 +112,9 @@
 		topology_noSites,
 		topology_siteTopologyMissing,
 		topology_snapshotDeleteConfirm,
-		topology_takeSnapshot
+		topology_takeSnapshot,
+		topology_updatedDuringScan,
+		common_refresh
 	} from '#lib/paraglide/messages.js';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 
@@ -143,8 +145,6 @@
 	let topologiesData = $derived(topologiesQuery.data ?? []);
 	let sitesData = $derived(sitesQuery.data ?? []);
 	let organizationLoad = $derived(loadFailure(organizationQuery));
-
-	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 
 	// Snapshot retention (0 = snapshots disabled on this plan).
 	// Reads the per-plan fixture value via the billingPlans metadata store
@@ -197,6 +197,8 @@
 	// Sentinel constant for the "Current" (live) option in the snapshot dropdown.
 	// Snapshot ids are UUIDv4, never match this string.
 	const CURRENT_VIEW_SENTINEL = '__live__';
+	// The list's last entry, an action rather than a snapshot: take one of the live view.
+	const TAKE_SNAPSHOT_SENTINEL = '__take_snapshot__';
 
 	// Mutations
 	const takeSnapshotMutation = useTakeSnapshotMutation();
@@ -296,6 +298,10 @@
 		);
 	});
 
+	// The options pane is drawn beside the canvas, so the top bar lines up with its columns.
+	let canvasControlsSlot = $state<HTMLElement | null>(null);
+	let canvasStatusSlot = $state<HTMLElement | null>(null);
+
 	// Expose the enriched topology to descendant inspectors via context. They
 	// resolve it through `useTopology()` and read entity arrays off it.
 	// svelte-ignore state_referenced_locally
@@ -381,10 +387,9 @@
 			? (activeSessionsQuery.data ?? []).find((s) => s.site_id === currentTopology.site_id)
 			: null
 	);
-	let discoveryColor = $derived(entities.getColorHelper('Discovery'));
 
 	// Keep the drawn layout of a large live site while a scan runs on it, instead of re-laying it
-	// out on every change the scan reports. The viewer offers a refresh, and the site is fetched
+	// out on every change the scan reports. The bar offers a refresh, and the site is fetched
 	// once more when the scan ends. Scale-collapse is the size gate: below it a layout run is cheap
 	// enough to follow the scan live.
 	let holdLayout = $derived(
@@ -400,25 +405,19 @@
 		return () => setTopologyHeld(siteId, false);
 	});
 
-	// View selector — built from fixture data
+	// The view picker's views, from fixture data; the bar builds their options.
 	import viewsJson from '#lib/data/views.json';
 
-	const allViewOptions: SimpleOption[] = viewsJson.map((p) => ({
-		value: p.id,
-		label: p.name,
-		description: p.description,
-		icon: views.getIconComponent(p.id),
-		iconColor: views.getColorHelper(p.id).icon
-	}));
+	const allViewIds = viewsJson.map((p) => p.id);
 
 	// A snapshot can only show views whose data it captured (you can't set up
 	// SNMP or create app tags on a historical snapshot), so restrict the picker
 	// to `available_views`. Live shows every view, with its setup prompts.
-	let viewOptions = $derived.by<SimpleOption[]>(() => {
-		if ($selectedSnapshotId == null) return allViewOptions;
+	let viewIds = $derived.by<string[]>(() => {
+		if ($selectedSnapshotId == null) return allViewIds;
 		const available = topologyDataQuery.data?.available_views;
-		if (!available) return allViewOptions;
-		return allViewOptions.filter((o) => available.includes(o.value as TopologyView));
+		if (!available) return allViewIds;
+		return allViewIds.filter((id) => available.includes(id as TopologyView));
 	});
 
 	// If the active view isn't available in the selected snapshot, fall back to
@@ -431,11 +430,8 @@
 		}
 	});
 
-	let viewColorStyle = $derived(views.getColorHelper($activeView));
-
 	let setup = $derived(organizationQuery.data?.setup ?? []);
 	let daemonConnected = $derived(organizationQuery.data?.daemon_connected ?? false);
-	let hasCompletedFirstDiscovery = $derived(setup.includes('RunFirstScan'));
 
 	// Record OpenTopology the first time the user is focused on the topology tab with hosts to
 	// look at (and the first scan already done). markTopologyViewed is a one-shot GET carrying
@@ -587,7 +583,7 @@
 		if (topologyViewTracked.has(currentTopology.id)) return;
 		topologyViewTracked.add(currentTopology.id);
 		trackEvent('topology_viewed', {
-			site_id: currentTopology.site_id,
+			site_id: telemetryId(currentTopology.site_id),
 			node_count: currentTopology.nodes.length,
 			view_type: 'app'
 		});
@@ -610,17 +606,22 @@
 
 	// Build snapshot dropdown options. Includes a synthetic "Current" entry
 	// at the top with id CURRENT_VIEW_SENTINEL.
-	let snapshotOptions = $derived<Snapshot[]>([
-		{
-			id: CURRENT_VIEW_SENTINEL,
-			site_id: $selectedSiteId ?? '',
-			taken_at: new Date(0).toISOString(),
-			created_by_user_id: null,
-			created_at: new Date(0).toISOString(),
-			updated_at: new Date(0).toISOString()
-		} as Snapshot,
-		...snapshotsData
-	]);
+	let snapshotOptions = $derived.by((): Snapshot[] => {
+		const synthetic = (id: string) =>
+			({
+				id,
+				site_id: $selectedSiteId ?? '',
+				taken_at: new Date(0).toISOString(),
+				created_by_user_id: null,
+				created_at: new Date(0).toISOString(),
+				updated_at: new Date(0).toISOString()
+			}) as Snapshot;
+		return [
+			synthetic(CURRENT_VIEW_SENTINEL),
+			...snapshotsData,
+			...(!isReadOnly && $selectedSiteId ? [synthetic(TAKE_SNAPSHOT_SENTINEL)] : [])
+		];
+	});
 
 	// "Current" subtitle: "As of" the most recent `last_seen_at` across the live
 	// host set (discovery refreshes it on every observation). Empty when nothing
@@ -648,24 +649,46 @@
 	// subtitle from before the hosts loaded while the open list showed it.
 	let snapshotDisplayWithLive = $derived.by(() => {
 		const liveDescription = asOfDescription;
+		const enabled = snapshotsEnabled;
+		const taking = takeSnapshotMutation.isPending;
 		return {
 			...SnapshotDisplay,
 			getLabel: (s: Snapshot, ctx: object) =>
-				s.id === CURRENT_VIEW_SENTINEL ? common_current() : SnapshotDisplay.getLabel(s, ctx),
+				s.id === CURRENT_VIEW_SENTINEL
+					? common_current()
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? topology_takeSnapshot()
+						: SnapshotDisplay.getLabel(s, ctx),
 			getDescription: (s: Snapshot, ctx: object) =>
 				s.id === CURRENT_VIEW_SENTINEL
 					? liveDescription
-					: (SnapshotDisplay.getDescription?.(s, ctx) ?? ''),
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? ''
+						: (SnapshotDisplay.getDescription?.(s, ctx) ?? ''),
 			getIcon: (s: Snapshot, ctx: object) =>
-				s.id === CURRENT_VIEW_SENTINEL ? LiveDotIcon : (SnapshotDisplay.getIcon?.(s, ctx) ?? null),
+				s.id === CURRENT_VIEW_SENTINEL
+					? LiveDotIcon
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? Plus
+						: (SnapshotDisplay.getIcon?.(s, ctx) ?? null),
 			getIconColor: (s: Snapshot, ctx: object) =>
 				s.id === CURRENT_VIEW_SENTINEL
 					? liveDotColor
-					: (SnapshotDisplay.getIconColor?.(s, ctx) ?? '')
+					: s.id === TAKE_SNAPSHOT_SENTINEL
+						? 'text-secondary'
+						: (SnapshotDisplay.getIconColor?.(s, ctx) ?? ''),
+			// Like the bar's snapshot button: the badge only marks the action as an upgrade.
+			getTags: (s: Snapshot) =>
+				s.id === TAKE_SNAPSHOT_SENTINEL && !enabled ? [upgradeTagProps()] : [],
+			getDisabled: (s: Snapshot) => s.id === TAKE_SNAPSHOT_SENTINEL && taking
 		};
 	});
 
 	function handleSnapshotChange(value: string) {
+		if (value === TAKE_SNAPSHOT_SENTINEL) {
+			void handleTakeSnapshot();
+			return;
+		}
 		const next = value === CURRENT_VIEW_SENTINEL ? null : value;
 		selectedSnapshotId.set(next);
 		clearSelection();
@@ -808,127 +831,118 @@
 	{#if organizationLoad.failed}
 		<!-- Onboarding comes from the organization, and reading a failed load as an empty one
 		     would ask the user to install a daemon. -->
-		<LoadFailedState onRetry={organizationLoad.retry} />
+		<div class="p-4"><LoadFailedState onRetry={organizationLoad.retry} /></div>
 	{:else if !daemonConnected}
-		<PreDaemonEmptyState title={daemons_installPromptTopology()} />
+		<div class="p-4"><PreDaemonEmptyState title={daemons_installPromptTopology()} /></div>
 	{:else}
-		<div class="space-y-3">
-			<!-- Header -->
+		<!-- Fills the content area edge to edge (the tab is full-bleed): the top bar and the options pane
+		     are part of the app frame, like the sidebar and banners, and the canvas is the content. -->
+		<div
+			class="relative flex flex-col"
+			style="height: calc(100dvh - var(--app-banner-height, 0px))"
+		>
+			<!-- A shadow down the frame's left edge, the top bar and the pane alike, cast from the app
+			     sidebar: it sets the topology's own frame a step below that sidebar. -->
 			<div
-				class="card-static card flex items-center justify-evenly gap-2 px-2 py-2"
-				style="border-bottom: 2px solid {viewColorStyle.rgb}; transition: border-color 0.3s ease;"
-			>
-				{#if currentTopology}
-					<div class="flex items-center gap-2">
-						<ExportButton onclick={() => openModal('topology-export')} />
-						<!-- A share always renders the LIVE view (the backend builds the share
-						     graph from live entities + options), so the button stays available
-						     while viewing a snapshot; the share modal shows an inline notice
-						     clarifying that a share captures the live view, not the snapshot. -->
-						{#if can('Share', 'Write', currentTopologyRow?.site_id)}
-							<button
-								class="btn-secondary"
-								onclick={() => openModal('topology-share')}
-								title={common_share()}
-							>
-								<Share2 class="my-1 h-5 w-5" />
-							</button>
-						{/if}
-					</div>
+				class="pointer-events-none absolute inset-y-0 left-0 z-30 w-2 bg-linear-to-r from-slate-900/8 to-transparent dark:from-black/40"
+				aria-hidden="true"
+			></div>
+			<!-- The top bar, shared with the share viewer: the site over the pane; the view, the discovery
+			     progress and the snapshot over the canvas; the topology's actions at the right end. -->
+			<TopologyBar
+				viewIds={sitesData.length > 0 ? viewIds : []}
+				selectedView={$activeView}
+				onViewChange={handleViewChange}
+				bind:viewSwitcherEl
+				bind:controlsSlot={canvasControlsSlot}
+				actions={currentTopology ? topologyActions : undefined}
+				lead={sitesData.length > 0 ? sitePicker : undefined}
+				pickers={sitesData.length > 0 ? topologyPickers : undefined}
+			/>
 
-					{#if !isReadOnly}
-						<div class="card-divider-v self-stretch"></div>
-						{#if activeSession}
-							{@const estimate = activeSession.estimated_remaining_secs}
-							<div
-								class="flex cursor-default flex-col items-center {discoveryColor.icon}"
-								data-tooltip={!hasCompletedFirstDiscovery && hasEmail
-									? common_firstDiscoveryEmailHint()
-									: ''}
-								use:tooltip
-							>
-								<div class="flex items-center">
-									<Radar class="mr-2 h-4 w-4 animate-pulse [animation-duration:5s]" />
-									{#if activeSession.progress > 0}
-										<span class="text-xs">{activeSession.progress}%</span>
-									{/if}
-								</div>
-								{#if estimate != null}
-									<span class="text-[10px]">~{Math.round(estimate / 60)} min left</span>
-								{:else}
-									<span class="text-[10px]">Estimating...</span>
-								{/if}
-							</div>
-							<div class="card-divider-v self-stretch"></div>
-						{/if}
-					{/if}
-				{/if}
+			{#snippet sitePicker()}
+				<RichSelect
+					label=""
+					toolbar
+					selectedValue={$selectedSiteId ?? ''}
+					displayComponent={SiteDisplay}
+					onSelect={handleSiteChange}
+					options={sitesData}
+				/>
+			{/snippet}
 
+			{#snippet topologyPickers()}
 				{#if sitesData.length > 0}
 					<RichSelect
 						label=""
-						selectedValue={$selectedSiteId ?? ''}
-						displayComponent={SiteDisplay}
-						onSelect={handleSiteChange}
-						options={sitesData}
-						maxWidth="16rem"
-					/>
-
-					<div class="card-divider-v self-stretch"></div>
-
-					<RichSelect
-						label=""
+						toolbar
 						selectedValue={$selectedSnapshotId ?? CURRENT_VIEW_SENTINEL}
 						displayComponent={snapshotDisplayWithLive}
 						onSelect={handleSnapshotChange}
 						options={snapshotOptions}
-						fitToContent
 					/>
-
-					{#if !isReadOnly && $selectedSnapshotId == null}
-						<button
-							class="btn-secondary"
-							onclick={handleTakeSnapshot}
-							disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
-							aria-label={topology_takeSnapshot()}
-							data-tooltip={topology_takeSnapshot()}
-							use:tooltip
-						>
-							<Camera class="h-5 w-5" />
-							{#if !snapshotsEnabled}
-								<!-- The button names the action; the badge only marks it as an upgrade. -->
-								<Tag {...upgradeTagProps()} title={null} />
-							{/if}
-						</button>
-					{/if}
 
 					{#if !isReadOnly}
 						{#if $selectedSnapshotId}
 							<button
-								class="btn-danger"
+								class="btn-danger toolbar-control"
 								onclick={handleDeleteSnapshot}
 								disabled={deleteSnapshotMutation.isPending}
 								title={common_delete()}
 							>
-								<Trash2 class="my-1 h-5 w-5" />
+								<Trash2 class="h-5 w-5" />
 							</button>
 						{/if}
 					{/if}
-
-					<div class="card-divider-v self-stretch"></div>
-
-					<div bind:this={viewSwitcherEl}>
-						<RichSelect
-							label=""
-							selectedValue={$activeView}
-							displayComponent={SimpleOptionDisplay}
-							onSelect={handleViewChange}
-							options={viewOptions}
-							minWidth="22rem"
-						/>
-					</div>
 				{/if}
-			</div>
+
+				<!-- While a scan holds a large layout, and the scan has changed the site since it was drawn:
+				     the one click that brings the map up to date. -->
+				{#if currentTopology && holdLayout && $heldTopologyUpdates.has(currentTopology.site_id) && !$isExporting && !$isRenderingTopology}
+					<button
+						class="btn-secondary toolbar-control shrink-0"
+						onclick={() => refreshHeldTopology(currentTopology.site_id)}
+						aria-label={common_refresh()}
+						data-tooltip={topology_updatedDuringScan()}
+						use:tooltip
+					>
+						<RefreshCw class="h-5 w-5" />
+					</button>
+				{/if}
+			{/snippet}
+
+			{#snippet topologyActions()}
+				{#if !isReadOnly && $selectedSnapshotId == null}
+					<button
+						class="btn-secondary toolbar-control"
+						onclick={handleTakeSnapshot}
+						disabled={takeSnapshotMutation.isPending || !$selectedSiteId}
+						aria-label={topology_takeSnapshot()}
+						data-tooltip={topology_takeSnapshot()}
+						use:tooltip
+					>
+						<Camera class="h-5 w-5" />
+						{#if !snapshotsEnabled}
+							<!-- The button names the action; the badge only marks it as an upgrade. -->
+							<Tag {...upgradeTagProps()} title={null} />
+						{/if}
+					</button>
+				{/if}
+				<!-- A share always renders the LIVE view (the backend builds the share
+						     graph from live entities + options), so the button stays available
+						     while viewing a snapshot; the share modal shows an inline notice
+						     clarifying that a share captures the live view, not the snapshot. -->
+				{#if can('Share', 'Write', currentTopologyRow?.site_id)}
+					<button
+						class="btn-secondary toolbar-control"
+						onclick={() => openModal('topology-share')}
+						title={common_share()}
+					>
+						<Share2 class="h-5 w-5" />
+					</button>
+				{/if}
+				<ExportButton onclick={() => openModal('topology-export')} />
+			{/snippet}
 
 			{#if $showViewSwitcherHint && viewSwitcherEl}
 				<ViewSwitcherHint anchor={viewSwitcherEl} />
@@ -937,27 +951,33 @@
 			<!-- Each site gets its topology row when it is created, so a site without one is an
 			     error to retry, not something the user creates. -->
 			{#if topologyLoad.failed}
-				<LoadFailedState onRetry={topologyLoad.retry} />
+				<div class="p-4"><LoadFailedState onRetry={topologyLoad.retry} /></div>
 			{:else if sitesQuery.isPending || topologiesQuery.isPending}
-				<TopologyCanvasPlaceholder scope={loadScope} />
+				<div class="min-h-0 flex-1">
+					<TopologyCanvasPlaceholder scope={loadScope} statusTarget={canvasStatusSlot} />
+				</div>
 			{:else if sitesData.length === 0}
-				<div class="card-static card text-secondary">
-					{can('NewSite', 'Write') ? topology_noSites() : topology_noSiteAccess()}
+				<div class="p-4">
+					<div class="card-static card text-secondary">
+						{can('NewSite', 'Write') ? topology_noSites() : topology_noSiteAccess()}
+					</div>
 				</div>
 			{:else if $selectedSiteId && !currentTopologyRow}
-				<LoadFailedState
-					title={topology_siteTopologyMissing()}
-					subtitle=""
-					onRetry={() => topologiesQuery.refetch()}
-				/>
+				<div class="p-4">
+					<LoadFailedState
+						title={topology_siteTopologyMissing()}
+						subtitle=""
+						onRetry={() => topologiesQuery.refetch()}
+					/>
+				</div>
 			{:else if currentTopology}
-				<div class="relative" id="topology-view-area">
+				<div class="flex min-h-0 flex-1">
 					{#if topologyAccess}
 						<TopologyOptionsPanel
 							topology={currentTopology}
+							bind:statusSlot={canvasStatusSlot}
 							tutorialTopology={$showDependencyTutorial ? TUTORIAL_TOPOLOGY : undefined}
 							{isReadOnly}
-							raised={showFiltersEmptyState || showL2EmptyState}
 							onClearSelection={$showDependencyTutorial
 								? finishDependencyTutorial
 								: clearMultiSelect}
@@ -972,39 +992,49 @@
 								: undefined}
 						/>
 					{/if}
-					<TopologyViewer bind:this={topologyViewer} topology={currentTopology} {isActive} />
-					{#if !topologyAccess}
-						<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
+					<div class="relative min-w-0 flex-1" id="topology-view-area">
+						<TopologyViewer
+							bind:this={topologyViewer}
+							topology={currentTopology}
+							{isActive}
+							controlsTarget={canvasControlsSlot}
+							statusTarget={canvasStatusSlot}
+						/>
+						{#if !topologyAccess}
+							<!-- Free: the plan prompt from the first scan on, with its progress while it runs,
 						     then over the org's own diagram, shrouded. -->
-						<TopologyPlanRequiredOverlay scanning={!setup.includes('RunFirstScan')} />
-					{:else if $showDependencyTutorial}
-						<DependencyTutorial
-							onDismiss={dismissDependencyTutorial}
-							dependencyTypeToggled={tutorialTypeToggled}
-						/>
-					{/if}
-					{#if topologyAccess && showAppWizard}
-						<ApplicationSetupWizard
-							{appTags}
-							siteId={currentTopology.site_id}
-							onComplete={handleWizardComplete}
-						/>
-					{/if}
-					{#if topologyAccess && showFiltersEmptyState}
-						<ViewFiltersEmptyState
-							filters={emptyingFilters}
-							viewName={views.getName($activeView) ?? $activeView}
-							{isReadOnly}
-						/>
-					{:else if topologyAccess && showL2EmptyState}
-						<L2EmptyStateOverlay
-							hasInterfaceCredential={topologyDataQuery.data?.has_interface_credential ?? false}
-						/>
-					{/if}
+							<TopologyPlanRequiredOverlay scanning={!setup.includes('RunFirstScan')} />
+						{:else if $showDependencyTutorial}
+							<DependencyTutorial
+								onDismiss={dismissDependencyTutorial}
+								dependencyTypeToggled={tutorialTypeToggled}
+							/>
+						{/if}
+						{#if topologyAccess && showAppWizard}
+							<ApplicationSetupWizard
+								{appTags}
+								siteId={currentTopology.site_id}
+								onComplete={handleWizardComplete}
+							/>
+						{/if}
+						{#if topologyAccess && showFiltersEmptyState}
+							<ViewFiltersEmptyState
+								filters={emptyingFilters}
+								viewName={views.getName($activeView) ?? $activeView}
+								{isReadOnly}
+							/>
+						{:else if topologyAccess && showL2EmptyState}
+							<L2EmptyStateOverlay
+								hasInterfaceCredential={topologyDataQuery.data?.has_interface_credential ?? false}
+							/>
+						{/if}
+					</div>
 				</div>
 			{:else}
 				<!-- A site is being selected, or the selected view's data is on its way. -->
-				<TopologyCanvasPlaceholder scope={loadScope} />
+				<div class="min-h-0 flex-1">
+					<TopologyCanvasPlaceholder scope={loadScope} statusTarget={canvasStatusSlot} />
+				</div>
 			{/if}
 		</div>
 

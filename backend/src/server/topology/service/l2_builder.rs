@@ -78,6 +78,8 @@ impl ViewBuilder for L2Builder {
                     source_entity_id: source_entry.id,
                     target_entity_id: target_entry.id,
                     protocol: ctx.neighbor_row_protocol(row),
+                    speed_bps: Vec::new(),
+                    neighbor_seen_at: None,
                 },
                 label,
                 endpoint_labels: Some(endpoint_labels),
@@ -1059,6 +1061,7 @@ mod tests {
                     source_entity_id,
                     target_entity_id,
                     protocol: DiscoveryProtocol::ForwardingTable,
+                    ..
                 } => Some((source_entity_id, target_entity_id)),
                 _ => None,
             })

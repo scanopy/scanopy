@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { SvelteFlowProvider, type Node, type Edge } from '@xyflow/svelte';
 	import BaseTopologyViewer from '#lib/features/topology/components/visualization/BaseTopologyViewer.svelte';
-	import SearchOverlay from '#lib/features/topology/components/visualization/SearchOverlay.svelte';
 	import ShortcutsHelpOverlay from '#lib/features/topology/components/visualization/ShortcutsHelpOverlay.svelte';
+	import TopologyBar from '#lib/features/topology/components/TopologyBar.svelte';
+	import TopologyOptionsPanel from '#lib/features/topology/components/panel/TopologyOptionsPanel.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { setContext, onMount } from 'svelte';
 	import { writable } from 'svelte/store';
-	import ReadOnlyInspectorPanel from './ReadOnlyInspectorPanel.svelte';
 	import ExportButton from '#lib/features/topology/components/ExportButton.svelte';
 	import ExportModal from '#lib/features/topology/components/ExportModal.svelte';
-	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import { Share2, ExternalLink } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { shares_openInFullView } from '#lib/paraglide/messages.js';
@@ -20,15 +19,12 @@
 		activeView,
 		optionsPanelExpanded,
 		topologyReadOnly,
-		MINIMAP_WIDTH_PX,
-		MINIMAP_OFFSET_PX,
 		type TopologyView
 	} from '#lib/features/topology/queries.ts';
-	import { searchOpen } from '#lib/features/topology/interactions.ts';
+	import { openSearch } from '#lib/features/topology/interactions.ts';
 	import { provideTopologySearcher } from '#lib/features/topology/search.ts';
 	import { shareTopologySearcher } from '../queries';
 	import { createTopologyKeydownHandler } from '#lib/features/topology/keyboard.ts';
-	import { views } from '#lib/shared/stores/metadata.ts';
 	import {
 		provideShareEdgeColoring,
 		type EdgeColoring
@@ -53,21 +49,20 @@
 	let isExportModalOpen = false;
 	let shortcutsHelpOpen = false;
 	let baseViewer: BaseTopologyViewer | null = null;
+	let controlsSlot: HTMLElement | null = null;
+	let statusSlot: HTMLElement | null = null;
+	// The pane's status rows, when the pane is drawn; the viewer floats them on the canvas otherwise.
+	$: statusTarget = showInspectPanel ? statusSlot : null;
 
-	$: showViewSwitcher = enabledViews.length > 1;
-	const minimapClearance = MINIMAP_WIDTH_PX + MINIMAP_OFFSET_PX;
+	// The app's top bar, with what a share offers: its enabled views (a picker only for more than
+	// one), its name, the canvas controls it turns on, and export or, in an embed, the full view.
+	$: viewIds = enabledViews.length > 1 ? enabledViews : [];
+	$: hasActions = !!shareName || showExport || (isEmbed && !!shareId);
+	$: showBar = viewIds.length > 0 || showControls || hasActions;
 
-	// Build SegmentedControl options from enabled views
-	$: viewOptions = enabledViews.map((viewId) => ({
-		value: viewId,
-		label: views.getName(viewId),
-		icon: views.getIconComponent(viewId),
-		tooltip: views.getDescription(viewId)
-	}));
-
-	// Collapse the inspector panel by default in share/embed context —
-	// prevents localStorage state from the app leaking into embeds.
-	optionsPanelExpanded.set(false);
+	// The pane, docked as in the app, starts open with its search: localStorage state from the app
+	// doesn't carry into a share or an embed.
+	optionsPanelExpanded.set(showInspectPanel);
 
 	// Drive the active view from the explicit `currentView` prop (ShareView owns
 	// it and refetches per view) — the view is no longer persisted on the row.
@@ -86,11 +81,13 @@
 	// Create a context store for the topology so child components (inspectors) can access it
 	const topologyContext = writable<RenderableTopology>(topology);
 	setContext('topology', topologyContext);
+	// Tags in the inspectors are shown, not edited.
+	setContext('staticTags', true);
 	provideShareEdgeColoring(edgeColoring);
 	if (shareId) provideTopologySearcher(shareTopologySearcher(shareId, isEmbed));
 
 	// Create local stores for selected node/edge (instead of using global store).
-	// BaseTopologyViewer resolves these via getContext and uses them as its selection source.
+	// BaseTopologyViewer and the pane resolve these via getContext as their selection source.
 	const selectedNodeStore = writable<Node | null>(null);
 	const selectedEdgeStore = writable<Edge | null>(null);
 	const selectedNodesStore = writable<Node[]>([]);
@@ -107,6 +104,7 @@
 
 	// Keyboard shortcuts — same shared handler, no edit-only callbacks
 	const handleKeydown = createTopologyKeydownHandler({
+		canSearch: () => showInspectPanel,
 		getBaseViewer: () => baseViewer,
 		getShortcutsHelpOpen: () => shortcutsHelpOpen,
 		setShortcutsHelpOpen: (open) => (shortcutsHelpOpen = open),
@@ -120,68 +118,60 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
+<!-- The app's topology frame: its top bar, its options pane docked at the canvas's left edge (with
+     only the Search tab, and only when the share shows its inspector), and the canvas filling the
+     rest, without a card. -->
 <SvelteFlowProvider>
 	<div class="flex h-full w-full flex-col">
-		{#if shareName}
-			<header
-				class="flex shrink-0 items-center justify-between border-b px-4 py-3"
-				style="border-color: var(--color-border); background: var(--color-bg-elevated)"
-			>
-				<div class="flex items-center gap-3">
-					<Share2 class="h-8 w-8 text-info" />
-					<h1 class="font-semibold text-primary">{shareName}</h1>
-				</div>
-				<div class="flex items-center gap-4">
-					{#if showViewSwitcher}
-						<div class="flex items-center gap-2">
-							<SegmentedControl
-								options={viewOptions}
-								selected={currentView}
-								onchange={onViewChange}
-								size="sm"
-								disabled={viewLoading}
-							/>
-						</div>
-					{/if}
-					{#if showExport}
-						<ExportButton onclick={() => (isExportModalOpen = true)} />
-					{/if}
-				</div>
-			</header>
+		{#if showBar}
+			<TopologyBar
+				{viewIds}
+				selectedView={currentView}
+				{onViewChange}
+				viewDisabled={viewLoading}
+				bind:controlsSlot
+				actions={hasActions ? shareActions : undefined}
+			/>
 		{/if}
-		<div class="relative min-h-0 flex-1">
+
+		{#snippet shareActions()}
+			<!-- The share's name heads its actions, as what they act on. -->
+			{#if shareName}
+				<div class="flex h-[38px] min-w-0 items-center gap-2">
+					<Share2 class="h-4 w-4 shrink-0 text-info" />
+					<h1 class="truncate text-sm font-medium text-primary">{shareName}</h1>
+				</div>
+			{/if}
+			{#if showExport}
+				<ExportButton onclick={() => (isExportModalOpen = true)} />
+			{/if}
+			{#if isEmbed && shareId}
+				<a
+					href={resolve('/share/[id]', { id: shareId })}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="btn-secondary toolbar-control"
+					aria-label={shares_openInFullView()}
+					use:tooltip
+					data-tooltip={shares_openInFullView()}
+				>
+					<ExternalLink class="h-5 w-5" />
+				</a>
+			{/if}
+		{/snippet}
+
+		<div class="flex min-h-0 flex-1">
 			{#if showInspectPanel}
-				<ReadOnlyInspectorPanel {showMinimap} />
+				<TopologyOptionsPanel
+					{topology}
+					isReadOnly
+					shownTabs={['search']}
+					{showMinimap}
+					bind:statusSlot
+				/>
 			{/if}
 
-			<div class="bottom-bar">
-				{#if showMinimap}
-					<div style="width: {minimapClearance}px; flex-shrink: 0;"></div>
-				{/if}
-				<div class="bottom-bar-center">
-					{#if showViewSwitcher && !shareName}
-						<SegmentedControl
-							options={viewOptions}
-							selected={currentView}
-							onchange={onViewChange}
-							size="sm"
-							disabled={viewLoading}
-						/>
-					{/if}
-					{#if isEmbed && shareId}
-						<a
-							href={resolve('/share/[id]', { id: shareId })}
-							target="_blank"
-							rel="noopener noreferrer"
-							class="flex items-center justify-center rounded-md border border-gray-600 px-2 py-1 text-secondary transition-colors hover:text-primary"
-							aria-label={shares_openInFullView()}
-							use:tooltip
-							data-tooltip={shares_openInFullView()}
-						>
-							<ExternalLink class="h-3.5 w-3.5" />
-						</a>
-					{/if}
-				</div>
+			<div class="relative min-h-0 min-w-0 flex-1">
 				<a
 					href="https://scanopy.net?utm_source={isEmbed
 						? 'embed'
@@ -193,23 +183,27 @@
 					<img src="/logos/scanopy-logo.png" alt="Scanopy" class="h-4 w-4" />
 					<span>Powered by Scanopy</span>
 				</a>
-			</div>
 
-			<BaseTopologyViewer
-				bind:this={baseViewer}
-				{topology}
-				readonly={true}
-				{showControls}
-				{isEmbed}
-				hideAttribution={true}
-				showBranding={false}
-				{showMinimap}
-				sidebarCollapsed={true}
-				onOpenShortcuts={() => (shortcutsHelpOpen = true)}
-				onOpenSearch={() => searchOpen.set(true)}
-			/>
-			<SearchOverlay />
-			<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} readonly={true} />
+				<!-- Without the pane, the minimap floats on the canvas, as it has nowhere else to go. -->
+				<BaseTopologyViewer
+					bind:this={baseViewer}
+					{topology}
+					readonly={true}
+					{showControls}
+					{isEmbed}
+					docked
+					hideAttribution={true}
+					showBranding={false}
+					showMinimap={showMinimap && !showInspectPanel}
+					sidebarCollapsed={true}
+					controlsTarget={showBar ? controlsSlot : null}
+					{statusTarget}
+					showLinkSpeedLegend={!showInspectPanel}
+					onOpenShortcuts={() => (shortcutsHelpOpen = true)}
+					onOpenSearch={showInspectPanel ? openSearch : null}
+				/>
+				<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} readonly={true} />
+			</div>
 		</div>
 	</div>
 
@@ -226,29 +220,11 @@
 </SvelteFlowProvider>
 
 <style>
-	.bottom-bar {
-		position: absolute;
-		bottom: 10px;
-		left: 10px;
-		right: 10px;
-		z-index: 5;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		pointer-events: none;
-	}
-
-	.bottom-bar > :global(*) {
-		pointer-events: auto;
-	}
-
-	.bottom-bar-center {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-
 	.branding-badge {
+		position: absolute;
+		right: 10px;
+		bottom: 10px;
+		z-index: 5;
 		display: flex;
 		align-items: center;
 		gap: 6px;
@@ -256,7 +232,6 @@
 		font-size: 12px;
 		text-decoration: none;
 		transition: color 0.2s;
-		flex-shrink: 0;
 	}
 
 	.branding-badge:hover {

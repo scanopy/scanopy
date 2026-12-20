@@ -96,6 +96,21 @@ impl DiscoveryService {
         state::daemon_has_dispatched_session(&all_sessions, &daemon_sessions, *daemon_id)
     }
 
+    /// Whether the daemon runs a session the user can cancel and hasn't (see
+    /// [`state::daemon_has_uncancelled_session`]): what refuses deleting a daemon checking in.
+    pub async fn has_uncancelled_session_for_daemon(&self, daemon_id: &Uuid) -> bool {
+        // The lock order documented on `DiscoveryService`.
+        let all_sessions = self.sessions.read().await;
+        let daemon_sessions = self.daemon_sessions.read().await;
+        let pull_cancellations = self.daemon_pull_cancellations.read().await;
+        state::daemon_has_uncancelled_session(
+            &all_sessions,
+            &daemon_sessions,
+            &pull_cancellations,
+            *daemon_id,
+        )
+    }
+
     /// Check if a discovery has an active session (any non-terminal phase).
     pub async fn has_active_session_for_discovery(&self, discovery_id: &Uuid) -> bool {
         let discovery_sessions = self.discovery_sessions.read().await;

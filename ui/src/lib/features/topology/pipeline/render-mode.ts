@@ -164,8 +164,27 @@ export interface SimplifyConditions {
  */
 export function shouldSimplify(conditions: SimplifyConditions): boolean {
 	if (reducedDetailSuspended(conditions)) return false;
-	if (conditions.nodeCount >= LOD_MIN_NODES && conditions.zoom < DETAIL_ZOOM) return true;
-	return everyNodeTooSmallToRead(conditions);
+	return conditions.zoom < detailZoom(conditions);
+}
+
+/**
+ * The lowest zoom `shouldSimplify` draws full detail at: `DETAIL_ZOOM` on a graph of
+ * `LOD_MIN_NODES` or more, and at any size, the zoom that makes the widest node `BOX_MIN_PX`
+ * wide on screen.
+ *
+ * Under that width every node is too small to read, so full cards show nothing and still cost a
+ * repaint per pan frame. Measured on 252 collapsed switch cards (13,460 DOM elements) at the
+ * zoom they fit at, 0.015: 11 fps drawn in full, 46 fps as boxes. Not gated on `LOD_MIN_NODES`,
+ * because there is no detail left to lose. A small site reaches it only by zooming far out past
+ * its fit zoom.
+ */
+export function detailZoom({
+	nodeCount,
+	widestNodeWidth
+}: Pick<SimplifyConditions, 'nodeCount' | 'widestNodeWidth'>): number {
+	const bySize = nodeCount >= LOD_MIN_NODES ? DETAIL_ZOOM : 0;
+	const byWidth = widestNodeWidth > 0 ? BOX_MIN_PX / widestNodeWidth : 0;
+	return Math.max(bySize, byWidth);
 }
 
 /**
@@ -238,17 +257,6 @@ export function detailIsStaged(
 /** The suspensions every reduction shares: a measure pass, an export, or tooling. */
 function reducedDetailSuspended({ measuring, exporting }: SimplifyConditions): boolean {
 	return measuring || exporting || cullingDisabledForTooling();
-}
-
-/**
- * Every node is under `BOX_MIN_PX` wide on screen, so full cards show nothing and still cost a
- * repaint per pan frame. Measured on 252 collapsed switch cards (13,460 DOM elements) at the
- * zoom they fit at, 0.015: 11 fps drawn in full, 46 fps as boxes. Not gated on `LOD_MIN_NODES`,
- * because there is no detail left to lose. A small site reaches it only by zooming far out past
- * its fit zoom.
- */
-function everyNodeTooSmallToRead({ zoom, widestNodeWidth }: SimplifyConditions): boolean {
-	return widestNodeWidth > 0 && widestNodeWidth * zoom < BOX_MIN_PX;
 }
 
 /**

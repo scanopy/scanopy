@@ -53,7 +53,7 @@ impl Email for AirgapRenewal<'_> {
                         self.current_key_expires
                     )),
             )
-            .cta(links::SETTINGS_LICENSE, "Copy your new key")
+            .cta(links::SETTINGS_BILLING, "Copy your new key")
             .render()
     }
 }

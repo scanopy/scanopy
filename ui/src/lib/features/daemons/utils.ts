@@ -11,7 +11,12 @@ import {
 	common_freebsd,
 	common_linux,
 	common_macos,
-	common_windows
+	common_windows,
+	daemons_minimumOs_linuxAmd64,
+	daemons_minimumOs_linuxArm64,
+	daemons_minimumOs_macosAppleSilicon,
+	daemons_minimumOs_macosIntel,
+	daemons_minimumOs_release
 } from '#lib/paraglide/messages.js';
 
 /**
@@ -22,7 +27,7 @@ import {
 export function awaitingDaemon(daemons: Daemon[], siteId?: string | null): Daemon | null {
 	return (
 		daemons
-			.filter((d) => d.health === 'awaiting_connection' && (!siteId || d.site_id === siteId))
+			.filter((d) => d.last_seen == null && (!siteId || d.site_id === siteId))
 			.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
 	);
 }
@@ -231,6 +236,42 @@ export function osLabel(os: DaemonOS): string {
 		case 'freebsd':
 			return common_freebsd();
 	}
+}
+
+type InstallTarget = components['schemas']['InstallTarget'];
+export type MinimumOsVersion = components['schemas']['MinimumOsVersion'];
+
+/** The floors `DaemonOs::minimum_version` states for `os` and `target` in `daemon-os.json`. */
+export function minimumOsVersions(os: DaemonOS, target: InstallTarget): MinimumOsVersion[] {
+	const metadata = daemonOsMetadata.find((entry) => entry.id === os)?.metadata as
+		{ minimum_versions?: MinimumOsVersion[] } | undefined;
+	return (metadata?.minimum_versions ?? []).filter((floor) => floor.target === target);
+}
+
+/**
+ * The oldest release of `os` a `target` install runs on, one line per architecture (one per
+ * edition on Windows), short enough for the OS button. Empty when no build is published.
+ */
+export function minimumOsLines(os: DaemonOS, target: InstallTarget): string[] {
+	return minimumOsVersions(os, target).flatMap((floor) => {
+		const version = floor.short;
+		switch (os) {
+			case 'linux':
+				return floor.arch === 'amd64'
+					? [daemons_minimumOs_linuxAmd64({ version })]
+					: [daemons_minimumOs_linuxArm64({ version })];
+			case 'macos':
+				return floor.arch === 'amd64'
+					? [daemons_minimumOs_macosIntel({ version })]
+					: [daemons_minimumOs_macosAppleSilicon({ version })];
+			case 'windows':
+				return [floor.windows_client, floor.windows_server]
+					.filter((release) => release != null)
+					.map((release) => daemons_minimumOs_release({ release }));
+			case 'freebsd':
+				return [daemons_minimumOs_release({ release: version })];
+		}
+	});
 }
 
 /** Every OS a daemon can report. Fixture ids are `DaemonOs` names, emitted from that enum, so

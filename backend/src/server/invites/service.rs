@@ -116,7 +116,11 @@ impl InviteService {
 
         // Read before the delete, which takes the invite's assignments with it.
         self.hydrate_site_ids(&mut invite).await?;
-        self.storage.delete(&id).await?;
+        // The delete is the claim: of two sign-ups racing on one invite, only the one whose
+        // delete removed the row joins.
+        if self.storage.delete_many(&[id]).await? != 1 {
+            return Err(anyhow::anyhow!("Invalid or expired invite link"));
+        }
 
         let trigger_stale = invite.triggers_staleness(None);
 

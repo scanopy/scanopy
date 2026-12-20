@@ -21,6 +21,9 @@ pub struct SelfHostedTrialEnding<'a> {
     /// The org runs an air-gapped key, which covers the trial and no more: after the first
     /// payment the server needs a new key, downloaded from Scanopy Cloud.
     pub air_gapped: bool,
+    /// A quote is out that the org hasn't accepted. With no payment method, accepting it is the
+    /// way to pay, so the email asks for that instead of a card.
+    pub quote_pending: bool,
 }
 
 impl Email for SelfHostedTrialEnding<'_> {
@@ -40,6 +43,11 @@ impl Email for SelfHostedTrialEnding<'_> {
                 "Your {} subscription starts then, billed to your payment method on file.",
                 self.plan_name
             )
+        } else if self.quote_pending {
+            format!(
+                "Accept your quote before {} to keep your key working.",
+                self.key_expires
+            )
         } else {
             format!(
                 "Add a payment method before {} to keep your key working.",
@@ -57,6 +65,8 @@ impl Email for SelfHostedTrialEnding<'_> {
     fn campaign(&self) -> &'static str {
         if self.has_payment {
             "self_hosted_trial_ending_has_payment"
+        } else if self.quote_pending {
+            "self_hosted_trial_ending_quote"
         } else {
             "self_hosted_trial_ending_no_payment"
         }
@@ -71,6 +81,11 @@ impl Email for SelfHostedTrialEnding<'_> {
             let opening = if self.has_payment {
                 format!(
                     "Your {0} {1} trial ends in 3 days, and your {0} {1} subscription starts then, billed to the payment method on file.",
+                    self.plan_name, self.billing_period
+                )
+            } else if self.quote_pending {
+                format!(
+                    "Your {} {} trial ends in 3 days, and your quote hasn't been accepted yet.",
                     self.plan_name, self.billing_period
                 )
             } else {
@@ -100,8 +115,22 @@ impl Email for SelfHostedTrialEnding<'_> {
                     } else {
                         "Your license key keeps working through the change. There is nothing to update on your server."
                     }),
-                links::SETTINGS_LICENSE,
+                links::SETTINGS_BILLING,
                 "View your license",
+            )
+        } else if self.quote_pending {
+            (
+                content
+                    .paragraph(&format!(
+                        "Your {} {} trial ends in 3 days, and your quote hasn't been accepted yet.",
+                        self.plan_name, self.billing_period
+                    ))
+                    .paragraph(&format!(
+                        "When the trial ends your license lapses. Your key keeps working until {}, then your server goes read-only. Accept the quote in Settings > Billing before then, and Scanopy sends the invoice for your purchase order.",
+                        self.key_expires
+                    )),
+                links::SETTINGS_BILLING,
+                "Accept your quote",
             )
         } else {
             (

@@ -25,6 +25,7 @@ use crate::server::config::AppState;
 use crate::server::invites::r#impl::base::{Invite, InviteBase};
 use crate::server::organizations::demo_data::DemoData;
 use crate::server::organizations::demo_seed::insert_demo_data;
+use crate::server::servers::r#impl::base::{Server, ServerBase};
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::entities::EntityDiscriminants as E;
 use crate::server::shared::handlers::factory::{create_public_share_routes, create_router};
@@ -46,10 +47,6 @@ const EXEMPT: &[(&str, &str)] = &[
         "/api/v1/invites/{id}/accept",
         "the invite id is the capability",
     ),
-    (
-        "/api/v1/licenses/instances/{id}",
-        "no row without a server check-in; `license_instance_service.delete` keys on the org too",
-    ),
 ];
 
 /// Reads the rows' own owner can't make either, so the control can't vouch for them, and why.
@@ -66,6 +63,10 @@ const CONTROL_EXEMPT: &[(&str, &str)] = &[
         "/api/v1/user-api-keys/{id}",
         "only the key's own user reads it, and the demo key belongs to the demo login",
     ),
+    (
+        "/api/v1/servers/{id}/upgrade",
+        "refused to an organization whose plan has no license key, and the probe seeds Cloud orgs",
+    ),
 ];
 
 /// Routes that take no authorization: auth flows, webhooks and public reads.
@@ -77,6 +78,8 @@ const PUBLIC: &[&str] = &[
     "/api/email/",
     "/api/install/",
     "/api/v1/licenses/entitlement",
+    // The installer's, authenticated by the license key, which names the organization.
+    "/api/v1/servers/install",
     "/api/v1/shares/public/",
     "/api/version",
 ];
@@ -92,6 +95,7 @@ const ORG_KEYED: &[E] = &[
     E::UserApiKey,
     E::Credential,
     E::Invite,
+    E::Server,
 ];
 
 /// Serve the whole API with `caller` as the authenticated entity of every request.
@@ -300,6 +304,20 @@ async fn seed_org(state: &Arc<AppState>) -> SeededOrg {
                 created_by: owner.id,
                 expires_at: crate::server::shared::clock::now() + chrono::Duration::days(7),
                 ..InviteBase::default()
+            }),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    state
+        .services
+        .server_service
+        .create(
+            Server::new(ServerBase {
+                organization_id: target.id,
+                non_production: Some(false),
+                ..ServerBase::default()
             }),
             AuthenticatedEntity::System,
         )
@@ -672,6 +690,7 @@ async fn statuses_on_site_keyed_routes(
             || daemon_only(operation)
             || PUBLIC.iter().any(|prefix| path.starts_with(prefix))
             || ORG_ROLE_ROUTES.contains(&format!("{method} {path}").as_str())
+            || SITELESS_ROUTES.contains(&format!("{method} {path}").as_str())
         {
             continue;
         }
@@ -729,6 +748,10 @@ async fn statuses_on_site_keyed_routes(
 
 /// Routes on a site-keyed entity that the organization role answers for.
 const ORG_ROLE_ROUTES: &[&str] = &["post /api/v1/sites"];
+
+/// Routes on a site-keyed entity whose request names no site or row, so the caller's role on any
+/// site answers for them.
+const SITELESS_ROUTES: &[&str] = &["post /api/v1/daemons/test-reachability"];
 
 /// A user with Viewer on one site and Admin on another, set through `set_access`, gets on each site
 /// what a user holding that role everywhere gets there, on every site-keyed route.

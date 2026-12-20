@@ -11,6 +11,7 @@
 	import {
 		containerHostsOfEdge,
 		identityHostsOfEdge,
+		nodeEntity,
 		ownerOf
 	} from '#lib/features/topology/resolvers.ts';
 	import {
@@ -38,6 +39,10 @@
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { inspectorEditState } from '../shared/inspector-scope';
 	import { dependencyRowEntity, rowEntity, entityRowContext } from '../shared/entity-row';
+	import SelectionBlock from '../shared/SelectionBlock.svelte';
+	import { useSvelteFlow } from '@xyflow/svelte';
+	import { focusNodes } from '#lib/features/topology/viewport-fit.ts';
+	import { getTopologyIndex } from '#lib/features/topology/entity-index.ts';
 
 	let { edges }: { edges: TopologyEdge[] } = $props();
 
@@ -50,8 +55,24 @@
 					RenderableTopology | undefined)
 	);
 
+	const flow = useSvelteFlow();
+
 	const editStateOf = inspectorEditState();
 	let editState = $derived(editStateOf());
+
+	/**
+	 * A link's source and target, as the entities drawn at each end. An end inside a collapsed
+	 * container is still listed; focusing it opens the container.
+	 */
+	function linkEnds(edge: TopologyEdge) {
+		if (!topology) return [];
+		const nodes = getTopologyIndex(topology).nodesById;
+		return [edge.source, edge.target].flatMap((nodeId) => {
+			const node = nodes.get(nodeId);
+			const subject = node && topology ? nodeEntity(node, topology) : null;
+			return subject ? [{ nodeId, ...subject }] : [];
+		});
+	}
 
 	// Group edges by type
 	let edgesByType = $derived.by(() => {
@@ -414,7 +435,22 @@
 					<div class="striped-rows">
 						{#each typeEdges as edge (edge.id)}
 							<div class="py-1.5">
-								{#if displayComponent}
+								{#if displayComponent === 'ends'}
+									<!-- The link's two ends, source then target, each with its owner and a Focus icon -->
+									<div class="space-y-2">
+										{#each linkEnds(edge) as end (end.nodeId)}
+											{#if topology}
+												<SelectionBlock
+													{topology}
+													{editState}
+													entityType={end.entityType}
+													entity={end.entity}
+													onFocus={() => focusNodes(flow, [end.nodeId])}
+												/>
+											{/if}
+										{/each}
+									</div>
+								{:else if displayComponent}
 									<EntityDisplayWrapper
 										item={edge}
 										context={{ topology: topology ?? undefined }}

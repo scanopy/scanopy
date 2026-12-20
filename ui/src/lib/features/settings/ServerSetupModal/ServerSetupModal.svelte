@@ -1,42 +1,47 @@
 <script lang="ts">
 	import { createForm } from '@tanstack/svelte-form';
-	import {
-		AlertTriangle,
-		BellOff,
-		CheckCircle2,
-		Contact,
-		Copy,
-		Check,
-		Database,
-		Download,
-		ExternalLink,
-		FlaskConical,
-		Globe,
-		Lock,
-		Mail,
-		Server,
-		UserCheck
-	} from '@lucide/svelte';
+	import { Copy, Check, Mail, Server } from '@lucide/svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
-	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
-	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
-	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import {
-		CONNECTION_POLL_MS,
+		useSaveServerSetupMutation,
+		useServersQuery,
+		useServerUsageQuery,
+		useUpdateServerMutation
+	} from '#lib/features/servers/queries.ts';
+	import {
+		newerReport,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
-	import FeatureCard from './FeatureCard.svelte';
-	import FeatureRow from './FeatureRow.svelte';
 	import ServerTypeStep from './ServerTypeStep.svelte';
-	import { nonProductionSlotTaken, productionSlotTaken } from './server-setup-plans.ts';
+	import FeaturesStep from './steps/FeaturesStep.svelte';
+	import ConfigureStep from './steps/ConfigureStep.svelte';
+	import InstallOutcome from './steps/InstallOutcome.svelte';
+	import InstallCommand from './steps/InstallCommand.svelte';
+	import {
+		keyPlanType,
+		nonProductionSlotTaken,
+		planTrial,
+		productionSlotTaken,
+		selfHostedPlans,
+		trialEndDate
+	} from './server-setup-plans.ts';
+	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
+	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
+	import {
+		DATABASE_PASSWORD_PLACEHOLDER,
+		DEFAULT_VALUES,
+		awaitsInstall,
+		defaultServerName,
+		LICENSE_KEY_PLACEHOLDER,
+		SMTP_PASSWORD_PLACEHOLDER,
+		formValuesFrom,
+		singleQuoted,
+		type SetupFormValues
+	} from './server-setup-form.ts';
+	import { featureSections, type FeatureField } from './server-setup-features.ts';
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
@@ -46,39 +51,22 @@
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
-	import ServerTroubleshootingChecklist, {
-		verifyCommand
-	} from './ServerTroubleshootingChecklist.svelte';
-	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
-	import { SERVER_OSES } from './server-os.ts';
-	import {
-		email as emailFormat,
-		hostnameFormat,
-		port,
-		required,
-		type FormValue
-	} from '#lib/shared/components/forms/validators.ts';
-	import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
+	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
-	import { billingPlans, entities } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { docsUrl } from '#lib/shared/utils/docs.ts';
+	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { isLicenseTrialPending } from '#lib/features/organizations/types.ts';
-	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { useCurrentUserQuery, useEmailVerificationPending } from '#lib/features/auth/queries.ts';
-	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import {
 		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
-		useLicenseInstancesQuery,
 		useEmailServerInstallCommandMutation,
-		useServerInstallCommandCopiedMutation,
-		useServerSetupVerifiedMutation,
+		useInvoiceBillingStatusQuery,
 		useServerInstallCommandQuery,
 		type ServerArch,
 		type ServerDistro,
@@ -87,7 +75,6 @@
 		type ServerOs
 	} from '#lib/features/billing/queries.ts';
 	import {
-		common_arm64,
 		common_back,
 		common_close,
 		common_configure,
@@ -96,155 +83,42 @@
 		common_features,
 		common_install,
 		common_next,
-		common_other,
-		common_x86,
 		daemons_emailInstallCommand,
-		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
 		daemons_installCopyCommand,
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
-		settings_billing_license_installLinkText,
 		settings_serverSetup_serverTypeStep,
+		settings_serverSetup_defaultServerName,
 		settings_serverSetup_generateKeyStartTrial,
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
 		settings_serverSetup_trialStarted,
-		settings_serverSetup_lockedAirGapped,
-		settings_serverSetup_airGappedBinaryDescription,
-		settings_serverSetup_airGappedBinaryExistingDbDescription,
-		settings_serverSetup_airGappedBinaryOtherDescription,
-		settings_serverSetup_binaryExistingDbDescription,
-		settings_serverSetup_databaseHostLabel,
-		settings_serverSetup_databaseNameHelp,
-		settings_serverSetup_databaseNameLabel,
-		settings_serverSetup_databasePartInvalid,
-		settings_serverSetup_databasePasswordLabel,
-		settings_serverSetup_databasePasswordNote,
-		settings_serverSetup_databasePortLabel,
-		settings_serverSetup_databaseUsernameLabel,
-		settings_serverSetup_featureExternalDatabaseDescription,
-		settings_serverSetup_featureExternalDatabaseTitle,
-		settings_serverSetup_featureExternalDatabaseWithout,
-		settings_serverSetup_airGappedComposeDescription,
-		settings_serverSetup_airGappedInstallLabel,
-		settings_serverSetup_airGappedDaemonBundle,
-		settings_serverSetup_airGappedPrepareLabel,
-		settings_serverSetup_archLabel,
-		settings_serverSetup_methodLabel,
+		settings_serverSetup_trialThenPrice,
+		settings_serverSetup_planTrialUntil,
+		settings_serverSetup_keyMovesPlanAndReplacesKey,
+		settings_serverSetup_airGappedSwitchesPlan,
+		settings_serverSetup_airGappedSwitchesPlanTerms,
+		settings_serverSetup_switchesKeyForAll,
+		settings_serverSetup_airGappedTrialLock,
+		settings_serverSetup_quoteEndsTrial,
+		settings_serverSetup_airGappedCommitment,
+		billing_rateYearly,
+		billing_rateMonthly,
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
-		settings_serverSetup_detectHint,
-		settings_serverSetup_detectHintWithOs,
-		settings_serverSetup_binaryDescription,
-		settings_serverSetup_composeDescription,
-		settings_serverSetup_configLinkText,
-		settings_serverSetup_connectedDesc,
-		settings_serverSetup_connectedTitle,
-		settings_serverSetup_nextStepsMaintenance,
-		settings_serverSetup_nextStepsQuickStart,
-		settings_serverSetup_contactEmailLabel,
-		settings_serverSetup_defaultsHint,
-		settings_serverSetup_dockerCompose,
-		settings_serverSetup_featureAdminContactDescription,
-		settings_serverSetup_featureAdminContactTitle,
-		settings_serverSetup_featureAdminContactWithout,
-		settings_serverSetup_featureDaemonPollDescription,
-		settings_serverSetup_featureDaemonPollLinkText,
-		settings_serverSetup_featureDaemonPollTitle,
-		settings_serverSetup_featureDaemonPollWithout,
-		settings_serverSetup_featureDownloadGatewayDescription,
-		settings_serverSetup_featureDownloadGatewayLinkText,
-		settings_serverSetup_featureDownloadGatewayTitle,
-		settings_serverSetup_featureDownloadGatewayWithout,
-		settings_serverSetup_featureEmailDescription,
-		settings_serverSetup_featureEmailLinkText,
-		settings_serverSetup_featureEmailTitle,
-		settings_serverSetup_featureEmailWithout,
-		settings_serverSetup_featureHttpsDescription,
-		settings_serverSetup_featureHttpsLinkText,
-		settings_serverSetup_featureHttpsTitle,
-		settings_serverSetup_featureHttpsWithout,
-		settings_serverSetup_featureInviteOnlyDescription,
-		settings_serverSetup_featureNonProductionDescription,
-		settings_serverSetup_featureNonProductionTitle,
-		settings_serverSetup_featureNonProductionWithout,
-		settings_serverSetup_allServerSlotsTaken,
-		settings_serverSetup_productionTaken,
 		settings_serverSetup_titleAddServer,
-		settings_serverSetup_featureInviteOnlyTitle,
-		settings_serverSetup_featureInviteOnlyWithout,
-		settings_serverSetup_featureIntegratedDaemonDescription,
-		settings_serverSetup_featureIntegratedDaemonLinkText,
-		settings_serverSetup_featureIntegratedDaemonTitle,
-		settings_serverSetup_featureIntegratedDaemonWithout,
-		settings_serverSetup_featureInvitesDescription,
-		settings_serverSetup_featureInvitesLinkText,
-		settings_serverSetup_featureInvitesTitle,
-		settings_serverSetup_featureInvitesWithout,
-		settings_serverSetup_featureRetentionDescription,
-		settings_serverSetup_featureRetentionLinkText,
-		settings_serverSetup_featureRetentionTitle,
-		settings_serverSetup_featureRetentionWithout,
-		settings_serverSetup_featureUpdateCheckDescription,
-		settings_serverSetup_featureUpdateCheckLinkText,
-		settings_serverSetup_featureUpdateCheckTitle,
-		settings_serverSetup_featureUpdateCheckWithout,
-		settings_serverSetup_alreadyOnTitle,
-		settings_serverSetup_choicesTitle,
-		settings_serverSetup_installDocsHint,
-		settings_serverSetup_sizingDocsHint,
-		settings_serverSetup_sizingLinkText,
-		settings_serverSetup_linuxBinary,
-		settings_serverSetup_osDebian12,
-		settings_serverSetup_osDebian13,
-		settings_serverSetup_osLabel,
 		settings_serverSetup_pickArch,
 		settings_serverSetup_pickArchAndOs,
 		settings_serverSetup_pickMethod,
 		settings_serverSetup_pickMethodAndArch,
 		settings_serverSetup_pickOs,
-		settings_serverSetup_osUbuntu2204,
-		settings_serverSetup_osUbuntu2404,
-		settings_serverSetup_openLicense,
-		settings_serverSetup_openServer,
-		settings_serverSetup_serverAddressUnknown,
-		settings_serverSetup_publicUrlHelp,
-		settings_serverSetup_publicUrlBlank,
-		daemons_config_serverUrl,
-		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_publicUrlUseDaemonPoll,
 		settings_serverSetup_publicUrlUseEmail,
 		settings_serverSetup_publicUrlUseInvites,
-		settings_serverSetup_retentionLabel,
-		settings_serverSetup_smtpFromLabel,
-		settings_serverSetup_smtpPasswordNote,
-		settings_serverSetup_notSaved,
-		settings_serverSetup_notSavedPasswords,
-		settings_serverSetup_passwordHelp,
-		settings_serverSetup_retentionInvalid,
-		settings_serverSetup_serverUrlInvalid,
-		settings_serverSetup_valueInvalid,
-		settings_serverSetup_smtpPasswordInvalid,
-		settings_serverSetup_smtpPasswordLabel,
-		settings_serverSetup_smtpPortLabel,
-		settings_serverSetup_smtpRelayLabel,
-		settings_serverSetup_smtpUsernameLabel,
 		settings_serverSetup_title,
-		settings_serverSetup_troubleTitle,
-		settings_serverSetup_runningTitle,
-		settings_serverSetup_verifyDesc,
 		settings_serverSetup_verifyNo,
-		settings_serverSetup_verifyTitle,
-		settings_serverSetup_verifyTroubleTitle,
-		settings_serverSetup_verifyYes,
-		settings_serverSetup_waitingDesc,
-		settings_serverSetup_waitingTitle,
-		settings_serverSetup_airGappedWindowsDescription,
-		settings_serverSetup_airGappedWindowsExistingDbDescription,
-		settings_serverSetup_windowsDescription,
-		settings_serverSetup_windowsExistingDbDescription,
-		settings_serverSetup_windowsNoCompose
+		settings_serverSetup_verifyYes
 	} from '#lib/paraglide/messages.js';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
@@ -256,71 +130,8 @@
 	 * ends on a local check instead of the wait.
 	 */
 
-	/** Mirrors the backend's `LICENSE_KEY_PLACEHOLDER`, as `API_KEY_PLACEHOLDER` does for daemons. */
-	const LICENSE_KEY_PLACEHOLDER = '<LICENSE_KEY>';
-	const SMTP_PASSWORD_PLACEHOLDER = '<SMTP_PASSWORD>';
-	/** Mirrors the backend's `DATABASE_PASSWORD_PLACEHOLDER`, inside the database URL. */
-	const DATABASE_PASSWORD_PLACEHOLDER = '<DATABASE_PASSWORD>';
-	/**
-	 * The password as it sits in the database URL: every character but letters, digits and `-._~`
-	 * percent-encoded, so `@`, `/` or `:` can't end it early and a quote, `$` or space can't change
-	 * the env file or heredoc it's written in. Any password then works.
-	 */
-	function encodeUrlPassword(password: string): string {
-		return encodeURIComponent(password).replace(
-			/[!'()*]/g,
-			(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
-		);
-	}
-
-	// The command writes each value into an unquoted heredoc and then an env file, so it takes only
-	// the characters the backend accepts (`is_plain` in license/install_artifacts.rs). Checked here
-	// first so the field shows the problem, and for the SMTP password, which never reaches the
-	// backend.
-	const PLAIN = /^[A-Za-z0-9\-._~:/?#[\]@!&()*+,;=%]*$/;
-	type Rule = (value: FormValue) => string | undefined;
-	const plain: Rule = (value) =>
-		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_valueInvalid();
-	// A database name or user sits in the URL as typed (`ExternalDatabase::validate`).
-	const databasePart: Rule = (value) =>
-		/^[A-Za-z0-9._-]*$/.test(String(value ?? '').trim())
-			? undefined
-			: settings_serverSetup_databasePartInvalid();
-	const smtpPasswordRule: Rule = (value) =>
-		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_smtpPasswordInvalid();
-	const serverUrl: Rule = (value) => {
-		const text = String(value ?? '').trim();
-		if (!text) return undefined;
-		try {
-			const { protocol } = new URL(text);
-			if ((protocol === 'http:' || protocol === 'https:') && PLAIN.test(text)) return undefined;
-		} catch {
-			// Falls through to the message.
-		}
-		return settings_serverSetup_serverUrlInvalid();
-	};
-	const retentionDays: Rule = (value) => {
-		if (value === '' || value == null) return undefined;
-		const days = Number(value);
-		return Number.isInteger(days) && days >= 0
-			? undefined
-			: settings_serverSetup_retentionInvalid();
-	};
-	/** A field's rules, checked on blur and submit while the feature it belongs to is chosen. */
-	function rules(active: () => boolean, ...checks: Rule[]) {
-		const check = ({ value }: { value: FormValue }) =>
-			active() ? checks.map((c) => c(value)).find(Boolean) : undefined;
-		return { onBlur: check, onSubmit: check };
-	}
 	let smtpPassword = $state('');
 	let databasePassword = $state('');
-	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
-	// A first install downloads the server's images or binary before it starts, which took about two
-	// minutes in testing, and the command then waits up to three more for the server to come up. The
-	// daemon's 45 seconds would show the troubleshooting steps while the command is still running.
-	const SERVER_CONNECTION_WAIT_MS = 5 * 60_000;
-	const QUICK_START = '/docs/quick-start/?hosting=self-hosted';
-	const MAINTENANCE_GUIDE = '/docs/self-hosted-server/maintenance/?edition=commercial';
 
 	let isOpen = $derived($modalState.name === 'server-setup');
 
@@ -338,15 +149,35 @@
 		}
 		if (addingServer == null && organizationQuery.data != null) addingServer = checkedIn;
 	});
-	const instancesQuery = useLicenseInstancesQuery(() => isOpen && addingServer === true);
-	let instances = $derived(instancesQuery.data?.instances ?? []);
-	let instanceUsage = $derived(instancesQuery.data?.usage ?? null);
+	const serversQuery = useServersQuery(() => isOpen);
+	const updateServerMutation = useUpdateServerMutation();
+	const usageQuery = useServerUsageQuery(() => isOpen);
+	let servers = $derived(serversQuery.data ?? []);
+	let instanceUsage = $derived(usageQuery.data ?? null);
+	// The server this setup saved: the installing row an online install's first check-in lands on,
+	// or the air-gapped row the user marks running. The live-update stream refreshes it as the
+	// install reports each stage.
+	const saveSetupMutation = useSaveServerSetupMutation();
+	let setupServerId = $state<string | null>(null);
+	let savedSettings = $state<string | null>(null);
+	// The name submitted with the setup, saved on its server with the settings.
+	let serverName = $state('');
+	let setupServer = $derived(servers.find((s) => s.id === setupServerId) ?? null);
 	// The first key an org is issued starts its trial. Reading the key issues nothing, so the
 	// install step's button is what starts it, and the mint fills this query's cache.
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
+	// A quote out, which accepting later turns into a subscription that ends the trial this starts.
+	const invoiceBillingQuery = useInvoiceBillingStatusQuery(() => isOpen && trialPending);
+	let quotePending = $derived(trialPending && invoiceBillingQuery.data?.pending_quote != null);
+	// Not while past due: the server refuses an air-gapped org's key until the overdue invoice is
+	// paid, and the Billing modal covers every page then, so nothing here could use the key.
 	const keyQuery = useCurrentLicenseKeyQuery(
-		() => isOpen && configQuery.data != null && organizationQuery.data != null
+		() =>
+			isOpen &&
+			configQuery.data != null &&
+			organizationQuery.data != null &&
+			organizationQuery.data.plan_status !== 'past_due'
 	);
 	// The trial's length, which the button that starts it names.
 	let trialDays = $derived(
@@ -364,6 +195,67 @@
 	// Why the last key request failed, said beside the button: the trial couldn't start (the
 	// button retries), or the plan change didn't come through.
 	let generateError = $state<string | null>(null);
+	// Under the button that issues the key, what issuing it commits the org to: the trial's end
+	// and the price after it, then what the key changes. Issuing the key is where these take
+	// effect, so they are said there rather than on the cards.
+	let trialNote = $derived.by(() => {
+		const org = organizationQuery.data;
+		const planType = keyPlanType(airGapped, access, org);
+		const plan = selfHostedPlans(purchasablePlans, org?.plan?.rate ?? 'Year').find(
+			(option) => option.type === planType
+		);
+		if (!plan) return null;
+		const end = trialEndDate(planTrial(plan, org, trialPending));
+		if (!end) return null;
+		const rate = plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly();
+		return {
+			until: settings_serverSetup_planTrialUntil({ date: formatLongDate(end) }),
+			then: settings_serverSetup_trialThenPrice({
+				price: `${wholeDollarPrice(plan.base_cents)}${rate}`
+			})
+		};
+	});
+	// What the key changes: the plan an air-gapped key moves the org to, the key every server
+	// needs when the type changes, and how long an air-gapped key holds the plan and the type (the
+	// trial's end, then each paid period's `license_paid_through`).
+	let keyNotes = $derived.by<string[]>(() => {
+		const org = organizationQuery.data;
+		const orgPlanType = org?.plan?.type ?? null;
+		const replacesKey = heldKeyType != null && heldKeyType !== deployment;
+		const movesTo =
+			airGapped && access.available && access.switchesPlan && access.airGappedPlan
+				? access.airGappedPlan
+				: null;
+		const notes: string[] = [];
+		if (quotePending) notes.push(settings_serverSetup_quoteEndsTrial());
+		if (movesTo) {
+			const plan = billingPlans.getName(movesTo.type);
+			notes.push(
+				replacesKey
+					? settings_serverSetup_keyMovesPlanAndReplacesKey({ plan })
+					: settings_serverSetup_airGappedSwitchesPlan({ plan })
+			);
+			const end = trialEndDate(planTrial(movesTo, org, trialPending));
+			if (orgPlanType && end) {
+				notes.push(
+					settings_serverSetup_airGappedSwitchesPlanTerms({
+						current: billingPlans.getName(orgPlanType),
+						date: formatLongDate(end)
+					})
+				);
+			}
+			return notes;
+		}
+		if (replacesKey) notes.push(settings_serverSetup_switchesKeyForAll());
+		if (airGapped && access.available) {
+			notes.push(
+				access.isTrialing || trialPending
+					? settings_serverSetup_airGappedTrialLock()
+					: settings_serverSetup_airGappedCommitment()
+			);
+		}
+		return notes;
+	});
 	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
 	let airGapped = $derived(deployment === 'Offline');
@@ -378,16 +270,11 @@
 		deployment === 'Online' && addingServer === true && productionSlotTaken(instanceUsage)
 	);
 	let allServersTaken = $derived(productionLocked && nonProductionSlotTaken(instanceUsage));
-	// An air-gapped server can't reach GitHub, so the command turns the release check off.
-	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
 	const verification = useEmailVerificationPending();
 	// Set when an unverified user asks for the email. The server would refuse it, so the click
 	// shows how to verify instead; the notice clears itself once the address is verified.
 	let emailAskedUnverified = $state(false);
-	const copiedMutation = useServerInstallCommandCopiedMutation();
-	const verifiedMutation = useServerSetupVerifiedMutation();
-
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
@@ -406,7 +293,13 @@
 	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
 	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
 	let requestSettings = $derived(
-		settings && { ...settings, os, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
+		settings && {
+			...settings,
+			os,
+			arch: arch ?? 'amd64',
+			distro: distro ?? 'debian12',
+			method
+		}
 	);
 	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
 	let existingDatabase = $derived(settings?.external_database != null);
@@ -450,7 +343,15 @@
 
 	function answerVerify(running: boolean) {
 		verifyResult = running ? 'running' : 'trouble';
-		if (method != null) verifiedMutation.mutate({ running, method, ...platform });
+		trackEvent('server_setup_verified', {
+			running,
+			method,
+			...platform,
+			plan: organizationQuery.data?.plan?.type ?? null
+		});
+		// An air-gapped server never checks in, so the user's yes is what marks it running.
+		if (running && setupServer != null && !setupServer.confirmed_running)
+			updateServerMutation.mutate({ ...setupServer, confirmed_running: true });
 	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
@@ -470,15 +371,30 @@
 		}
 	});
 
+	// The settings behind the command shown are saved on the server the install creates, once per
+	// change, so its install reports and first check-in land on that row.
+	$effect(() => {
+		if (activeTab !== 'install' || !requestSettings || !commandQuery.isSuccess) return;
+		const request = { ...requestSettings, name: serverName || null };
+		const saving = JSON.stringify(request);
+		if (saving === savedSettings) return;
+		savedSettings = saving;
+		saveSetupMutation.mutate(request, {
+			onSuccess: (server) => (setupServerId = server.id)
+		});
+	});
+
 	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
 		const key = keyQuery.data?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
 		if (databasePassword)
+			// Both commands pass it to `scanopy server install` in single quotes, and the CLI encodes it
+			// for the database URL.
 			filled = filled.replaceAll(
 				DATABASE_PASSWORD_PLACEHOLDER,
-				encodeUrlPassword(databasePassword)
+				singleQuoted(databasePassword, os === 'windows')
 			);
 		return filled;
 	}
@@ -489,48 +405,27 @@
 			return null;
 		const chosen = artifacts[method];
 		if (!chosen) return null;
-		return { prepare: chosen.prepare ?? null, install: withSecrets(chosen.install) };
+		return {
+			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
+			install: withSecrets(chosen.install),
+			installRequires: chosen.install_requires,
+			removeDownload: chosen.remove_download ?? null,
+			archCheck: chosen.arch_check ?? null,
+			osCheck: chosen.os_check ?? null
+		};
 	});
 
 	const form = createForm(() => ({
-		defaultValues: {
-			// On unless the user unchecks it, so a first scan starts without installing a daemon.
-			integrated_daemon: true,
-			// On by default, since they ask for the same server address: a team server needs both.
-			invites: true,
-			daemon_poll: true,
-			send_email: false,
-			use_secure_session_cookies: false,
-			disable_registration: false,
-			admin_contact: false,
-			retention: false,
-			disable_update_check: false,
-			disable_download_gateway: false,
-			// Set and locked on when the key's production servers are all running.
-			non_production: false,
-			external_database: false,
-			public_url: '',
-			database_host: '',
-			database_port: '',
-			database_name: 'scanopy',
-			database_username: 'scanopy',
-			database_password: '',
-			smtp_relay: '',
-			smtp_port: '',
-			smtp_username: '',
-			smtp_email: '',
-			smtp_password: '',
-			server_admin_contact_email: '',
-			snapshot_retention_days_override: ''
-		},
+		defaultValues: { ...DEFAULT_VALUES },
 		// Which fields kept the user on the configure step. Names only, never values.
 		onSubmitInvalid: ({ formApi }) => {
 			const invalidFields = Object.entries(formApi.state.fieldMeta)
 				.filter(([, meta]) => (meta?.errors?.length ?? 0) > 0)
-				.map(([name]) => name);
+				.map(([name]) => redacted(name));
 			trackEvent('server_setup_step_blocked', { step: 'configure', invalid_fields: invalidFields });
 		},
 		onSubmit: ({ value }) => {
+			serverName = value.server_name.trim();
 			const text = (v: string) => v.trim() || null;
 			// Number inputs hand back a number once typed in, and '' while empty.
 			const number = (v: string | number) => (String(v).trim() ? Number(v) : null);
@@ -605,9 +500,7 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(airGapped ? (['disable_download_gateway'] as const) : []),
-			// Shown only once the key's production servers are all running, locked on.
-			...(productionLocked ? [] : (['non_production'] as const))
+			...(airGapped ? (['disable_download_gateway'] as const) : [])
 		])
 	);
 
@@ -632,206 +525,9 @@
 			values.external_database
 	);
 
-	type FeatureField =
-		| 'integrated_daemon'
-		| 'invites'
-		| 'daemon_poll'
-		| 'send_email'
-		| 'use_secure_session_cookies'
-		| 'external_database'
-		| 'disable_registration'
-		| 'admin_contact'
-		| 'retention'
-		| 'disable_update_check'
-		| 'disable_download_gateway'
-		| 'non_production';
-
-	interface Feature {
-		field: FeatureField;
-		Icon: IconComponent;
-		title: () => string;
-		description: () => string;
-		without: () => string;
-		docs?: { path: string; linkText: () => string };
-	}
-
-	const FEATURES: Feature[] = [
-		{
-			field: 'non_production',
-			Icon: FlaskConical as IconComponent,
-			title: () => settings_serverSetup_featureNonProductionTitle(),
-			description: () => settings_serverSetup_featureNonProductionDescription(),
-			without: () => settings_serverSetup_featureNonProductionWithout()
-		},
-		{
-			field: 'invites',
-			Icon: entities.getIconComponent('Invite'),
-			title: () => settings_serverSetup_featureInvitesTitle(),
-			description: () => settings_serverSetup_featureInvitesDescription(),
-			without: () => settings_serverSetup_featureInvitesWithout(),
-			docs: {
-				path: '/docs/using-scanopy/organization/',
-				linkText: () => settings_serverSetup_featureInvitesLinkText()
-			}
-		},
-		{
-			field: 'daemon_poll',
-			Icon: entities.getIconComponent('Daemon'),
-			title: () => settings_serverSetup_featureDaemonPollTitle(),
-			description: () => settings_serverSetup_featureDaemonPollDescription(),
-			without: () => settings_serverSetup_featureDaemonPollWithout(),
-			docs: {
-				path: '/docs/plan-your-deployment/daemons/#choosing-a-polling-mode',
-				linkText: () => settings_serverSetup_featureDaemonPollLinkText()
-			}
-		},
-		{
-			field: 'send_email',
-			Icon: Mail as IconComponent,
-			title: () => settings_serverSetup_featureEmailTitle(),
-			description: () => settings_serverSetup_featureEmailDescription(),
-			without: () => settings_serverSetup_featureEmailWithout(),
-			docs: {
-				path: '/docs/reference/server-configuration/#smtp-configuration',
-				linkText: () => settings_serverSetup_featureEmailLinkText()
-			}
-		},
-		{
-			field: 'use_secure_session_cookies',
-			Icon: Lock as IconComponent,
-			title: () => settings_serverSetup_featureHttpsTitle(),
-			description: () => settings_serverSetup_featureHttpsDescription(),
-			without: () => settings_serverSetup_featureHttpsWithout(),
-			docs: {
-				path: '/docs/troubleshooting/self-hosted-server/#reverse-proxy-setup',
-				linkText: () => settings_serverSetup_featureHttpsLinkText()
-			}
-		},
-		{
-			field: 'external_database',
-			Icon: Database as IconComponent,
-			title: () => settings_serverSetup_featureExternalDatabaseTitle(),
-			description: () => settings_serverSetup_featureExternalDatabaseDescription(),
-			without: () => settings_serverSetup_featureExternalDatabaseWithout()
-		},
-		{
-			field: 'integrated_daemon',
-			Icon: Server as IconComponent,
-			title: () => settings_serverSetup_featureIntegratedDaemonTitle(),
-			description: () => settings_serverSetup_featureIntegratedDaemonDescription(),
-			without: () => settings_serverSetup_featureIntegratedDaemonWithout(),
-			docs: {
-				path: '/docs/self-hosted-server/installation/?edition=commercial#integrated-daemon',
-				linkText: () => settings_serverSetup_featureIntegratedDaemonLinkText()
-			}
-		},
-		{
-			field: 'disable_registration',
-			Icon: UserCheck as IconComponent,
-			title: () => settings_serverSetup_featureInviteOnlyTitle(),
-			description: () => settings_serverSetup_featureInviteOnlyDescription(),
-			without: () => settings_serverSetup_featureInviteOnlyWithout()
-		},
-		{
-			field: 'admin_contact',
-			Icon: Contact as IconComponent,
-			title: () => settings_serverSetup_featureAdminContactTitle(),
-			description: () => settings_serverSetup_featureAdminContactDescription(),
-			without: () => settings_serverSetup_featureAdminContactWithout()
-		},
-		{
-			field: 'retention',
-			Icon: entities.getIconComponent('Snapshot'),
-			title: () => settings_serverSetup_featureRetentionTitle(),
-			description: () => settings_serverSetup_featureRetentionDescription(),
-			without: () => settings_serverSetup_featureRetentionWithout(),
-			docs: {
-				path: '/docs/using-scanopy/topology/#snapshots',
-				linkText: () => settings_serverSetup_featureRetentionLinkText()
-			}
-		},
-		{
-			field: 'disable_update_check',
-			Icon: BellOff as IconComponent,
-			title: () => settings_serverSetup_featureUpdateCheckTitle(),
-			description: () => settings_serverSetup_featureUpdateCheckDescription(),
-			without: () => settings_serverSetup_featureUpdateCheckWithout(),
-			docs: {
-				path: '/docs/self-hosted-server/upgrading/',
-				linkText: () => settings_serverSetup_featureUpdateCheckLinkText()
-			}
-		},
-		{
-			field: 'disable_download_gateway',
-			Icon: Download as IconComponent,
-			title: () => settings_serverSetup_featureDownloadGatewayTitle(),
-			description: () => settings_serverSetup_featureDownloadGatewayDescription(),
-			without: () => settings_serverSetup_featureDownloadGatewayWithout(),
-			docs: {
-				path: '/docs/reference/outbound-connections/',
-				linkText: () => settings_serverSetup_featureDownloadGatewayLinkText()
-			}
-		}
-	];
-
-	// What a feature's card or row shows.
-	function featureProps(feature: Feature) {
-		return {
-			id: `server-setup-${feature.field}`,
-			Icon: feature.Icon,
-			title: feature.title(),
-			description: feature.description(),
-			without: feature.without(),
-			docs: feature.docs
-				? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
-				: undefined,
-			lockedReason:
-				feature.field === 'non_production'
-					? settings_serverSetup_productionTaken()
-					: airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
-						? settings_serverSetup_lockedAirGapped()
-						: undefined
-		};
-	}
-
-	// The order features show in, within either section.
-	const FEATURE_ORDER: FeatureField[] = [
-		'non_production',
-		'integrated_daemon',
-		'invites',
-		'daemon_poll',
-		'disable_registration',
-		'admin_contact',
-		'send_email',
-		'use_secure_session_cookies',
-		'external_database',
-		'retention',
-		'disable_update_check',
-		'disable_download_gateway'
-	];
-	// Features that start on show as compact rows, so the choices still to make stand out. A feature
-	// stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
-	// the release check off joins them, locked on. Non-production shows only locked on.
-	const DEFAULT_ON = new Set<FeatureField>([
-		'non_production',
-		'integrated_daemon',
-		'invites',
-		'daemon_poll',
-		'disable_registration',
-		'admin_contact'
-	]);
-	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
-	let visibleFields = $derived(FEATURE_ORDER.filter((field) => !hiddenFeatures.has(field)));
-	let startsOn = (field: FeatureField) =>
-		DEFAULT_ON.has(field) || (airGapped && ON_FOR_AIR_GAPPED.has(field));
-	let onFeatures = $derived(
-		visibleFields.filter(startsOn).flatMap((field) => featureByField.get(field) ?? [])
-	);
-	let choiceFeatures = $derived(
-		visibleFields
-			.filter((field) => !startsOn(field))
-			.flatMap((field) => featureByField.get(field) ?? [])
-	);
+	let sections = $derived(featureSections(hiddenFeatures, airGapped));
+	let onFeatures = $derived(sections.on);
+	let choiceFeatures = $derived(sections.choices);
 
 	// Invite-only and the contact address start on wherever the plan shows them, with the contact
 	// address filled in with the user's own email. Applied once per open, once the org and user load.
@@ -852,6 +548,27 @@
 		}
 	});
 
+	// The name starts at the server's own when the setup opens from its row, and otherwise at the
+	// organization's next free default. Applied once per open, once the org and its servers load.
+	let nameApplied = $state(false);
+	$effect(() => {
+		if (!isOpen) {
+			nameApplied = false;
+			return;
+		}
+		if (nameApplied || organizationQuery.data == null || !serversQuery.isSuccess) return;
+		nameApplied = true;
+		const opened = servers.find((s) => s.id === $modalState.id)?.name;
+		form.setFieldValue(
+			'server_name',
+			opened ??
+				defaultServerName(
+					settings_serverSetup_defaultServerName({ organization: organizationQuery.data.name }),
+					servers.filter((s) => !awaitsInstall(s.health)).map((s) => s.name)
+				)
+		);
+	});
+
 	// The deployment starts at the org's key type. An org with no key keeps the default, and the
 	// key the install step issues is the one the user picks.
 	let deploymentApplied = $state(false);
@@ -868,6 +585,52 @@
 
 	function chooseDeployment(type: LicenseKeyType) {
 		deployment = type;
+	}
+
+	// Opened from a server's row: the setup starts from the settings that server was installed
+	// with, so its command can be shown again. Applied after the defaults above, which would
+	// otherwise overwrite it.
+	let prefillServerId = $state<string | null>(null);
+	$effect(() => {
+		if (!isOpen) {
+			prefillServerId = null;
+			return;
+		}
+		if (prefillServerId == null || !planDefaultsApplied || !deploymentApplied) return;
+		const server = servers.find((s) => s.id === prefillServerId);
+		const saved = server?.install_settings;
+		if (!serversQuery.isSuccess) return;
+		const serverId = prefillServerId;
+		prefillServerId = null;
+		if (!saved) return;
+		loadSettings(saved);
+		serverName = server?.name ?? '';
+		// Straight to that server's command. The settings are already on its row, so the save that
+		// entering the install step runs is skipped: it would otherwise create an installing row.
+		settings = saved;
+		setupServerId = serverId;
+		savedSettings = JSON.stringify({
+			...saved,
+			os,
+			arch: arch ?? 'amd64',
+			distro: distro ?? 'debian12',
+			method,
+			name: serverName || null
+		});
+		advancing = true;
+	});
+
+	function loadSettings(saved: ServerInstallSettings) {
+		deployment = saved.air_gapped ? 'Offline' : 'Online';
+		os = saved.os ?? 'linux';
+		arch = saved.air_gapped ? (saved.arch ?? null) : null;
+		distro = saved.air_gapped ? (saved.distro ?? null) : null;
+		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
+		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
+			// The name is on the server's row, not in its saved settings, and is already prefilled.
+			if (name === 'server_name') continue;
+			form.setFieldValue(name as keyof SetupFormValues, value as never);
+		}
 	}
 
 	// Both keep the setup open beneath: the plan picker and the payment dialog stack on it, and
@@ -912,8 +675,7 @@
 	let tabs = $derived<ModalTab[]>([
 		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
 		{ id: 'features', label: common_features(), disabled: deploymentBlocked },
-		// Shown only when a chosen feature needs details; otherwise Features leads to Install.
-		...(needsSettings ? [{ id: 'configure', label: common_configure() }] : []),
+		{ id: 'configure', label: common_configure(), disabled: deploymentBlocked },
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
@@ -922,11 +684,21 @@
 		verifyResult = null;
 	}
 
+	// The report on screen when the user went back to the commands. It belongs to the run they are
+	// replacing, so the modal ignores it until the new run sends its own.
+	let staleReportAt = $state<string | null>(null);
+	let installReport = $derived(newerReport(setupServer?.install_report, staleReportAt));
+
+	function returnToCommands() {
+		staleReportAt = setupServer?.install_report?.at ?? null;
+		resetProgress();
+	}
+
 	function handleTabChange(id: string) {
 		if (
 			id === 'deployment' ||
 			(id === 'features' && !deploymentBlocked) ||
-			(id === 'configure' && needsSettings) ||
+			(id === 'configure' && !deploymentBlocked) ||
 			(id === 'install' && settings != null)
 		) {
 			activeTab = id;
@@ -1009,7 +781,7 @@
 			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
 				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
-			non_production: productionLocked
+			non_production: values.non_production || productionLocked
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -1018,8 +790,7 @@
 			air_gapped: airGapped,
 			needs_configure: needsSettings
 		});
-		if (needsSettings) activeTab = 'configure';
-		else form.handleSubmit();
+		activeTab = 'configure';
 	}
 
 	async function handleCopy() {
@@ -1044,15 +815,27 @@
 
 	function onPrepareCopied() {
 		copiedPrepare = true;
+		// The copied download starts a new run: an earlier run's report isn't this one's progress.
+		staleReportAt = setupServer?.install_report?.at ?? null;
 		pushSuccess(common_copied());
-		if (method != null) copiedMutation.mutate({ step: 'download', method, ...platform });
+		trackCopy('download');
 	}
 
 	// The install command carries the key, so a copy of it is a copy of the key.
 	function onCopied() {
 		hasCopied = true;
 		pushSuccess(common_copied());
-		if (method != null) copiedMutation.mutate({ step: 'install', method, ...platform });
+		trackCopy('install');
+	}
+
+	function trackCopy(step: 'download' | 'install') {
+		trackEvent('server_setup_command_copied', {
+			step,
+			method,
+			air_gapped: airGapped,
+			...platform,
+			plan: organizationQuery.data?.plan?.type ?? null
+		});
 	}
 
 	function handleEmail() {
@@ -1076,38 +859,33 @@
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
 		else {
-			knownInstances = new Set(instances.map(({ instance }) => instance.id));
+			knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
 			status = 'waiting';
 		}
 		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
 	}
 
-	// The servers on the key when the command ran. Another server keeps checking in, so the org's
-	// check-in time can't say this one arrived: a server the key didn't list then can.
+	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
+	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
+	// counts too. The live-update stream refreshes the list, so nothing polls.
 	let knownInstances = $state<Set<string>>(new Set());
 	let arrived = $derived(
-		addingServer ? instances.some(({ instance }) => !knownInstances.has(instance.id)) : checkedIn
+		setupServer?.first_seen_at != null ||
+			servers.some((s) => s.first_seen_at != null && !knownInstances.has(s.id))
 	);
-
-	// Poll while waiting, and on after the wait runs out, so a late check-in still lands.
-	$effect(() => {
-		if (status !== 'waiting' && status !== 'trouble') return;
-		const interval = setInterval(
-			() => (addingServer ? instancesQuery.refetch() : organizationQuery.refetch()),
-			CONNECTION_POLL_MS
-		);
-		return () => clearInterval(interval);
-	});
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
 		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
 	});
 
-	function handleTimeout() {
+	function handleTimeout(reason?: 'troubleshoot') {
 		if (status !== 'waiting') return;
 		status = 'trouble';
-		trackEvent('server_setup_timeout', { method });
+		trackEvent(
+			reason === 'troubleshoot' ? 'server_setup_troubleshoot_opened' : 'server_setup_timeout',
+			{ method }
+		);
 	}
 
 	function handleOpen() {
@@ -1118,10 +896,13 @@
 		arch = null;
 		distro = null;
 		advancing = false;
+		staleReportAt = null;
 		resetProgress();
 		resetCopied();
+		serverName = '';
 		// Opened from a link carries no source.
-		trackEvent('server_setup_opened', { source: $modalState.source ?? 'link' });
+		prefillServerId = $modalState.id ?? null;
+		trackEvent('server_setup_opened', { source: redacted($modalState.source ?? 'link') });
 	}
 
 	function handleClose() {
@@ -1173,7 +954,7 @@
 				{
 					role: 'secondary',
 					label: daemons_installReturnToCommands(),
-					onClick: resetProgress
+					onClick: returnToCommands
 				},
 				{
 					role: 'secondary',
@@ -1199,26 +980,14 @@
 				{
 					role: 'secondary',
 					label: daemons_installReturnToCommands(),
-					onClick: resetProgress
+					onClick: returnToCommands
 				},
 				{ role: 'cancel', label: common_close(), onClick: handleClose }
 			];
 		}
-		// No key of the chosen type yet: issuing it is the step's one action, once every choice is
-		// made. While the trial is pending, the button says it starts the trial.
-		if (!keyMatches) {
-			return [
-				{
-					role: 'primary',
-					label: trialPending
-						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
-						: settings_serverSetup_generateKey(),
-					onClick: generateKey,
-					busy: generating,
-					disabled: generating || !choicesComplete
-				}
-			];
-		}
+		// No key of the chosen type yet: issuing it is the step's one action, and the step shows it
+		// itself, centered with what the trial costs beneath it, so the footer has none.
+		if (!keyMatches) return [];
 		return [
 			...(hasEmail
 				? [
@@ -1227,6 +996,7 @@
 							label: daemons_emailInstallCommand(),
 							onClick: handleEmail,
 							disabled: emailMutation.isPending || settings == null || !choicesComplete,
+							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
 							icon: Mail
 						}
 					]
@@ -1254,33 +1024,11 @@
 								: daemons_installCopyCommand(),
 							onClick: handleCopy,
 							disabled: command == null,
+							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
 							icon: Copy
 						}
 		];
 	});
-
-	// Values are the generated enum, so a renamed backend variant fails `npm run check`.
-	const methodOptions: { value: InstallMethod; label: string }[] = [
-		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
-		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
-	];
-
-	const archOptions: { value: ServerArch; label: string }[] = [
-		{ value: 'amd64', label: common_x86() },
-		{ value: 'arm64', label: common_arm64() }
-	];
-	const distroOptions: { value: ServerDistro; label: string }[] = [
-		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
-		{ value: 'debian13', label: settings_serverSetup_osDebian13() },
-		{ value: 'ubuntu2204', label: settings_serverSetup_osUbuntu2204() },
-		{ value: 'ubuntu2404', label: settings_serverSetup_osUbuntu2404() },
-		{ value: 'other', label: common_other() }
-	];
-	// Run on the server to see which architecture and OS to pick.
-	// The install docs sentence, split where the link goes.
-	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
-	const sizingDocsParts = settings_serverSetup_sizingDocsHint().split('%link%');
-	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
 	// Windows offers the binary only, so picking it settles the method. Linux asks again.
 	function selectOs(value: ServerOs) {
@@ -1291,88 +1039,7 @@
 		resetCopied();
 		trackEvent('server_setup_os_selected', { os: value });
 	}
-
-	let methodDescription = $derived(
-		windows
-			? airGapped
-				? existingDatabase
-					? settings_serverSetup_airGappedWindowsExistingDbDescription()
-					: settings_serverSetup_airGappedWindowsDescription()
-				: existingDatabase
-					? settings_serverSetup_windowsExistingDbDescription()
-					: settings_serverSetup_windowsDescription()
-			: method === 'compose'
-				? airGapped
-					? settings_serverSetup_airGappedComposeDescription()
-					: settings_serverSetup_composeDescription()
-				: method === 'binary'
-					? airGapped
-						? existingDatabase
-							? settings_serverSetup_airGappedBinaryExistingDbDescription()
-							: distro === 'other'
-								? settings_serverSetup_airGappedBinaryOtherDescription()
-								: settings_serverSetup_airGappedBinaryDescription()
-						: existingDatabase
-							? settings_serverSetup_binaryExistingDbDescription()
-							: settings_serverSetup_binaryDescription()
-					: null
-	);
 </script>
-
-<!-- Where the server is: the address the user set, or how to find it. -->
-{#snippet serverAddress()}
-	{#if settings?.public_url}
-		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		<a
-			href={settings.public_url}
-			target="_blank"
-			rel="external noopener noreferrer"
-			class="mt-2 inline-flex items-center gap-1 text-sm text-link font-medium hover:underline"
-			>{settings_serverSetup_openServer({ url: settings.public_url })}<ExternalLink
-				class="h-3 w-3"
-			/></a
-		>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	{:else}
-		<p class="mt-2 text-sm text-secondary">{settings_serverSetup_serverAddressUnknown()}</p>
-	{/if}
-{/snippet}
-
-<!-- Where to go once the server runs: first use, then keeping it running. -->
-{#snippet nextSteps()}
-	<div class="flex flex-col items-center gap-1 text-sm">
-		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		{#each [{ href: QUICK_START, label: settings_serverSetup_nextStepsQuickStart() }, { href: MAINTENANCE_GUIDE, label: settings_serverSetup_nextStepsMaintenance() }] as link (link.href)}
-			<a
-				href={docsUrl(link.href)}
-				target="_blank"
-				rel="external noopener noreferrer"
-				class="inline-flex items-center gap-1 text-link hover:underline"
-				>{link.label}<ExternalLink class="h-3 w-3" /></a
-			>
-		{/each}
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</div>
-{/snippet}
-
-{#snippet featureCards(features: Feature[])}
-	<div class="grid gap-3">
-		{#each features as feature (feature.field)}
-			<form.Field name={feature.field}>
-				{#snippet children(field)}
-					<FeatureCard {field} {...featureProps(feature)} />
-				{/snippet}
-			</form.Field>
-		{/each}
-	</div>
-{/snippet}
-
-{#snippet sectionHeading(Icon: IconComponent, title: string)}
-	<div class="flex items-center gap-2">
-		<Icon class="h-4 w-4 text-secondary" />
-		<h3 class="text-sm font-semibold text-primary">{title}</h3>
-	</div>
-{/snippet}
 
 <GenericModal
 	{isOpen}
@@ -1411,478 +1078,68 @@
 					{heldKeyType}
 					org={organizationQuery.data}
 					{trialPending}
+					{instanceUsage}
 					onUpgradeForAirGapped={upgradeForAirGapped}
 					onAddCardForAirGapped={addCardForAirGapped}
 					onChangePlan={changePlan}
 				/>
 			{:else if activeTab === 'features'}
-				{#if allServersTaken}
-					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
-				{/if}
-				<section class="space-y-2">
-					<h3 class="text-sm font-semibold text-primary">
-						{settings_serverSetup_alreadyOnTitle()}
-					</h3>
-					<div class="card-static card divide-y divide-gray-200 p-0 dark:divide-gray-700">
-						{#each onFeatures as feature (feature.field)}
-							<form.Field name={feature.field}>
-								{#snippet children(field)}
-									<FeatureRow {field} {...featureProps(feature)} />
-								{/snippet}
-							</form.Field>
-						{/each}
-					</div>
-				</section>
-				<section class="space-y-2">
-					<h3 class="text-sm font-semibold text-primary">{settings_serverSetup_choicesTitle()}</h3>
-					{@render featureCards(choiceFeatures)}
-				</section>
+				<FeaturesStep
+					{form}
+					{onFeatures}
+					{choiceFeatures}
+					{airGapped}
+					{allServersTaken}
+					{productionLocked}
+				/>
 			{:else if activeTab === 'configure'}
-				<!-- Passwords are filled in here, so where one can be typed, say it never leaves the browser. -->
-				<InlineInfo
-					title={values.send_email || values.external_database
-						? settings_serverSetup_notSavedPasswords()
-						: settings_serverSetup_notSaved()}
+				<ConfigureStep
+					{form}
+					{values}
+					{needsPublicUrl}
+					{publicUrlBlank}
+					{publicUrlUses}
+					adminContactShown={values.admin_contact && !hiddenFeatures.has('admin_contact')}
 				/>
-				{#if needsPublicUrl}
-					<section class="card-static card space-y-3 p-4">
-						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
-						<form.Field name="public_url" validators={rules(() => needsPublicUrl, serverUrl)}>
-							{#snippet children(field)}
-								<TextInput
-									label={daemons_config_serverUrl()}
-									id="server-setup-public-url"
-									placeholder="http://your-server:60072"
-									helpText={settings_serverSetup_publicUrlHelp()}
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						{#if publicUrlBlank}
-							<InlineInfo
-								title={settings_serverSetup_publicUrlBlank({ features: publicUrlUses })}
-							/>
-						{/if}
-					</section>
-				{/if}
-
-				{#if values.send_email}
-					<section class="card-static card space-y-3 p-4">
-						{@render sectionHeading(
-							Mail as IconComponent,
-							settings_serverSetup_featureEmailTitle()
-						)}
-						<div class="grid gap-4 sm:grid-cols-2">
-							<form.Field
-								name="smtp_relay"
-								validators={rules(() => values.send_email, required, hostnameFormat)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_smtpRelayLabel()}
-										id="server-setup-smtp-relay"
-										placeholder="smtp.example.com"
-										required
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field name="smtp_port" validators={rules(() => values.send_email, port)}>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_smtpPortLabel()}
-										id="server-setup-smtp-port"
-										type="number"
-										placeholder="465"
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="smtp_username"
-								validators={rules(() => values.send_email, required, plain)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_smtpUsernameLabel()}
-										id="server-setup-smtp-username"
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="smtp_email"
-								validators={rules(() => values.send_email, required, emailFormat)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_smtpFromLabel()}
-										id="server-setup-smtp-from"
-										placeholder="scanopy@example.com"
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="smtp_password"
-								validators={rules(() => values.send_email, smtpPasswordRule)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_smtpPasswordLabel()}
-										id="server-setup-smtp-password"
-										type="password"
-										autocomplete="new-password"
-										helpText={settings_serverSetup_passwordHelp()}
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-						</div>
-					</section>
-				{/if}
-
-				{#if values.external_database}
-					<section class="card-static card space-y-3 p-4">
-						{@render sectionHeading(
-							Database as IconComponent,
-							settings_serverSetup_featureExternalDatabaseTitle()
-						)}
-						<div class="grid gap-4 sm:grid-cols-2">
-							<form.Field
-								name="database_host"
-								validators={rules(() => values.external_database, required, hostnameFormat)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_databaseHostLabel()}
-										id="server-setup-database-host"
-										placeholder="db.example.com"
-										required
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="database_port"
-								validators={rules(() => values.external_database, port)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_databasePortLabel()}
-										id="server-setup-database-port"
-										type="number"
-										placeholder="5432"
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="database_name"
-								validators={rules(() => values.external_database, required, databasePart)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_databaseNameLabel()}
-										id="server-setup-database-name"
-										helpText={settings_serverSetup_databaseNameHelp()}
-										required
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field
-								name="database_username"
-								validators={rules(() => values.external_database, required, databasePart)}
-							>
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_databaseUsernameLabel()}
-										id="server-setup-database-username"
-										required
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field name="database_password">
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_databasePasswordLabel()}
-										id="server-setup-database-password"
-										type="password"
-										autocomplete="new-password"
-										helpText={settings_serverSetup_passwordHelp()}
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-						</div>
-					</section>
-				{/if}
-
-				{#if values.admin_contact && !hiddenFeatures.has('admin_contact')}
-					<section class="card-static card space-y-3 p-4">
-						{@render sectionHeading(
-							Contact as IconComponent,
-							settings_serverSetup_featureAdminContactTitle()
-						)}
-						<form.Field
-							name="server_admin_contact_email"
-							validators={rules(
-								() => values.admin_contact && !hiddenFeatures.has('admin_contact'),
-								required,
-								emailFormat
-							)}
-						>
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_contactEmailLabel()}
-									id="server-setup-contact-email"
-									placeholder="it@example.com"
-									required
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-					</section>
-				{/if}
-
-				{#if values.retention}
-					<section class="card-static card space-y-3 p-4">
-						{@render sectionHeading(
-							entities.getIconComponent('Snapshot'),
-							settings_serverSetup_featureRetentionTitle()
-						)}
-						<form.Field
-							name="snapshot_retention_days_override"
-							validators={rules(() => values.retention, required, retentionDays)}
-						>
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_retentionLabel()}
-									id="server-setup-retention"
-									type="number"
-									placeholder="90"
-									required
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-					</section>
-				{/if}
-
-				<DocsHint
-					text={settings_serverSetup_defaultsHint()}
-					href={docsUrl('/docs/reference/server-configuration/')}
-					linkText={settings_serverSetup_configLinkText()}
+			{:else if method != null && (verifyResult != null || status !== 'idle')}
+				<InstallOutcome
+					{verifyResult}
+					{status}
+					{method}
+					{os}
+					publicUrl={settings?.public_url ?? null}
+					report={installReport}
+					onTimeout={handleTimeout}
 				/>
-			{:else if verifyResult === 'running'}
-				<div class="flex flex-col items-center gap-4 py-8 text-center">
-					<CheckCircle2 class="h-10 w-10 text-green-400" />
-					<div>
-						<h3 class="text-base font-semibold text-primary">
-							{settings_serverSetup_runningTitle()}
-						</h3>
-						{@render serverAddress()}
-						<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
-					</div>
-					{@render nextSteps()}
-				</div>
-			{:else if verifyResult === 'trouble'}
-				<div class="flex items-center gap-3">
-					<AlertTriangle class="h-8 w-8 shrink-0 text-yellow-400" />
-					<h3 class="text-base font-semibold text-primary">
-						{settings_serverSetup_verifyTroubleTitle()}
-					</h3>
-				</div>
-				{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={true} />{/if}
-			{:else if verifyResult === 'asking'}
-				<div>
-					<h3 class="text-base font-semibold text-primary">
-						{settings_serverSetup_verifyTitle()}
-					</h3>
-					<p class="mt-1 text-sm text-secondary">{settings_serverSetup_verifyDesc()}</p>
-				</div>
-				<CodeContainer
-					language={windows ? 'powershell' : 'bash'}
-					expandable={false}
-					maxHeight=""
-					showLineNumbers={false}
-					code={verifyCommand(os)}
-				/>
-			{:else if status !== 'idle'}
-				<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} onTimeout={handleTimeout}>
-					{#snippet waiting()}
-						<div>
-							<h3 class="text-base font-semibold text-primary">
-								{settings_serverSetup_waitingTitle()}
-							</h3>
-							<p class="mt-1 text-sm text-secondary">{settings_serverSetup_waitingDesc()}</p>
-						</div>
-					{/snippet}
-					{#snippet connected()}
-						<CheckCircle2 class="h-10 w-10 text-green-400" />
-						<div>
-							<h3 class="text-base font-semibold text-primary">
-								{settings_serverSetup_connectedTitle()}
-							</h3>
-							{@render serverAddress()}
-							<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
-						</div>
-						{@render nextSteps()}
-						<button
-							type="button"
-							class="text-sm text-link hover:underline"
-							onclick={() => openModal('settings', { tab: 'license' })}
-						>
-							{settings_serverSetup_openLicense()}
-						</button>
-					{/snippet}
-					{#snippet trouble()}
-						<div class="flex items-center gap-3">
-							<AlertTriangle class="h-8 w-8 shrink-0 text-yellow-400" />
-							<h3 class="text-base font-semibold text-primary">
-								{settings_serverSetup_troubleTitle()}
-							</h3>
-						</div>
-						{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={false} />{/if}
-					{/snippet}
-				</ConnectionWait>
 			{:else}
-				<OsSelector
-					osOptions={SERVER_OSES}
-					selectedOS={os}
-					onOsSelect={(value) => selectOs(value as ServerOs)}
-					showMethods={false}
+				<InstallCommand
+					{os}
+					bind:method
+					bind:arch
+					bind:distro
+					{airGapped}
+					{asksOs}
+					{existingDatabase}
+					{command}
+					{pickHint}
+					{keyMatches}
+					{generateError}
+					{trialNote}
+					{keyNotes}
+					generateLabel={trialPending
+						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
+						: settings_serverSetup_generateKey()}
+					{generating}
+					generateDisabled={generating || !choicesComplete}
+					onGenerate={generateKey}
+					{emailAskedUnverified}
+					onOsSelect={selectOs}
+					onChoiceChange={resetCopied}
+					{onCopied}
+					{onPrepareCopied}
+					prepareCopied={copiedPrepare}
+					report={installReport}
 				/>
-				{#if windows}
-					<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
-				{:else}
-					<div class="flex gap-6">
-						<div class="space-y-2">
-							<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
-							<SegmentedControl
-								options={methodOptions}
-								selected={method ?? ''}
-								onchange={(value) => {
-									method = value as InstallMethod;
-									resetCopied();
-									trackEvent('server_setup_method_selected', { method });
-								}}
-								size="md"
-							/>
-						</div>
-						{#if airGapped}
-							<div class="space-y-2">
-								<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
-								<SegmentedControl
-									options={archOptions}
-									selected={arch ?? ''}
-									onchange={(value) => {
-										arch = value as ServerArch;
-										resetCopied();
-									}}
-									size="md"
-								/>
-							</div>
-							{#if asksOs}
-								<div class="space-y-2">
-									<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
-									<SegmentedControl
-										options={distroOptions}
-										selected={distro ?? ''}
-										onchange={(value) => {
-											distro = value as ServerDistro;
-											resetCopied();
-										}}
-										size="md"
-									/>
-								</div>
-							{/if}
-						{/if}
-					</div>
-					{#if airGapped}
-						<p class="text-sm text-secondary">
-							{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-							<CopyableValue variant="inline" value={detectCommand} />
-						</p>
-					{/if}
-				{/if}
-				{#if command}
-					<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
-					{#if methodDescription}
-						<p class="text-sm text-secondary">
-							{methodDescription}
-							{#if command.prepare}{settings_serverSetup_airGappedDaemonBundle()}{/if}
-							{installDocsParts[0]}<a
-								href={docsUrl(
-									windows
-										? `${INSTALL_GUIDE}&server-method=windows`
-										: method === 'binary'
-											? `${INSTALL_GUIDE}&server-method=binary`
-											: INSTALL_GUIDE
-								)}
-								target="_blank"
-								rel="external noopener noreferrer"
-								class="text-link hover:underline"
-								>{settings_billing_license_installLinkText()}<ExternalLink
-									class="ml-0.5 inline h-3 w-3"
-								/></a
-							>{installDocsParts[1] ?? ''}
-							{sizingDocsParts[0]}<a
-								href={docsUrl(`${INSTALL_GUIDE}#sizing`)}
-								target="_blank"
-								rel="external noopener noreferrer"
-								class="text-link hover:underline"
-								>{settings_serverSetup_sizingLinkText()}<ExternalLink
-									class="ml-0.5 inline h-3 w-3"
-								/></a
-							>{sizingDocsParts[1] ?? ''}
-						</p>
-					{/if}
-					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
-						<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
-					{/if}
-					{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
-						<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
-					{/if}
-					{#if command.prepare}
-						<p class="text-sm font-medium text-primary">
-							{settings_serverSetup_airGappedPrepareLabel()}
-						</p>
-						<CodeContainer
-							language={windows ? 'powershell' : 'bash'}
-							expandable={false}
-							maxHeight=""
-							showLineNumbers={false}
-							code={command.prepare}
-							onCopy={onPrepareCopied}
-						/>
-						<p class="text-sm font-medium text-primary">
-							{settings_serverSetup_airGappedInstallLabel()}
-						</p>
-					{/if}
-					<CodeContainer
-						language={windows ? 'powershell' : 'bash'}
-						expandable={false}
-						maxHeight=""
-						showLineNumbers={false}
-						code={command.install}
-						onCopy={onCopied}
-						preventSelect={true}
-					/>
-					{#if emailAskedUnverified}
-						<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
-					{/if}
-				{:else}
-					{#if pickHint}
-						<p class="text-sm text-secondary">{pickHint}</p>
-					{/if}
-					<!-- The key is issued here, by the footer's button, so why it failed shows beside it. -->
-					{#if !keyMatches && generateError}
-						<InlineDanger title={generateError} />
-					{/if}
-				{/if}
 			{/if}
 		</form>
 	</div>

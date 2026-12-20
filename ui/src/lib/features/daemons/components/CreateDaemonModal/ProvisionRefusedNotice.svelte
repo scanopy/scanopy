@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Shown in place of the Configure step whenever the wizard is refused. Each way forward is its
-	// own option. A daemon that never connected adds two: fix it, or delete it and set up a new one
+	// own option. A daemon that never connected or stopped checking in adds two: fix it, or delete it and set up a new one
 	// here. Meeting every requirement for another daemon is always offered.
 	import type { components } from '#lib/api/schema';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -15,6 +15,8 @@
 	import { useDaemonsQuery, useDeleteDaemonMutation } from '../../queries';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import { daemonHealths, entities } from '#lib/shared/stores/metadata.ts';
+	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { onMount } from 'svelte';
 	import {
 		daemons_unconnectedStepPlan,
 		common_confirmDeleteName,
@@ -34,24 +36,31 @@
 	} from '#lib/paraglide/messages.js';
 
 	type ProvisionEligibility = components['schemas']['ProvisionEligibility'];
-	type UnconnectedDaemon = components['schemas']['UnconnectedDaemon'];
+	type InactiveDaemon = components['schemas']['InactiveDaemon'];
 
 	let { eligibility, onClose }: { eligibility: ProvisionEligibility; onClose: () => void } =
 		$props();
 
-	let daemons = $derived(eligibility.unconnected_daemons);
+	let daemons = $derived(eligibility.inactive_daemons);
 	// A single step reads as a plain line, not "1." on its own.
 	let stepCount = $derived(
 		Number(eligibility.email_verification_required) + Number(eligibility.plan_required)
 	);
+
+	// Why the wizard refused, once per time it opens refused, with no names or ids.
+	onMount(() => {
+		trackEvent('daemon_provision_refused', {
+			email_unverified: eligibility.email_verification_required,
+			plan_limit: eligibility.plan_required,
+			unconnected_daemons: eligibility.inactive_daemons.length
+		});
+	});
 
 	const deleteDaemonMutation = useDeleteDaemonMutation();
 	const verification = useEmailVerificationPending();
 	const resendMutation = useResendVerificationMutation();
 
 	// Drawn as the Daemons table draws the daemon and its status.
-	const awaitingTag = daemonHealths.getTag('awaiting_connection');
-	const awaitingIcon = daemonHealths.getIconComponent('awaiting_connection');
 	const daemonColor = entities.getColorHelper('Daemon').color;
 
 	// The troubleshooting modal opens over the wizard, for the daemon whose button was pressed.
@@ -61,7 +70,7 @@
 		troubleshootId ? (daemonsQuery.data ?? []).find((d) => d.id === troubleshootId) : undefined
 	);
 
-	function handleDelete(daemon: UnconnectedDaemon) {
+	function handleDelete(daemon: InactiveDaemon) {
 		if (confirm(common_confirmDeleteName({ name: daemon.name }))) {
 			// The delete re-reads eligibility, so this notice goes away once nothing refuses.
 			deleteDaemonMutation.mutate(daemon.id);
@@ -95,10 +104,8 @@
 							color={daemonColor}
 						/>
 						<Tag
-							label={awaitingTag.label}
-							color={awaitingTag.color}
-							title={awaitingTag.title}
-							icon={awaitingIcon}
+							{...daemonHealths.getTag(daemon.health)}
+							icon={daemonHealths.getIconComponent(daemon.health)}
 						/>
 						<span class="text-tertiary">
 							{daemons_unconnectedCreated({ date: formatDate(daemon.created_at) })}

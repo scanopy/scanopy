@@ -3,6 +3,7 @@ pub mod handlers;
 pub mod install_artifacts;
 pub mod instances;
 pub mod key;
+pub mod licensed_server;
 pub mod middleware;
 pub mod mint;
 pub mod online;

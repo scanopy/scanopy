@@ -60,7 +60,7 @@ describe('The link beside the fix', () => {
 
 	it('is absent where the fix opens the help or the docs itself', () => {
 		expect(issueRowView(failed('SessionSilent'), ctx).guide).toBeUndefined();
-		expect(issueRowView(ofType('LicenseServerSilent'), ctx).guide).toBeUndefined();
+		expect(issueRowView(ofType('LicenseInstanceLimit'), ctx).guide).toBeUndefined();
 		expect(issueRowView(ofType('PublicUrlNotSet'), ctx).guide).toBeUndefined();
 	});
 });

@@ -6,7 +6,9 @@ use crate::server::{
     bindings::r#impl::base::Binding,
     dependencies::r#impl::base::Dependency,
     hosts::r#impl::{base::Host, device_type::DeviceType},
-    interface_neighbors::r#impl::base::{InterfaceNeighborCandidate, InterfaceNeighborRow},
+    interface_neighbors::r#impl::base::{
+        InterfaceNeighborCandidate, InterfaceNeighborRow, Neighbor, neighbors_by_interface,
+    },
     interfaces::r#impl::base::Interface,
     ip_addresses::r#impl::base::IPAddress,
     ports::r#impl::base::Port,
@@ -14,7 +16,11 @@ use crate::server::{
     shared::entities::EntityDiscriminants,
     subnets::r#impl::base::Subnet,
     tags::r#impl::base::Tag,
-    topology::types::{edges::Edge, nodes::Node, views::TopologyView},
+    topology::types::{
+        edges::{Edge, EdgeType},
+        nodes::Node,
+        views::TopologyView,
+    },
     vlans::r#impl::base::Vlan,
 };
 use serde::{Deserialize, Serialize};
@@ -56,6 +62,19 @@ pub struct TopologyHost {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(read_only)]
     pub filter_values: BTreeMap<MetadataFilterType, String>,
+    /// The Network Tier tag naming this host's row in the tiered L2 map, from this topology's own
+    /// `host_tiers`. `None` for a host with no links, or a row no tag names. See [`HostTier::tag_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(read_only)]
+    pub network_tier_tag_id: Option<Uuid>,
+    /// The host this one hangs under in the tiered L2 map.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(read_only)]
+    pub upstream_host_id: Option<Uuid>,
+    /// The spanning tree's root bridge, for a host spanning tree placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(read_only)]
+    pub root_bridge_host_id: Option<Uuid>,
 }
 
 /// A [`Service`] as the topology bundle ships it: the domain row plus its metadata filter values.
@@ -88,6 +107,14 @@ pub struct TopologyInterface {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(read_only)]
     pub filter_values: BTreeMap<MetadataFilterType, String>,
+    /// The far ports of this interface's resolved neighbors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(read_only)]
+    pub neighbor_interface_ids: Vec<Uuid>,
+    /// The devices at the far end: a far port's device, or a device whose port isn't known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(read_only)]
+    pub neighbor_host_ids: Vec<Uuid>,
 }
 
 impl From<Service> for TopologyService {
@@ -104,11 +131,20 @@ impl From<Interface> for TopologyInterface {
         Self {
             interface,
             filter_values: BTreeMap::new(),
+            neighbor_interface_ids: Vec::new(),
+            neighbor_host_ids: Vec::new(),
         }
     }
 }
 
 impl TopologyHost {
+    /// Set the host's row in the tiered map, its upstream host and its root bridge from `tier`.
+    pub fn place_in_tier(&mut self, tier: Option<&HostTier>) {
+        self.network_tier_tag_id = tier.and_then(|t| t.tag_id);
+        self.upstream_host_id = tier.and_then(|t| t.parent_host_id);
+        self.root_bridge_host_id = tier.and_then(HostTier::root_bridge_host_id);
+    }
+
     /// Title every host in the bundle against the bundle's own addresses.
     ///
     /// Groups the addresses by host first. [`TopologyContext::get_ip_addresses_for_host`] answers
@@ -153,6 +189,9 @@ impl TopologyHost {
                     display_name,
                     device_type,
                     filter_values: BTreeMap::new(),
+                    network_tier_tag_id: None,
+                    upstream_host_id: None,
+                    root_bridge_host_id: None,
                 }
             })
             .collect()
@@ -311,6 +350,73 @@ pub struct TopologyData {
 }
 
 impl TopologyData {
+    /// Stamp every host `host_tiers` placed with its row, upstream host and root bridge, so the
+    /// registry's host fields read them off the host. Run after `host_tiers` is filled.
+    pub fn stamp_host_tiers(&mut self) {
+        for host in &mut self.hosts {
+            host.place_in_tier(self.host_tiers.get(&host.host.id));
+        }
+    }
+
+    /// Stamp every interface with its resolved neighbors, read from this bundle's `neighbours`.
+    pub fn stamp_interface_neighbors(&mut self) {
+        let host_of: HashMap<Uuid, Uuid> = self
+            .interfaces
+            .iter()
+            .map(|i| (i.interface.id, i.interface.base.host_id))
+            .collect();
+        let mut by_interface =
+            neighbors_by_interface(&self.neighbours, |id| host_of.get(&id).copied());
+        for interface in &mut self.interfaces {
+            let (ports, devices) = by_interface
+                .remove(&interface.interface.id)
+                .unwrap_or_default();
+            interface.neighbor_interface_ids = ports;
+            interface.neighbor_host_ids = devices;
+        }
+    }
+
+    /// Fill each physical link with its ends' speeds and when its neighbor record was last seen.
+    /// Run after `edges` is built.
+    pub fn stamp_link_facts(&mut self) {
+        let speed: HashMap<Uuid, i64> = self
+            .interfaces
+            .iter()
+            .filter_map(|i| i.interface.base.speed_bps.map(|s| (i.interface.id, s)))
+            .collect();
+        // The link is recorded on one side, so either end's row can be it: key on the unordered
+        // pair, keeping the earliest time.
+        let pair = |a: Uuid, b: Uuid| if a < b { (a, b) } else { (b, a) };
+        let mut seen: HashMap<(Uuid, Uuid), chrono::DateTime<chrono::Utc>> = HashMap::new();
+        for row in &self.neighbours {
+            if let (Neighbor::Interface(far), Some(at)) = (row.neighbor, row.neighbor_seen_at) {
+                seen.entry(pair(row.interface_id, far))
+                    .and_modify(|t| *t = (*t).min(at))
+                    .or_insert(at);
+            }
+        }
+        for edges in self.edges.values_mut() {
+            for edge in edges {
+                let EdgeType::PhysicalLink {
+                    source_entity_id,
+                    target_entity_id,
+                    speed_bps,
+                    neighbor_seen_at,
+                    ..
+                } = &mut edge.edge_type
+                else {
+                    continue;
+                };
+                let (source, target) = (*source_entity_id, *target_entity_id);
+                *speed_bps = [source, target]
+                    .iter()
+                    .filter_map(|id| speed.get(id).copied())
+                    .collect();
+                *neighbor_seen_at = seen.get(&pair(source, target)).copied();
+            }
+        }
+    }
+
     /// Stamp every host, service and interface with its metadata filter values, so the frontend
     /// reads them off the entity instead of re-deriving them.
     ///
@@ -386,6 +492,68 @@ mod tests {
             neighbours,
             ..Default::default()
         }
+    }
+
+    /// A cable's facts come from both ends: each port's speed, source first, and the neighbor
+    /// record, which discovery stores on whichever end reported it.
+    #[test]
+    fn link_facts_read_both_ends() {
+        use crate::server::topology::types::edges::{
+            DiscoveryProtocol, Edge, EdgeHandle, EdgeViewConfig,
+        };
+        let port = |speed: Option<i64>| {
+            Interface::new(InterfaceBase {
+                speed_bps: speed,
+                ..Default::default()
+            })
+        };
+        let (source, target) = (port(Some(1_000_000_000)), port(Some(100_000_000)));
+        let seen = crate::server::shared::clock::now();
+        let link = Edge {
+            id: Uuid::new_v4(),
+            source: Uuid::new_v4(),
+            target: Uuid::new_v4(),
+            edge_type: EdgeType::PhysicalLink {
+                source_entity_id: source.id,
+                target_entity_id: target.id,
+                protocol: DiscoveryProtocol::LLDP,
+                speed_bps: Vec::new(),
+                neighbor_seen_at: None,
+            },
+            label: None,
+            endpoint_labels: None,
+            source_handle: EdgeHandle::Bottom,
+            target_handle: EdgeHandle::Top,
+            is_multi_hop: false,
+            view_config: EdgeViewConfig::default(),
+            relation_key: None,
+        };
+        let mut data = TopologyData {
+            // Recorded on the target's side only.
+            neighbours: vec![InterfaceNeighborRow {
+                id: Uuid::new_v4(),
+                interface_id: target.id,
+                neighbor: Neighbor::Interface(source.id),
+                neighbor_seen_at: Some(seen),
+                source: crate::server::shared::attribution::AttributeSource::Unspecified,
+            }],
+            interfaces: vec![source.into(), target.into()],
+            edges: HashMap::from([(TopologyView::L2Physical, vec![link])]),
+            ..Default::default()
+        };
+
+        data.stamp_link_facts();
+
+        let EdgeType::PhysicalLink {
+            speed_bps,
+            neighbor_seen_at,
+            ..
+        } = &data.edges[&TopologyView::L2Physical][0].edge_type
+        else {
+            unreachable!()
+        };
+        assert_eq!(speed_bps, &vec![1_000_000_000, 100_000_000]);
+        assert_eq!(neighbor_seen_at, &Some(seen));
     }
 
     /// The stamped field is what the frontend filters and colours on, and the server-side filter

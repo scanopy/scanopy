@@ -84,7 +84,8 @@ impl Storable for Organization {
                     license_key_issued_at,
                     license_key_type,
                     license_server_version,
-                    // Computed on read from the two fields above, so it has no
+                    license_unpaid_from,
+                    // Computed on read from the license fields above, so it has no
                     // column and nothing to write. Named rather than swallowed
                     // by a `..` rest pattern: this destructuring is what forces
                     // a decision about every new field, and a rest pattern
@@ -127,6 +128,7 @@ impl Storable for Organization {
                 "license_key_issued_at",
                 "license_key_type",
                 "license_server_version",
+                "license_unpaid_from",
             ],
             vec![
                 SqlValue::Uuid(id),
@@ -168,6 +170,7 @@ impl Storable for Organization {
                 SqlValue::OptionTimestamp(license_key_issued_at),
                 SqlValue::OptionalString(license_key_type.map(|t| t.to_string())),
                 SqlValue::OptionalString(license_server_version.map(|v| v.to_string())),
+                SqlValue::OptionTimestamp(license_unpaid_from),
             ],
         ))
     }
@@ -261,7 +264,8 @@ impl Storable for Organization {
                     .ok()
                     .flatten()
                     .and_then(|s| Version::parse(&s).ok()),
-                // Derived from the two fields above, never read from a column:
+                license_unpaid_from: row.try_get("license_unpaid_from").unwrap_or(None),
+                // Derived from the license fields above, never read from a column:
                 // `to_params` does not write it. Filled in below, because the
                 // rule lives on `Organization` rather than being copied here.
                 air_gapped_key_current_until: None,

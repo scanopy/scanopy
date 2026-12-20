@@ -1,10 +1,15 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import SupportOptions from '#lib/features/support/SupportOptions.svelte';
+	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import {
 		daemons_troubleshoot_followSteps,
 		daemons_troubleshoot_stillStuck,
-		daemons_troubleshoot_stillStuckDesc
+		daemons_troubleshoot_stillStuckDesc,
+		installCheck_diagnoseDesc,
+		installCheck_terminalDesc,
+		installCheck_terminalLabel
 	} from '#lib/paraglide/messages.js';
 
 	/**
@@ -15,18 +20,43 @@
 	let {
 		children,
 		guide,
-		onReportBug
+		onReportBug,
+		install
 	}: {
 		children: Snippet;
 		/** The docs the support options link first, when not the daemon setup guide. */
 		guide?: { url: string; description: string };
 		/** Opens the bug report that copies the log, from the Report a Bug option. */
 		onReportBug?: () => void;
+		/**
+		 * The thing troubleshot was installed from a terminal and hasn't connected yet, so the first
+		 * row points at what that terminal printed. `diagnose` is the command that saves the host's
+		 * logs, where the host has the CLI.
+		 */
+		install?: { diagnose: string | null };
 	} = $props();
+
+	let terminalChecked = $state(false);
 </script>
 
 <div class="card-static card divide-y divide-gray-200 dark:divide-gray-700">
 	<p class="pb-3 text-sm text-secondary">{daemons_troubleshoot_followSteps()}</p>
+
+	{#if install}
+		<ChecklistItem
+			label={installCheck_terminalLabel()}
+			checked={terminalChecked}
+			onToggle={() => (terminalChecked = !terminalChecked)}
+		>
+			{#snippet detail()}
+				<p class="text-sm text-tertiary">{installCheck_terminalDesc()}</p>
+				{#if install.diagnose}
+					<p class="mt-2 text-sm text-tertiary">{installCheck_diagnoseDesc()}</p>
+					<CopyableValue value={install.diagnose} />
+				{/if}
+			{/snippet}
+		</ChecklistItem>
+	{/if}
 
 	{@render children()}
 

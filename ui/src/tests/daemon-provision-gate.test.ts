@@ -13,8 +13,9 @@ const { queryKeys } = await import('#lib/api/query-client.ts');
 
 type ProvisionEligibility = components['schemas']['ProvisionEligibility'];
 
-const unconnected = {
+const inactive = {
 	id: 'd1',
+	health: 'not_checking_in' as const,
 	name: 'scanopy-daemon-home',
 	site_id: 's1',
 	created_at: '2026-11-01T00:00:00Z'
@@ -24,16 +25,16 @@ function eligibility(overrides: Partial<ProvisionEligibility>): ProvisionEligibi
 	return {
 		plan_required: false,
 		email_verification_required: false,
-		unconnected_daemons: [],
+		inactive_daemons: [],
 		...overrides
 	};
 }
 
 describe('afterDaemonDeleted', () => {
-	it("re-reads the wizard's eligibility, so deleting the unconnected daemon lifts the refusal", async () => {
+	it("re-reads the wizard's eligibility, so deleting the inactive daemon lifts the refusal", async () => {
 		const queryClient = new QueryClient();
 		const responses = [
-			eligibility({ plan_required: true, unconnected_daemons: [unconnected] }),
+			eligibility({ plan_required: true, inactive_daemons: [inactive] }),
 			eligibility({})
 		];
 		const queryFn = vi.fn(async () => responses.shift()!);
@@ -45,7 +46,7 @@ describe('afterDaemonDeleted', () => {
 		await vi.waitFor(() => expect(observer.getCurrentResult().data).toBeDefined());
 		expect(observer.getCurrentResult().data?.plan_required).toBe(true);
 
-		await afterDaemonDeleted(queryClient, unconnected.id);
+		await afterDaemonDeleted(queryClient, inactive.id);
 
 		expect(queryFn).toHaveBeenCalledTimes(2);
 		const after = observer.getCurrentResult().data;

@@ -8,16 +8,22 @@ use uuid::Uuid;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
 use crate::server::config::AppState;
 use crate::server::hosts::r#impl::base::Host;
-use crate::server::interface_neighbors::r#impl::base::InterfaceNeighbours;
+use crate::server::interface_neighbors::r#impl::base::{
+    InterfaceNeighbours, neighbors_by_interface,
+};
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
+use crate::server::topology::types::api::TopologyInterface;
+use std::collections::HashMap;
 
+#[async_trait::async_trait]
 impl CrudHandlers for Interface {
     type Service = InterfaceService;
     type FilterQuery = HostChildQuery;
@@ -25,6 +31,48 @@ impl CrudHandlers for Interface {
 
     fn get_service(state: &AppState) -> &Self::Service {
         &state.services.interface_service
+    }
+
+    /// Each interface with its resolved neighbors: the far ports and the devices at the far end.
+    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
+        let item_ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
+        let rows: Vec<_> = state
+            .services
+            .interface_neighbor_service
+            .resolved_for_interfaces(&item_ids)
+            .await?
+            .into_values()
+            .flatten()
+            .collect();
+        // The far ports' devices, for ports that aren't among `items`.
+        let mut host_of: HashMap<Uuid, Uuid> =
+            items.iter().map(|i| (i.id, i.base.host_id)).collect();
+        let far: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|r| r.neighbor.interface_id())
+            .filter(|id| !host_of.contains_key(id))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        host_of.extend(
+            state
+                .services
+                .interface_service
+                .get_all(StorableFilter::<Interface>::new_from_entity_ids(&far).live())
+                .await?
+                .into_iter()
+                .map(|i| (i.id, i.base.host_id)),
+        );
+        let mut neighbors = neighbors_by_interface(&rows, |id| host_of.get(&id).copied());
+        items
+            .iter()
+            .map(|interface| {
+                let mut row = TopologyInterface::from(interface.clone());
+                (row.neighbor_interface_ids, row.neighbor_host_ids) =
+                    neighbors.remove(&interface.id).unwrap_or_default();
+                Ok(serde_json::to_value(row)?)
+            })
+            .collect()
     }
 }
 
@@ -167,10 +215,14 @@ async fn get_interface_neighbours(
     let mut response = InterfaceNeighbours {
         neighbours,
         candidates,
-        manual_neighbour_warnings: Vec::new(),
-        neighbour_protocols: Vec::new(),
+        ..Default::default()
     };
     response.compute_neighbour_protocols();
+    state
+        .services
+        .host_service
+        .compute_far_end_neighbours(&interface, &mut response)
+        .await?;
     if response
         .neighbours
         .iter()

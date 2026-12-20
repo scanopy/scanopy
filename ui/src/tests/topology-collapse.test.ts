@@ -12,7 +12,8 @@ import {
 	computeCollapsedEdges,
 	stepCollapse,
 	expandedInlineGroups,
-	inlineGroupKey
+	inlineGroupKey,
+	expandAncestors
 } from '#lib/features/topology/collapse.ts';
 import { LayoutGraph } from '#lib/features/topology/layout/layout-graph.ts';
 import type { components } from '#lib/api/schema';
@@ -413,5 +414,26 @@ describe('computeCollapsedEdges — edges the view disables', () => {
 			[]
 		);
 		expect(result).toEqual([]);
+	});
+});
+
+describe('expandAncestors', () => {
+	// subnet ⊃ group ⊃ host; other is a collapsed container unrelated to host.
+	const parentMap = new Map([
+		['group', 'subnet'],
+		['host', 'group']
+	]);
+
+	it('opens every collapsed container a node sits in, at any depth, and no other', () => {
+		collapsedContainers.set(new Set(['subnet', 'group', 'other']));
+		expect(expandAncestors(['host'], parentMap)).toBe(true);
+		expect([...get(collapsedContainers)]).toEqual(['other']);
+	});
+
+	it('changes nothing for a node no collapsed container holds', () => {
+		const collapsed = new Set(['other']);
+		collapsedContainers.set(collapsed);
+		expect(expandAncestors(['host'], parentMap)).toBe(false);
+		expect(get(collapsedContainers)).toBe(collapsed);
 	});
 });

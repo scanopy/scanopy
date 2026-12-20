@@ -56,3 +56,6 @@ daemon-bundle/
 
 # SNMP sim credential SQL, cached by make snmp-seed-credentials
 tools/snmp/.cache/
+
+# Build records of `make generate-fixtures` / `generate-types` (ui/scripts/build-cache.js)
+/.generate-cache/

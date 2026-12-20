@@ -31,9 +31,9 @@ use crate::server::credentials::service::CredentialService;
 use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::daemon_api_keys::service::DaemonApiKeyService;
 use crate::server::daemons::r#impl::api::{
-    DaemonDiscoveryRequest, DaemonRegistrationRequest, DaemonRegistrationResponse,
-    DiscoveryUpdatePayload, FirstContactRequest, LegacyCapabilities, ProvisionDaemonRequest,
-    ProvisionEligibility, ServerCapabilities, UnconnectedDaemon,
+    DaemonDiscoveryRequest, DaemonHealth, DaemonRegistrationRequest, DaemonRegistrationResponse,
+    DiscoveryUpdatePayload, FirstContactRequest, InactiveDaemon, LegacyCapabilities,
+    ProvisionDaemonRequest, ProvisionEligibility, ServerCapabilities,
 };
 use crate::server::daemons::r#impl::base::{
     Daemon, DaemonBase, DaemonMode, DaemonOs, ReportedOsOutcome,
@@ -79,6 +79,10 @@ pub(crate) const WEEKLY_SUNDAY_MIDNIGHT_CRON: &str = "0 0 0 * * 0";
 
 /// Default polling interval in seconds
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 30;
+/// How often a ServerPoll daemon is polled while its setup waits on its install.
+const INSTALL_WATCH_POLL_SECS: u64 = 5;
+/// How long a setup's request to watch an install keeps the short interval.
+const INSTALL_WATCH_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 /// Number of consecutive failures before marking daemon as unreachable
 const UNREACHABLE_THRESHOLD: usize = 5;
@@ -153,6 +157,8 @@ pub struct DaemonService {
 
     // Deployment mode — gates the cloud-only SSRF guard on outbound daemon URLs.
     deployment_type: crate::server::config::DeploymentType,
+    // Which daemon addresses the poller may call.
+    daemon_urls: crate::server::daemons::ssrf::DaemonUrlPolicy,
 
     // Whether the server can send email; lifts the unverified-org daemon limit when it can't.
     has_email_service: bool,
@@ -160,6 +166,10 @@ pub struct DaemonService {
     /// Per daemon, the interface fingerprint its interfaced subnets were last classified from.
     /// See `interface_refresh`.
     classified_interfaces: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
+    /// Never-connected ServerPoll daemons a setup is waiting on, polled every
+    /// [`INSTALL_WATCH_POLL_SECS`] until the time each maps to. Held in memory: a restart drops it,
+    /// and the setup asks again.
+    install_watch: tokio::sync::RwLock<std::collections::HashMap<Uuid, tokio::time::Instant>>,
     // Check-ins that changed a daemon's version or health, for the live-update stream.
     live_update_tx:
         tokio::sync::broadcast::Sender<crate::server::live_updates::types::LiveDaemonUpdate>,
@@ -237,6 +247,7 @@ impl CrudService<Daemon> for DaemonService {
 }
 
 mod http;
+mod install_report;
 mod interface_refresh;
 pub(crate) use http::DaemonHttpError;
 mod lifecycle;

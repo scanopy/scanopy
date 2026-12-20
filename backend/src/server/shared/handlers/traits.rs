@@ -121,6 +121,20 @@ where
         Ok(base_list_filter::<Self>(scope, query))
     }
 
+    /// Each row as CSV export reads it: the stored entity, with the values of any computed registry
+    /// field this entity fills itself (a host's tier, an interface's neighbors). Defaults to the
+    /// stored entity alone.
+    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>>
+    where
+        Self: Sync,
+    {
+        let _ = state;
+        Ok(items
+            .iter()
+            .map(serde_json::to_value)
+            .collect::<Result<_, _>>()?)
+    }
+
     /// Get entity name for error messages (e.g., "Group", "Site")
     fn entity_name() -> &'static str {
         Self::table_name()

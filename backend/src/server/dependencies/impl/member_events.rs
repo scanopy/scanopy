@@ -26,7 +26,17 @@ use crate::server::shared::events::traits::{
 use crate::server::shared::events::types::EventLogLevel;
 
 /// What happened to what a dependency member names.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, EnumDiscriminants)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    EnumDiscriminants,
+)]
 #[strum_discriminants(derive(Hash, AsRefStr, Serialize, Deserialize))]
 pub enum DependencyMemberChange {
     /// The member's binding changed hands: another service answers on its port now.
@@ -45,7 +55,16 @@ pub enum DependencyMemberChange {
 }
 
 /// The dependency and the member that changed.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 pub struct DependencyMemberChangeScope {
     pub site_id: Uuid,
     pub dependency_id: Uuid,
@@ -80,7 +99,7 @@ impl Operation for DependencyMemberChange {
         &'a self,
         scope: &'a DependencyMemberChangeScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         DependencyMemberChangeMetadata {
             scope,
             change: self,
@@ -95,7 +114,7 @@ impl EventScope for DependencyMemberChangeScope {
 }
 
 /// What leaves the server about a member change: ids only.
-#[derive(Serialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Serialize)]
 struct DependencyMemberChangeMetadata<'a> {
     #[serde(flatten)]
     scope: &'a DependencyMemberChangeScope,

@@ -5,10 +5,20 @@ use email_address::EmailAddress;
 use super::*;
 
 /// What the hourly sweep saw happen to an org's Issue.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, strum::Display, EnumDiscriminants)]
+#[derive(
+    strum::IntoStaticStr,
+    Serialize,
+    Deserialize,
+    Clone,
+    Debug,
+    PartialEq,
+    strum::Display,
+    EnumDiscriminants,
+)]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Hash,
     EnumIter,
     strum::Display,
@@ -101,7 +111,7 @@ impl IssueOperation {
 }
 
 /// An Opened, Resolved or Stuck event with its key's fields at the top level.
-#[derive(Serialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Serialize)]
 pub struct IssueOperationMetadata<'a> {
     #[serde(rename = "type")]
     operation: IssueOperationDiscriminants,

@@ -5,7 +5,7 @@ use crate::server::{
     hosts::{
         handlers::{HostFilterQuery, HostOrderField},
         r#impl::{api::HostResponse, base::Host},
-        service::HostService,
+        service::{HostService, TierMatches},
     },
     shared::{
         handlers::{
@@ -42,7 +42,23 @@ impl CrudHandlers for Host {
         query: &HostFilterQuery,
         scope: &ListScope,
     ) -> ApiResult<StorableFilter<Host>> {
-        let filter = query.narrow(&scope.site_ids, scope.organization_id)?;
+        // An as-of read shows no tiers (`place_in_tiers`), so none match.
+        let tiers = match query.at {
+            Some(_) => TierMatches::default(),
+            None => {
+                state
+                    .services
+                    .host_service
+                    .tier_matches(
+                        &scope.organization_id,
+                        &scope.site_ids,
+                        query.search.as_deref().unwrap_or_default(),
+                        query.network_tier_tag_ids.as_deref().unwrap_or_default(),
+                    )
+                    .await?
+            }
+        };
+        let filter = query.narrow(&scope.site_ids, scope.organization_id, &tiers)?;
 
         // Staleness is per-site, so resolve each accessible site's cutoff and
         // let the filter compare every row against its own.
@@ -57,6 +73,38 @@ impl CrudHandlers for Host {
             }
             None => filter,
         })
+    }
+
+    /// Each host with its site's tier row, upstream host and root bridge, as the list shows them.
+    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
+        let tiers = state
+            .services
+            .host_service
+            .site_tiers(items.iter().map(|h| h.base.site_id))
+            .await?;
+        // Only the tier keys: a `TopologyHost` wrapper would add a device type and title worked
+        // out without the host's services and addresses.
+        items
+            .iter()
+            .map(|host| {
+                let mut root = serde_json::to_value(host)?;
+                if let (Some(tier), Some(object)) = (tiers.get(&host.id), root.as_object_mut()) {
+                    object.insert(
+                        "network_tier_tag_id".into(),
+                        serde_json::to_value(tier.tag_id)?,
+                    );
+                    object.insert(
+                        "upstream_host_id".into(),
+                        serde_json::to_value(tier.parent_host_id)?,
+                    );
+                    object.insert(
+                        "root_bridge_host_id".into(),
+                        serde_json::to_value(tier.root_bridge_host_id())?,
+                    );
+                }
+                Ok(root)
+            })
+            .collect()
     }
 }
 

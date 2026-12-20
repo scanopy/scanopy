@@ -469,9 +469,11 @@
 	vertically, one level down.
 -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- ph-sensitive: rows carry names, addresses and device facts. PostHog autocapture skips the
+	text and replays mask it. -->
 <div
 	bind:this={wrapperEl}
-	class="entity-table relative isolate overflow-x-auto"
+	class="entity-table ph-sensitive relative isolate overflow-x-auto"
 	style:max-height={maxHeight === null ? undefined : `${maxHeight}px`}
 	style:padding-bottom={bottomInset > 0 ? `${bottomInset}px` : undefined}
 	style:--pin-select-width="{selectable ? selectWidth : 0}px"

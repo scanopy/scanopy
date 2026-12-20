@@ -27,7 +27,8 @@
 		matchesHoveredMetadata,
 		inlineHostsMatching,
 		hoveredTagColor,
-		TYPE_HOVER_COLOR
+		TYPE_HOVER_COLOR,
+		FOCUS_RING_STYLE
 	} from '../../interactions';
 	import { toggleInlineGroup } from '../../collapse';
 	import * as sharedStores from '../../reactive-stores.svelte';
@@ -167,10 +168,11 @@
 	let stateFill = $derived(markedStateFill(marks));
 
 	let isNewNode = $derived(nodeRenderData ? highlightedNewNodes.has(id) : false);
+	let isFocused = $derived(sharedStores.focusedNodes.current.has(id));
 
+	// By the card's own node id, which every view sets: in L3 it is the address, in L2 the port.
 	let isNodeSelected = $derived(
-		selectedNode?.id === nodeRenderData?.ip_address_id ||
-			multiSelectedNodes.some((n) => n.id === nodeRenderData?.ip_address_id)
+		selectedNode?.id === id || multiSelectedNodes.some((n) => n.id === id)
 	);
 
 	// Fade signals "focus elsewhere" (search, selection) — not filter state.
@@ -408,8 +410,8 @@
 	<div
 		bind:this={rootElement}
 		data-lod-simplified={simplified || undefined}
-		class={`${cardClass}${isNewNode ? 'animate-pulse-highlight' : ''} ${serviceHoverShadowStyle ? 'animate-pulse-highlight-once' : ''} ${isEntityTypeHover ? 'entity-type-hover-active' : ''}`}
-		style={`width: ${effectiveWidth}px; height: ${simplified && pinnedHeight !== undefined ? `${pinnedHeight}px` : '100%'}; ${simplified || veiled ? `background: ${reducedFill};` : ''} display: flex; flex-direction: column; padding: 0; opacity: ${nodeOpacity}; transition: opacity 0.2s ease-in-out, box-shadow 0.15s ease-in-out; ${isNewNode ? `--pulse-color: ${discoveryColorHelper.rgb};` : ''} ${serviceHoverShadowStyle} ${tagHoverRingStyle}`}
+		class={`${cardClass} ${isNewNode ? 'animate-pulse-highlight' : isFocused ? 'animate-focus-flash' : ''} ${serviceHoverShadowStyle ? 'animate-pulse-highlight-once' : ''} ${isEntityTypeHover ? 'entity-type-hover-active' : ''}`}
+		style={`width: ${effectiveWidth}px; height: ${simplified && pinnedHeight !== undefined ? `${pinnedHeight}px` : '100%'}; ${simplified || veiled ? `background: ${reducedFill};` : ''} display: flex; flex-direction: column; padding: 0; opacity: ${nodeOpacity}; transition: opacity 0.2s ease-in-out, box-shadow 0.15s ease-in-out; ${isNewNode ? `--pulse-color: ${discoveryColorHelper.rgb};` : ''} ${serviceHoverShadowStyle} ${isFocused && !tagHoverRingStyle ? FOCUS_RING_STYLE : tagHoverRingStyle}`}
 	>
 		<!--
 			Below the zoom threshold the card is its own box and nothing else — see `shouldSimplify`.

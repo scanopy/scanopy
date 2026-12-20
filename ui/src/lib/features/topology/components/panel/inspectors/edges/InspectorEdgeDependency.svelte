@@ -159,13 +159,20 @@
 			: {}
 	);
 
-	// The edge's own endpoints among the members, marked in the list.
-	function memberRing(bindingId: string): string {
-		if (isRequestPath) {
-			return bindingId == sourceId || bindingId == targetId ? 'ring-1 ring-gray-500' : '';
-		}
-		if (bindingId == sourceId) return `ring-1 ${groupColor.ring}`;
-		return bindingId == targetId ? 'ring-1 ring-gray-500' : '';
+	// The edge's own endpoints among the members, marked by a bar on the row's left edge rather than
+	// a box, so the marked rows keep the list's striping. A request path marks both ends in gray (the
+	// arrow between them gives the direction); otherwise the source takes the dependency's color.
+	const ENDPOINT_GRAY = 'rgb(107, 114, 128)';
+	function memberMark(bindingId: string): string {
+		const color =
+			bindingId == sourceId && !isRequestPath
+				? groupColor.rgb
+				: bindingId == sourceId || bindingId == targetId
+					? ENDPOINT_GRAY
+					: null;
+		return color
+			? `box-shadow: inset 3px 0 0 ${color}; border-top-left-radius: 0; border-bottom-left-radius: 0;`
+			: '';
 	}
 </script>
 
@@ -202,7 +209,7 @@
 						{@const bindingHost = bindingService ? getHostForService(bindingService.host_id) : null}
 						{@const bindingData = getBindingFromTopology(bindingId)}
 						{#if bindingService && bindingHost && bindingData}
-							<div class="py-1.5 {memberRing(bindingId)}">
+							<div class="py-1.5" style={memberMark(bindingId)}>
 								<EntityDisplayWrapper
 									context={bindingRowContext(bindingService)}
 									item={bindingData}

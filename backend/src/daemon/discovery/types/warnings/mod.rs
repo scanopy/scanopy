@@ -1094,6 +1094,7 @@ pub struct UnresolvedPort {
 /// derives to satisfy `Operation`, and a generated enum cannot.
 /// [`DiscoveryWarning::code`] is an exhaustive match, so the two cannot drift.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

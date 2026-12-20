@@ -18,7 +18,7 @@ impl DaemonService {
         organization_service: Arc<OrganizationService>,
         user_service: Arc<UserService>,
         daemon_api_key_service: Arc<DaemonApiKeyService>,
-        deployment_type: crate::server::config::DeploymentType,
+        daemon_urls: crate::server::daemons::ssrf::DaemonUrlPolicy,
         trusted_ca: Option<&TrustedCaBundle>,
         has_email_service: bool,
     ) -> Self {
@@ -27,7 +27,11 @@ impl DaemonService {
             interfaced_subnet_storage,
             client: TrustedCaBundle::apply(
                 trusted_ca,
-                crate::server::shared::outbound::local_client().timeout(Duration::from_secs(10)),
+                crate::server::daemons::ssrf::daemon_client_builder(
+                    crate::server::shared::outbound::local_client()
+                        .timeout(Duration::from_secs(10)),
+                    daemon_urls,
+                ),
             )
             .build()
             .expect("Failed to create HTTP client"),
@@ -43,9 +47,11 @@ impl DaemonService {
             daemon_api_key_service,
             host_service: std::sync::OnceLock::new(),
             poll_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_POLLS)),
-            deployment_type,
+            deployment_type: daemon_urls.deployment_type,
+            daemon_urls,
             has_email_service,
             classified_interfaces: Default::default(),
+            install_watch: Default::default(),
             live_update_tx: tokio::sync::broadcast::channel(100).0,
         }
     }
@@ -279,36 +285,36 @@ impl DaemonService {
     }
 
     /// What the create wizard reads before its first step: every limit on a new daemon and,
-    /// while one applies, the daemons on `site_ids` that have never connected. Deleting one of
-    /// those is often the step the user needs, rather than an upgrade or a verification.
+    /// while one applies, the daemons on `site_ids` that never connected or stopped checking in.
+    /// Deleting one of those is often the step the user needs, rather than an upgrade or a verification.
     pub async fn provision_eligibility(
         &self,
         org_id: Uuid,
         site_ids: &[Uuid],
     ) -> Result<ProvisionEligibility, ApiError> {
         let limits = self.daemon_limits(org_id).await?;
-        let unconnected_daemons = if limits.refused() && !site_ids.is_empty() {
-            self.get_all(
-                StorableFilter::<Daemon>::new_from_site_ids(site_ids)
-                    .column_is_null("last_seen", true),
-            )
-            .await
-            .map_err(|e| ApiError::internal_error(&e.to_string()))?
-            .into_iter()
-            .map(|d| UnconnectedDaemon {
-                id: d.id,
-                name: d.base.name,
-                site_id: d.base.site_id,
-                created_at: d.created_at,
-            })
-            .collect()
+        let inactive_daemons = if limits.refused() && !site_ids.is_empty() {
+            self.get_all(StorableFilter::<Daemon>::new_from_site_ids(site_ids))
+                .await
+                .map_err(|e| ApiError::internal_error(&e.to_string()))?
+                .into_iter()
+                .filter_map(|d| {
+                    DaemonHealth::inactive(&d.base).map(|health| InactiveDaemon {
+                        id: d.id,
+                        health,
+                        name: d.base.name,
+                        site_id: d.base.site_id,
+                        created_at: d.created_at,
+                    })
+                })
+                .collect()
         } else {
             Vec::new()
         };
         Ok(ProvisionEligibility {
             email_verification_required: limits.email_verification_required,
             plan_required: limits.plan_required,
-            unconnected_daemons,
+            inactive_daemons,
         })
     }
 
@@ -411,13 +417,20 @@ impl DaemonService {
     }
 
     /// Marks an unreachable ServerPoll daemon reachable again, so the poll loop tries it on its
-    /// next pass. A no-op for a daemon that is already reachable. The caller has checked that the
-    /// daemon polls in ServerPoll mode.
+    /// next pass. A daemon that has never connected is being installed, so it is also polled on
+    /// the short install interval for a while, and its install report and first contact arrive
+    /// within seconds. The caller has checked that the daemon polls in ServerPoll mode.
     pub async fn retry_connection(
         &self,
         daemon: &mut Daemon,
         authentication: AuthenticatedEntity,
     ) -> Result<(), anyhow::Error> {
+        if daemon.base.last_seen.is_none() {
+            self.install_watch.write().await.insert(
+                daemon.id,
+                tokio::time::Instant::now() + INSTALL_WATCH_WINDOW,
+            );
+        }
         if !daemon.base.is_unreachable {
             return Ok(());
         }

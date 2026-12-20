@@ -19,7 +19,6 @@ type CancelSubscriptionRequest = components['schemas']['CancelSubscriptionReques
 type CancelSubscriptionResponse = components['schemas']['CancelSubscriptionResponse'];
 type LicenseKeyType = components['schemas']['LicenseKeyType'];
 type LicenseKeyResponse = components['schemas']['LicenseKeyResponse'];
-type LicenseInstancesResponse = components['schemas']['LicenseInstancesResponse'];
 
 /**
  * Query hook for fetching current billing plans
@@ -34,42 +33,23 @@ export function useBillingPlansQuery() {
 }
 
 /**
- * Mutation hook for checkout
+ * Mutation hook for choosing a plan. The server starts a trial, changes the plan in place or
+ * starts a paid subscription, and answers with a message; it refuses when a payment method is
+ * needed and none is on file.
  */
 export function useCheckoutMutation() {
 	return createMutation(() => ({
 		mutationFn: async (plan: BillingPlan) => {
-			return unwrapData(
-				await apiClient.POST('/api/billing/checkout', {
-					body: { plan, url: window.location.origin }
-				})
-			);
+			return unwrapData(await apiClient.POST('/api/billing/checkout', { body: { plan } }));
 		},
 		onSuccess: (data: string) => {
 			// A plan change on an invoice-billed org voids the old invoice
 			// server-side, so the cached open invoice now points at something
-			// that cannot be paid. The void is synchronous inside /checkout,
-			// so this races no webhook.
+			// that cannot be paid, and an open quote is reissued for the new
+			// plan. Both happen synchronously inside /checkout, so this races
+			// no webhook.
 			invalidateInvoiceBilling();
-			// Non-URL response means plan was changed directly (existing subscriber)
-			if (!data.startsWith('http')) {
-				pushSuccess(data);
-			}
-		}
-	}));
-}
-
-/**
- * Mutation hook for opening customer portal
- */
-export function useCustomerPortalMutation() {
-	return createMutation(() => ({
-		mutationFn: async () => {
-			return unwrapData(
-				await apiClient.POST('/api/billing/portal', {
-					body: window.location.origin
-				})
-			);
+			pushSuccess(data);
 		}
 	}));
 }
@@ -309,30 +289,6 @@ export function useEmailServerInstallCommandMutation() {
 	}));
 }
 
-/** Records that the user copied one of the server setup's commands. Telemetry only. */
-export function useServerInstallCommandCopiedMutation() {
-	return createMutation(() => ({
-		mutationFn: async (
-			request: components['schemas']['ServerInstallCommandCopiedRequest']
-		): Promise<void> => {
-			requireSuccess(
-				await apiClient.POST('/api/v1/licenses/install-command-copied', { body: request })
-			);
-		}
-	}));
-}
-
-/** Records whether the user says their air-gapped server is running. Telemetry only. */
-export function useServerSetupVerifiedMutation() {
-	return createMutation(() => ({
-		mutationFn: async (
-			request: components['schemas']['ServerSetupVerifiedRequest']
-		): Promise<void> => {
-			requireSuccess(await apiClient.POST('/api/v1/licenses/server-verified', { body: request }));
-		}
-	}));
-}
-
 /**
  * Mutation hook that sets which key type this org uses. A different type retires
  * the previous key and mints the new one; the same type returns the current key.
@@ -541,37 +497,4 @@ export async function downloadQuotePdf(quoteNumber: string | null): Promise<void
 	link.click();
 	document.body.removeChild(link);
 	URL.revokeObjectURL(url);
-}
-
-/**
- * Query hook for the server instances running this org's online license key.
- * Enabled only where the License tab shows a key, as with the key query.
- */
-export function useLicenseInstancesQuery(enabled: () => boolean = () => true) {
-	return createQuery(() => ({
-		queryKey: queryKeys.licenses.instances(),
-		enabled: enabled(),
-		queryFn: async (): Promise<LicenseInstancesResponse> => {
-			return unwrapData(await apiClient.GET('/api/v1/licenses/instances', {}));
-		}
-	}));
-}
-
-/**
- * Mutation hook that deletes a server instance from the key, freeing its slot.
- */
-export function useDeleteLicenseInstanceMutation() {
-	return createMutation(() => ({
-		mutationFn: async (id: string) => {
-			requireSuccess(
-				await apiClient.DELETE('/api/v1/licenses/instances/{id}', {
-					params: { path: { id } }
-				})
-			);
-			return true;
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.licenses.instances() });
-		}
-	}));
 }

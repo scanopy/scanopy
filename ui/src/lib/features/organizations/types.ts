@@ -75,11 +75,12 @@ export function isSelfHostedPlanLocked(
 }
 
 /**
- * The org holds a self-hosted license plan on Scanopy Cloud and its trial has not started. The
- * trial starts when it sets up its server: the first license key it is issued starts it.
+ * The org holds a self-hosted license plan on Scanopy Cloud and its trial has not started, and the
+ * server would start one (`trial_available`). The trial starts when it sets up its server: the
+ * first license key it is issued starts it.
  */
 export function isLicenseTrialPending(
-	organization: OrganizationEntity | null | undefined,
+	organization: Organization | null | undefined,
 	isCloudDeployment: boolean
 ): boolean {
 	return (
@@ -87,7 +88,7 @@ export function isLicenseTrialPending(
 		organization != null &&
 		hasLicensedPlan(organization) &&
 		organization.plan_status == null &&
-		organization.trial_end_date == null
+		organization.trial_available
 	);
 }
 
@@ -130,7 +131,8 @@ export const LOCKED_ORG_MODALS: readonly string[] = [
 	'settings',
 	'billing-plan',
 	'payment-method',
-	'server-setup'
+	'server-setup',
+	'server-upgrade'
 ];
 
 /**

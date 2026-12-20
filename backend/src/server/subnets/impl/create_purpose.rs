@@ -16,6 +16,7 @@ use crate::server::shared::{
 };
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

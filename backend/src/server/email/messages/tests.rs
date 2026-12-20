@@ -6,6 +6,15 @@ use crate::server::shared::events::types::TrialExtensionSource;
 use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
 use uuid::Uuid;
 
+use crate::server::license::install_artifacts::{
+    InstallPrerequisite, InstallPurpose, InstallRequirement,
+};
+
+const COMPOSE_REQUIREMENT: InstallRequirement = InstallRequirement {
+    prerequisite: InstallPrerequisite::DockerCompose,
+    purpose: InstallPurpose::ServerContainers,
+};
+
 /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
 /// in a digest goes without one. Run `make generate-fixtures` when this fails.
 #[test]
@@ -171,29 +180,45 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "install_command",
         &InstallCommand {
-            install_command: "curl … | sh",
-            target: install_command::InstallTarget::Daemon { os: "linux" },
+            steps: install_command::InstallSteps {
+                install: "curl … | sh".to_string(),
+                ..Default::default()
+            },
+            target: install_command::InstallTarget::Daemon,
         },
     );
     f(
         "server_install_command",
         &InstallCommand {
-            install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
+            steps: install_command::InstallSteps {
+                install_requires: &[COMPOSE_REQUIREMENT],
+                install: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>"
+                    .to_string(),
+                ..Default::default()
+            },
             target: install_command::InstallTarget::Server {
                 method: crate::server::license::install_artifacts::InstallMethod::Compose,
                 os: crate::server::license::install_artifacts::ServerOs::Linux,
-                prepare: None,
             },
         },
     );
+    let arch_check = crate::server::license::install_artifacts::HostCheck {
+        command: "uname -m".to_string(),
+        expected: "aarch64".to_string(),
+    };
     f(
         "server_install_command_air_gapped",
         &InstallCommand {
-            install_command: "docker load -i scanopy-images.tar",
+            steps: install_command::InstallSteps {
+                arch_check: Some(&arch_check),
+                download: Some("scanopy server download --license-key 'key'".to_string()),
+                remove_download: Some("rm -rf scanopy".to_string()),
+                install: "sudo ./scanopy server install".to_string(),
+                ..Default::default()
+            },
             target: install_command::InstallTarget::Server {
                 method: crate::server::license::install_artifacts::InstallMethod::Compose,
                 os: crate::server::license::install_artifacts::ServerOs::Linux,
-                prepare: Some("mkdir -p scanopy && cd scanopy"),
             },
         },
     );
@@ -533,6 +558,17 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             key_expires: "October 15, 2026",
             renews_at: "October 1, 2026",
             amount: "$6,000.00",
+            bills_by_invoice: false,
+        },
+    );
+    f(
+        "airgap_expiring_invoice",
+        &AirgapExpiring {
+            plan_name: "Self-Hosted Plus",
+            key_expires: "October 15, 2026",
+            renews_at: "October 1, 2026",
+            amount: "$6,000.00",
+            bills_by_invoice: true,
         },
     );
     f(
@@ -567,6 +603,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -579,6 +616,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -591,6 +629,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: false,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -894,6 +933,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
             can_extend,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         };
         for email in [&cloud as &dyn Email, &self_hosted] {
             assert_eq!(email.body_html().contains(&offer), can_extend);
@@ -914,6 +954,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
             can_extend: false,
             server_connected,
             air_gapped: false,
+            quote_pending: false,
         }
         .body_html();
         assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);
@@ -930,4 +971,28 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
         .body_html();
         assert_eq!(ended.contains("March 22, 2026"), server_connected);
     }
+}
+
+/// An org paying by invoice is told its renewal is an invoice, and how long the renewed key runs
+/// before it is paid. The card wording names no invoice.
+#[test]
+fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
+    let email = |bills_by_invoice| AirgapExpiring {
+        plan_name: "Self-Hosted Plus",
+        key_expires: "October 15, 2026",
+        renews_at: "October 1, 2026",
+        amount: "$6,000.00",
+        bills_by_invoice,
+    };
+    let invoice = email(true).body_html();
+    assert!(
+        invoice.contains("the invoice for $6,000.00 plus applicable taxes is sent that day"),
+        "{invoice}"
+    );
+    assert!(
+        invoice.contains("valid until 30 days after the invoice's due date"),
+        "{invoice}"
+    );
+    let card = email(false).body_html();
+    assert!(!card.contains("invoice"), "{card}");
 }

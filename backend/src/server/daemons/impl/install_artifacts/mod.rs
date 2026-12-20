@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
-use super::version::{installed_by_install_engine, own_version, persists_docker_config};
+use super::version::{
+    installed_by_install_engine, own_version, persists_docker_config,
+    upgrades_through_installer_cli,
+};
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
@@ -22,14 +25,23 @@ use crate::server::license::service::self_hosted_plan;
 
 mod bundle;
 pub use bundle::{
-    DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DaemonBundleContents, DaemonBundleFile,
-    DaemonBundleStatus, DaemonDownload, daemon_bundle_dir, daemon_bundle_download,
-    daemon_bundle_download_powershell, serve_bundle_file,
+    CopiedFolderDownload, DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DAEMON_BUNDLE_VERSION_FILE,
+    DaemonBundleContents, DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
+    daemon_image, serve_bundle_file,
 };
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
 /// script downloads from GitHub; [`DownloadSource::Scarf`] appends `--gateway`.
 const UNIX_INSTALL_SCRIPT: &str = "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/scanopy/scanopy/refs/heads/main/install.sh)\"";
+/// The `scanopy` installer CLI's bootstrap scripts, through get.scanopy.net or from GitHub.
+const CLI_SH_GATEWAY: &str = "curl -fsSL https://get.scanopy.net/latest/cli.sh";
+const CLI_SH_GITHUB: &str =
+    "curl -fsSL https://github.com/scanopy/scanopy/releases/latest/download/cli.sh";
+/// How a command runs the installed CLI.
+pub(crate) const UNIX_CLI: &str = "sudo scanopy";
+pub(crate) const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
+const CLI_PS1_GATEWAY: &str = "https://get.scanopy.net/latest/cli.ps1";
+const CLI_PS1_GITHUB: &str = "https://github.com/scanopy/scanopy/releases/latest/download/cli.ps1";
 /// Windows daemon exe through the Scarf gateway, which counts the download and redirects to the
 /// GitHub release asset.
 const WINDOWS_EXE_SCARF_URL: &str =
@@ -55,7 +67,7 @@ const DAEMON_IMAGE_GHCR_REPO: &str = "ghcr.io/scanopy/scanopy/daemon";
 const DOCKER_PULL_HELP: &str = "# Pull fails? https://scanopy.net/docs/troubleshooting/daemon-setup/#docker-pull-or-download-fails";
 /// Above the image line when the image comes from the server's bundle. The name carries the
 /// registry the download step saved it from, though compose never contacts it.
-const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host from your Scanopy server. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
+const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
 /// The folder the Docker install command writes its compose file into.
 const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
 /// Ends the compose file's heredoc inside the Docker install command.
@@ -100,6 +112,51 @@ impl DownloadSource {
             return Self::Github;
         }
         (&self_hosted_plan(state.services.license_service.as_deref()).await).into()
+    }
+
+    /// Installs the `scanopy` CLI to `/usr/local/bin`.
+    pub(crate) fn unix_cli_bootstrap(self) -> String {
+        match self {
+            Self::Scarf => format!("{CLI_SH_GATEWAY} | sudo sh"),
+            Self::Github => format!("{CLI_SH_GITHUB} | sudo sh -s -- --no-download-gateway"),
+        }
+    }
+
+    /// Installs the `scanopy` CLI to `%ProgramFiles%\Scanopy`. `Stop` halts the command when no
+    /// download source answers.
+    pub(crate) fn windows_cli_bootstrap(self) -> String {
+        match self {
+            Self::Scarf => format!("$ErrorActionPreference = 'Stop'; irm {CLI_PS1_GATEWAY} | iex"),
+            Self::Github => format!(
+                "$ErrorActionPreference = 'Stop'; $env:SCANOPY_NO_DOWNLOAD_GATEWAY = '1'; irm {CLI_PS1_GITHUB} | iex"
+            ),
+        }
+    }
+
+    /// `scanopy daemon <subcommand>`, downloading from GitHub only without the gateway.
+    fn cli_daemon(self, cli: &str, subcommand: &str) -> String {
+        match self {
+            Self::Scarf => format!("{cli} daemon {subcommand}"),
+            Self::Github => format!("{cli} daemon {subcommand} --no-download-gateway"),
+        }
+    }
+
+    /// Installs the `scanopy` CLI, then runs `scanopy daemon install` with `flags`.
+    fn unix_cli_install(self, flags: &str) -> String {
+        format!(
+            "{} && {} {flags}",
+            self.unix_cli_bootstrap(),
+            self.cli_daemon(UNIX_CLI, "install")
+        )
+    }
+
+    /// The PowerShell counterpart of [`Self::unix_cli_install`].
+    fn windows_cli_install(self, flags: &str) -> String {
+        format!(
+            "{}; {} {flags}",
+            self.windows_cli_bootstrap(),
+            self.cli_daemon(WINDOWS_CLI, "install")
+        )
     }
 
     fn unix_install_script(self) -> String {
@@ -171,19 +228,23 @@ impl DaemonDownload {
         if insecure { " -k" } else { "" }
     }
 
-    /// The Unix install: fetch the binary, then run its `install` with `flags`. From the server,
-    /// the downloaded binary installs itself, so no install script is fetched.
+    /// The Unix install. From the internet, the `scanopy` CLI downloads and installs the daemon.
+    /// From the server, the downloaded daemon binary installs itself.
     fn unix_install(&self, os: DaemonOs, flags: &str, insecure: bool) -> String {
         match self {
-            Self::Internet(source) => format!(
-                "{} && sudo scanopy-daemon install {flags}",
-                source.unix_install_script()
-            ),
+            Self::Internet(source) => source.unix_cli_install(flags),
             Self::Server { url, .. } => format!(
                 "curl -fsSL{} -o scanopy-daemon \"{}\" && chmod +x scanopy-daemon && sudo ./scanopy-daemon install {flags}",
                 Self::curl_insecure(insecure),
                 Self::file_url(url, &bundle::unix_binary_for_host(os)),
             ),
+            Self::Folder { .. } => {
+                let binary = bundle::unix_binary_in_folder(os);
+                format!(
+                    "{} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
+                    bundle::folder_arch_shell()
+                )
+            }
         }
     }
 
@@ -196,6 +257,28 @@ impl DaemonDownload {
             Self::Server { url, .. } => format!(
                 "sudo curl -fsSL -o {UNIX_BIN}.new \"{}\" && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
                 Self::file_url(url, &bundle::unix_binary_for_host(os)),
+            ),
+            Self::Folder { .. } => format!(
+                "{} && sudo cp \"{DAEMON_BUNDLE_FOLDER}/{}\" {UNIX_BIN}.new && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
+                bundle::folder_arch_shell(),
+                bundle::unix_binary_in_folder(os),
+            ),
+        }
+    }
+
+    /// The Windows install. From the internet, the `scanopy` CLI downloads and installs the daemon.
+    /// From the server, the downloaded daemon exe installs itself. `Stop` halts before `install`
+    /// when no download source answers.
+    fn windows_install(&self, flags: &str, insecure: bool) -> String {
+        match self {
+            Self::Internet(source) => source.windows_cli_install(flags),
+            Self::Server { .. } => format!(
+                "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
+                self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
+            ),
+            Self::Folder { .. } => format!(
+                "$ErrorActionPreference = 'Stop'; .\\{} install {flags}",
+                DaemonBundleFile::WindowsExe
             ),
         }
     }
@@ -213,6 +296,10 @@ impl DaemonDownload {
                 },
                 Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
             ),
+            Self::Folder { .. } => format!(
+                "Copy-Item \"{DAEMON_BUNDLE_FOLDER}\\{}\" \"{out_file}\" -ErrorAction Stop",
+                DaemonBundleFile::WindowsExe
+            ),
         }
     }
 
@@ -221,7 +308,7 @@ impl DaemonDownload {
     fn daemon_image_lines(&self, internet_tag: &str) -> Vec<String> {
         match self {
             Self::Internet(source) => source.daemon_image_lines(internet_tag),
-            Self::Server { version, .. } => vec![
+            Self::Server { version, .. } | Self::Folder { version, .. } => vec![
                 DOCKER_LOADED_IMAGE_NOTE.to_string(),
                 format!("image: {DAEMON_IMAGE_GHCR_REPO}:v{version}"),
                 "pull_policy: never".to_string(),
@@ -232,7 +319,7 @@ impl DaemonDownload {
     /// From the server: the MSI's path on it, which the browser resolves against its own origin.
     fn msi_download_path(&self) -> Option<String> {
         match self {
-            Self::Internet(_) => None,
+            Self::Internet(_) | Self::Folder { .. } => None,
             Self::Server { .. } => Some(format!(
                 "{DAEMON_BUNDLE_ROUTE}/{}",
                 DaemonBundleFile::WindowsMsi
@@ -240,13 +327,19 @@ impl DaemonDownload {
         }
     }
 
-    /// From the server: loads the daemon image for this host's architecture. `None` from the
-    /// internet, where compose pulls it.
+    /// Loads the daemon image for this host's architecture, from the server or the copied folder,
+    /// with the comment line that says which. `None` from the internet, where compose pulls it.
+    /// Runs in the daemon's compose folder, next to the copied `daemon-bundle` folder.
     fn docker_load(&self, insecure: bool) -> Option<String> {
         match self {
             Self::Internet(_) => None,
+            Self::Folder { .. } => Some(format!(
+                "# Load the daemon image from the copied {DAEMON_BUNDLE_FOLDER} folder\n{} && docker load -i \"../{DAEMON_BUNDLE_FOLDER}/{}\"",
+                bundle::folder_arch_shell(),
+                bundle::image_in_folder(),
+            )),
             Self::Server { url, .. } => Some(format!(
-                "curl -fsSL{} -o {DOCKER_IMAGE_ARCHIVE} \"{}\" && docker load -i {DOCKER_IMAGE_ARCHIVE} && rm -f {DOCKER_IMAGE_ARCHIVE}",
+                "# Load the daemon image from your Scanopy server\ncurl -fsSL{} -o {DOCKER_IMAGE_ARCHIVE} \"{}\" && docker load -i {DOCKER_IMAGE_ARCHIVE} && rm -f {DOCKER_IMAGE_ARCHIVE}",
                 Self::curl_insecure(insecure),
                 Self::file_url(url, &bundle::image_for_host()),
             )),
@@ -304,6 +397,9 @@ pub struct InstallArtifacts {
     pub docker: DockerInstall,
     /// Windows installer package.
     pub msi: MsiInstall,
+    /// For a host with no outbound access: the download that fills the folder to copy to it. The
+    /// commands above then install from that folder.
+    pub copied_folder: Option<CopiedFolderDownload>,
 }
 
 impl InstallArtifacts {
@@ -612,12 +708,10 @@ fn docker_env_lines(args: &DaemonArgs, seed_credential_refs: &[IntegrationTarget
 }
 
 /// The Docker install as one paste: write `compose` into a `scanopy-daemon` folder and start it,
-/// after `load` when the image comes from the server. Run again, it rewrites the file and
+/// after `load` when the image comes from the server or a copied folder. Run again, it rewrites the file and
 /// recreates the container.
 fn docker_install_command(compose: &str, load: Option<&str>) -> String {
-    let load = load
-        .map(|load| format!("# Load the daemon image from your Scanopy server\n{load}\n"))
-        .unwrap_or_default();
+    let load = load.map(|load| format!("{load}\n")).unwrap_or_default();
     crate::server::license::install_artifacts::in_bash(&format!(
         "# Make a folder for the daemon's compose file\nmkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR}\n{load}# Write the compose file\ncat > docker-compose.yml <<'{COMPOSE_END}'\n{compose}\n{COMPOSE_END}\n# Start the daemon\ndocker compose up -d"
     ))
@@ -711,12 +805,7 @@ pub fn build_install_artifacts(
                 unix(DaemonOs::Linux),
                 unix(DaemonOs::MacOS),
                 unix(DaemonOs::FreeBsd),
-                // `Stop` halts before `install` when no download source answers.
-                format!(
-                    "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {}",
-                    source.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
-                    install_flags(&args, quote_powershell)
-                ),
+                source.windows_install(&install_flags(&args, quote_powershell), insecure),
             )
         }
     };
@@ -750,6 +839,7 @@ pub fn build_install_artifacts(
             omitted_config_keys: msi_omitted_config_keys,
             download_path: source.msi_download_path(),
         },
+        copied_folder: source.copied_folder_download(public_url, insecure),
     }
 }
 
@@ -828,7 +918,7 @@ pub fn build_upgrade_artifacts(
     daemon: &Daemon,
     source: impl Into<DaemonDownload>,
 ) -> UpgradeArtifacts {
-    use crate::daemon::install::{launchd_label, service_id};
+    use crate::installer::daemon::{launchd_label, service_id};
     use UpgradeStepType::{Download, Restart, Start, Stop};
 
     let source = source.into();
@@ -869,6 +959,28 @@ pub fn build_upgrade_artifacts(
                     ),
                 ),
                 UpgradeStep::new(Start, format!("sc.exe start {windows_service}")),
+            ],
+        )
+    } else if let (DaemonDownload::Internet(internet), true) =
+        (&source, upgrades_through_installer_cli(version))
+    {
+        // Installed by the `scanopy` CLI: get the current CLI, which downloads, checks and places
+        // the new binary and restarts the daemon.
+        let instance = daemon.id.to_string();
+        let upgrade = |cli| internet.cli_daemon(cli, &format!("upgrade --instance {instance}"));
+        let unix = |_os| {
+            vec![
+                UpgradeStep::new(Download, internet.unix_cli_bootstrap()),
+                UpgradeStep::new(Restart, upgrade(UNIX_CLI)),
+            ]
+        };
+        (
+            unix(DaemonOs::Linux),
+            unix(DaemonOs::MacOS),
+            unix(DaemonOs::FreeBsd),
+            vec![
+                UpgradeStep::new(Download, internet.windows_cli_bootstrap()),
+                UpgradeStep::new(Restart, upgrade(WINDOWS_CLI)),
             ],
         )
     } else {
@@ -932,7 +1044,7 @@ pub fn build_upgrade_artifacts(
             load: source.docker_load(false),
             pull: match source {
                 DaemonDownload::Internet(_) => "docker compose pull\ndocker compose up -d",
-                DaemonDownload::Server { .. } => "docker compose up -d",
+                DaemonDownload::Server { .. } | DaemonDownload::Folder { .. } => "docker compose up -d",
             }
             .to_string(),
             // On Scarf the swap-in moves a daemon still on `ghcr.io` onto Scarf, so it carries the

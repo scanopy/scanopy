@@ -217,6 +217,7 @@ impl Subscriber<BillingOperation> for EmailService {
                     has_payment_method,
                     trial_started_at,
                     can_extend,
+                    quote_pending,
                 } => {
                     // The cloud email recaps hosts, sites, daemons and
                     // services found during the trial. A self-hosted trial's
@@ -234,6 +235,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 can_extend,
                                 server_connected: license.server_connected,
                                 air_gapped: license.air_gapped,
+                                quote_pending,
                             },
                         )
                         .await?;
@@ -369,8 +371,11 @@ impl Subscriber<BillingOperation> for EmailService {
                 BillingOperation::PaymentActionRequired {
                     hosted_invoice_url, ..
                 } => {
-                    self.send_payment_action_required_email(org_owner, hosted_invoice_url)
-                        .await?;
+                    self.send_payment_action_required_email(
+                        org_owner,
+                        hosted_invoice_url.into_inner(),
+                    )
+                    .await?;
                 }
                 BillingOperation::InvoiceIssued { invoice, .. } => {
                     // Stripe mails the invoice itself; this one says what it
@@ -392,7 +397,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 org_owner,
                                 plan_name,
                                 &invoice,
-                                invoice.po_number.clone(),
+                                invoice.po_number.0.clone(),
                             )
                             .await?;
                         } else if invoice.total_cents < 0 {
@@ -429,7 +434,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         org_owner,
                         plan_name,
                         &invoice,
-                        invoice.po_number.clone(),
+                        invoice.po_number.0.clone(),
                     )
                     .await?;
                 }

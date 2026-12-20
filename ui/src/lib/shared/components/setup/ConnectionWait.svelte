@@ -1,22 +1,26 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import AnimatedProgressBar from '#lib/shared/components/data/AnimatedProgressBar.svelte';
-	import ProgressTrack from '#lib/shared/components/data/ProgressTrack.svelte';
-	import { CONNECTION_WAIT_MS, type ConnectionStatus } from './connection-status';
+	import type { components } from '#lib/api/schema';
+	import { CONNECTION_WAIT_MS, troubleAt, type ConnectionStatus } from './connection-status';
+
+	type InstallReport = components['schemas']['InstallReport'];
 
 	/**
 	 * The waiting, connected and trouble views of an install flow. While `waiting` and
-	 * `progressing`, a bar fills over `durationMs` and then calls `onTimeout`. The caller owns the
-	 * status: it moves to `waiting` when the user ran the command, to `connected` on arrival, and
-	 * to `trouble` from `onTimeout`.
+	 * `progressing`, it calls `onTimeout` when the install's reports say to stop waiting: at once on
+	 * a failed stage, after a stage stalls, or after `durationMs` with no report at all. The caller
+	 * owns the status: it moves to `waiting` when the user ran the command, to `connected` on
+	 * arrival, and to `trouble` from `onTimeout`. The caller's `waiting` snippet shows the progress:
+	 * a spinner while install reports are paused, the install's stages once they're back.
 	 */
 	interface Props {
 		status: ConnectionStatus;
-		/** Whether the bar runs. A caller that checks something first holds it until that passes. */
+		/** Whether the wait runs. A caller that checks something first holds it until that passes. */
 		progressing?: boolean;
 		durationMs?: number;
+		/** The install's latest report, which decides when the wait ends. */
+		report?: InstallReport | null;
 		onTimeout?: () => void;
-		/** Under the bar while waiting, or in its place when `progressing` is false. */
 		waiting: Snippet;
 		connected: Snippet;
 		trouble: Snippet;
@@ -26,38 +30,28 @@
 		status,
 		progressing = true,
 		durationMs = CONNECTION_WAIT_MS,
+		report = null,
 		onTimeout,
 		waiting,
 		connected,
 		trouble
 	}: Props = $props();
 
-	let progress = $state(0);
+	let startedAt = $state(0);
+	// The wait counts from when it starts running, so a flow that holds it first gets the full time.
 	$effect(() => {
-		if (status !== 'waiting' || !progressing) return;
-		const startedAt = Date.now();
-		progress = 0;
-		const interval = setInterval(() => {
-			progress = Math.min(100, ((Date.now() - startedAt) / durationMs) * 100);
-			if (progress >= 100) {
-				clearInterval(interval);
-				onTimeout?.();
-			}
-		}, 500);
-		return () => clearInterval(interval);
+		if (status === 'waiting' && progressing) startedAt = Date.now();
+	});
+	$effect(() => {
+		if (status !== 'waiting' || !progressing || startedAt === 0) return;
+		const delay = Math.max(0, troubleAt(report, startedAt, durationMs) - Date.now());
+		const timer = setTimeout(() => onTimeout?.(), delay);
+		return () => clearTimeout(timer);
 	});
 </script>
 
 {#if status === 'waiting'}
 	<div class="flex flex-col items-center gap-4 py-8 text-center">
-		{#if progressing}
-			<div class="flex w-full max-w-xs items-center gap-2">
-				<ProgressTrack class="flex-1">
-					<AnimatedProgressBar {progress} />
-				</ProgressTrack>
-				<span class="text-xs text-secondary tabular-nums">{Math.round(progress)}%</span>
-			</div>
-		{/if}
 		{@render waiting()}
 	</div>
 {:else if status === 'connected'}

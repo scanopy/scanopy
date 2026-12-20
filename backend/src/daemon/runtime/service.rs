@@ -434,6 +434,14 @@ impl DaemonRuntimeService {
             return Ok(StartupOutcome::Ok);
         }
 
+        // The last run crashed: tell the server, so a daemon that never gets as far as connecting
+        // shows why in its setup wizard. Best effort, and only the fact that it crashed.
+        //
+        // Install reports paused until the Terms of Service update that allows install reports. The
+        // marker is still taken, so it doesn't build up across restarts. To bring the report back,
+        // call `self.report_crash().await` when it was set.
+        let _ = crate::daemon::runtime::crash_log::take_crash_marker();
+
         let mut daemon_id = self.config.get_id().await?;
 
         match self.announce_startup(daemon_id).await {
@@ -685,6 +693,27 @@ impl DaemonRuntimeService {
         }
 
         Err(anyhow::anyhow!("Registration failed: {}", e))
+    }
+
+    /// Report that the last run crashed, as an install report on this daemon.
+    // Install reports paused: unused until startup calls it again.
+    #[allow(dead_code)]
+    async fn report_crash(&self) {
+        use crate::installer::report::{InstallFailure, InstallReportRequest};
+        let Ok(client) = self.server_client() else {
+            return;
+        };
+        let report = InstallReportRequest::failed(InstallFailure::Crashed);
+        if let Err(e) = client
+            .post_no_data(
+                crate::installer::daemon::install::INSTALL_REPORT_PATH,
+                &report,
+                "Crash report failed",
+            )
+            .await
+        {
+            tracing::debug!(target: LOG_TARGET, error = %e, "Couldn't report the last crash to the server");
+        }
     }
 
     /// Announce daemon startup to the server.

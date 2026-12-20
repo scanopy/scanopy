@@ -81,7 +81,7 @@ pub fn enter_env_file(env_file: &Path) -> anyhow::Result<()> {
 /// [`SERVICE_ID`] service, then starts it.
 #[cfg(windows)]
 pub fn run_install(args: &InstallArgs) -> anyhow::Result<()> {
-    use crate::server::shared::windows_service::{
+    use crate::installer::service_manager::windows_scm::{
         WindowsService, is_elevated, program_files_dir, register_service,
     };
 
@@ -95,7 +95,7 @@ pub fn run_install(args: &InstallArgs) -> anyhow::Result<()> {
         anyhow::bail!("{} doesn't exist", env_file.display());
     }
     let bin = program_files_dir().join(SERVICE_EXE);
-    crate::daemon::install::place_binary(&bin)?;
+    crate::installer::daemon::place_binary(&bin)?;
     register_service(&WindowsService {
         id: SERVICE_ID,
         display_name: "Scanopy Server",
@@ -111,6 +111,27 @@ pub fn run_install(_args: &InstallArgs) -> anyhow::Result<()> {
     anyhow::bail!(
         "`install` registers a Windows service. On Linux, run the server under systemd: https://scanopy.net/docs/self-hosted-server/installation/?server-method=binary"
     )
+}
+
+/// Appends an error that stopped the server before its logging started to `log_file`. A service's
+/// stdout goes nowhere, so without this a bad setting leaves the service stopped with no reason
+/// anywhere. Best effort: the error is returned either way.
+pub fn record_startup_error(log_file: Option<&Path>, err: &anyhow::Error) {
+    use std::io::Write;
+    let Some(path) = log_file else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(
+            file,
+            "{} ERROR The server stopped before it started: {err:#}",
+            crate::server::shared::clock::now().to_rfc3339()
+        );
+    }
 }
 
 #[cfg(test)]

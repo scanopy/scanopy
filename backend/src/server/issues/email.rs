@@ -118,6 +118,7 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
             health,
             ..
         } => format!("{} ({})", on_site(name, site_id), health.name()),
+        Issue::ServerHealth { name, health, .. } => format!("{name} ({})", health.name()),
         Issue::UncoveredIntegration {
             integration,
             host_ids,
@@ -163,11 +164,12 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
         // About the org or its server, with no entity to name.
         Issue::MissingPaymentMethod { .. }
         | Issue::TrialEndingWithoutPayment { .. }
+        | Issue::TrialEndingWithQuote { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
         | Issue::LicenseInstanceLimit { .. }
-        | Issue::LicenseServerSilent { .. }
         | Issue::AirGappedKeyExpiring { .. }
+        | Issue::AirGappedRenewalInvoice { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }
@@ -286,6 +288,7 @@ mod tests {
     fn served_overrides(issue: &Issue) -> serde_json::Map<String, serde_json::Value> {
         let served = match issue {
             Issue::DaemonHealth { health, .. } => health.metadata(),
+            Issue::ServerHealth { health, .. } => health.metadata(),
             Issue::FailedScans { reason, .. } => reason.metadata(),
             Issue::RunWarnings { code, .. } => code.metadata(),
             Issue::UncoveredIntegration { .. } => {

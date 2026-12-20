@@ -131,8 +131,8 @@ impl Email for TrialExtended<'_> {
             }
         };
 
-        // As in `TrialEnding` and `SelfHostedTrialEnding`: the license plan's
-        // details are on its License tab, not Billing.
+        // As in `TrialEnding` and `SelfHostedTrialEnding`: a license plan's key
+        // goes with the license CTA.
         let (content, cta_href, cta_label) = match (self.end, self.key_expires.is_some()) {
             (ExtendedTrialEnd::NoPaymentMethod, true) => {
                 (content, links::ADD_PAYMENT_METHOD, "Add payment method")
@@ -142,7 +142,7 @@ impl Email for TrialExtended<'_> {
                 links::ADD_PAYMENT_METHOD,
                 "Add Payment Method",
             ),
-            (_, true) => (content, links::SETTINGS_LICENSE, "View your license"),
+            (_, true) => (content, links::SETTINGS_BILLING, "View your license"),
             (_, false) => (
                 content.paragraph(BILLING_DETAILS_TAGLINE),
                 links::SETTINGS_BILLING,

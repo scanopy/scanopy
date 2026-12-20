@@ -61,5 +61,25 @@ export default [
 			// i18n message contains safe HTML for commercial notice link
 			'svelte/no-at-html-tags': 'off'
 		}
+	},
+	{
+		// Prism plugins and languages must evaluate after Prism core, which only
+		// src/lib/shared/utils/prism/ arranges in the production bundle.
+		files: ['src/**/*.ts', 'src/**/*.svelte'],
+		ignores: ['src/lib/shared/utils/prism/**'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['prismjs', 'prismjs/**'],
+							message:
+								'Import Prism from #lib/shared/utils/prism/index.ts, and add languages, plugins and themes there, so they load after Prism core.'
+						}
+					]
+				}
+			]
+		}
 	}
 ];

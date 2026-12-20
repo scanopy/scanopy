@@ -33,6 +33,7 @@ import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
 import * as perf from './perf';
+import { fieldEntityType } from '#lib/shared/entity-fields/index.ts';
 import { common_byTag, common_untagged } from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 
@@ -84,6 +85,28 @@ export const viewportZoom = writable(1);
 export const isRenderingTopology = writable(false);
 export const newNodeIds = writable<Set<string>>(new Set());
 
+/**
+ * The nodes the camera last focused on, ringed on the canvas so the focused one stands out. A
+ * search keeps the ring on its current match until the next step or the search ends; any other
+ * focus drops it after `FOCUS_RING_MS`.
+ */
+export const focusedNodeIds = writable<Set<string>>(new Set());
+const FOCUS_RING_MS = 4000;
+/** The ring's color, and the glow it pulses with when it appears: blue-500, the selection's hue. */
+export const FOCUS_RING_COLOR = 'rgb(59, 130, 246)';
+/** A focused node's style: the ring, and the color `animate-focus-flash` glows in. */
+export const FOCUS_RING_STYLE = `box-shadow: 0 0 0 3px ${FOCUS_RING_COLOR}; --pulse-color: ${FOCUS_RING_COLOR};`;
+let focusRingTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Ring `ids` as the focused nodes, in place of the last focus. */
+export function markFocused(ids: readonly string[]): void {
+	clearTimeout(focusRingTimer);
+	focusedNodeIds.set(new Set(ids));
+	if (!get(searchOpen)) {
+		focusRingTimer = setTimeout(() => focusedNodeIds.set(new Set()), FOCUS_RING_MS);
+	}
+}
+
 // Tag filter stores - nodes/services hidden by tag filter
 /**
  * Ids of *nodes* the filters remove from the graph. Node-space: consumed by the pipeline, which
@@ -118,12 +141,31 @@ function setIfChanged(store: Writable<Set<string>>, next: Set<string>): void {
 // Search stores
 export const searchHiddenNodeIds = writable<Set<string>>(new Set());
 export const searchMatchNodeIds = writable<string[]>([]);
+// Map: matched node ID → the matched entities that brought it in, for the results list to say why
+export const searchMatchReasons = writable<Map<string, SearchMatchReason[]>>(new Map());
 export const searchActiveIndex = writable<number>(0);
 export const searchOpen = writable<boolean>(false);
 // Map: collapsed container ID → matched element IDs inside it
 export const searchMatchContainerMap = writable<Map<string, string[]>>(new Map());
-// Navigation-ready list: element IDs for visible matches, container IDs for collapsed matches
+// The order the arrows step through the matches: grouped by outermost container
 export const searchNavigableNodeIds = writable<string[]>([]);
+// The matches grouped under their outermost container, for the results list
+export const searchMatchGroups = writable<SearchMatchGroup[]>([]);
+
+/** The id of the topology search input, in the options pane or the share viewer's floating bar. */
+export const TOPOLOGY_SEARCH_INPUT_ID = 'topology-search';
+
+/** The fade at a scrolling edge in the search's list and the inspector under it: half a modal's. */
+export const SEARCH_PANE_FADE = '0.75rem';
+
+/**
+ * Open the topology search and put the cursor in its input. Focusing here, not on the store's
+ * change, also covers a search that is already open: the store does not notify an unchanged value.
+ */
+export function openSearch() {
+	searchOpen.set(true);
+	requestAnimationFrame(() => document.getElementById(TOPOLOGY_SEARCH_INPUT_ID)?.focus());
+}
 
 // Special sentinel value for "Untagged" pseudo-tag
 export const UNTAGGED_SENTINEL = '__untagged__';
@@ -1163,69 +1205,43 @@ export function elementEntityTypes(config: ViewElementConfig): string[] {
 	return config.element_entities.map((e) => e.entity_type);
 }
 
-interface EntityResolution {
-	elementNodeIds: string[];
-	containerNodeIds: string[];
+const entityNodeIndexCache = new WeakMap<TopologyNode[], EntityNodeIndex>();
+const standInCache = new WeakMap<object, Map<string, string[]>>();
+
+/** For each entity, the nodes that stand for it beyond their own (`node_entities`, from the backend). */
+function nodesStandingFor(topology: RenderableTopology): Map<string, string[]> {
+	let byEntity = standInCache.get(topology.node_entities);
+	if (byEntity) return byEntity;
+	byEntity = new Map();
+	for (const [nodeId, entityIds] of Object.entries(topology.node_entities)) {
+		for (const entityId of entityIds) {
+			const nodes = byEntity.get(entityId);
+			if (nodes) nodes.push(nodeId);
+			else byEntity.set(entityId, [nodeId]);
+		}
+	}
+	standInCache.set(topology.node_entities, byEntity);
+	return byEntity;
 }
 
 /**
- * Resolve an entity to topology node IDs based on the current view's element config.
- * Returns element and container node IDs separately so callers can decide behavior
- * (search: add both to matches; tag filter: hide containers + descendants).
+ * The nodes that stand for `entityId`: those drawn for it (its card, its box) and those the backend
+ * says draw it on themselves (`node_entities`: an IP card's host and service badges, a guest card's
+ * member rows). The same for every entity type and view. Empty when the view draws it nowhere.
  */
-function resolveEntityToNodes(
-	entityType: string,
-	entityId: string,
-	config: ViewElementConfig,
-	index: EntityNodeIndex,
-	topology: RenderableTopology
-): EntityResolution {
-	const elementNodeIds: string[] = [];
-	const containerNodeIds: string[] = [];
-
-	const isDirectElement = config.element_entities.some((e) => e.entity_type === entityType);
-
-	// 1. Direct element: entity type is an element in this view. A host matches every card on it
-	// (the services drawn beside its Host card), not only the card that stands for it.
-	if (isDirectElement) {
-		const byEntity = entityType === 'Host' ? index.hostIdToNodes : index.entityIdToNodes;
-		const nodeIds = byEntity.get(entityId);
-		if (nodeIds) elementNodeIds.push(...nodeIds);
+export function entityNodeIds(topology: RenderableTopology, entityId: string): string[] {
+	let index = entityNodeIndexCache.get(topology.nodes);
+	if (!index) {
+		index = buildEntityNodeIndex(topology.nodes);
+		entityNodeIndexCache.set(topology.nodes, index);
 	}
-
-	// 2. Container: entity type is the container in this view
-	if (entityType === config.container_entity) {
-		const cids = index.entityIdToContainerIds.get(entityId);
-		if (cids) containerNodeIds.push(...cids);
-	}
-
-	// 3. Parent propagation: entity type is parent_taggable_entity of an element entity
-	const isParent = config.element_entities.some(
-		(e) => entities.getMetadata(e.entity_type)?.parent_taggable_entity === entityType
-	);
-	if (isParent && entityType !== config.container_entity && !isDirectElement) {
-		// hostIdToNodes maps host_id to all element nodes with that host_id,
-		// regardless of element type — works across views
-		const nodeIds = index.hostIdToNodes.get(entityId);
-		if (nodeIds) elementNodeIds.push(...nodeIds);
-	}
-
-	// 4. Inline entity: resolve through bindings to element nodes.
-	// Only Service is wired through here today; Port inline filtering would
-	// need a similar branch if product adds port tag filtering later.
-	if (viewInlinesEntity(config, entityType) && entityType === 'Service') {
-		const service = topology.services.find((s) => s.id === entityId);
-		if (service) {
-			for (const binding of service.bindings) {
-				if (binding.ip_address_id) {
-					const nodeIds = index.entityIdToNodes.get(binding.ip_address_id);
-					if (nodeIds) elementNodeIds.push(...nodeIds);
-				}
-			}
-		}
-	}
-
-	return { elementNodeIds, containerNodeIds };
+	return [
+		...new Set([
+			...(index.entityIdToNodes.get(entityId) ?? []),
+			...(index.entityIdToContainerIds.get(entityId) ?? []),
+			...(nodesStandingFor(topology).get(entityId) ?? [])
+		])
+	];
 }
 
 /**
@@ -1233,20 +1249,18 @@ function resolveEntityToNodes(
  *
  * `matches` are the entities the server matched on their searchable fields
  * (`GET /topologies/search`, or the share's search). Each selects the nodes
- * that stand for it in this view (`resolveEntityToNodes`) and every node the backend associates
- * with it (`node_entities`: the L2 ports an address is reached through, the cards a service bound
- * to every address sits on). A tagged entity matches through its tags' names, and a container
+ * that stand for it (`entityNodeIds`), the same for every entity type and view. A tagged entity matches through its tags' names, and a container
  * through the header drawn on it (a VLAN, a compose project, a hypervisor).
  */
 export function updateSearchFilter(
 	topology: RenderableTopology | undefined,
 	query: string,
-	view: string | undefined,
 	matched: TopologySearchMatches | undefined
 ) {
 	if (!topology || !query.trim()) {
 		setIfChanged(searchHiddenNodeIds, new Set());
 		searchMatchNodeIds.set([]);
+		searchMatchReasons.set(new Map());
 		searchActiveIndex.set(0);
 		return;
 	}
@@ -1254,32 +1268,25 @@ export function updateSearchFilter(
 	const q = query.toLowerCase().trim();
 	const endIndex = perf.stage('search.index');
 	const index = buildEntityNodeIndex(topology.nodes);
-	const config = getViewElementConfig(view);
 	const matchingSet = new Set<string>();
+	const reasons = new Map<string, SearchMatchReason[]>();
+	/** Add `nodeId` to the matches, brought in by `reason`. */
+	const add = (nodeId: string, reason: SearchMatchReason) => {
+		matchingSet.add(nodeId);
+		const list = reasons.get(nodeId);
+		if (!list) reasons.set(nodeId, [reason]);
+		else if (!list.some((r) => r.entityId === reason.entityId)) list.push(reason);
+	};
 
-	const nodesOfEntity = new Map<string, string[]>();
-	for (const [nodeId, entityIds] of Object.entries(topology.node_entities)) {
-		for (const entityId of entityIds) {
-			const nodes = nodesOfEntity.get(entityId);
-			if (nodes) nodes.push(nodeId);
-			else nodesOfEntity.set(entityId, [nodeId]);
-		}
-	}
 	endIndex();
 
-	/** Resolve an entity match to visible nodes and add them to matchingSet */
-	const addResolved = (entityType: string, entityId: string) => {
-		const { elementNodeIds, containerNodeIds } = resolveEntityToNodes(
-			entityType,
-			entityId,
-			config,
-			index,
-			topology
-		);
-		for (const id of elementNodeIds) matchingSet.add(id);
-		for (const id of containerNodeIds) matchingSet.add(id);
-		for (const id of nodesOfEntity.get(entityId) ?? []) matchingSet.add(id);
-		for (const id of index.entityIdToContainerIds.get(entityId) ?? []) matchingSet.add(id);
+	/** Add the nodes standing for a matched entity. */
+	const addResolved = (
+		entityType: string,
+		entityId: string,
+		reason: SearchMatchReason = { entityType, entityId }
+	) => {
+		for (const id of entityNodeIds(topology, entityId)) add(id, reason);
 	};
 
 	const matches = new Map((matched?.groups ?? []).map((g) => [g.entity_type as string, g.ids]));
@@ -1293,13 +1300,29 @@ export function updateSearchFilter(
 	const matchedTags = new Set(matches.get('Tag') ?? []);
 	if (matchedTags.size) {
 		for (const type of Object.keys(ENTITY_COLLECTIONS)) {
+			// Its own tags (an internal field, absent from the fixture), and every searchable registry field
+			// whose values are tags, such as a host's network tier.
+			const tagFields = [
+				{ field: 'tags', key: 'tags' },
+				...(entities.getMetadata(type as Entity).fields ?? []).flatMap((f) => {
+					const hop = f.path.length === 1 ? f.path[0] : null;
+					return f.searchable && hop?.type === 'Parent' && fieldEntityType(f) === 'Tag'
+						? [{ field: f.id, key: hop.key }]
+						: [];
+				})
+			];
 			for (const entity of entityCollection(topology, type) ?? []) {
-				const tags = (entity as { tags?: string[] }).tags ?? [];
-				if (tags.some((t) => matchedTags.has(t))) addResolved(type, entity.id);
+				for (const { field, key } of tagFields) {
+					const held = (entity as Record<string, unknown>)[key];
+					const ids = Array.isArray(held) ? held : held ? [held] : [];
+					const tag = ids.find((t): t is string => matchedTags.has(t as string));
+					if (tag) addResolved(type, entity.id, { entityType: 'Tag', entityId: tag, field });
+				}
 			}
 		}
 		for (const tagId of matchedTags) {
-			for (const id of index.entityIdToContainerIds.get(tagId) ?? []) matchingSet.add(id);
+			for (const id of index.entityIdToContainerIds.get(tagId) ?? [])
+				add(id, { entityType: 'Tag', entityId: tagId });
 		}
 	}
 
@@ -1324,51 +1347,115 @@ export function updateSearchFilter(
 
 	searchHiddenNodeIds.set(hiddenIds);
 	searchMatchNodeIds.set([...matchingSet]);
+	searchMatchReasons.set(reasons);
 	searchActiveIndex.set(0);
 	endPublish();
 }
 
+/** A matched entity that brought a node into the search's matches. */
+export interface SearchMatchReason {
+	entityType: string;
+	entityId: string;
+	/** For a tag, the field of the matched entity that holds it (`tags`, `network_tier_tag_id`). */
+	field?: string;
+}
+
+/** The matches inside one outermost container, as the search's results list groups them. */
+export interface SearchMatchGroup {
+	/** The outermost container the matches sit in, or `null` for matches drawn in none. */
+	containerId: string | null;
+	/** The container itself matched (its header, or the entity it stands for): a result of its own. */
+	containerMatched: boolean;
+	/** The matched nodes inside it, in match order. */
+	ids: string[];
+}
+
 /**
- * Recompute navigation list by resolving matches against collapse state.
- * Replaces element IDs inside collapsed containers with their outermost collapsed ancestor.
+ * Group matches under the outermost container each sits in, whatever the collapse state: the
+ * results list draws one heading per group, and the arrows step through the groups in order.
+ */
+export function groupSearchMatches(
+	matchNodeIds: readonly string[],
+	parentMap: ReadonlyMap<string, string>,
+	containerIds: ReadonlySet<string>
+): SearchMatchGroup[] {
+	const groups = new Map<string | null, SearchMatchGroup>();
+	const groupOf = (key: string | null) => {
+		let group = groups.get(key);
+		if (!group) {
+			group = { containerId: key, containerMatched: false, ids: [] };
+			groups.set(key, group);
+		}
+		return group;
+	};
+	for (const id of matchNodeIds) {
+		const seen = new Set([id]);
+		let root = id;
+		for (let p = parentMap.get(root); p && !seen.has(p); p = parentMap.get(root)) {
+			seen.add(p);
+			root = p;
+		}
+		if (root !== id) groupOf(root).ids.push(id);
+		else if (containerIds.has(id)) groupOf(id).containerMatched = true;
+		else groupOf(null).ids.push(id);
+	}
+	return [...groups.values()];
+}
+
+/** The order the arrows step through: each group's container (when it matched), then its matches. */
+export function searchStepOrder(groups: readonly SearchMatchGroup[]): string[] {
+	return groups.flatMap((g) =>
+		g.containerMatched && g.containerId ? [g.containerId, ...g.ids] : g.ids
+	);
+}
+
+/**
+ * Group the matches for the results list and the arrows, and map each collapsed container to the
+ * matches hidden inside it (its "found inside" count on the canvas).
  */
 export function recomputeSearchNavigation(
 	matchNodeIds: string[],
 	collapsed: Set<string>,
 	nodes: TopologyNode[]
 ) {
-	if (matchNodeIds.length === 0 || collapsed.size === 0) {
+	// No matches and none listed: the always-mounted pane search would otherwise republish empties on
+	// every topology or collapse change.
+	if (
+		matchNodeIds.length === 0 &&
+		get(searchNavigableNodeIds).length === 0 &&
+		get(searchMatchContainerMap).size === 0
+	)
+		return;
+	if (matchNodeIds.length === 0) {
+		searchMatchGroups.set([]);
 		searchMatchContainerMap.set(new Map());
-		searchNavigableNodeIds.set(matchNodeIds);
+		searchNavigableNodeIds.set([]);
 		return;
 	}
 
 	const parentMap = buildFullParentMap(nodes);
-	const containerMap = new Map<string, string[]>();
-	const navigable: string[] = [];
-	const seenContainers = new Set<string>();
+	const containerIds = new Set(nodes.filter((n) => n.node_type === 'Container').map((n) => n.id));
+	const groups = groupSearchMatches(matchNodeIds, parentMap, containerIds);
+	const order = searchStepOrder(groups);
 
-	for (const id of matchNodeIds) {
-		const ancestor = resolveCollapsedAncestor(id, collapsed, parentMap);
-		if (ancestor) {
+	const containerMap = new Map<string, string[]>();
+	if (collapsed.size > 0) {
+		for (const id of matchNodeIds) {
+			const ancestor = resolveCollapsedAncestor(id, collapsed, parentMap);
+			if (!ancestor || ancestor === id) continue;
 			if (!containerMap.has(ancestor)) containerMap.set(ancestor, []);
 			containerMap.get(ancestor)!.push(id);
-			if (!seenContainers.has(ancestor)) {
-				seenContainers.add(ancestor);
-				navigable.push(ancestor);
-			}
-		} else {
-			navigable.push(id);
 		}
 	}
 
+	searchMatchGroups.set(groups);
 	searchMatchContainerMap.set(containerMap);
-	searchNavigableNodeIds.set(navigable);
+	searchNavigableNodeIds.set(order);
 
-	// Clamp active index if navigable list shrank
+	// Clamp active index if the list shrank
 	const currentIndex = get(searchActiveIndex);
-	if (navigable.length > 0 && currentIndex >= navigable.length) {
-		searchActiveIndex.set(navigable.length - 1);
+	if (order.length > 0 && currentIndex >= order.length) {
+		searchActiveIndex.set(order.length - 1);
 	}
 }
 
@@ -1376,12 +1463,16 @@ export function recomputeSearchNavigation(
  * Clear all search state.
  */
 export function clearSearch() {
+	clearTimeout(focusRingTimer);
+	focusedNodeIds.set(new Set());
 	searchHiddenNodeIds.set(new Set());
 	searchMatchNodeIds.set([]);
+	searchMatchReasons.set(new Map());
 	searchActiveIndex.set(0);
 	searchOpen.set(false);
 	searchMatchContainerMap.set(new Map());
 	searchNavigableNodeIds.set([]);
+	searchMatchGroups.set([]);
 }
 
 /**

@@ -48,14 +48,11 @@
 	import { compareTagsByGroup } from '#lib/features/tags/groups.ts';
 	import {
 		common_all,
-		common_visual,
 		common_dependenciesLabel,
 		topology_bundleEdges,
 		topology_bundleEdgesHelp,
 		topology_dontFadeEdges,
 		topology_dontFadeEdgesHelp,
-		topology_showMinimap,
-		topology_showMinimapHelp,
 		topology_showContainerNames,
 		topology_showContainerNamesHelp,
 		common_byTag,
@@ -63,10 +60,13 @@
 		common_clearAll,
 		topology_filtersApplyToView,
 		topology_layoutHelp,
-		topology_displayHelp,
+		common_layout,
+		topology_drawingHelp,
+		common_drawing,
 		topology_nFiltersApplied,
 		topology_clearSectionFilters
 	} from '#lib/paraglide/messages.js';
+	import InspectorSection from '../inspectors/shared/InspectorSection.svelte';
 
 	type EntityType = components['schemas']['EntityDiscriminants'];
 
@@ -74,7 +74,7 @@
 		activeTab,
 		renderableTopology
 	}: {
-		activeTab: 'filter' | 'layout' | 'visual';
+		activeTab: 'filter' | 'visual';
 		/** Enriched bundle for the active view — site- and snapshot-scoped. */
 		renderableTopology: RenderableTopology | undefined;
 	} = $props();
@@ -571,96 +571,6 @@
 			dependencyEdgeTypeIds.every((id) => hidden.includes(id as (typeof hidden)[number]));
 		return allDepHidden ? [...nonDep, DEPENDENCIES_GROUP] : nonDep;
 	});
-
-	interface TopologyFieldDef {
-		id: string;
-		label: () => string;
-		type: 'boolean' | 'string';
-		path: 'local' | 'request';
-		key: string;
-		helpText: () => string;
-		section: () => string;
-		placeholder?: () => string;
-	}
-
-	const fieldDefs: TopologyFieldDef[] = [
-		// Visual section
-		{
-			id: 'bundle_edges',
-			label: () => topology_bundleEdges(),
-			type: 'boolean',
-			path: 'local',
-			key: 'bundle_edges',
-			helpText: () => topology_bundleEdgesHelp(),
-			section: () => common_visual()
-		},
-		{
-			id: 'no_fade_edges',
-			label: () => topology_dontFadeEdges(),
-			type: 'boolean',
-			path: 'local',
-			key: 'no_fade_edges',
-			helpText: () => topology_dontFadeEdgesHelp(),
-			section: () => common_visual()
-		},
-		{
-			id: 'show_minimap',
-			label: () => topology_showMinimap(),
-			type: 'boolean',
-			path: 'local',
-			key: 'show_minimap',
-			helpText: () => topology_showMinimapHelp(),
-			section: () => common_visual()
-		},
-		{
-			id: 'show_container_names',
-			label: () => topology_showContainerNames(),
-			type: 'boolean',
-			path: 'local',
-			key: 'show_container_names',
-			helpText: () => topology_showContainerNamesHelp(),
-			section: () => common_visual()
-		}
-	];
-
-	// Get unique section names in order
-	let sectionNames = $derived([...new Set(fieldDefs.map((d) => d.section()))]);
-
-	// Group fields by section
-	let sections = $derived(
-		sectionNames.map((name) => ({
-			name,
-			fields: fieldDefs.filter((d) => d.section() === name)
-		}))
-	);
-
-	// Create form values initialized from topologyOptions
-	let values = $state<Record<string, boolean | string | string[]>>({});
-
-	// Initialize values from topologyOptions
-	$effect(() => {
-		const opts = $topologyOptions;
-		const newValues: Record<string, boolean | string | string[]> = {};
-		for (const def of fieldDefs) {
-			const value =
-				def.path === 'local'
-					? opts.local[def.key as keyof typeof opts.local]
-					: opts.request[def.key as keyof typeof opts.request];
-			newValues[def.id] = value as boolean | string | string[];
-		}
-		values = newValues;
-	});
-
-	// Update a field value and sync to topologyOptions
-	function updateValue(def: TopologyFieldDef, newValue: boolean | string | string[]) {
-		values = { ...values, [def.id]: newValue };
-
-		updateTopologyOptions((opts) =>
-			def.path === 'local'
-				? { ...opts, local: { ...opts.local, [def.key]: newValue } }
-				: { ...opts, request: { ...opts.request, [def.key]: newValue } }
-		);
-	}
 </script>
 
 {#if activeTab === 'filter'}
@@ -724,7 +634,7 @@
 		{/snippet}
 
 		{#if viewWideFilters.some(filterOffersAChoice)}
-			<div class="filter-section space-y-1.5 border-t border-gray-300 pt-2 dark:border-gray-700">
+			<div class="filter-section space-y-1.5 pt-3">
 				<div class="flex items-center gap-1.5 select-none">
 					<span class="text-xs font-semibold tracking-wide text-secondary uppercase">
 						{viewWideLabel}
@@ -755,7 +665,7 @@
 			{@const hasContent = hasTagBody || metadataFilters.length > 0 || section.togglePresent}
 			{#if hasContent}
 				{@const sectionFilterCount = userFilterCountFor(section.entityType)}
-				<div class="filter-section space-y-1.5 border-t border-gray-300 pt-2 dark:border-gray-700">
+				<div class="filter-section space-y-1.5 pt-3">
 					<EntityFilterHeader
 						entityType={section.entityType}
 						hoverable={section.hoverable}
@@ -786,53 +696,49 @@
 			{/if}
 		{/each}
 	</div>
-{:else if activeTab === 'layout'}
-	<!-- Sort and group -->
-	<div class="space-y-3">
-		<p class="text-xs text-tertiary">{topology_layoutHelp()}</p>
-		<ElementSortSelect
-			disabled={!editState.isEditable}
-			disabledReason={editState.isEditable ? '' : getOptionDisabledTooltip()}
-		/>
-		<GroupingRuleEditor />
-	</div>
 {:else if activeTab === 'visual'}
-	<!-- Visual Options -->
+	<!-- Two sections by what a setting changes: Drawing restyles the map in place, Layout has the
+	     server rebuild it. A setting that applies to the active view only says so in its help. -->
 	<div class="space-y-3">
-		<p class="text-xs text-tertiary">{topology_displayHelp()}</p>
-		<EdgeColoringSelect />
-		{#each sections as section (section.name)}
-			{#each section.fields as def (def.id)}
-				{#if def.type === 'boolean'}
-					<OptionToggle
-						label={def.label()}
-						helpText={def.helpText()}
-						path={def.path}
-						optionKey={def.key}
-						disabled={def.path === 'request' && !editState.isEditable}
-						disabledReason={def.path === 'request' && !editState.isEditable
-							? getOptionDisabledTooltip()
-							: ''}
-					/>
-				{:else if def.type === 'string'}
-					<div>
-						<label for={def.id} class="mb-1 block text-sm font-medium text-secondary">
-							{def.label()}
-						</label>
-						<input
-							type="text"
-							id={def.id}
-							class="input-field w-full"
-							placeholder={def.placeholder?.() ?? ''}
-							value={values[def.id] ?? ''}
-							oninput={(e) => updateValue(def, e.currentTarget.value)}
-						/>
-						{#if def.helpText}
-							<p class="mt-1 text-xs text-tertiary">{def.helpText()}</p>
-						{/if}
-					</div>
-				{/if}
-			{/each}
-		{/each}
+		<InspectorSection
+			id="options:drawing"
+			title={common_drawing()}
+			description={topology_drawingHelp()}
+		>
+			<div class="space-y-3">
+				<EdgeColoringSelect />
+				<OptionToggle
+					label={topology_bundleEdges()}
+					helpText={topology_bundleEdgesHelp()}
+					path="local"
+					optionKey="bundle_edges"
+				/>
+				<OptionToggle
+					label={topology_dontFadeEdges()}
+					helpText={topology_dontFadeEdgesHelp()}
+					path="local"
+					optionKey="no_fade_edges"
+				/>
+				<OptionToggle
+					label={topology_showContainerNames()}
+					helpText={topology_showContainerNamesHelp()}
+					path="local"
+					optionKey="show_container_names"
+				/>
+			</div>
+		</InspectorSection>
+		<InspectorSection
+			id="options:layout"
+			title={common_layout()}
+			description={topology_layoutHelp()}
+		>
+			<div class="space-y-3">
+				<ElementSortSelect
+					disabled={!editState.isEditable}
+					disabledReason={editState.isEditable ? '' : getOptionDisabledTooltip()}
+				/>
+				<GroupingRuleEditor />
+			</div>
+		</InspectorSection>
 	</div>
 {/if}

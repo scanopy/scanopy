@@ -30,7 +30,7 @@
 	} = $props();
 </script>
 
-<TopologyOverlay title={topology_emptyByFilterTitle()} size="sm" offsetForPanel>
+<TopologyOverlay title={topology_emptyByFilterTitle()} size="sm">
 	<div class="flex flex-col items-center gap-4 p-6 text-center">
 		<div class="rounded-full bg-amber-500/10 p-3">
 			<Funnel class="h-8 w-8 text-amber-500" />

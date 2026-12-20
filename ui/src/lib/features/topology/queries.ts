@@ -773,8 +773,11 @@ export const topologyOptionsHydrated = writable<boolean>(false);
 
 export const optionsPanelExpanded = writable<boolean>(loadExpandedFromStorage());
 
-/** Expanded options panel width in px (Tailwind w-80 = 320). Used by the panel and panel-aware fitView. */
-export const OPTIONS_PANEL_WIDTH_PX = 320;
+/**
+ * Expanded options pane width in px: room for its three tabs and the collapse button, and for the
+ * inspector's entity rows. The top bar's view segment and the minimap follow it.
+ */
+export const OPTIONS_PANEL_WIDTH_PX = 288;
 
 /** Left offset of the options panel (Tailwind left-4 = 16px). */
 export const OPTIONS_PANEL_LEFT_OFFSET_PX = 16;

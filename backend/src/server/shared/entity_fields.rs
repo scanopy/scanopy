@@ -7,6 +7,10 @@
 //! `Hop::Children` writes ids in CSV, whatever its format (`EntityField::for_csv`).
 
 use std::any::Any;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use strum::IntoEnumIterator;
 
 use crate::server::{
     credentials::r#impl::base::Credential,
@@ -19,9 +23,11 @@ use crate::server::{
     ip_addresses::r#impl::base::IPAddress,
     organizations::r#impl::base::Organization,
     ports::r#impl::base::Port,
+    servers::r#impl::base::Server,
     services::r#impl::base::Service,
     shared::entities::EntityDiscriminants as E,
     shared::relations as R,
+    shared::storage::relation::Reference,
     shared::types::entity_field::{
         EntityField as F, FieldFormat, FieldGroup as G, FieldRule, FieldWrite, Hop,
         MetadataFixture as Fx,
@@ -91,9 +97,9 @@ const TAGS: F = F::internal("tags").entity(&[Hop::parent(R::TAGS)]).many();
 const ORGANIZATION_ID: F = F::internal("organization_id");
 
 // List-table columns. A column read from a response type or worked out by the table is `computed`.
-const CREATED_AT: F = F::column("created_at", "Created", G::Timestamps);
-const UPDATED_AT: F = F::column("updated_at", "Updated", G::Timestamps);
-const LAST_SEEN_AT: F = F::column("last_seen_at", "Last seen", G::Discovery);
+const CREATED_AT: F = F::column("created_at", "Created", G::Timestamps).format(TIMESTAMP);
+const UPDATED_AT: F = F::column("updated_at", "Updated", G::Timestamps).format(TIMESTAMP);
+const LAST_SEEN_AT: F = F::column("last_seen_at", "Last seen", G::Discovery).format(TIMESTAMP);
 const FIRST_FOUND_BY: F = F::column("first_found_by", "First Found By", G::Discovery).computed();
 const LAST_FOUND_BY: F = F::column("last_found_by", "Last Found By", G::Discovery).computed();
 // Timestamps on entities without a list table, kept only for their write policy.
@@ -108,24 +114,18 @@ const INTERNAL_UPDATED_AT: F = F::internal("updated_at");
 const HOST: &[F] = &[
     F::new("name", "Name", G::Identity)
         .source("name_source")
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("hostname", "Hostname", G::Identity)
         .source("hostname_source")
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("interface_ip", "IP Addresses", G::Network)
         .via(&[Hop::children(&R::IP_ADDRESS_HOST)], Some("ip_address"))
         .format(FieldFormat::Identifier)
-        .summary()
-        .searchable(),
-    F::new("interfaces", "Interfaces", G::Network)
-        .entity(&[Hop::children(&R::INTERFACE_HOST)])
-        .searchable(),
+        .summary(),
+    F::new("interfaces", "Interfaces", G::Network).entity(&[Hop::children(&R::INTERFACE_HOST)]),
     F::new("services", "Services", G::Relationships)
         .entity(&[Hop::children(&R::SERVICE_HOST)])
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("ports", "Ports", G::Network)
         .via(&[Hop::children(&R::PORT_HOST)], None)
         .format(FieldFormat::Port),
@@ -139,29 +139,21 @@ const HOST: &[F] = &[
         .source("os_source")
         .format(FieldFormat::OperatingSystem)
         .summary(),
-    F::new("manufacturer", "Manufacturer", G::Device)
-        .source("manufacturer_source")
-        .searchable(),
-    F::new("model", "Model", G::Device)
-        .source("model_source")
-        .searchable(),
+    F::new("manufacturer", "Manufacturer", G::Device).source("manufacturer_source"),
+    F::new("model", "Model", G::Device).source("model_source"),
     F::new("serial_number", "Serial Number", G::Identity)
         .source("serial_number_source")
-        .format(FieldFormat::Identifier)
-        .searchable(),
+        .format(FieldFormat::Identifier),
     F::new("asset_tag", "Asset Tag", G::Identity)
         .source("asset_tag_source")
-        .format(FieldFormat::Identifier)
-        .searchable(),
+        .format(FieldFormat::Identifier),
     F::new("firmware_revision", "Firmware Revision", G::Device)
         .source("firmware_revision_source")
         .format(FieldFormat::Identifier),
     F::new("software_revision", "Software Revision", G::Device)
         .source("software_revision_source")
         .format(FieldFormat::Identifier),
-    F::new("sys_name", "System Name", G::Identity)
-        .source("sys_name_source")
-        .searchable(),
+    F::new("sys_name", "System Name", G::Identity).source("sys_name_source"),
     F::new("sys_descr", "System Description", G::Device).source("sys_descr_source"),
     F::new("sys_object_id", "System OID", G::Device)
         .source("sys_object_id_source")
@@ -170,10 +162,9 @@ const HOST: &[F] = &[
     F::new("sys_contact", "Contact", G::Device).source("sys_contact_source"),
     F::new("chassis_id", "Chassis ID", G::Identity)
         .source("chassis_id_source")
-        .format(FieldFormat::Identifier)
-        .searchable(),
+        .format(FieldFormat::Identifier),
     F::new("management_url", "Management URL", G::Device).source("management_url_source"),
-    DESCRIPTION.searchable(),
+    DESCRIPTION,
     SOURCE.merged(merge!(Host, merge_source)),
     // After `source`: the dismissal reads the merged source.
     F::internal("dismissed_at").merged(merge!(Host, merge_dismissed_at)),
@@ -183,24 +174,20 @@ const HOST: &[F] = &[
     // container facts a bridge-network container carries as a service. A VM has none of them.
     F::new("container_name", "Container Name", G::Virtualization)
         .field("virtualization_metadata.details.container_name")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("container_id", "Container ID", G::Virtualization)
         .field("virtualization_metadata.details.container_id")
         .format(FieldFormat::Identifier)
         .detail(),
     F::new("compose_project", "Compose Project", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.project")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("swarm_stack", "Swarm Stack", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.stack")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("guest_state", "Container State", G::Virtualization)
         .field("virtualization_metadata.details.state")
         .metadata(Fx::GuestStates)
@@ -220,6 +207,25 @@ const HOST: &[F] = &[
     F::column("device_type", "Device type", G::Device).computed(),
     F::column("mac_address", "MAC Address", G::Network).computed(),
     F::column("credentials", "Credentials", G::Relationships).computed(),
+    // The host's row in the tiered L2 map (`topology::service::tiers`), worked out from the site's
+    // links: on `HostResponse` for the whole site, on `TopologyHost` for the topology's filtered
+    // hosts. Absent for a host with no links.
+    F::new("network_tier_tag_id", "Network Tier", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Tag, "network_tier_tag_id"))])
+        .computed(),
+    F::new("upstream_host_id", "Upstream", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "upstream_host_id"))])
+        .computed(),
+    // The hosts whose upstream is this one: `upstream_host_id` read the other way.
+    F::new("downstream_hosts", "Downstream", G::Network)
+        .entity(&[Hop::Children {
+            entity: E::Host,
+            key: "upstream_host_id",
+        }])
+        .computed(),
+    F::new("root_bridge_host_id", "Root Bridge", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "root_bridge_host_id"))])
+        .computed(),
     LAST_SEEN_AT,
     FIRST_FOUND_BY,
     LAST_FOUND_BY,
@@ -231,15 +237,13 @@ const IP_ADDRESS: &[F] = &[
     F::new("ip_address", "IP Address", G::Network)
         .source("ip_address_source")
         .format(FieldFormat::Identifier)
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("mac_address", "MAC Address", G::Network)
         .source("mac_address_source")
         .format(FieldFormat::Identifier)
         .summary()
-        .searchable()
         .merged(merge!(IPAddress, merge_mac_address)),
-    F::new("name", "Name", G::Identity).searchable(),
+    F::new("name", "Name", G::Identity),
     F::new("host_id", "Host", G::Relationships)
         .entity(&[Hop::owner(&R::IP_ADDRESS_HOST)])
         .summary(),
@@ -266,7 +270,9 @@ const IP_ADDRESS: &[F] = &[
 ];
 
 const INTERFACE: &[F] = &[
-    F::new("display_name", "Interface", G::Identity).summary(),
+    F::new("display_name", "Interface", G::Identity)
+        .summary()
+        .computed(),
     F::new("host_id", "Host", G::Relationships)
         .entity(&[Hop::owner(&R::INTERFACE_HOST)])
         .summary(),
@@ -274,7 +280,6 @@ const INTERFACE: &[F] = &[
         .source("mac_address_source")
         .format(FieldFormat::Identifier)
         .summary()
-        .searchable()
         .merged(merge!(Interface, merge_mac_address)),
     F::new("speed_bps", "Speed", G::Network)
         .format(FieldFormat::BitsPerSecond)
@@ -295,21 +300,31 @@ const INTERFACE: &[F] = &[
     F::new("native_vlan_id", "Native VLAN", G::Network)
         .entity(&[Hop::parent(R::NATIVE_VLAN_ID)])
         .source("vlan_membership_source")
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("vlan_ids", "Tagged VLANs", G::Network)
         .entity(&[Hop::parent(R::VLAN_IDS)])
         .source("vlan_membership_source")
-        .many()
-        .searchable(),
+        .many(),
     F::new("ip_address_id", "IP Address", G::Network).entity(&[Hop::parent(R::IP_ADDRESS_ID)]),
-    F::new("if_name", "ifName", G::Identity)
-        .searchable()
-        .keep_when_none(keep!(Interface, base.if_name)),
-    F::new("if_descr", "ifDescr", G::Identity)
-        .searchable()
-        .keep_when_none(keep!(Interface, base.if_descr)),
-    F::new("if_alias", "Alias", G::Identity).searchable(),
+    F::new("subnet", "Subnet", G::Network)
+        .entity(&[Hop::parent(R::IP_ADDRESS_ID), Hop::parent(R::SUBNET_ID)]),
+    // The interface's resolved neighbors (`InterfaceNeighborRow`), worked out from the stored
+    // neighbor rows: the far ports, and the devices at the far end (a port's device, or a device
+    // whose port isn't known).
+    F::new("neighbor_interface_ids", "Neighbor Ports", G::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "neighbor_interface_ids",
+        ))])
+        .many()
+        .computed(),
+    F::new("neighbor_host_ids", "Neighbor Devices", G::Network)
+        .entity(&[Hop::parent(Reference::new(E::Host, "neighbor_host_ids"))])
+        .many()
+        .computed(),
+    F::new("if_name", "ifName", G::Identity).keep_when_none(keep!(Interface, base.if_name)),
+    F::new("if_descr", "ifDescr", G::Identity).keep_when_none(keep!(Interface, base.if_descr)),
+    F::new("if_alias", "Alias", G::Identity),
     F::new("if_type", "ifType", G::Identity).keep_when_none(keep!(Interface, base.if_type)),
     F::new("if_index", "Index", G::Identity)
         .format(FieldFormat::Number)
@@ -328,15 +343,13 @@ const INTERFACE: &[F] = &[
 ];
 
 const SERVICE: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("service_definition", "Service Type", G::Identity)
         .metadata(Fx::ServiceDefinitions)
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("host", "Host", G::Relationships)
         .entity(&[Hop::owner(&R::SERVICE_HOST)])
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("port_bindings", "Port Bindings", G::Network)
         .via(&[Hop::embedded("bindings"), Hop::parent(R::PORT_ID)], None)
         .format(FieldFormat::Port)
@@ -353,8 +366,7 @@ const SERVICE: &[F] = &[
         .keep_when_none(keep!(Service, base.virtualization_metadata)),
     F::new("container_name", "Container Name", G::Virtualization)
         .field("virtualization_metadata.details.container_name")
-        .summary()
-        .searchable(),
+        .summary(),
     F::new("container_id", "Container ID", G::Virtualization)
         .field("virtualization_metadata.details.container_id")
         .format(FieldFormat::Identifier)
@@ -363,16 +375,13 @@ const SERVICE: &[F] = &[
         .field("virtualization_metadata.details.orchestration.type"),
     F::new("compose_project", "Compose Project", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.project")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("swarm_stack", "Swarm Stack", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.stack")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")
-        .detail()
-        .searchable(),
+        .detail(),
     F::new("guest_state", "Container State", G::Virtualization)
         .field("virtualization_metadata.details.state")
         .metadata(Fx::GuestStates)
@@ -397,14 +406,18 @@ const PORT: &[F] = &[
         .format(FieldFormat::Number)
         .summary(),
     F::new("protocol", "Protocol", G::Network).summary(),
-    F::new("port_type", "Port Type", G::Identity).field("type"),
+    F::new("port_type", "Port Type", G::Identity)
+        .field("type")
+        .unsearchable("Stored in `port_type`, a column its serialized key doesn't name"),
     F::new("host_id", "Host", G::Relationships).entity(&[Hop::owner(&R::PORT_HOST)]),
     SITE,
     F::internal("port_source").merged(merge!(Port, merge_port_source)),
 ];
 
 const BINDING: &[F] = &[
-    F::new("binding_type", "Binding Type", G::Identity).field("type"),
+    F::new("binding_type", "Binding Type", G::Identity)
+        .field("type")
+        .unsearchable("Stored in `binding_type`, a column its serialized key doesn't name"),
     F::new("service_id", "Service", G::Relationships).entity(&[Hop::owner(&R::BINDING_SERVICE)]),
     F::new("ip_address_id", "IP Address", G::Network).entity(&[Hop::parent(R::IP_ADDRESS_ID)]),
     F::new("port_id", "Port", G::Network).entity(&[Hop::parent(R::PORT_ID)]),
@@ -414,19 +427,17 @@ const BINDING: &[F] = &[
 const SUBNET: &[F] = &[
     F::new("name", "Name", G::Identity)
         .summary()
-        .searchable()
         .merged(merge!(Subnet, merge_name)),
     F::new("cidr", "CIDR", G::Network)
         .source("cidr_source")
         .format(FieldFormat::Identifier)
         .summary()
-        .searchable()
         .merged(merge!(Subnet, merge_cidr)),
     F::new("subnet_type", "Subnet Type", G::Identity)
         .metadata(Fx::SubnetTypes)
         .summary()
         .merged(merge!(Subnet, merge_subnet_type)),
-    DESCRIPTION.searchable(),
+    DESCRIPTION,
     F::new("vlan_ids", "VLANs", G::Network)
         .entity(&[Hop::parent(R::VLAN_IDS)])
         .many()
@@ -451,15 +462,13 @@ const VLAN: &[F] = &[
     // A VLAN is identified by (site_id, vlan_number). Create enforces that pair is unique per
     // site; an update has no such check, so neither half may move on update.
     F::new("vlan_number", "VLAN Number", G::Network)
-        .format(FieldFormat::Number)
+        .format(FieldFormat::Identifier)
         .summary()
-        .searchable()
         .immutable(pin!(Vlan, base.vlan_number)),
     F::new("name", "Name", G::Identity)
         .summary()
-        .searchable()
         .merged(merge!(Vlan, merge_name)),
-    DESCRIPTION.summary().searchable(),
+    DESCRIPTION.summary(),
     F::new("subnet_ids", "Subnets", G::Network)
         .entity(&[Hop::parent(R::SUBNET_IDS)])
         .many()
@@ -496,8 +505,8 @@ const DEPENDENCY: &[F] = &[
 ];
 
 const TAG: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
-    DESCRIPTION.summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
+    DESCRIPTION.summary(),
     F::new("color", "Color", G::Identity),
     F::new("tag_group", "Tag Group", G::Relationships).entity(&[Hop::parent(R::TAG_GROUP_ID)]),
     F::new("icon", "Icon", G::Identity),
@@ -510,20 +519,20 @@ const TAG: &[F] = &[
 ];
 
 const TAG_GROUP: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
-    DESCRIPTION.tooltip().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
+    DESCRIPTION.tooltip(),
     F::new("group_type", "Group Type", G::Identity),
     F::new("entity_types", "Applies To", G::Configuration).many(),
     ORGANIZATION_ID,
     F::internal("scope_computed"),
     F::internal("tag_order_fixed"),
-    F::column("ordered", "Tag order", G::Configuration),
+    F::column("ordered", "Tag order", G::Configuration).format(FieldFormat::Boolean),
     CREATED_AT,
     UPDATED_AT,
 ];
 
 const DAEMON: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     // Decides polling enrolment and the shape of the daemon's own on-disk config. The daemon's
     // handshake overwrites it, so a user edit would silently revert.
     F::new("mode", "Daemon Mode", G::Configuration).immutable(pin!(Daemon, base.mode)),
@@ -536,7 +545,7 @@ const DAEMON: &[F] = &[
         .immutable(pin!(Daemon, base.last_seen)),
     // Editable for ServerPoll: it is the address the server dials, and a daemon can move. The
     // update handler rejects changing it in DaemonPoll mode, where it is unused.
-    F::new("url", "URL", G::Configuration).searchable(),
+    F::new("url", "URL", G::Configuration),
     // The daemon's own Host record, created at provision time.
     F::new("host_id", "Host", G::Relationships)
         .entity(&[Hop::parent(R::HOST_ID)])
@@ -551,6 +560,8 @@ const DAEMON: &[F] = &[
     // queue).
     F::internal("standby").server_owned(pin!(Daemon, base.standby)),
     F::internal("standby_cleared_at").server_owned(pin!(Daemon, base.standby_cleared_at)),
+    // Written from the installer's reports and from refusals of the daemon's first connection.
+    F::internal("install_report").server_owned(pin!(Daemon, base.install_report)),
     F::internal("is_unreachable"),
     TAGS,
     F::column("status", "Status", G::Status).computed(),
@@ -562,15 +573,13 @@ const DAEMON: &[F] = &[
 ];
 
 const DISCOVERY: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("discovery_type", "Discovery Type", G::Identity)
         .field("discovery_type.type")
         .metadata(Fx::DiscoveryTypes)
         .summary(),
     F::new("run_type", "Run Type", G::Configuration).field("run_type.type"),
-    F::new("daemon_id", "Daemon", G::Relationships)
-        .entity(&[Hop::parent(R::DAEMON_ID)])
-        .searchable(),
+    F::new("daemon_id", "Daemon", G::Relationships).entity(&[Hop::parent(R::DAEMON_ID)]),
     SITE,
     F::internal("next_run_is_full_scan"),
     F::internal("integration_targets").entity(&[
@@ -583,7 +592,9 @@ const DISCOVERY: &[F] = &[
         .entity(&[Hop::embedded("discovery_type"), Hop::parent(R::HOST_ID)]),
     TAGS,
     F::column("last_run", "Last run", G::Status).computed(),
-    F::column("scan_count", "Completed scans", G::Status).server_owned(pin!(Discovery, scan_count)),
+    F::column("scan_count", "Completed scans", G::Status)
+        .format(FieldFormat::Number)
+        .server_owned(pin!(Discovery, scan_count)),
     F::column("legacy", "Status", G::Status).computed(),
     F::column("progress", "Progress", G::Status).computed(),
     F::column("phase", "Status", G::Status).computed(),
@@ -596,14 +607,15 @@ const DISCOVERY: &[F] = &[
         "force_full_scan",
         "Force full scan on next run",
         G::Configuration,
-    ),
+    )
+    .format(FieldFormat::Boolean),
     F::column("scan_mode", "Scan Mode", G::Configuration).computed(),
     CREATED_AT,
     UPDATED_AT,
 ];
 
 const DAEMON_API_KEY: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("is_enabled", "Enabled", G::Access)
         .format(FieldFormat::Boolean)
         .tooltip(),
@@ -631,7 +643,7 @@ const DAEMON_API_KEY: &[F] = &[
 ];
 
 const USER_API_KEY: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("permissions", "Permissions", G::Access).metadata(Fx::Permissions),
     F::new("is_enabled", "Enabled", G::Access)
         .format(FieldFormat::Boolean)
@@ -657,13 +669,13 @@ const USER_API_KEY: &[F] = &[
 ];
 
 const CREDENTIAL: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("credential_type", "Credential Type", G::Identity)
         .field("credential_type.type")
         .metadata(Fx::CredentialTypes)
         .summary()
         .merged(merge!(Credential, merge_credential_type)),
-    DESCRIPTION.tooltip().searchable(),
+    DESCRIPTION.tooltip(),
     F::new("daemon_os", "Daemon OS", G::Configuration),
     F::internal("login_credential_id").entity(&[Hop::parent(R::LOGIN_CREDENTIAL_ID)]),
     // Hydrated from the credentials that name this login; a request can't set it.
@@ -711,7 +723,7 @@ const SITE_DAEMONS: Hop = Hop::Children {
 };
 
 const SITE_FIELDS: &[F] = &[
-    F::new("name", "Name", G::Identity).summary().searchable(),
+    F::new("name", "Name", G::Identity).summary(),
     F::new("stale_after_hours", "Stale After (hours)", G::Configuration)
         .format(FieldFormat::Number),
     ORGANIZATION_ID.server_owned(pin!(Site, base.organization_id)),
@@ -723,21 +735,20 @@ const SITE_FIELDS: &[F] = &[
         "effective_stale_after_hours",
         "Stale after",
         G::Configuration,
-    ),
+    )
+    .format(FieldFormat::Number)
+    .computed(),
     // Worked out by the table, and searched through the rows they list: a site is found by the
     // name of a subnet, VLAN or daemon on it.
     F::column("vlans", "VLANs", G::Network)
         .computed()
-        .via(&[SITE_VLANS], None)
-        .searchable(),
+        .via(&[SITE_VLANS], None),
     F::column("subnets", "Subnets", G::Network)
         .computed()
-        .via(&[SITE_SUBNETS], None)
-        .searchable(),
+        .via(&[SITE_SUBNETS], None),
     F::column("daemons", "Daemons", G::Relationships)
         .computed()
-        .via(&[SITE_DAEMONS], None)
-        .searchable(),
+        .via(&[SITE_DAEMONS], None),
     F::column("credentials", "Credentials", G::Relationships).computed(),
     CREATED_AT,
     UPDATED_AT,
@@ -751,7 +762,6 @@ const SITE_FIELDS: &[F] = &[
 const USER: &[F] = &[
     F::new("email", "Email", G::Identity)
         .summary()
-        .searchable()
         .immutable(pin!(User, base.email)),
     F::new("permissions", "Permissions", G::Access)
         .metadata(Fx::Permissions)
@@ -811,6 +821,7 @@ const USER: &[F] = &[
     // The User list table is the members list (`users/members.rs`): users and the invites waiting
     // to become users, so its invite columns are declared here.
     F::column("oidc_linked_at", "Provider linked", G::Access)
+        .format(TIMESTAMP)
         .server_owned(pin!(User, base.oidc_linked_at)),
     F::column("invite_status", "Status", G::Access).computed(),
     F::column("invite_url", "URL", G::Access).computed(),
@@ -819,7 +830,7 @@ const USER: &[F] = &[
     F::column("site_ids", "Sites", G::Relationships)
         .entity(&[Hop::parent(R::SITE_IDS)])
         .many(),
-    F::column("created_at", "Joined", G::Timestamps),
+    F::column("created_at", "Joined", G::Timestamps).format(TIMESTAMP),
     UPDATED_AT,
 ];
 
@@ -882,6 +893,9 @@ const ORGANIZATION: &[F] = &[
     F::internal("license_server_version")
         .unserialized()
         .server_owned(pin!(Organization, base.license_server_version)),
+    F::internal("license_unpaid_from")
+        .unserialized()
+        .server_owned(pin!(Organization, base.license_unpaid_from)),
     // The cached entitlement is written only by the license service.
     F::internal("license_entitlement")
         .unserialized()
@@ -905,6 +919,8 @@ const ORGANIZATION: &[F] = &[
     F::internal("daemon_connected").computed(),
     // On `OrganizationResponse`, derived from `intents` and the plans' features.
     F::internal("plan_recommendation").computed(),
+    // On `OrganizationResponse`, derived from the org's billing history.
+    F::internal("trial_available").computed(),
 ];
 
 const SNAPSHOT: &[F] = &[
@@ -923,6 +939,42 @@ const INVITE: &[F] = &[
     F::internal("site_ids").many(),
     F::internal("url"),
     F::internal("created_by"),
+];
+
+const SERVER: &[F] = &[
+    F::new("name", "Name", G::Identity).summary(),
+    // Set when the setup form creates the server: an online key checks in, an offline key never does.
+    F::new("key_type", "License key", G::Configuration).immutable(pin!(Server, base.key_type)),
+    // Reported by each check-in; the setup form sets it on a server that has not checked in yet.
+    F::new("non_production", "Non-production", G::Configuration)
+        .format(FieldFormat::Boolean)
+        .server_owned(pin!(Server, base.non_production)),
+    // Everything below is written by the server's check-ins.
+    F::new("server_version", "Version", G::Status)
+        .summary()
+        .server_owned(pin!(Server, base.server_version)),
+    F::new("last_seen_at", "Last check-in", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.last_seen_at)),
+    F::new("last_seen_ip", "Last address", G::Status).server_owned(pin!(Server, base.last_seen_ip)),
+    F::new("first_seen_at", "First check-in", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.first_seen_at)),
+    F::new("entitlement_expires_at", "Entitlement expires", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.entitlement_expires_at)),
+    F::internal("instance_id").server_owned(pin!(Server, base.instance_id)),
+    F::internal("active_since").server_owned(pin!(Server, base.active_since)),
+    // Offline-key servers only: "Mark as running" sets it.
+    F::internal("confirmed_running"),
+    // Saved by the setup form, read by `scanopy server install`.
+    F::internal("install_settings"),
+    // Written from the installer's reports.
+    F::internal("install_report").server_owned(pin!(Server, base.install_report)),
+    ORGANIZATION_ID,
+    F::column("status", "Status", G::Status).computed(),
+    CREATED_AT,
+    UPDATED_AT,
 ];
 
 /// An id one entity holds for another, and where it sits on the entity's serialized form.
@@ -968,8 +1020,23 @@ impl E {
         references
     }
 
-    /// The fields this entity type is described by, in display order.
+    /// The fields this entity type is described by, in display order, each with its `searchable`
+    /// worked out ([`EntityField::resolve_search`]): it reads the relations each type's `Storable`
+    /// impl declares, which a `const` can't.
     pub fn fields(&self) -> &'static [F] {
+        static RESOLVED: LazyLock<HashMap<E, Vec<F>>> = LazyLock::new(|| {
+            E::iter()
+                .map(|entity| {
+                    let fields = entity.declared_fields().iter().map(|f| f.resolve_search());
+                    (entity, fields.collect())
+                })
+                .collect()
+        });
+        RESOLVED.get(self).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The fields as declared, before [`EntityDiscriminants::fields`] resolves their search.
+    fn declared_fields(&self) -> &'static [F] {
         match self {
             E::Site => SITE_FIELDS,
             E::Vlan => VLAN,
@@ -990,6 +1057,7 @@ impl E {
             E::Credential => CREDENTIAL,
             E::Organization => ORGANIZATION,
             E::Invite => INVITE,
+            E::Server => SERVER,
             E::Topology => TOPOLOGY,
             E::Snapshot => SNAPSHOT,
             E::Share => SHARE,
@@ -1029,6 +1097,7 @@ impl E {
             | E::UserApiKey
             | E::Credential
             | E::Organization
+            | E::Server
             | E::Share
             | E::Dependency => &["name"],
         }

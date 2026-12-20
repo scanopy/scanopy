@@ -41,6 +41,12 @@ pub enum OutboundConnection {
     EmailFeedback,
     InstantOn,
     DnsProbe,
+    InstallerDownload,
+    InstallerSettings,
+    // Install reports to Scanopy Cloud are paused until the Terms of Service update that allows
+    // install reports. Uncomment this and its spec below when `run_install` in `installer/server`
+    // passes its reporter again.
+    // InstallReport,
     BrowserAnalytics,
     BrowserStripe,
     DemoTopology,
@@ -54,6 +60,8 @@ pub enum OutboundConnection {
 pub enum Origin {
     Server,
     Daemon,
+    /// The `scanopy` installer CLI.
+    Installer,
     Browser,
 }
 
@@ -267,6 +275,46 @@ impl OutboundConnection {
                 hosts: Hosts::Listed(&["google.com"]),
                 csp: &[],
             },
+            InstallerDownload => Spec {
+                origin: Origin::Installer,
+                destination: "get.scanopy.net, then github.com and *.githubusercontent.com",
+                purpose: "Downloads the daemon or server release and its checksums when you run \
+                          the installer. get.scanopy.net counts the download. Commands from a server with \
+                          the download gateway off download from GitHub only.",
+                cloud_only: false,
+                control: Control::None,
+                dependency: Some(Dependency::Github),
+                hosts: Hosts::Listed(&["get.scanopy.net", "github.com", ".githubusercontent.com"]),
+                csp: &[],
+            },
+            InstallerSettings => Spec {
+                origin: Origin::Installer,
+                destination: "app.scanopy.net",
+                purpose: "Fetches the settings saved in the Scanopy Cloud setup form when you run \
+                          `scanopy server install` with an online license key, sending the key. \
+                          The settings carry no passwords. An air-gapped install reads them from \
+                          its bundle.",
+                cloud_only: false,
+                control: Control::OnRequest,
+                dependency: Some(Dependency::LicenseServer),
+                hosts: Hosts::Listed(&["app.scanopy.net"]),
+                csp: &[],
+            },
+            // InstallReport => Spec {
+            //     origin: Origin::Installer,
+            //     destination: "app.scanopy.net",
+            //     purpose: "Reports how far `scanopy server install` with an online license key got, \
+            //               and the coded cause when a step fails, so the setup page in Scanopy \
+            //               Cloud shows it. Sends the license key, the step and the cause, never \
+            //               error text or hostnames. Air-gapped installs never report.",
+            //     cloud_only: false,
+            //     control: Control::DisabledBy {
+            //         setting: "disable_install_reports",
+            //     },
+            //     dependency: Some(Dependency::LicenseServer),
+            //     hosts: Hosts::Listed(&["app.scanopy.net"]),
+            //     csp: &[],
+            // },
             BrowserAnalytics => Spec {
                 origin: Origin::Browser,
                 destination: "ph.scanopy.net",
@@ -529,7 +577,11 @@ fn undeclared_host(connection: OutboundConnection, host: &str) {
         host,
         "Outbound request to an undeclared host"
     );
-    metrics::counter!("scanopy_outbound_undeclared_host_total", "connection" => name).increment(1);
+    crate::server::metrics::counter(
+        "scanopy_outbound_undeclared_host_total",
+        &[("connection", &name)],
+    )
+    .increment(1);
 }
 
 /// A reqwest client for one [`OutboundConnection`]. Every request URL is checked against the
@@ -611,13 +663,6 @@ pub fn smtp_relay(
 #[allow(clippy::disallowed_methods)]
 pub fn stripe_client(secret: &str) -> stripe::ClientBuilder {
     stripe::ClientBuilder::new(secret)
-}
-
-/// The PostHog client for [`OutboundConnection::ServerAnalytics`].
-#[allow(clippy::disallowed_methods)]
-pub async fn posthog_client(api_key: &str) -> posthog_rs::Client {
-    let options = posthog_rs::ClientOptions::from((api_key, "https://ph.scanopy.net"));
-    posthog_rs::client(options).await
 }
 
 #[cfg(test)]

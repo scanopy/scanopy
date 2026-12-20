@@ -1,11 +1,12 @@
 use axum::{
     extract::{FromRequestParts, MatchedPath, Request, State},
+    http::Method,
     middleware::Next,
     response::Response,
 };
 use axum_client_ip::ClientIp;
 use reqwest::header;
-use std::{sync::Arc, time::Instant};
+use std::{borrow::Cow, sync::Arc, time::Instant};
 
 use crate::server::{
     auth::middleware::{
@@ -13,23 +14,54 @@ use crate::server::{
         permissions::{ExternalServiceType, Grafana, Prometheus},
     },
     config::AppState,
+    metrics::{DaemonVersionLabel, MetricLabel},
     shared::types::api::LatencyExempt,
 };
 
 /// The caller label for HTTP metrics. An external service names itself in the
 /// `X-Service-Name` header, so only the services the server knows keep their
 /// name; anything else is `external_service:other`.
-fn metric_entity_type(entity: Option<&AuthenticatedEntity>) -> String {
+fn metric_entity_type(entity: Option<&AuthenticatedEntity>) -> &'static str {
     match entity {
-        None => "anonymous".to_string(),
+        None | Some(AuthenticatedEntity::Anonymous) => "anonymous",
         Some(AuthenticatedEntity::ExternalService { name }) => {
-            let known = [Prometheus::required_name(), Grafana::required_name()]
-                .into_iter()
-                .flatten()
-                .find(|known| *known == name.as_str());
-            format!("external_service:{}", known.unwrap_or("other"))
+            if Prometheus::required_name() == Some(name.as_str()) {
+                "external_service:prometheus"
+            } else if Grafana::required_name() == Some(name.as_str()) {
+                "external_service:grafana"
+            } else {
+                "external_service:other"
+            }
         }
-        Some(e) => e.entity_name(),
+        Some(AuthenticatedEntity::User { .. }) => "user",
+        Some(AuthenticatedEntity::Daemon { .. }) => "daemon",
+        Some(AuthenticatedEntity::ApiKey { .. }) => "api_key",
+        Some(AuthenticatedEntity::System) => "system",
+    }
+}
+
+/// The method label: the standard methods by name, anything else `other`, so a client cannot
+/// mint values.
+fn metric_method(method: &Method) -> &'static str {
+    match *method {
+        Method::GET => "GET",
+        Method::POST => "POST",
+        Method::PUT => "PUT",
+        Method::PATCH => "PATCH",
+        Method::DELETE => "DELETE",
+        Method::HEAD => "HEAD",
+        Method::OPTIONS => "OPTIONS",
+        _ => "other",
+    }
+}
+
+/// The route label: the matched route template, never the request path, which carries ids and
+/// query values. Built only in this module, from axum's `MatchedPath`.
+struct RouteTemplate(String);
+
+impl MetricLabel for RouteTemplate {
+    fn label_value(&self) -> Cow<'static, str> {
+        Cow::Owned(self.0.clone())
     }
 }
 
@@ -37,47 +69,40 @@ fn metric_entity_type(entity: Option<&AuthenticatedEntity>) -> String {
 /// `major.minor`, so it takes one value per release line. A missing or
 /// unparseable header is `none`; a version newer than this server is `unknown`,
 /// which stops a spoofed header from minting new values.
-fn daemon_version_label(raw: Option<&str>) -> String {
-    let Some(version) = raw.and_then(|v| semver::Version::parse(v).ok()) else {
-        return "none".to_string();
-    };
-    if crate::server::daemons::r#impl::version::is_beyond_server_release_line(&version) {
-        return "unknown".to_string();
-    }
-    format!("{}.{}", version.major, version.minor)
+fn daemon_version_label(raw: Option<&str>) -> DaemonVersionLabel {
+    let version = raw.and_then(|v| semver::Version::parse(v).ok());
+    DaemonVersionLabel::release_line(version.as_ref())
 }
 
 /// Holds one `http_requests_in_flight` increment and gives it back on drop, so a
 /// request whose future is dropped (client disconnect) or panics still
 /// decrements the gauge.
 struct InFlightGuard {
-    entity_type: String,
-    method: String,
+    entity_type: &'static str,
+    method: &'static str,
 }
 
 impl InFlightGuard {
-    fn new(entity_type: String, method: String) -> Self {
-        metrics::gauge!(
-            "http_requests_in_flight",
-            "entity_type" => entity_type.clone(),
-            "method" => method.clone()
-        )
-        .increment(1.0);
-        Self {
+    fn new(entity_type: &'static str, method: &'static str) -> Self {
+        let guard = Self {
             entity_type,
             method,
-        }
+        };
+        guard.gauge().increment(1.0);
+        guard
+    }
+
+    fn gauge(&self) -> metrics::Gauge {
+        crate::server::metrics::gauge(
+            "http_requests_in_flight",
+            &[("entity_type", &self.entity_type), ("method", &self.method)],
+        )
     }
 }
 
 impl Drop for InFlightGuard {
     fn drop(&mut self) {
-        metrics::gauge!(
-            "http_requests_in_flight",
-            "entity_type" => self.entity_type.clone(),
-            "method" => self.method.clone()
-        )
-        .decrement(1.0);
+        self.gauge().decrement(1.0);
     }
 }
 
@@ -128,8 +153,8 @@ pub async fn request_logging_middleware(
     let normalized_path = request
         .extensions()
         .get::<MatchedPath>()
-        .map(|p| normalize_path_for_metrics(p.as_str()))
-        .unwrap_or_else(|| "unmatched".to_string());
+        .map(|p| RouteTemplate(normalize_path_for_metrics(p.as_str())))
+        .unwrap_or_else(|| RouteTemplate("unmatched".to_string()));
 
     // Extract auth info
     let (mut parts, body) = request.into_parts();
@@ -163,13 +188,14 @@ pub async fn request_logging_middleware(
     let request = Request::from_parts(parts, body);
 
     // Process request
-    let in_flight = InFlightGuard::new(entity_type_str.clone(), method.to_string());
+    let in_flight = InFlightGuard::new(entity_type_str, metric_method(&method));
     let (response, db_totals) = crate::server::metrics::db::measure(next.run(request)).await;
     drop(in_flight);
 
     // Capture response info
     let duration = start.elapsed();
-    let status = response.status().as_u16();
+    let status_code = response.status();
+    let status = status_code.as_u16();
 
     // Application error code, if the response came from a coded `ApiError`.
     // Bounded snake_case value (or "none"); see `MetricErrorCode`.
@@ -203,7 +229,7 @@ pub async fn request_logging_middleware(
     );
 
     // Shared label values
-    let method_str = method.to_string();
+    let method_str = metric_method(&method);
     let status_class = match status / 100 {
         2 => "2xx",
         3 => "3xx",
@@ -216,24 +242,25 @@ pub async fn request_logging_middleware(
     // `status` keeps the coarse class (dashboards/alerts filter on it); `status_code`
     // (exact) and `error_code` (coded `ApiError` reason, "none" otherwise) are additive
     // for diagnosing which specific 4xx/5xx is occurring. Both are bounded.
-    metrics::counter!(
+    crate::server::metrics::counter(
         "http_requests_total",
-        "method" => method_str.clone(),
-        "path" => normalized_path.clone(),
-        "status" => status_class.to_string(),
-        "status_code" => status.to_string(),
-        "error_code" => error_code.to_string(),
-        "entity_type" => entity_type_str.clone(),
-        "daemon_version" => daemon_version_label
+        &[
+            ("method", &method_str),
+            ("path", &normalized_path),
+            ("status", &status_class),
+            ("status_code", &status_code),
+            ("error_code", &error_code),
+            ("entity_type", &entity_type_str),
+            ("daemon_version", &daemon_version_label),
+        ],
     )
     .increment(1);
 
     if records_latency(&response) {
         // No `entity_type`: it multiplies the series, and `http_requests_total` carries it.
-        metrics::histogram!(
+        crate::server::metrics::histogram(
             "http_request_duration_seconds",
-            "method" => method_str.clone(),
-            "path" => normalized_path.clone()
+            &[("method", &method_str), ("path", &normalized_path)],
         )
         .record(duration.as_secs_f64());
         crate::server::metrics::db::record_request(&normalized_path, duration, db_totals);
@@ -241,19 +268,17 @@ pub async fn request_logging_middleware(
 
     // Track request/response sizes
     if request_size > 0 {
-        metrics::histogram!(
+        crate::server::metrics::histogram(
             "http_request_size_bytes",
-            "entity_type" => entity_type_str.clone(),
-            "method" => method_str.clone()
+            &[("entity_type", &entity_type_str), ("method", &method_str)],
         )
         .record(request_size as f64);
     }
 
     if response_size > 0 {
-        metrics::histogram!(
+        crate::server::metrics::histogram(
             "http_response_size_bytes",
-            "entity_type" => entity_type_str.clone(),
-            "status" => status_class.to_string()
+            &[("entity_type", &entity_type_str), ("status", &status_class)],
         )
         .record(response_size as f64);
     }
@@ -285,15 +310,22 @@ mod tests {
         let server = semver::Version::parse(crate::server::openapi::SERVER_VERSION).unwrap();
         let current = format!("{}.{}.0", server.major, server.minor);
         assert_eq!(
-            daemon_version_label(Some(&current)),
+            daemon_version_label(Some(&current)).label_value(),
             format!("{}.{}", server.major, server.minor)
         );
         assert_eq!(
-            daemon_version_label(Some(&format!("{}.{}.0", server.major, server.minor + 1))),
+            daemon_version_label(Some(&format!("{}.{}.0", server.major, server.minor + 1)))
+                .label_value(),
             "unknown"
         );
-        assert_eq!(daemon_version_label(Some("999.0.0")), "unknown");
-        assert_eq!(daemon_version_label(Some("not-a-version")), "none");
+        assert_eq!(
+            daemon_version_label(Some("999.0.0")).label_value(),
+            "unknown"
+        );
+        assert_eq!(
+            daemon_version_label(Some("not-a-version")).label_value(),
+            "none"
+        );
     }
 
     /// A request future dropped mid-flight (client disconnect) must not leave the gauge raised.
@@ -303,7 +335,7 @@ mod tests {
         let handle = recorder.handle();
         metrics::with_local_recorder(&recorder, || {
             let future = async {
-                let _guard = InFlightGuard::new("user".to_string(), "GET".to_string());
+                let _guard = InFlightGuard::new("user", "GET");
                 std::future::pending::<()>().await;
             };
             let mut future = Box::pin(future);

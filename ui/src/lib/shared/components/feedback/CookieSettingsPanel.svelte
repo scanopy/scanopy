@@ -1,8 +1,12 @@
 <script lang="ts">
 	import posthog from 'posthog-js';
-	import { dev } from '$app/env';
 	import { type CookiePreferences, COOKIE_NAME, getGdprPreferences } from './CookieConsent.svelte';
-	import { applyAttributionToPosthog } from '#lib/shared/utils/first-touch.ts';
+	import {
+		applyAttributionToPosthog,
+		clearFirstTouch,
+		persistFirstTouch
+	} from '#lib/shared/utils/first-touch.ts';
+	import { setCookie } from '#lib/shared/utils/cookies.ts';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import MessageWithLinks from '#lib/shared/components/data/MessageWithLinks.svelte';
 	import { slot } from '#lib/shared/components/data/MessageWithSlots.svelte';
@@ -24,11 +28,6 @@
 
 	let { onSave, hidden = false }: { onSave?: () => void; hidden?: boolean } = $props();
 
-	const COOKIE_DOMAIN = dev
-		? ''
-		: typeof window !== 'undefined' && window.location.hostname.endsWith('.scanopy.net')
-			? '.scanopy.net'
-			: '';
 	const COOKIE_DAYS = 365;
 
 	let preferences: CookiePreferences = $state({
@@ -38,13 +37,10 @@
 		...getGdprPreferences()
 	});
 
-	function setCookie(name: string, value: string, days: number) {
-		const expires = new Date(Date.now() + days * 864e5).toUTCString();
-		const domain = COOKIE_DOMAIN ? `; domain=${COOKIE_DOMAIN}` : '';
-		document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/${domain}; SameSite=Lax`;
-	}
-
 	function applyPreferences() {
+		// The first-touch cookie exists only while analytics consent does.
+		if (preferences.analytics) persistFirstTouch();
+		else clearFirstTouch();
 		if (posthog.__loaded) {
 			if (preferences.analytics) {
 				posthog.opt_in_capturing();

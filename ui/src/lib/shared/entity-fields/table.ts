@@ -17,7 +17,7 @@ import type {
 	OrderableFieldEntry
 } from '#lib/shared/components/data/types.ts';
 import { entityRef, getFieldKey } from '#lib/shared/components/data/types.ts';
-import { entities } from '#lib/shared/stores/metadata.ts';
+import { entities, type Color } from '#lib/shared/stores/metadata.ts';
 import {
 	columnGroup,
 	entityDisplayText,
@@ -63,13 +63,14 @@ export function registryColumn<T extends object>(
 		field.format.type === 'Entity' && targetType
 			? (item: T): CardFieldItem[] =>
 					resolveField(field, root(item), lookup()).flatMap((related) => {
-						const entity = related as { id?: string };
+						const entity = related as { id?: string; color?: Color };
 						if (!entity?.id) return [];
 						return [
 							{
 								id: entity.id,
 								label: entityDisplayText(targetType, entity),
-								color: entities.getColorHelper(targetType).color,
+								// An entity with a color of its own (a tag) shows in it, as it does everywhere else.
+								color: entity.color ?? entities.getColorHelper(targetType).color,
 								entityRef: entityRef(targetType, entity.id, entity)
 							}
 						];

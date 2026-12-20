@@ -6,9 +6,8 @@ use axum::{
 use clap::Parser;
 use scanopy::{
     daemon::runtime::service::StartupOutcome,
-    daemon::shared::api_client::ConnectionError,
+    daemon::shared::api_client::{ConnectionError, connection_problem, record_connection_problem},
     daemon::{
-        install::run_command,
         runtime::{crash_log, types::DaemonAppState},
         shared::{
             config::{AppConfig, ConfigStore, DaemonArgs, DaemonCli},
@@ -17,6 +16,7 @@ use scanopy::{
         },
         utils::base::{DaemonUtils, PlatformDaemonUtils},
     },
+    installer::daemon::run_command,
     server::daemons::r#impl::base::DaemonMode,
 };
 use std::{sync::Arc, time::Duration};
@@ -43,7 +43,7 @@ fn main() -> anyhow::Result<()> {
     // foreground run. If the dispatcher unexpectedly reports we're not under the SCM, fall through.
     #[cfg(windows)]
     if cli.service {
-        use scanopy::server::shared::windows_service::{Dispatch, try_dispatch};
+        use scanopy::installer::service_manager::windows_scm::{Dispatch, try_dispatch};
         // The service binPath carries the daemon flags (--config-dir, --log-file, ...), so the
         // service re-parses them from the process command line.
         let dispatch = try_dispatch("scanopy-daemon", |shutdown| {
@@ -441,6 +441,7 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
 
                 if let StartupOutcome::ConnectionFailed(ref e) = result {
                     log_connection_error(e);
+                    record_connection_problem(config_store.dir(), connection_problem(e));
                     tracing::info!("Retrying connection...");
 
                     const RETRY_DELAYS: &[u64] = &[5, 10, 20, 40, 60];
@@ -461,6 +462,10 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
                             }
                             StartupOutcome::ConnectionFailed(e) => {
                                 tracing::warn!("Still unreachable: {e}");
+                                record_connection_problem(
+                                    config_store.dir(),
+                                    connection_problem(e),
+                                );
                                 if let Some(conn_err) = e.downcast_ref::<ConnectionError>() {
                                     tracing::warn!("{}", conn_err.cause_and_fix());
                                 }
@@ -475,7 +480,10 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
                 }
 
                 match result {
-                    StartupOutcome::Ok => Ok(()),
+                    StartupOutcome::Ok => {
+                        record_connection_problem(config_store.dir(), None);
+                        Ok(())
+                    }
                     StartupOutcome::ConnectionFailed(_) => Err(()),
                     StartupOutcome::AuthFailed(e) => {
                         // Terminal, server-reachable rejection (bad/regenerated key, or the

@@ -17,12 +17,14 @@ use crate::{
         warnings::DiscoveryWarningCode,
     },
     server::{
+        auth::r#impl::base::FirstTouch,
         billing::recommendation::PlanRecommendations,
         issues::types::IssueOperation,
         license::operation::LicenseOperation,
         organizations::r#impl::{base::UseCase, intent::SignupIntent},
         posthog::service::PosthogService,
         setup::types::SetupOperation,
+        shared::telemetry::{Disclosed, Redacted},
         shared::{
             events::{
                 registry::SubscriberRegistration,
@@ -38,6 +40,7 @@ use crate::{
 };
 use anyhow::Error;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -46,10 +49,10 @@ use uuid::Uuid;
 const DEMO_ORG_ID: Uuid = uuid::uuid!("0380451f-a50b-41cd-ae76-6ce47214d8ff");
 
 /// Person properties an event sets when it settles the org's plan.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct PersonProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan_type: Option<&'a str>,
+    plan_type: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     organization_id: Option<Uuid>,
     #[serde(flatten)]
@@ -57,32 +60,111 @@ struct PersonProperties<'a> {
 }
 
 /// Organization group properties an event sets when it settles the org's plan.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct OrgGroupProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan_type: Option<&'a str>,
+    plan_type: Option<&'static str>,
+    /// The organization's name, as its owner typed it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<&'a str>,
+    name: Option<Redacted<&'a str>>,
     #[serde(flatten)]
     signup: SignupProperties<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    created_at: Option<String>,
+    created_at: Option<DateTime<Utc>>,
+    #[serde(flatten)]
+    first_touch: Option<FirstTouchProperties<'a>>,
 }
 
 /// The signup's answers and the plans they call for, set on the person and the org group when
 /// the org is created. Every field is left out when absent, so other events don't clear them.
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, crate::server::shared::telemetry::TelemetrySafe)]
 struct SignupProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     use_case: Option<&'a UseCase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     intents: Option<&'a [SignupIntent]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    intent_other: Option<&'a str>,
+    /// Typed by the user.
+    intent_other: Option<Redacted<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recommended_cloud_plan: Option<String>,
+    #[telemetry(reason = "a plan id from `PlanRecommendations`, set in code")]
+    recommended_cloud_plan: Option<Disclosed<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recommended_self_hosted_plan: Option<String>,
+    #[telemetry(reason = "a plan id from `PlanRecommendations`, set in code")]
+    recommended_self_hosted_plan: Option<Disclosed<String>>,
+}
+
+/// Where a signup first came from, as `first_touch_*` properties. Set on `org_created` at the top
+/// level, in the person's `$set_once` and on the org group, so a breakdown needs no join.
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
+struct FirstTouchProperties<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_source: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_medium: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_campaign: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_content: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_referrer: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[telemetry(reason = "from `FirstTouch`, whose `sanitized` drops emails and IP addresses")]
+    first_touch_landing_path: Option<Disclosed<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_touch_at: Option<DateTime<Utc>>,
+}
+
+impl<'a> From<&'a FirstTouch> for FirstTouchProperties<'a> {
+    fn from(touch: &'a FirstTouch) -> Self {
+        let value = |v: &'a Option<Disclosed<String>>| v.as_deref().map(|s| Disclosed(s.as_str()));
+        Self {
+            first_touch_source: value(&touch.source),
+            first_touch_medium: value(&touch.medium),
+            first_touch_campaign: value(&touch.campaign),
+            first_touch_content: value(&touch.content),
+            first_touch_referrer: value(&touch.referrer),
+            first_touch_landing_path: value(&touch.landing_path),
+            first_touch_at: touch.first_seen_at,
+        }
+    }
+}
+
+/// The top-level properties `org_created` adds beside the ones every event carries: the first
+/// touch, and the same values set once on the creating person.
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
+struct OrgCreatedFirstTouch<'a> {
+    #[serde(flatten)]
+    first_touch: FirstTouchProperties<'a>,
+    #[serde(rename = "$set_once")]
+    set_once: FirstTouchProperties<'a>,
+}
+
+/// The top-level properties an auth event adds: the first touch, on an `OrgCreated` that has one.
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
+struct AuthEventExtra<'a> {
+    #[serde(flatten)]
+    first_touch: Option<OrgCreatedFirstTouch<'a>>,
+}
+
+/// [`OrgCreatedFirstTouch`] for an `OrgCreated` that carries a first touch.
+fn org_created_first_touch(operation: &AuthOperation) -> Option<OrgCreatedFirstTouch<'_>> {
+    let AuthOperation::OrgCreated {
+        first_touch: Some(touch),
+        ..
+    } = operation
+    else {
+        return None;
+    };
+    Some(OrgCreatedFirstTouch {
+        first_touch: touch.into(),
+        set_once: touch.into(),
+    })
 }
 
 /// The person and organization group properties `OrgCreated` sets. `None` for any other
@@ -90,7 +172,7 @@ struct SignupProperties<'a> {
 fn org_created_properties<'a>(
     operation: &'a AuthOperation,
     organization_id: Uuid,
-    created_at: String,
+    created_at: DateTime<Utc>,
 ) -> Option<(PersonProperties<'a>, OrgGroupProperties<'a>)> {
     let AuthOperation::OrgCreated {
         org_name,
@@ -98,6 +180,7 @@ fn org_created_properties<'a>(
         use_case,
         intents,
         intent_other,
+        first_touch,
         ..
     } = operation
     else {
@@ -107,9 +190,15 @@ fn org_created_properties<'a>(
     let signup = || SignupProperties {
         use_case: Some(use_case),
         intents: intents.as_deref(),
-        intent_other: intent_other.as_deref(),
-        recommended_cloud_plan: recommendations.cloud.as_ref().map(|r| r.plan.clone()),
-        recommended_self_hosted_plan: recommendations.self_hosted.as_ref().map(|r| r.plan.clone()),
+        intent_other: intent_other.as_deref().map(Redacted),
+        recommended_cloud_plan: recommendations
+            .cloud
+            .as_ref()
+            .map(|r| Disclosed(r.plan.clone())),
+        recommended_self_hosted_plan: recommendations
+            .self_hosted
+            .as_ref()
+            .map(|r| Disclosed(r.plan.clone())),
     };
     let plan_type = plan.as_ref().map(|plan| plan.id());
     Some((
@@ -120,15 +209,16 @@ fn org_created_properties<'a>(
         },
         OrgGroupProperties {
             plan_type,
-            name: Some(org_name),
+            name: Some(Redacted(org_name)),
             signup: signup(),
             created_at: Some(created_at),
+            first_touch: first_touch.as_ref().map(Into::into),
         },
     ))
 }
 
 /// A warning bucket's metadata plus how many warnings it collapsed.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct WithOccurrences<M> {
     #[serde(flatten)]
     inner: M,
@@ -158,7 +248,7 @@ impl PosthogService {
         &self,
         distinct_id: &str,
         organization_id: Uuid,
-        plan_type: &str,
+        plan_type: &'static str,
     ) -> Vec<Error> {
         let person = PersonProperties {
             plan_type: Some(plan_type),
@@ -170,11 +260,11 @@ impl PosthogService {
             name: None,
             signup: SignupProperties::default(),
             created_at: None,
+            first_touch: None,
         };
-        let organization_key = organization_id.to_string();
         let person_sent = self.identify(distinct_id, &person).await;
         let group_sent = self
-            .group_identify("organization", &organization_key, &group)
+            .group_identify("organization", organization_id, &group)
             .await;
         [person_sent.err(), group_sent.err()]
             .into_iter()
@@ -247,18 +337,21 @@ impl Subscriber<AuthOperation> for PosthogService {
     async fn handle(&self, events: Vec<Event<AuthOperation>>) -> Result<(), Error> {
         let mut failures = Vec::new();
         for event in events {
-            let Some((distinct_id, result)) = self.capture_event(&event).await else {
+            let extra = AuthEventExtra {
+                first_touch: org_created_first_touch(&event.operation),
+            };
+            let Some((distinct_id, result)) = self.capture_event_with(&event, &extra).await else {
                 continue;
             };
             failures.extend(result.err());
 
             if let Some(org_id) = event.scope.organization_id
                 && let Some((person, group)) =
-                    org_created_properties(&event.operation, org_id, event.timestamp.to_rfc3339())
+                    org_created_properties(&event.operation, org_id, event.timestamp)
             {
                 failures.extend(self.identify(&distinct_id, &person).await.err());
                 failures.extend(
-                    self.group_identify("organization", &org_id.to_string(), &group)
+                    self.group_identify("organization", org_id, &group)
                         .await
                         .err(),
                 );
@@ -529,10 +622,12 @@ mod tests {
     };
     use serde_json::{Value, json};
 
-    /// What PostHog receives: properties, plus the `$groups` posthog-rs adds from `add_group`.
+    /// What PostHog receives: properties, plus the groups `add_group` sends as `$groups`.
     fn wire(
         name: &str,
-        properties: &crate::server::shared::events::EventProperties<Value>,
+        properties: &crate::server::shared::events::EventProperties<
+            crate::server::shared::telemetry::TelemetryJson,
+        >,
     ) -> Value {
         serde_json::to_value(to_posthog_event(name, "someone", properties).expect("builds"))
             .expect("serializes")
@@ -608,12 +703,13 @@ mod tests {
                             user_agent: None,
                         },
                         AuthOperation::OrgCreated {
-                            org_name: "Acme".to_string(),
+                            org_name: "Acme".to_string().into(),
                             plan: Some(get_commercial_self_hosted_plan()),
                             use_case: UseCase::InternalIt,
                             intents: Some(vec![SignupIntent::CurrentDiagram]),
-                            intent_other: None,
+                            intent_other: None.into(),
                             site: None,
+                            first_touch: None,
                         },
                         owner.clone(),
                     ),
@@ -725,7 +821,7 @@ mod tests {
                             session_id: Uuid::new_v4(),
                             daemon_id: Uuid::new_v4(),
                             discovery_type: DiscoveryType::default(),
-                            error_reason: None,
+                            error_reason: Default::default(),
                             reason: None,
                             last_update_at: None,
                             previous_phase: None,
@@ -815,7 +911,7 @@ mod tests {
         );
     }
 
-    /// The owner who opens the License tab is who a first key issue lands on, with their email.
+    /// The owner who opens server setup is who a first key issue lands on, with their email.
     #[test]
     fn a_license_key_issue_lands_on_the_owner_who_asked() {
         use crate::server::shared::types::examples;
@@ -880,8 +976,8 @@ mod tests {
         let event = Event::new(
             OrgScope { organization_id },
             AnalyticsOperation::EmailSent {
-                utm_campaign: "trial_ending".to_string(),
-                utm_medium: "billing".to_string(),
+                utm_campaign: "trial_ending".to_string().into(),
+                utm_medium: "billing".to_string().into(),
                 user_id: Uuid::new_v4(),
             },
             AuthenticatedEntity::System,
@@ -913,8 +1009,8 @@ mod tests {
         };
 
         let sent = event(AnalyticsOperation::EmailSent {
-            utm_campaign: "self_hosted_welcome".to_string(),
-            utm_medium: "billing".to_string(),
+            utm_campaign: "self_hosted_welcome".to_string().into(),
+            utm_medium: "billing".to_string().into(),
             user_id,
         });
         let viewed = event(AnalyticsOperation::TopologyShareViewed {
@@ -928,12 +1024,13 @@ mod tests {
 
     fn org_created(use_case: UseCase, intents: Option<Vec<SignupIntent>>) -> AuthOperation {
         AuthOperation::OrgCreated {
-            org_name: "Acme".to_string(),
+            org_name: "Acme".to_string().into(),
             plan: None,
             use_case,
             intents,
-            intent_other: None,
+            intent_other: None.into(),
             site: None,
+            first_touch: None,
         }
     }
 
@@ -943,8 +1040,12 @@ mod tests {
     fn org_created_sets_the_signup_answers_on_person_and_group() {
         let intents = vec![SignupIntent::CurrentDiagram, SignupIntent::AuditEvidence];
         let operation = org_created(UseCase::InternalIt, Some(intents.clone()));
-        let (person, group) =
-            org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         let recommended = PlanRecommendations::for_intents(Some(&intents));
 
         for properties in [json!(person), json!(group)] {
@@ -970,8 +1071,12 @@ mod tests {
     #[test]
     fn an_org_never_asked_sets_no_intents() {
         let operation = org_created(UseCase::Homelab, None);
-        let (person, group) =
-            org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         for properties in [json!(person), json!(group)] {
             for key in ["intents", "recommended_cloud_plan"] {
                 assert!(properties.get(key).is_none(), "{key}");
@@ -979,8 +1084,75 @@ mod tests {
         }
 
         let skipped = org_created(UseCase::Homelab, Some(vec![]));
-        let (person, _) =
-            org_created_properties(&skipped, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, _) = org_created_properties(
+            &skipped,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         assert_eq!(json!(person)["intents"], json!([]));
+    }
+
+    fn first_touch() -> FirstTouch {
+        FirstTouch {
+            source: Some(Disclosed("reddit".to_string())),
+            medium: None,
+            campaign: Some(Disclosed("launch".to_string())),
+            content: Some(Disclosed("ask jane@example.com".to_string())),
+            referrer: Some(Disclosed("www.reddit.com".to_string())),
+            landing_path: Some(Disclosed("/pricing".to_string())),
+            first_seen_at: Some(crate::server::shared::clock::now()),
+        }
+    }
+
+    /// `org_created` carries the first touch at the top level and in the person's `$set_once`, and the
+    /// org group gets the same values. An email typed into a tag never reaches PostHog.
+    #[test]
+    fn org_created_carries_the_first_touch_on_event_person_and_group() {
+        let mut operation = org_created(UseCase::InternalIt, None);
+        if let AuthOperation::OrgCreated {
+            first_touch: slot, ..
+        } = &mut operation
+        {
+            *slot = first_touch().sanitized();
+        }
+        let extra = crate::server::shared::telemetry::to_telemetry_value(
+            &org_created_first_touch(&operation).expect("has a first touch"),
+        )
+        .expect("serializes");
+        let (_, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
+        let group =
+            crate::server::shared::telemetry::to_telemetry_value(&group).expect("serializes");
+
+        for properties in [&extra, &extra["$set_once"], &group] {
+            assert_eq!(properties["first_touch_source"], json!("reddit"));
+            assert_eq!(properties["first_touch_campaign"], json!("launch"));
+            assert_eq!(properties["first_touch_referrer"], json!("www.reddit.com"));
+            assert_eq!(properties["first_touch_landing_path"], json!("/pricing"));
+            assert!(properties["first_touch_at"].is_string());
+            assert!(properties.get("first_touch_medium").is_none());
+            assert!(!properties.to_string().contains("jane@example.com"));
+        }
+    }
+
+    /// A signup with no first touch adds no `first_touch_*` property anywhere.
+    #[test]
+    fn org_created_without_a_first_touch_sets_none() {
+        let operation = org_created(UseCase::InternalIt, None);
+        assert!(org_created_first_touch(&operation).is_none());
+        let (person, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
+        for properties in [json!(person), json!(group)] {
+            assert!(!properties.to_string().contains("first_touch"));
+        }
     }
 }

@@ -43,7 +43,7 @@ export function canPay(org: Organization | null | undefined): boolean {
  * but has none. The Cloud Billing tab reads it to offer adding a card for the whole
  * trial; the prompt to add one elsewhere is the MissingPaymentMethod Issue, whose
  * backend condition is the same rule, or the TrialEndingWithoutPayment Issue, which
- * opens only in a Cloud trial's last 3 days. The License tab reads those Issues
+ * opens only in a Cloud trial's last 3 days. The Billing tab reads those Issues
  * instead. `is_stripe_managed
  * === true` fails safe: missing/stale plan metadata hides the nag rather than
  * showing it. `has_payment_method` is authoritative — it only flips on Stripe
@@ -103,18 +103,13 @@ export function trialChargeDate(
 }
 
 /**
- * Whether the org has had a paid subscription or a trial, so it gets no trial offer. Mirrors the
- * backend's checkout rule (`billing/service/checkout.rs`); `trial_end_date` is set only by a
- * subscription with a trial period. An org mid-trial is not returning: it sees trial-aware UI
- * instead. A paid plan counts only once a subscription started on it: a license signup whose trial
- * never started is on Self-Hosted Standard with no status.
+ * Whether the org gets no trial offer, because it has trialed or held a paid subscription. The
+ * server decides (`trial_available`); an org mid-trial is not returning: it sees trial-aware UI
+ * instead.
  */
 export function isReturningCustomer(org: Organization | null | undefined): boolean {
 	if (!org || isInTrial(org)) return false;
-	return (
-		(org.plan_status != null && billingPlans.getMetadata(org.plan.type)?.is_free !== true) ||
-		!!org.trial_end_date
-	);
+	return !org.trial_available;
 }
 
 /**

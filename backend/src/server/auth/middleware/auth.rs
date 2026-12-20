@@ -121,7 +121,10 @@ impl Display for AuthMethod {
     strum::VariantNames,
     strum::EnumDiscriminants,
 )]
-#[strum_discriminants(derive(Serialize), serde(rename_all = "snake_case"))]
+#[strum_discriminants(
+    derive(Serialize, crate::server::shared::telemetry::TelemetrySafe),
+    serde(rename_all = "snake_case")
+)]
 pub enum AuthenticatedEntity {
     User {
         user_id: Uuid,
@@ -164,7 +167,7 @@ pub enum AuthenticatedEntity {
 
 /// Who acted, in the form sent outside the server with every event: identifiers only, never
 /// permissions or site access.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 pub struct ActorProperties {
     pub auth_type: AuthenticatedEntityDiscriminants,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -789,6 +792,20 @@ impl AuthenticatedEntity {
                             )
                             .await;
 
+                            // A disabled or expired key bound to a daemon that has never connected: show
+                            // the refusal in its setup wizard.
+                            if let Some(daemon_id) = key_daemon_id {
+                                let daemon_service = app_state.services.daemon_service.clone();
+                                tokio::spawn(async move {
+                                    daemon_service
+                                        .record_install_refusal(
+                                            daemon_id,
+                                            crate::installer::report::InstallFailure::KeyRejected,
+                                        )
+                                        .await;
+                                });
+                            }
+
                             // Auto-disable expired keys
                             if api_key.is_expired() {
                                 api_key.set_is_enabled(false);
@@ -1064,7 +1081,7 @@ async fn publish_api_key_auth_failed(
         AuthOperation::ApiKeyAuthFailed {
             key_type,
             reason,
-            key_prefix: key_prefix.map(|s| s.to_string()).unwrap_or_default(),
+            key_prefix: key_prefix.map(|s| s.to_string()).unwrap_or_default().into(),
         },
         AuthenticatedEntity::Anonymous,
     );

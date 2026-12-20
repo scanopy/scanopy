@@ -2,8 +2,6 @@
 	import { writable, derived, get } from 'svelte/store';
 	import {
 		SvelteFlow,
-		MiniMap,
-		Panel,
 		Background,
 		BackgroundVariant,
 		useNodesInitialized,
@@ -20,13 +18,9 @@
 		topology_levelSubcontainersExpanded,
 		topology_levelFullyExpanded,
 		topology_levelGroupsExpanded,
-		topology_parseFailed,
-		topology_detailSimplified,
-		topology_updatedDuringScan,
-		common_refresh,
-		topology_minimizeMinimap,
-		topology_expandMinimap
+		topology_parseFailed
 	} from '#lib/paraglide/messages.js';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import { getViewportForBounds, type Rect } from '@xyflow/system';
 	import {
@@ -36,6 +30,7 @@
 		PREWARM_ZOOM,
 		detailIsStaged,
 		detailKeptIds,
+		detailZoom,
 		shouldSimplify,
 		simplifiedEdgeWidth
 	} from '../../pipeline/render-mode';
@@ -44,21 +39,22 @@
 		ABSOLUTE_MIN_ZOOM,
 		DEFAULT_MIN_ZOOM,
 		boundsOfNodes,
+		fitDrawnNodes,
 		focusNodes,
+		pendingFocus,
 		isAtFit,
 		zoomFloorFor,
 		type ViewportTransform
 	} from '../../viewport-fit';
 	import '@xyflow/svelte/dist/style.css';
 	import './topology-viewer.css';
-	import { Minimize2, Map as MapIcon } from '@lucide/svelte';
-	import TopologySidebarButton from './TopologySidebarButton.svelte';
+	import TopologyMinimap from './TopologyMinimap.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
 	import {
 		baseFlowEdges,
 		topologyOptions,
-		optionsPanelExpanded,
 		updateTopologyOptions,
+		optionsPanelExpanded,
 		editingDependencyId,
 		OPTIONS_PANEL_FITVIEW_PADDING_PX,
 		MINIMAP_WIDTH_PX,
@@ -69,9 +65,7 @@
 		topologyReadOnly,
 		topologyOptionsHydrated,
 		activeView,
-		hiddenEdgeTypes,
-		heldTopologyUpdates,
-		refreshHeldTopology
+		hiddenEdgeTypes
 	} from '../../queries';
 	import {
 		isExporting,
@@ -87,7 +81,7 @@
 	import CustomEdge from './CustomEdge.svelte';
 	import TopologySidebarControls from './TopologySidebarControls.svelte';
 	import LinkSpeedLegend from './LinkSpeedLegend.svelte';
-	import TopologyLoadProgress from './TopologyLoadProgress.svelte';
+	import TopologyLoadStatus from './TopologyLoadStatus.svelte';
 	import ContainerLabelLayer from './ContainerLabelLayer.svelte';
 	import {
 		beginLoad,
@@ -104,7 +98,9 @@
 		expandedInlineGroups,
 		stepExpand,
 		stepCollapse,
-		nextEffectiveLevel
+		nextEffectiveLevel,
+		expandAncestors,
+		buildFullParentMap
 	} from '../../collapse';
 	import type { CollapseLevel } from '../../collapse';
 	import {
@@ -134,7 +130,6 @@
 	} from '../../selection';
 	import { onMount, tick, setContext, untrack } from 'svelte';
 	import { writable as svelteWritable } from 'svelte/store';
-	import { themeStore } from '#lib/shared/stores/theme.svelte.ts';
 	import { containerTypes } from '#lib/shared/stores/metadata.ts';
 
 	// Pipeline imports
@@ -183,24 +178,34 @@
 		readonly = false,
 		showControls = true,
 		isEmbed = false,
+		docked = false,
 		hideAttribution = false,
 		showBranding = false,
-		showMinimap = undefined,
+		showMinimap = false,
 		onNodeDragStop = null,
 		onReconnect = null,
 		onOpenShortcuts = null,
 		onOpenSearch = null,
 		editMode = false,
 		onToggleEditMode = null,
-		sidebarCollapsed = false
+		sidebarCollapsed = false,
+		controlsTarget = null,
+		statusTarget = null,
+		showLinkSpeedLegend = true
 	}: {
 		topology: RenderableTopology;
 		readonly?: boolean;
 		showControls?: boolean;
 		isEmbed?: boolean;
+		/**
+		 * The canvas fills the app's content area, framed by the top bar and the options pane docked
+		 * beside it: no card, and no fit padding for a panel, which no longer covers the canvas.
+		 */
+		docked?: boolean;
 		hideAttribution?: boolean;
 		showBranding?: boolean;
-		showMinimap?: boolean | undefined;
+		/** A share or embed's floating minimap. The app draws its own in the options pane. */
+		showMinimap?: boolean;
 		onNodeDragStop?: ((node: Node) => void) | null;
 		onReconnect?: ((edge: Edge, newConnection: Connection) => void) | null;
 		onOpenShortcuts?: (() => void) | null;
@@ -208,6 +213,15 @@
 		editMode?: boolean;
 		onToggleEditMode?: (() => void) | null;
 		sidebarCollapsed?: boolean;
+		/** Where the canvas controls go instead of the canvas's top-right corner: the app's top bar. */
+		controlsTarget?: HTMLElement | null;
+		/** Where the load's progress goes instead of the canvas's bottom center: the options pane. */
+		statusTarget?: HTMLElement | null;
+		/**
+		 * The link speed legend on the canvas. The options pane draws it where there is one; an export
+		 * draws it here either way, so the colours in the image keep their key.
+		 */
+		showLinkSpeedLegend?: boolean;
 	} = $props();
 
 	// Create a context store for the topology so child nodes can access it.
@@ -291,11 +305,6 @@
 		return viewportFor(bounds, ABSOLUTE_MIN_ZOOM).zoom;
 	}
 
-	/** Show or minimize the minimap: the option the options panel's minimap toggle sets. */
-	function setMinimapShown(shown: boolean) {
-		updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: shown } }));
-	}
-
 	/**
 	 * Returns fitView padding that accounts for overlays (options panel, minimap).
 	 *
@@ -306,9 +315,9 @@
 	 * and picks the direction (left or bottom) that requires the smallest shift.
 	 */
 	function getFitViewPadding(): import('@xyflow/system').Padding {
-		const minimapVisible =
-			showMinimap !== undefined ? showMinimap : get(topologyOptions).local.show_minimap;
-		const hasPanel = get(optionsPanelExpanded);
+		const minimapVisible = showMinimap;
+		// Only a panel floating over the canvas (a share's inspector) takes room from a fit.
+		const hasPanel = !docked && get(optionsPanelExpanded);
 
 		if (!hasPanel && !minimapVisible) return 0.2;
 
@@ -643,8 +652,27 @@
 					($searchHiddenNodeIds.size > 0 ? DETAIL_ZOOM : FULL_CARD_NAMES_ZOOM))
 	);
 
-	// The running scan changed this site and the layout is held (see `heldTopologySites`).
-	let heldUpdatePending = $derived(!$isExporting && $heldTopologyUpdates.has(topology.site_id));
+	// The load in progress, out of the way under the minimap. Absent during export: a run is never
+	// in flight mid-capture.
+	let shownLoad = $derived(!$isExporting && loadProgressShown ? $loadProgress : null);
+
+	/**
+	 * Zoom in about the canvas's center to where `shouldSimplify` draws full detail again, and open
+	 * the minimap, which then shows where the zoomed view sits in the whole graph.
+	 */
+	function zoomToDetail() {
+		if (!get(topologyOptions).local.show_minimap) {
+			updateTopologyOptions((opts) => ({ ...opts, local: { ...opts.local, show_minimap: true } }));
+		}
+		// A hair past the threshold, so rounding in the transform cannot land just under it.
+		const zoom = detailZoom({ nodeCount: $nodes.length, widestNodeWidth }) * 1.01;
+		const { x, y, zoom: from } = getViewport();
+		// The canvas point at the center stays at the center.
+		const cx = (containerElement?.clientWidth ?? 0) / 2;
+		const cy = (containerElement?.clientHeight ?? 0) / 2;
+		const k = zoom / from;
+		void setViewport({ x: cx - (cx - x) * k, y: cy - (cy - y) * k, zoom }, { duration: 300 });
+	}
 
 	// Publish rather than let each node decide: the size term above is not visible to a node, and
 	// one refcounted subscription beats a viewport read per node. See `detailSimplified`.
@@ -949,6 +977,18 @@
 	collapsedContainers.subscribe(() => {
 		if (storesInitialized) deferTriggerLoad('collapsed');
 	});
+	// A focus on nodes inside collapsed containers opens them; the layout that follows runs the
+	// focus once it has rendered (end of `loadTopologyData`). With nothing to open, it runs now.
+	$effect(() => {
+		const focus = $pendingFocus;
+		if (!focus) return;
+		untrack(() => {
+			if (expandAncestors(focus.ids, buildFullParentMap(topology.nodes))) return;
+			pendingFocus.set(null);
+			fitDrawnNodes({ fitBounds, getInternalNode }, focus.ids);
+			focus.then?.();
+		});
+	});
 	expandedBundles.subscribe(() => {
 		if (storesInitialized) triggerLoad('bundles');
 	});
@@ -1134,6 +1174,7 @@
 				hiddenEdgeTypes: prep.hiddenEdgeTypes,
 				edges: prep.elevatedEdges,
 				nodes: prep.layoutNodes,
+				hostTiers: topology.host_tiers ?? {},
 				aspect
 			});
 			const storedLayout = distrustedLayoutKeys.has(layoutKey)
@@ -1549,6 +1590,20 @@
 			distrustedLayoutKeys.delete(layoutKey);
 		}
 
+		// A focus that opened containers: run it once this layout is on screen and draws its nodes.
+		// A run that started before the containers opened leaves it for the run they trigger.
+		if (get(pendingFocus) && !isStale()) {
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					const focus = get(pendingFocus);
+					if (!focus || focus.ids.some((id) => !getInternalNode(id))) return;
+					pendingFocus.set(null);
+					fitDrawnNodes({ fitBounds, getInternalNode }, focus.ids);
+					focus.then?.();
+				})
+			);
+		}
+
 		const isFirstRender = layoutState.lastRenderedTopoKey === '';
 		layoutState.lastRenderedTopoKey = prep.topoKey;
 		layoutState.lastRenderedView = prep.currentView;
@@ -1901,9 +1956,9 @@
 </script>
 
 <div
-	class="h-full w-full overflow-hidden p-0!"
-	class:card={!isEmbed}
-	class:card-static={!isEmbed}
+	class="h-full w-full overflow-hidden p-0! {docked ? 'bg-(--color-bg-surface)' : ''}"
+	class:card={!isEmbed && !docked}
+	class:card-static={!isEmbed && !docked}
 	class:collapse-transition={animatingCollapse}
 	class:cold-measure={coldLoadMeasure}
 	style:--simplified-edge-width="{simplifiedEdgeWidth(viewerViewport.current.zoom)}px"
@@ -1968,82 +2023,29 @@
 				collapseLevel={$collapseLevel}
 				{collapseLevelTooltipExpand}
 				{collapseLevelTooltipCollapse}
+				onZoomToDetail={detailHidden && !$isExporting ? zoomToDetail : null}
+				target={controlsTarget}
 			/>
 		{/if}
 
-		{#if (showMinimap !== undefined ? showMinimap : $topologyOptions.local.show_minimap) && !$isExporting}
-			<MiniMap
-				position="bottom-left"
-				width={MINIMAP_WIDTH_PX}
-				height={MINIMAP_HEIGHT_PX}
-				bgColor={themeStore.resolvedTheme === 'dark' ? '#1f2937' : '#ffffff'}
-				nodeColor={themeStore.resolvedTheme === 'dark' ? '#6b7280' : '#9ca3af'}
-				maskColor={themeStore.resolvedTheme === 'dark'
-					? 'rgba(17, 24, 39, 0.7)'
-					: 'rgba(243, 244, 246, 0.7)'}
-				maskStrokeColor={themeStore.resolvedTheme === 'dark' ? '#374151' : '#d1d5db'}
-			/>
+		{#if showMinimap && !$isExporting}
+			<TopologyMinimap width={MINIMAP_WIDTH_PX} height={MINIMAP_HEIGHT_PX} />
 		{/if}
 
-		<LinkSpeedLegend />
-
-		{#if showMinimap === undefined && !$isExporting}
-			<!-- Minimize and expand write the same option as the options panel's minimap toggle. While
-			     minimized the minimap is a single button in its corner; while shown, the minimize
-			     button sits inside its top-right corner. -->
-			<Panel position="bottom-left">
-				{#if $topologyOptions.local.show_minimap}
-					<button
-						type="button"
-						class="minimap-minimize flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
-						style="transform: translate({MINIMAP_WIDTH_PX - 28}px, {-(MINIMAP_HEIGHT_PX - 28)}px);"
-						title={topology_minimizeMinimap()}
-						aria-label={topology_minimizeMinimap()}
-						onclick={() => setMinimapShown(false)}
-					>
-						<Minimize2 class="h-3.5 w-3.5" />
-					</button>
-				{:else}
-					<TopologySidebarButton
-						title={topology_expandMinimap()}
-						onclick={() => setMinimapShown(true)}
-					>
-						{#snippet icon()}<MapIcon class="h-4 w-4" />{/snippet}
-					</TopologySidebarButton>
-				{/if}
-			</Panel>
+		{#if showLinkSpeedLegend || $isExporting}
+			<LinkSpeedLegend />
 		{/if}
 
-		{#if loadProgressShown || detailHidden || heldUpdatePending}
-			<!--
-				One pill for what the view is doing to itself (styles in `topology-viewer.css`).
-
-				Both lines can be true at once — a large graph is usually the reason a run is slow and
-				the reason detail is off — so they stack rather than compete. Absent during export,
-				because `shouldSimplify` suspends there and a run is never in flight mid-capture.
-			-->
-			<div class="topology-status-pill">
-				{#if loadProgressShown}
-					<span class="topology-status-row"><TopologyLoadProgress /></span>
-				{/if}
-				{#if detailHidden}
-					<span class="topology-status-row">
-						{topology_detailSimplified()}
-					</span>
-				{/if}
-				{#if heldUpdatePending && !$isRenderingTopology}
-					<span class="topology-status-row">
-						{topology_updatedDuringScan()}
-						<button
-							type="button"
-							class="held-refresh"
-							onclick={() => refreshHeldTopology(topology.site_id)}
-						>
-							{common_refresh()}
-						</button>
-					</span>
-				{/if}
-			</div>
+		<!-- Under the options pane's minimap (`statusTarget`); without the pane, at the canvas's
+		     bottom center (styles in `topology-viewer.css`). -->
+		{#if shownLoad}
+			{#if statusTarget}
+				<div class="flex" use:moveInto={statusTarget}>
+					<TopologyLoadStatus progress={shownLoad} />
+				</div>
+			{:else}
+				<div class="topology-status-float"><TopologyLoadStatus progress={shownLoad} /></div>
+			{/if}
 		{/if}
 
 		{#if showBranding}
@@ -2076,15 +2078,6 @@
 	.cold-measure :global(.svelte-flow__minimap) {
 		opacity: 0;
 		pointer-events: none;
-	}
-
-	/* The pill ignores the pointer so the graph under it stays usable; this one control takes it. */
-	.held-refresh {
-		pointer-events: auto;
-		font-weight: 600;
-		color: var(--color-text-primary, #0f172a);
-		text-decoration: underline;
-		text-underline-offset: 2px;
 	}
 
 	.branding-badge {

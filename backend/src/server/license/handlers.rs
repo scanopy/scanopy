@@ -2,31 +2,26 @@
 //! self-hosted servers; those servers exchange an online key for an
 //! entitlement (the contract in [`super::online`]).
 
-use std::num::NonZeroU32;
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::Arc;
 
 use crate::server::shared::types::api::ApiJson;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum_client_ip::ClientIp;
-use governor::{Quota, RateLimiter, clock::DefaultClock, state::keyed::DashMapStateStore};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::install_artifacts::{
-    InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
+    InstallMethod, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
-use super::instances::LicenseInstance;
-use super::instances::service::CheckIn;
+use super::licensed_server::{LicensedRequest, LicensedServer};
 use super::mint::{LicenseIssuer, MintError};
 use super::online::{
-    EntitlementRequest, EntitlementResponse, InstanceUsage, SERVER_VERSION_HEADER,
-    reported_server_version,
+    EntitlementRequest, EntitlementResponse, SERVER_VERSION_HEADER, reported_server_version,
 };
 use super::operation::LicenseOperation;
 use super::types::LicenseKeyType;
@@ -40,7 +35,8 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
-use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
+use crate::server::servers::service::CheckIn;
+use crate::server::shared::events::install_command::ServerInstallChoices;
 use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::services::traits::CrudService;
@@ -55,12 +51,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_current_license_key))
         .routes(routes!(build_server_install_command))
         .routes(routes!(email_server_install_command))
-        .routes(routes!(server_install_command_copied))
-        .routes(routes!(server_setup_verified))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
-        .routes(routes!(list_license_instances))
-        .routes(routes!(delete_license_instance))
 }
 
 /// The license key to mint.
@@ -75,23 +67,6 @@ pub struct LicenseKeyResponse {
     pub key: String,
     /// Which key this is. An organization has one issued at a time.
     pub key_type: LicenseKeyType,
-}
-
-type OrgRateLimiter = RateLimiter<Uuid, DashMapStateStore<Uuid>, DefaultClock>;
-
-/// Per-org cap on entitlement requests. Keyed only after the key's signature
-/// checks out, so unsigned junk never reaches a real org's quota (the global
-/// per-IP limiter covers that). One request per 10 seconds sustained, bursts
-/// of 10: room for several servers sharing one org's key.
-fn entitlement_limiter() -> &'static OrgRateLimiter {
-    static LIMITER: OnceLock<OrgRateLimiter> = OnceLock::new();
-    LIMITER.get_or_init(|| {
-        RateLimiter::dashmap(
-            Quota::with_period(Duration::from_secs(10))
-                .unwrap()
-                .allow_burst(NonZeroU32::new(10).unwrap()),
-        )
-    })
 }
 
 fn license_issuer(state: &AppState) -> Result<&LicenseIssuer, ApiError> {
@@ -126,7 +101,7 @@ async fn load_organization(
 /// a license key, refusing one whose plan carries no license. Only the
 /// self-hosted license plans have a key, so the refusal comes before any key
 /// state is written.
-async fn load_licensed_organization(
+pub(crate) async fn load_licensed_organization(
     state: &AppState,
     organization_id: Uuid,
 ) -> Result<Organization, ApiError> {
@@ -215,33 +190,11 @@ pub async fn get_entitlement(
     ApiJson(request): ApiJson<EntitlementRequest>,
 ) -> ApiResult<Json<ApiResponse<EntitlementResponse>>> {
     let issuer = license_issuer(&state)?;
-    let claims = issuer
-        .decode_online_key(&request.key)
-        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-    let organization_id = Uuid::parse_str(&claims.org_id)
-        .map_err(|_| ApiError::bad_request("License key names an invalid organization"))?;
-
-    if entitlement_limiter().check_key(&organization_id).is_err() {
-        return Err(ApiError::too_many_requests(
-            "Too many entitlement requests for this organization. Try again shortly.".to_string(),
-        ));
-    }
-
+    // Refused before the check-in is recorded.
+    let LicensedServer { organization, .. } =
+        LicensedServer::verify(&state, &request.key, LicensedRequest::Entitlement).await?;
+    let organization_id = organization.id;
     let service = &state.services.organization_service;
-    let organization = service
-        .get_by_id(&organization_id)
-        .await?
-        .ok_or_else(ApiError::license_organization_missing)?;
-
-    if i64::from(claims.key_version) != organization.base.license_key_version {
-        return Err(ApiError::license_key_regenerated());
-    }
-    // Refused before the check-in is recorded. A 403 is final on the
-    // self-hosted side, so a server still running the key of an org that moved
-    // to a cloud plan locks at this check-in.
-    if organization.base.plan.license_plan().is_none() {
-        return Err(ApiError::license_plan_has_no_key());
-    }
 
     let now = crate::server::shared::clock::now();
     // The key has passed every check, so the caller is the key's holder.
@@ -250,22 +203,20 @@ pub async fn get_entitlement(
             .get(SERVER_VERSION_HEADER)
             .and_then(|v| v.to_str().ok()),
     );
-    service
-        .record_license_check_in(organization_id, now, server_version.clone())
-        .await?;
     let check_in = CheckIn {
         organization_id,
         instance_id: request.instance_id,
-        server_version,
+        server_version: server_version.clone(),
         ip: Some(ip),
         non_production: request.non_production,
         at: now,
         // The `exp` the entitlement minted below carries.
         entitlement_expires_at: organization.license_lockout_at(),
+        install_instance_id: request.install_instance_id,
     };
     let recorded = state
         .services
-        .license_instance_service
+        .server_service
         .record_check_in(check_in.clone(), organization.license_instance_limits())
         .await?;
     service
@@ -287,6 +238,12 @@ pub async fn get_entitlement(
             },
         ));
     }
+
+    // Only an entitled check-in counts as the key checking in: a refused one
+    // must not stamp the org's check-in time or fire `license_activated`.
+    service
+        .record_license_check_in(organization_id, now, server_version)
+        .await?;
 
     let entitlement = issuer
         .mint_entitlement(&organization, now)
@@ -564,18 +521,15 @@ pub async fn email_server_install_command(
             "Docker Compose isn't offered for a Windows server. Use the binary install.",
         )
     })?;
-    let install = command
-        .install
-        .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
+    let steps = command.steps(&current.key);
 
     email_service
         .send_install_command_email(
             email,
-            &install,
+            steps,
             InstallTarget::Server {
                 method: request.method,
                 os: request.settings.os,
-                prepare: command.prepare.as_deref(),
             },
         )
         .await?;
@@ -612,112 +566,6 @@ async fn publish_onboarding_event(
             authentication.clone(),
         ))
         .await;
-}
-
-/// The organization's key type, for an event about a command that carries its key. A command
-/// carries a key only once one is issued.
-async fn issued_key_type(
-    state: &AppState,
-    organization_id: Uuid,
-) -> Result<(Organization, LicenseKeyType), ApiError> {
-    let organization = load_licensed_organization(state, organization_id).await?;
-    if !organization.has_issued_license_key() {
-        return Err(ApiError::license_key_not_issued());
-    }
-    let key_type = organization.base.license_key_type.unwrap_or_default();
-    Ok((organization, key_type))
-}
-
-/// Request for [`server_install_command_copied`].
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct ServerInstallCommandCopiedRequest {
-    pub step: InstallCommandStep,
-    #[serde(flatten)]
-    pub choices: ServerInstallChoices,
-}
-
-/// Record server install command copy
-///
-/// Telemetry: the user copied one of the server setup's commands. Publishes
-/// `install_command_copied` with the org's plan and key type.
-#[utoipa::path(
-    post,
-    path = "/install-command-copied",
-    tags = [api_tags::INTERNAL],
-    request_body = ServerInstallCommandCopiedRequest,
-    responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
-        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
-    ),
-    security(("session" = []))
-)]
-pub async fn server_install_command_copied(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<License, Read>>>,
-    ApiJson(request): ApiJson<ServerInstallCommandCopiedRequest>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
-    publish_onboarding_event(
-        &state,
-        &auth.entity,
-        organization_id,
-        AnalyticsOperation::InstallCommandCopied {
-            plan: organization.base.plan,
-            step: request.step,
-            target: request.choices.target(key_type),
-        },
-    )
-    .await;
-    Ok(Json(ApiResponse::success(())))
-}
-
-/// Request for [`server_setup_verified`].
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct ServerSetupVerifiedRequest {
-    /// The user's answer: the server is running, or they need troubleshooting.
-    pub running: bool,
-    #[serde(flatten)]
-    pub choices: ServerInstallChoices,
-}
-
-/// Record whether an air-gapped server is running
-///
-/// Telemetry: after running an air-gapped server's install command, the user
-/// said whether it runs. An air-gapped server never contacts Scanopy, so this
-/// is the only sign it started. Publishes `server_setup_verified`.
-#[utoipa::path(
-    post,
-    path = "/server-verified",
-    tags = [api_tags::INTERNAL],
-    request_body = ServerSetupVerifiedRequest,
-    responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
-        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
-    ),
-    security(("session" = []))
-)]
-pub async fn server_setup_verified(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<License, Read>>>,
-    ApiJson(request): ApiJson<ServerSetupVerifiedRequest>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
-    publish_onboarding_event(
-        &state,
-        &auth.entity,
-        organization_id,
-        AnalyticsOperation::ServerSetupVerified {
-            plan: organization.base.plan,
-            running: request.running,
-            target: request.choices.target(key_type),
-        },
-    )
-    .await;
-    Ok(Json(ApiResponse::success(())))
 }
 
 /// When the org's unpaid license period starts, read from Stripe rather than
@@ -813,107 +661,4 @@ pub async fn rotate_license_key(
         key,
         key_type,
     })))
-}
-
-/// The server instances an organization's online key is running on.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LicenseInstancesResponse {
-    /// Every instance that has checked in, most recent first, including ones
-    /// silent long enough to no longer count.
-    pub instances: Vec<LicenseInstanceSummary>,
-    /// Instances counting against the limit now, and the limit.
-    pub usage: InstanceUsage,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LicenseInstanceSummary {
-    pub instance: LicenseInstance,
-    /// Whether the instance counts against the limit: it checked in within
-    /// the last week.
-    pub active: bool,
-    /// Whether the instance is past its class's limit and refused its
-    /// entitlement, so it is read-only.
-    pub refused: bool,
-}
-
-/// List license instances
-///
-/// The server instances running this organization's license key.
-/// An instance counts against the limit while it has checked in within the
-/// last week.
-#[utoipa::path(
-    get,
-    path = "/instances",
-    tags = [api_tags::INTERNAL],
-    responses(
-        (status = 200, description = "The organization's server instances", body = ApiResponse<LicenseInstancesResponse>),
-        (status = 403, description = "Not an owner", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-pub async fn list_license_instances(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<License, Read>>,
-) -> ApiResult<Json<ApiResponse<LicenseInstancesResponse>>> {
-    let organization_id = auth.require_organization_id()?;
-    let organization = load_organization(&state, organization_id).await?;
-    let instances = state
-        .services
-        .license_instance_service
-        .list(organization_id)
-        .await?;
-    let now = crate::server::shared::clock::now();
-    let limits = organization.license_instance_limits();
-    let usage = super::instances::usage(&instances, limits, now);
-    let summaries = instances
-        .iter()
-        .map(|instance| LicenseInstanceSummary {
-            active: instance.is_active_at(now),
-            refused: super::instances::is_refused(&instances, instance, limits, now),
-            instance: instance.clone(),
-        })
-        .collect();
-
-    Ok(Json(ApiResponse::success(LicenseInstancesResponse {
-        instances: summaries,
-        usage,
-    })))
-}
-
-/// Delete license instance
-///
-/// Removes a server instance from this organization's license key.
-/// Frees its slot. A server that is still running is listed again at its next
-/// check-in; rotating the key is what stops one.
-#[utoipa::path(
-    delete,
-    path = "/instances/{id}",
-    tags = [api_tags::INTERNAL],
-    params(("id" = Uuid, Path, description = "License instance ID")),
-    responses(
-        (status = 200, description = "Instance deleted", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner", body = ApiErrorResponse),
-        (status = 404, description = "No such instance in this organization", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-pub async fn delete_license_instance(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<License, Write>>,
-    Path(id): Path<Uuid>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    load_organization(&state, organization_id).await?;
-    let deleted = state
-        .services
-        .license_instance_service
-        .delete(organization_id, id)
-        .await?;
-    if !deleted {
-        return Err(ApiError::not_found(format!(
-            "License instance {id} not found"
-        )));
-    }
-
-    Ok(Json(ApiResponse::success(())))
 }

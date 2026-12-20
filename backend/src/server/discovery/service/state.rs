@@ -341,16 +341,65 @@ pub(crate) fn daemon_has_dispatched_session(
     daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
     daemon_id: Uuid,
 ) -> bool {
+    !dispatched_sessions_for_daemon(sessions, daemon_sessions, daemon_id).is_empty()
+}
+
+/// The sessions queued for `daemon_id` and not finished, in queue order, dispatched or not.
+fn unfinished_sessions_for_daemon<'a>(
+    sessions: &'a HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &'a HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> impl Iterator<Item = &'a DiscoveryUpdatePayload> {
     daemon_sessions
         .get(&daemon_id)
         .into_iter()
         .flatten()
         .filter_map(|session_id| sessions.get(session_id))
-        .any(|s| {
-            !s.phase.is_terminal()
-                && s.phase != DiscoveryPhase::Queued
-                && s.phase != DiscoveryPhase::Pending
-        })
+        .filter(|s| !s.phase.is_terminal())
+}
+
+/// The sessions `daemon_id` has been handed and not finished, in queue order.
+pub(crate) fn dispatched_sessions_for_daemon(
+    sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> Vec<Uuid> {
+    unfinished_sessions_for_daemon(sessions, daemon_sessions, daemon_id)
+        .filter(|s| s.phase != DiscoveryPhase::Queued && s.phase != DiscoveryPhase::Pending)
+        .map(|s| s.session_id)
+        .collect()
+}
+
+/// Whether `daemon_id` runs a session the user can still cancel and hasn't: one it was handed,
+/// shown in the live session list, with no cancel requested. A session the list doesn't show (an
+/// interface refresh) can't be cancelled by the user, so it never counts.
+pub(crate) fn daemon_has_uncancelled_session(
+    sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
+    pull_cancellations: &HashMap<Uuid, PendingCancel>,
+    daemon_id: Uuid,
+) -> bool {
+    let cancelled = pull_cancellations.get(&daemon_id).map(|c| c.session_id);
+    unfinished_sessions_for_daemon(sessions, daemon_sessions, daemon_id).any(|s| {
+        s.phase != DiscoveryPhase::Queued
+            && s.phase != DiscoveryPhase::Pending
+            && s.discovery_type.records_history()
+            && Some(s.session_id) != cancelled
+    })
+}
+
+/// Every unfinished session of `daemon_id`, last in the queue first. Reaping them in this order
+/// promotes none of them: the head is reaped last, with nothing queued behind it.
+pub(crate) fn sessions_to_end_for_daemon(
+    sessions: &HashMap<Uuid, DiscoveryUpdatePayload>,
+    daemon_sessions: &HashMap<Uuid, Vec<Uuid>>,
+    daemon_id: Uuid,
+) -> Vec<Uuid> {
+    let mut ids: Vec<Uuid> = unfinished_sessions_for_daemon(sessions, daemon_sessions, daemon_id)
+        .map(|s| s.session_id)
+        .collect();
+    ids.reverse();
+    ids
 }
 
 /// The daemon's `Pending` sessions, in queue order: what its next work request dispatches from.
@@ -427,6 +476,9 @@ fn stall_error(reason: DiscoveryTerminalReason) -> &'static str {
         DiscoveryTerminalReason::SessionSilent => {
             "Session stalled - the daemon is checking in but sent no updates for this session for more than 5 minutes"
         }
+        DiscoveryTerminalReason::UserCancelled => {
+            "Cancelled - the daemon was deleted before it stopped the session"
+        }
         _ => "Session stalled - no updates received from daemon for more than 5 minutes",
     }
 }
@@ -435,7 +487,8 @@ fn stall_error(reason: DiscoveryTerminalReason) -> &'static str {
 pub(crate) struct ReapedSession {
     pub session: DiscoveryUpdatePayload,
     pub promoted: Option<PromotedSession>,
-    /// The phase the run was in when it stalled; `session.phase` is now `Failed`.
+    /// The phase the run was in when it stalled; `session.phase` is now `Failed`, or `Cancelled`
+    /// for a cancelled session ended with its deleted daemon.
     pub previous_phase: DiscoveryPhase,
 }
 
@@ -465,7 +518,11 @@ pub(crate) fn reap(
         maps.last_updated.insert(*session_id, now);
         let previous_phase = session.phase;
 
-        session.phase = DiscoveryPhase::Failed;
+        session.phase = if matches!(reason, DiscoveryTerminalReason::UserCancelled) {
+            DiscoveryPhase::Cancelled
+        } else {
+            DiscoveryPhase::Failed
+        };
         session.error = Some(stall_error(*reason).to_string());
         session.finished_at = Some(now);
         session.reason = Some(*reason);
@@ -760,6 +817,71 @@ mod tests {
         .collect();
 
         assert_eq!(stalled, vec![silent.session_id]);
+    }
+
+    /// Deleting a daemon that stopped checking in reaps the sessions it was handed, which is what
+    /// refused the delete. Another daemon's running session stays.
+    /// Deleting a daemon checking in is refused only for a session the user can cancel and
+    /// hasn't. Cancelling the scan clears it, and an interface refresh, which the session list
+    /// doesn't show, never refuses.
+    #[test]
+    fn only_a_shown_session_with_no_cancel_refuses_the_delete() {
+        let mut maps = Maps::default();
+        let daemon = Uuid::new_v4();
+        let refuses = |maps: &Maps| {
+            daemon_has_uncancelled_session(
+                &maps.sessions,
+                &maps.daemon_sessions,
+                &maps.pull_cancellations,
+                daemon,
+            )
+        };
+
+        let mut refresh = maps.start(daemon, DiscoveryPhase::Scanning);
+        refresh.discovery_type = DiscoveryType::InterfaceRefresh {
+            host_id: Uuid::new_v4(),
+        };
+        maps.sessions.insert(refresh.session_id, refresh);
+        maps.start(daemon, DiscoveryPhase::Queued);
+        assert!(!refuses(&maps));
+
+        let scan = maps.start(daemon, DiscoveryPhase::Scanning);
+        assert!(refuses(&maps));
+
+        request_cancel(
+            &mut maps.pull_cancellations,
+            daemon,
+            scan.session_id,
+            crate::server::shared::clock::now(),
+        );
+        assert!(!refuses(&maps));
+    }
+
+    #[test]
+    fn ending_an_inactive_daemons_sessions_ends_all_of_them_and_promotes_none() {
+        let mut maps = Maps::default();
+        let inactive = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        maps.start(inactive, DiscoveryPhase::Starting);
+        maps.start(inactive, DiscoveryPhase::Queued);
+        maps.start(inactive, DiscoveryPhase::Queued);
+        let elsewhere = maps.start(other, DiscoveryPhase::Scanning);
+
+        let ended: Vec<_> =
+            sessions_to_end_for_daemon(&maps.sessions, &maps.daemon_sessions, inactive)
+                .into_iter()
+                .map(|id| (id, DiscoveryTerminalReason::DaemonOffline))
+                .collect();
+        let reaped = reap(
+            &mut maps.borrow(),
+            &ended,
+            crate::server::shared::clock::now(),
+        );
+
+        assert_eq!(reaped.len(), 3);
+        assert!(reaped.iter().all(|r| r.promoted.is_none()));
+        assert!(!maps.sessions.values().any(|s| s.daemon_id == inactive));
+        assert!(maps.sessions.contains_key(&elsewhere.session_id));
     }
 
     #[test]

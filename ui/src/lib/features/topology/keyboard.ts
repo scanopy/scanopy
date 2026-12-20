@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import type { Node } from '@xyflow/svelte';
-import { searchOpen, clearSearch } from './interactions';
+import { searchOpen, clearSearch, openSearch } from './interactions';
 import { clearSelection, type SelectionStores } from './selection';
 import type BaseTopologyViewer from './components/visualization/BaseTopologyViewer.svelte';
 import { isFindShortcut } from '#lib/features/search/results.ts';
@@ -13,6 +13,8 @@ export interface KeyboardShortcutHandlers {
 	selectionStores: SelectionStores;
 	/** Guard — return false to skip all shortcuts (e.g. tab not active) */
 	isEnabled?: () => boolean;
+	/** False where there is no search to open (a share without its panel): the find shortcut is left to the browser. */
+	canSearch?: () => boolean;
 }
 
 /**
@@ -39,9 +41,9 @@ export function createTopologyKeydownHandler(handlers: KeyboardShortcutHandlers)
 		// Skip shortcuts when typing in inputs (except Escape handled above)
 		if (isEditableTarget(event.target)) return;
 
-		if (isFindShortcut(event)) {
+		if (isFindShortcut(event) && (handlers.canSearch?.() ?? true)) {
 			event.preventDefault();
-			searchOpen.set(true);
+			openSearch();
 			return;
 		}
 

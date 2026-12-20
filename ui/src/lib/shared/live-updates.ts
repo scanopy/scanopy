@@ -8,8 +8,9 @@ import { BaseSSEManager, type SSEConfig } from '#lib/shared/utils/sse.ts';
 type LiveUpdate = components['schemas']['LiveUpdate'];
 
 /**
- * The app's one live-update stream: discovery progress, daemon check-ins and topology changes. The server sends
- * topology events only when the plan includes the topology view, reading the plan at connect.
+ * The app's one live-update stream: discovery progress, daemon check-ins, licensed server changes
+ * and topology changes. The server sends topology events only when the plan includes the topology
+ * view, reading the plan at connect.
  */
 class LiveUpdatesSSEManager extends BaseSSEManager<LiveUpdate> {
 	protected createConfig(): SSEConfig<LiveUpdate> {
@@ -40,6 +41,13 @@ class LiveUpdatesSSEManager extends BaseSSEManager<LiveUpdate> {
 						queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 						queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
 						break;
+					// A licensed server's install reported a stage, it checked in, or its settings changed: the
+					// Servers tab, the setup modal watching its install, Setup and Issues.
+					case 'Server':
+						queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
+						queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+						queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
+						break;
 				}
 			},
 			onError: () => discoveryStream.lost(),
@@ -55,6 +63,7 @@ class LiveUpdatesSSEManager extends BaseSSEManager<LiveUpdate> {
 			queryKeys.services.all,
 			queryKeys.subnets.all,
 			queryKeys.daemons.all,
+			queryKeys.servers.all,
 			queryKeys.dashboard.all,
 			queryKeys.setup.all,
 			queryKeys.issues.all,

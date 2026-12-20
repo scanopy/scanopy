@@ -47,6 +47,7 @@ pub enum CredentialFreeDetection {
 /// rather than the service's display name, so it can key `meta_credential_integrations_*`
 /// messages.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

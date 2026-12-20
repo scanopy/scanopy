@@ -45,6 +45,7 @@ pub fn other_answer(text: &str) -> Result<Option<String>, OtherAnswerTooLong> {
 }
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

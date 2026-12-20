@@ -28,7 +28,7 @@ export const isSelfHosted = (cfg: PublicServerConfig) =>
 
 /**
  * True when this server holds a license signing key. Without one the mint
- * endpoints fail, so the License tab and the self-hosted plans are hidden.
+ * endpoints fail, so the license key card and the self-hosted plans are hidden.
  */
 export const isLicenseSigningAvailable = (cfg: PublicServerConfig) => cfg.license_signing_available;
 

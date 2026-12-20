@@ -13,6 +13,9 @@ pub enum IssueAction {
     /// Open the daemon's page.
     #[schema(title = "OpenDaemon")]
     OpenDaemon,
+    /// Open the licensed server on the Servers tab: its install stages, status and settings.
+    #[schema(title = "OpenServer")]
+    OpenServer,
     /// Check that the daemon runs and reaches the server, with the connection help.
     #[schema(title = "TroubleshootConnection")]
     TroubleshootConnection,
@@ -238,6 +241,7 @@ impl EntityMetadataProvider for IssueActionDiscriminants {
     fn icon(&self) -> Icon {
         match self {
             Self::OpenDaemon | Self::WakeDaemon => EntityDiscriminants::Daemon.icon(),
+            Self::OpenServer => EntityDiscriminants::Server.icon(),
             Self::TroubleshootConnection => Icon::Unplug,
             Self::UpgradeDaemon | Self::UpgradeDaemonBeforeSunset | Self::UpgradeServer => {
                 Icon::CircleArrowUp
@@ -290,6 +294,7 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
     fn name(&self) -> &'static str {
         match self {
             Self::OpenDaemon => "Open the daemon",
+            Self::OpenServer => "Open the server",
             Self::TroubleshootConnection => "Troubleshoot connection",
             Self::UpgradeDaemon | Self::UpgradeDaemonBeforeSunset => "Upgrade daemon",
             Self::WakeDaemon => "Run a scan",
@@ -331,7 +336,7 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::ReviewUnconfirmedHosts => "Review hosts",
             Self::ReviewUnconfirmedSubnets => "Review subnets",
             Self::AddPaymentMethod => "Add payment method",
-            Self::OpenBilling => "Update payment method",
+            Self::OpenBilling => "Open billing",
             Self::RenewLicense => "Renew license",
             Self::ManageLicenseServers => "Manage servers",
             Self::TroubleshootLicenseCheckIn => "Troubleshoot check-ins",
@@ -372,11 +377,14 @@ impl IssueDiscriminants {
             Self::MissingPaymentMethod | Self::TrialEndingWithoutPayment => {
                 IssueFix::new(A::AddPaymentMethod)
             }
-            Self::BillingPastDue => IssueFix::new(A::OpenBilling),
+            // Accepting the quote ends the loss, and Billing is where Accept sits.
+            Self::TrialEndingWithQuote | Self::BillingPastDue => IssueFix::new(A::OpenBilling),
             Self::LicenseExpiring => IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE),
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
-            Self::LicenseServerSilent => IssueFix::new(A::TroubleshootLicenseCheckIn),
-            Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
+            Self::ServerHealth => IssueFix::new(A::OpenServer),
+            Self::AirGappedKeyExpiring | Self::AirGappedRenewalInvoice => {
+                IssueFix::new(A::DownloadLicenseKey)
+            }
             Self::UpgradeAvailable => IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER),
             Self::EmailDeliveryFailing => IssueFix::server_env(
                 &[

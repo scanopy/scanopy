@@ -124,10 +124,9 @@ pub fn record_lock_wait(lock: &'static str, secs: f64, acquire_secs: f64) {
         t.lock_wait_secs
             .set(t.lock_wait_secs.get() + (secs - acquire_secs).max(0.0))
     });
-    metrics::histogram!(
+    crate::server::metrics::histogram(
         "scanopy_lock_wait_seconds",
-        "lock" => lock,
-        "caller" => lock_caller(in_request),
+        &[("lock", &lock), ("caller", &lock_caller(in_request))],
     )
     .record(secs);
 }
@@ -136,21 +135,20 @@ pub fn record_lock_wait(lock: &'static str, secs: f64, acquire_secs: f64) {
 /// connection for three statements.
 pub fn record_lock_polls(lock: &'static str, tries: u64) {
     let in_request = REQUEST_DB_TIME.try_with(|_| ()).is_ok();
-    metrics::counter!(
+    crate::server::metrics::counter(
         "scanopy_lock_polls_total",
-        "lock" => lock,
-        "caller" => lock_caller(in_request),
+        &[("lock", &lock), ("caller", &lock_caller(in_request))],
     )
     .increment(tries);
 }
 
 /// Record how long `lock` was held.
 pub fn record_lock_hold(lock: &'static str, secs: f64) {
-    metrics::histogram!("scanopy_lock_hold_seconds", "lock" => lock).record(secs);
+    crate::server::metrics::histogram("scanopy_lock_hold_seconds", &[("lock", &lock)]).record(secs);
 }
 
 /// Break down a slow request's time by phase under its route. Faster requests record nothing.
-pub fn record_request(path: &str, duration: Duration, totals: DbTotals) {
+pub fn record_request(path: &dyn super::MetricLabel, duration: Duration, totals: DbTotals) {
     let total_secs = duration.as_secs_f64();
     if total_secs < SLOW_REQUEST_SECONDS {
         return;
@@ -160,21 +158,20 @@ pub fn record_request(path: &str, duration: Duration, totals: DbTotals) {
     let db_secs = totals.acquire_secs + totals.query_secs + totals.lock_wait_secs;
     let millis = |secs: f64| (secs * 1000.0).round() as u64;
 
-    metrics::counter!("http_slow_requests_total", "path" => path.to_string()).increment(1);
+    crate::server::metrics::counter("http_slow_requests_total", &[("path", path)]).increment(1);
     for (phase, secs) in [
         ("acquire", totals.acquire_secs),
         ("query", totals.query_secs),
         ("lock_wait", totals.lock_wait_secs),
         ("other", (total_secs - db_secs).max(0.0)),
     ] {
-        metrics::counter!(
+        crate::server::metrics::counter(
             "http_slow_request_milliseconds_total",
-            "path" => path.to_string(),
-            "phase" => phase,
+            &[("path", path), ("phase", &phase)],
         )
         .increment(millis(secs));
     }
-    metrics::counter!("http_slow_request_queries_total", "path" => path.to_string())
+    crate::server::metrics::counter("http_slow_request_queries_total", &[("path", path)])
         .increment(totals.queries);
 }
 
@@ -227,9 +224,9 @@ impl<S: Subscriber> Layer<S> for DbTimingLayer {
                 if let Some(secs) = seconds_field(event, ACQUIRE_ELAPSED_FIELD) {
                     let in_request =
                         add_to_request(|t| t.acquire_secs.set(t.acquire_secs.get() + secs));
-                    metrics::histogram!(
+                    crate::server::metrics::histogram(
                         "scanopy_db_pool_acquire_seconds",
-                        "scope" => scope_label(in_request),
+                        &[("scope", &scope_label(in_request))],
                     )
                     .record(secs);
                 }
@@ -310,6 +307,15 @@ mod tests {
         }
     }
 
+    /// A route label built from test text.
+    struct Route(String);
+
+    impl crate::server::metrics::MetricLabel for Route {
+        fn label_value(&self) -> std::borrow::Cow<'static, str> {
+            std::borrow::Cow::Owned(self.0.clone())
+        }
+    }
+
     /// Fast requests on many routes add no series; a slow one gets its time split by phase.
     #[test]
     fn only_slow_requests_add_series() {
@@ -323,13 +329,13 @@ mod tests {
         };
         for route in 0..50 {
             record_request(
-                &format!("/api/fast/{route}"),
+                &Route(format!("/api/fast/{route}")),
                 Duration::from_millis(400),
                 busy,
             );
         }
         record_request(
-            "/api/daemons/{id}/request-work",
+            &"/api/daemons/{id}/request-work",
             Duration::from_millis(3000),
             DbTotals {
                 acquire_secs: 2.0,

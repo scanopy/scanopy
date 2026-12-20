@@ -5,11 +5,9 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct CreateCheckoutRequest {
-    /// Plan to subscribe to.
+pub struct ChoosePlanRequest {
+    /// Plan to move to.
     pub plan: BillingPlan,
-    /// URL to return the user to after checkout completes.
-    pub url: String,
 }
 
 /// Pause subscription duration. The cancel modal's `RadioGroup` posts
@@ -201,7 +199,7 @@ impl From<&stripe_billing::Invoice> for InvoiceSummary {
     }
 }
 
-/// Invoice billing state shown on the License tab.
+/// Invoice billing state shown on the Billing tab.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct InvoiceBillingStatus {
     /// The subscription is billed by sent invoice.

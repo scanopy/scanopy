@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { Cloud, CloudOff, ExternalLink } from '@lucide/svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
 	import type { BillingPlan } from '#lib/features/billing/types.ts';
@@ -18,23 +17,24 @@
 		common_airGapped,
 		common_online,
 		settings_billing_license_onlineLockedUntil,
-		settings_serverSetup_airGappedCommitment,
-		settings_serverSetup_airGappedSwitchesPlan,
-		settings_serverSetup_airGappedSwitchesPlanTerms,
-		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_planAddsHint,
 		settings_serverSetup_planAddsLinkText,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_includedInPlan,
+		settings_serverSetup_serversInUse,
+		settings_serverSetup_usedOfLimit,
 		settings_serverSetup_outboundConnectionsHint,
 		settings_serverSetup_outboundConnectionsLinkText,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil,
+		settings_serverSetup_thenPrice,
 		settings_serverSetup_plusTax
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
-	import { planTrial, selfHostedPlans } from './server-setup-plans.ts';
+	import { keyPlanType, planTrial, selfHostedPlans } from './server-setup-plans.ts';
+	import type { InstanceUsage } from '#lib/features/servers/queries.ts';
 
 	/**
 	 * The setup's first step: which key the server runs on, each card with its plan's price and trial.
@@ -46,6 +46,7 @@
 		heldKeyType,
 		org,
 		trialPending,
+		instanceUsage,
 		onUpgradeForAirGapped,
 		onAddCardForAirGapped,
 		onChangePlan
@@ -55,30 +56,18 @@
 		heldKeyType: LicenseKeyType | null;
 		org: Organization | undefined;
 		trialPending: boolean;
+		instanceUsage: InstanceUsage | null;
 		onUpgradeForAirGapped: () => void;
 		onAddCardForAirGapped: () => void;
 		onChangePlan: () => void;
 	} = $props();
 
-	let airGapped = $derived(deployment === 'Offline');
 	let orgPlanType = $derived(org?.plan?.type ?? null);
 	let rate = $derived(org?.plan?.rate ?? 'Year');
 	let plans = $derived(selfHostedPlans(purchasablePlans, rate));
 	// The plan an air-gapped key needs: the org's own when it includes one, otherwise the one the
 	// key moves it to.
-	let airGappedPlanType = $derived(
-		access.airGappedIncluded ? orgPlanType : (access.airGappedPlan?.type ?? null)
-	);
-	// A plan switch happens only on a trial, and the air-gapped key holds the org to the new plan
-	// until the trial ends: the running trial's end, or a trial still to start, its full length.
-	let switchTrialEnd = $derived.by(() => {
-		const plan = access.airGappedPlan;
-		const trial = plan ? planTrial(plan, org, trialPending) : null;
-		if (trial?.type === 'until') return formatLongDate(trial.date);
-		if (trial?.type === 'starts')
-			return formatLongDate(new Date(Date.now() + trial.days * 86_400_000).toISOString());
-		return null;
-	});
+	let airGappedPlanType = $derived(keyPlanType(true, access, org));
 
 	/**
 	 * What `planType` adds over the org's own plan, by name, for a card on a plan the org isn't on.
@@ -98,6 +87,16 @@
 	// The Online card's footer sentence, split where the link goes.
 	const outboundParts = settings_serverSetup_outboundConnectionsHint().split('%link%');
 
+	// Once the org holds a key, its plan already covers another server of that type: the card says
+	// so in place of a price, and only a card that changes the plan shows one.
+	function includedInPlan(planType: string | null): boolean {
+		return heldKeyType != null && planType != null && planType === orgPlanType;
+	}
+
+	function usedOf(used: number, limit: number | null | undefined): string {
+		return limit == null ? String(used) : settings_serverSetup_usedOfLimit({ used, limit });
+	}
+
 	/** The trial `plan` starts or is in, as its card's price line words it. */
 	function trialLabel(plan: BillingPlan): string | null {
 		const trial = planTrial(plan, org, trialPending);
@@ -116,13 +115,13 @@
 	disabled: boolean,
 	why: { tooltip?: string; popover?: Snippet },
 	planType: string | null,
-	details: Snippet | null,
 	footer: Snippet | null
 )}
 	{@const selected = deployment === type}
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
 	{@const trial = plan ? trialLabel(plan) : null}
 	{@const added = addedFeatures(planType)}
+	{@const included = includedInPlan(planType)}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
 		<div
@@ -158,27 +157,37 @@
 					<div>
 						<div class="flex items-baseline justify-between gap-3">
 							<span class="text-sm font-medium text-primary">{title}</span>
-							{#if plan}
+							<!-- Names the plan a card starts, for an organization picking its first. With a plan, the
+							     included line or the "adds" line below names it. -->
+							{#if plan && !orgPlanType}
 								<span class="text-xs text-tertiary">{billingPlans.getName(plan.type)}</span>
 							{/if}
 						</div>
-						{#if plan}
-							<p class="mt-1">
-								<span class="text-base font-medium text-primary"
-									>{wholeDollarPrice(plan.base_cents)}</span
-								><span class="text-sm text-tertiary"
-									>{plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}
-									{settings_serverSetup_plusTax()}</span
-								>
-								{#if trial}
-									<span class="text-sm text-tertiary">·</span>
-									<span class="text-sm text-success">{trial}</span>
-								{/if}
+						<!-- A card that can't be picked carries no plan line: it's neither included nor for
+						     sale now, and its tooltip says when it can be picked. -->
+						{#if disabled}{:else if plan && included}
+							<p class="mt-1 text-sm text-success">
+								{settings_serverSetup_includedInPlan({ plan: billingPlans.getName(plan.type) })}
 							</p>
+						{:else if plan}
+							{@const price = `${wholeDollarPrice(plan.base_cents)}${plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}`}
+							<!-- A trial leads: what this costs now is nothing. The price after it follows, so it
+							     is never news when the trial ends. -->
+							{#if trial}
+								<p class="mt-1 text-sm text-success">{trial}</p>
+								<p class="text-sm text-tertiary">
+									{settings_serverSetup_thenPrice({ price })}
+									{settings_serverSetup_plusTax()}
+								</p>
+							{:else}
+								<p class="mt-1">
+									<span class="text-base font-medium text-primary">{price}</span>
+									<span class="text-sm text-tertiary">{settings_serverSetup_plusTax()}</span>
+								</p>
+							{/if}
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 					</div>
-					{@render details?.()}
 					{#if plan && added.length > 0}
 						<!-- What the price difference buys is in the plan comparison. -->
 						{@const addsParts = settings_serverSetup_planAddsHint({
@@ -209,7 +218,7 @@
 	</HoverPopover>
 {/snippet}
 
-<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+<!-- The Air-gapped option's popover, with the action that unlocks the key. -->
 {#snippet airGappedPopover()}
 	{#if access.blocker}
 		<AirGappedBlockerNotice
@@ -218,30 +227,6 @@
 			onChangePlan={onUpgradeForAirGapped}
 			onAddPaymentMethod={onAddCardForAirGapped}
 		/>
-	{/if}
-{/snippet}
-
-<!-- Once picked, what an air-gapped key commits the org to. On a trial, the key runs until the
-     trial ends. -->
-{#snippet airGappedDetails()}
-	{#if airGapped && heldKeyType !== 'Offline' && access.available}
-		{#if access.switchesPlan && access.airGappedPlan && orgPlanType && switchTrialEnd}
-			<InlineInfo
-				title={settings_serverSetup_airGappedSwitchesPlan({
-					plan: billingPlans.getName(access.airGappedPlan.type)
-				})}
-				body={settings_serverSetup_airGappedSwitchesPlanTerms({
-					current: billingPlans.getName(orgPlanType),
-					date: switchTrialEnd
-				})}
-			/>
-		{:else if access.isTrialing || trialPending}
-			<!-- The key locks the plan and the key type until its period ends: the trial's end, then
-			     each paid period's (`license_paid_through`). -->
-			<InlineInfo title={settings_serverSetup_airGappedTrialLock()} />
-		{:else}
-			<InlineInfo title={settings_serverSetup_airGappedCommitment()} />
-		{/if}
 	{/if}
 {/snippet}
 
@@ -259,6 +244,17 @@
 {/snippet}
 
 <div class="space-y-3">
+	{#if heldKeyType != null && instanceUsage}
+		<p class="text-sm text-secondary">
+			{settings_serverSetup_serversInUse({
+				production: usedOf(instanceUsage.active, instanceUsage.limit),
+				nonProduction: usedOf(
+					instanceUsage.non_production_active,
+					instanceUsage.non_production_limit
+				)
+			})}
+		</p>
+	{/if}
 	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
 			'Online',
@@ -272,7 +268,6 @@
 					: undefined
 			},
 			orgPlanType,
-			null,
 			onlineFooter
 		)}
 		{@render deploymentCard(
@@ -283,7 +278,6 @@
 			heldKeyType !== 'Offline' && access.blocker != null,
 			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
 			airGappedPlanType,
-			airGappedDetails,
 			null
 		)}
 	</div>

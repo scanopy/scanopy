@@ -11,21 +11,25 @@
 		// when reviving.
 	} from '../../queries';
 	import { type TopologyEdge, type RenderableTopology } from '../../types/base';
-	import { searchOpen } from '../../interactions';
+	import { openSearch } from '../../interactions';
 	import { editModeEnabled } from '../../state';
 	import { createTopologyKeydownHandler } from '../../keyboard';
 	import BaseTopologyViewer from './BaseTopologyViewer.svelte';
-	import SearchOverlay from './SearchOverlay.svelte';
 	import ShortcutsHelpOverlay from './ShortcutsHelpOverlay.svelte';
 	import { onDestroy } from 'svelte';
 
 	// Props for callbacks from parent
 	let {
 		topology,
-		isActive = false
+		isActive = false,
+		controlsTarget = null,
+		statusTarget = null
 	}: {
 		topology: RenderableTopology | null | undefined;
 		isActive?: boolean;
+		/** The top bar's slot the canvas controls render into. */
+		controlsTarget?: HTMLElement | null;
+		statusTarget?: HTMLElement | null;
 	} = $props();
 
 	// Layout-override mutations are DISABLED — node position / edge handle
@@ -154,7 +158,8 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if topology}
-	<div class="relative h-[calc(100dvh_-_var(--app-banner-height,0px)_-_120px)] w-full">
+	<!-- ph-sensitive: the map labels every node with its name and addresses. -->
+	<div class="ph-sensitive relative h-full w-full">
 		<BaseTopologyViewer
 			bind:this={baseViewer}
 			{topology}
@@ -162,13 +167,16 @@
 			showControls={true}
 			{editMode}
 			{sidebarCollapsed}
+			docked
 			onToggleEditMode={null}
 			onNodeDragStop={handleNodeDragStop}
 			onReconnect={handleReconnect}
 			onOpenShortcuts={() => (shortcutsHelpOpen = true)}
-			onOpenSearch={() => searchOpen.set(true)}
+			onOpenSearch={openSearch}
+			{controlsTarget}
+			{statusTarget}
+			showLinkSpeedLegend={false}
 		/>
-		<SearchOverlay />
 		<ShortcutsHelpOverlay bind:isOpen={shortcutsHelpOpen} />
 	</div>
 {/if}

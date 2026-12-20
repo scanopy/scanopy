@@ -7,6 +7,8 @@
 		onToggle?: () => void;
 		disabled?: boolean;
 		label: string;
+		/** `sm` sizes the label to sit inside a callout whose title is text-sm. */
+		size?: 'sm' | 'base';
 		/** Custom icon snippet — overrides the default Check/Circle icons */
 		icon?: Snippet;
 		/** Detail content shown when NOT checked (collapses on check) */
@@ -23,6 +25,7 @@
 		onToggle,
 		disabled = false,
 		label,
+		size = 'base',
 		icon,
 		detail,
 		labelExtra,
@@ -44,7 +47,7 @@
 	<div class="flex flex-col items-center">
 		<button
 			type="button"
-			class="shrink-0 pt-3 transition-colors {!disabled
+			class="shrink-0 {size === 'sm' ? 'pt-2' : 'pt-3'} transition-colors {!disabled
 				? 'cursor-pointer hover:opacity-70'
 				: 'opacity-50'}"
 			{disabled}
@@ -67,14 +70,14 @@
 	<div class="min-w-0 flex-1 pb-1">
 		<button
 			type="button"
-			class="flex w-full items-center gap-2 pt-3 text-left {!disabled
+			class="flex w-full items-center gap-2 {size === 'sm' ? 'pt-2' : 'pt-3'} text-left {!disabled
 				? 'cursor-pointer'
 				: 'opacity-50'}"
 			{disabled}
 			onclick={handleClick}
 		>
 			<span
-				class="text-base font-medium"
+				class="{size === 'sm' ? 'text-sm' : 'text-base'} font-medium"
 				class:text-primary={!checked && !disabled}
 				class:text-tertiary={checked}
 				class:text-disabled={!checked && disabled}

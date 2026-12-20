@@ -198,6 +198,34 @@ export interface PaginatedResult<T> {
  *                          Omit or pass {} for default (limit=50).
  *                          Pass { limit: 0 } for unlimited (all hosts).
  */
+/**
+ * Write `responses`' children into the flat child caches (`ipAddresses`, `ports`, `services`,
+ * `interfaces`), replacing what they held for those hosts and keeping every other host's.
+ */
+function mergeHostChildren(
+	queryClient: ReturnType<typeof useQueryClient>,
+	responses: HostResponse[]
+) {
+	const hostIds = new Set(responses.map((r) => r.id));
+	const merge =
+		<T extends { host_id: string }>(fresh: T[]) =>
+		(old: T[] | undefined): T[] =>
+			old ? [...old.filter((c) => !hostIds.has(c.host_id)), ...fresh] : fresh;
+	queryClient.setQueryData<IPAddress[]>(
+		queryKeys.ipAddresses.all,
+		merge(responses.flatMap((r) => r.ip_addresses))
+	);
+	queryClient.setQueryData<Port[]>(queryKeys.ports.all, merge(responses.flatMap((r) => r.ports)));
+	queryClient.setQueryData<Service[]>(
+		queryKeys.services.all,
+		merge(responses.flatMap((r) => r.services))
+	);
+	queryClient.setQueryData<Interface[]>(
+		queryKeys.interfaces.all,
+		merge(responses.flatMap((r) => r.interfaces))
+	);
+}
+
 export function useHostsQuery(optionsOrGetter: HostQueryOptions | (() => HostQueryOptions) = {}) {
 	const queryClient = useQueryClient();
 
@@ -220,40 +248,7 @@ export function useHostsQuery(optionsOrGetter: HostQueryOptions | (() => HostQue
 				);
 
 				const responses = envelope.data;
-
-				// Extract child data from current response
-				const allIPAddresses = responses.flatMap((r) => r.ip_addresses);
-				const allPorts = responses.flatMap((r) => r.ports);
-				const allServices = responses.flatMap((r) => r.services);
-				const allInterfaces = responses.flatMap((r) => r.interfaces);
-
-				// Get host IDs from current response to merge correctly
-				const currentHostIds = new Set(responses.map((r) => r.id));
-
-				// Merge: keep data from other hosts, update current hosts
-				queryClient.setQueryData<IPAddress[]>(queryKeys.ipAddresses.all, (old) => {
-					if (!old) return allIPAddresses;
-					const others = old.filter((i) => !currentHostIds.has(i.host_id));
-					return [...others, ...allIPAddresses];
-				});
-
-				queryClient.setQueryData<Port[]>(queryKeys.ports.all, (old) => {
-					if (!old) return allPorts;
-					const others = old.filter((p) => !currentHostIds.has(p.host_id));
-					return [...others, ...allPorts];
-				});
-
-				queryClient.setQueryData<Service[]>(queryKeys.services.all, (old) => {
-					if (!old) return allServices;
-					const others = old.filter((s) => !currentHostIds.has(s.host_id));
-					return [...others, ...allServices];
-				});
-
-				queryClient.setQueryData<Interface[]>(queryKeys.interfaces.all, (old) => {
-					if (!old) return allInterfaces;
-					const others = old.filter((e) => !currentHostIds.has(e.host_id));
-					return [...others, ...allInterfaces];
-				});
+				mergeHostChildren(queryClient, responses);
 
 				// Return host primitives with pagination metadata
 				return {
@@ -430,14 +425,19 @@ export function useHostPickerQuery(
  * Query hook for fetching specific hosts by IDs (for selective loading)
  * Used for lookups where only a subset of hosts is needed (e.g., service → host name)
  *
+ * With `children`, the hosts' children are fetched too and written to the flat child caches, as
+ * the paged hosts query does for its page. An editor opened on a host off that page (from the
+ * topology, a search, another entity's link) reads its children there, and hydrates its form once.
+ *
  * @param idsGetter - Getter function returning array of host IDs to fetch
  */
-export function useHostsByIds(idsGetter: () => string[]) {
+export function useHostsByIds(idsGetter: () => string[], { children = false } = {}) {
+	const queryClient = useQueryClient();
 	return createQuery(() => {
 		const ids = idsGetter();
 
 		return {
-			queryKey: [...queryKeys.hosts.all, 'byIds', ids],
+			queryKey: [...queryKeys.hosts.all, 'byIds', ids, children ? 'children' : 'primitives'],
 			queryFn: async (): Promise<Host[]> => {
 				if (ids.length === 0) return [];
 
@@ -448,16 +448,16 @@ export function useHostsByIds(idsGetter: () => string[]) {
 								query: {
 									ids: batch,
 									limit: 0, // No pagination when fetching by IDs
-									// This hook returns primitives (`toHostPrimitive` drops the
-									// children) and populates no child cache, so the nested
-									// entities were downloaded and thrown away.
-									include_children: false
+									// Without `children`, the nested entities would be downloaded and
+									// thrown away: primitives drop them and no cache is written.
+									include_children: children
 								}
 							}
 						})
 					)
 				);
 
+				if (children) mergeHostChildren(queryClient, hostResponses);
 				return hostResponses.map(toHostPrimitive);
 			},
 			enabled: ids.length > 0

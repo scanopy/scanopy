@@ -9,13 +9,18 @@
  * Also renders the logos the emails embed (`renderLogos`).
  *
  * Reads the fixtures `make generate-fixtures` writes, so it runs after them.
+ *
+ * Renders only the PNGs whose source changed since the last run (build-cache.js): a tile keys on
+ * its SVG, a logo on its source file and size, and both on this script and the resvg version.
+ * `--force` renders all of them.
  */
 
-import { readFileSync, writeFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import colors from 'tailwindcss/colors';
+import { fingerprint, packageVersion, stepRecord } from './build-cache.js';
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = join(UI, 'src/lib/data');
@@ -125,23 +130,75 @@ ${iconNodes(icon).map(element).join('\n')}
 </svg>`;
 }
 
+/**
+ * Icons drawn without a tile, at 16px in the email: the Inline* callouts' title icons, in the
+ * light theme's text color for that callout (`text-secondary`, app.css). Named `glyph-{icon}.png`,
+ * the name icons.rs looks up.
+ */
+const GLYPHS = [{ icon: 'clipboard-list', color: '#334155' }];
+const GLYPH = 32;
+
+function glyphSvg(icon, color) {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${GLYPH}" height="${GLYPH}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+${iconNodes(icon).map(element).join('\n')}
+</svg>`;
+}
+
 /** `share-2` and `Pink` as `share-2-pink.png`. */
 function fileName({ icon, color }) {
 	return `${icon}-${color.toLowerCase()}.png`;
 }
 
-function renderTiles() {
+/**
+ * What every PNG here depends on besides its own source: this script (the sizes, colors and
+ * wrapper SVGs it builds) and the rasterizer.
+ */
+const RENDERER = fingerprint(
+	readFileSync(fileURLToPath(import.meta.url)),
+	packageVersion('@resvg/resvg-js')
+);
+
+/** Removes the PNGs in `dir` that no output in `wanted` names, and returns how many. */
+function prune(dir, wanted) {
+	const keep = new Set(wanted);
+	let removed = 0;
+	for (const file of readdirSync(dir)) {
+		if (file.endsWith('.png') && !keep.has(join(dir, file))) {
+			rmSync(join(dir, file));
+			removed++;
+		}
+	}
+	return removed;
+}
+
+/** Renders the tiles whose SVG changed since the last run. */
+function renderTiles(record) {
 	const all = pairs();
 	mkdirSync(OUT_DIR, { recursive: true });
-	for (const file of readdirSync(OUT_DIR)) {
-		if (file.endsWith('.png')) rmSync(join(OUT_DIR, file));
-	}
-	for (const pair of all) {
-		const png = new Resvg(tileSvg(pair.icon, pair.color)).render().asPng();
-		writeFileSync(join(OUT_DIR, fileName(pair)), png);
-	}
-
-	console.log(`Wrote ${all.length} email icon tiles`);
+	const outputs = all.map((pair) => join(OUT_DIR, fileName(pair)));
+	const glyphOutputs = GLYPHS.map(({ icon }) => join(OUT_DIR, `glyph-${icon}.png`));
+	const removed = prune(OUT_DIR, [...outputs, ...glyphOutputs]);
+	let rendered = 0;
+	all.forEach((pair, i) => {
+		const svg = tileSvg(pair.icon, pair.color);
+		const hash = fingerprint(RENDERER, svg);
+		if (record.isFresh(outputs[i], hash)) return;
+		record.put(outputs[i], hash, new Resvg(svg).render().asPng());
+		rendered++;
+	});
+	GLYPHS.forEach(({ icon, color }, i) => {
+		const svg = glyphSvg(icon, color);
+		const hash = fingerprint(RENDERER, svg);
+		if (record.isFresh(glyphOutputs[i], hash)) return;
+		record.put(glyphOutputs[i], hash, new Resvg(svg).render().asPng());
+		rendered++;
+	});
+	return {
+		rendered,
+		removed,
+		total: all.length + GLYPHS.length,
+		kept: [...outputs, ...glyphOutputs]
+	};
 }
 
 /** The source's MIME type, by extension. */
@@ -163,11 +220,11 @@ function aspect(bytes, type) {
  * The logo at `height` pixels: centered in a square, or at its own width. The source goes in as an
  * `<image>`, so SVG and PNG scale the same way. A `currentColor` SVG takes TEXT_COLOR.
  */
-function logoPng({ source, height, square }) {
+function logoPng({ source, height, square }, sourceBytes) {
 	const ext = source.split('.').pop().toLowerCase();
 	const mime = MIME[ext];
 	if (!mime) throw new Error(`Unsupported logo format .${ext}`);
-	let bytes = readFileSync(join(UI, 'static', source));
+	let bytes = sourceBytes;
 	let type = mime;
 	if (ext === 'svg') {
 		let svg = bytes.toString('utf8');
@@ -193,25 +250,56 @@ function logoPng({ source, height, square }) {
 /**
  * Renders every logo `email-logos.json` lists into backend/src/server/email/logos/, the folder
  * logos.rs embeds. A logo whose file is missing or won't render is skipped with a warning, and the
- * email shows its line without it.
+ * email shows its line without it, and is tried again on the next run.
  */
-function renderLogos() {
+function renderLogos(record) {
 	const entries = JSON.parse(readFileSync(join(DATA, 'email-logos.json'), 'utf8'));
 	mkdirSync(LOGO_DIR, { recursive: true });
-	for (const file of readdirSync(LOGO_DIR)) {
-		if (file.endsWith('.png')) rmSync(join(LOGO_DIR, file));
-	}
-	let written = 0;
+	const removed = prune(
+		LOGO_DIR,
+		entries.map((entry) => join(LOGO_DIR, entry.file))
+	);
+	let rendered = 0;
+	const kept = [];
 	for (const entry of entries) {
+		const output = join(LOGO_DIR, entry.file);
 		try {
-			writeFileSync(join(LOGO_DIR, entry.file), logoPng(entry));
-			written++;
+			const source = readFileSync(join(UI, 'static', entry.source));
+			const hash = fingerprint(
+				RENDERER,
+				entry.source,
+				source,
+				String(entry.height),
+				String(entry.square)
+			);
+			if (!record.isFresh(output, hash)) {
+				record.put(output, hash, logoPng(entry, source));
+				rendered++;
+			}
+			kept.push(output);
 		} catch (e) {
+			rmSync(output, { force: true });
 			console.warn(`  ⚠ No email logo ${entry.file} from ${entry.source}: ${e.message}`);
 		}
 	}
-	console.log(`Wrote ${written} of ${entries.length} email logos`);
+	return { rendered, removed, total: entries.length, kept };
 }
 
-renderTiles();
-renderLogos();
+const record = stepRecord('email-icons');
+const tiles = renderTiles(record);
+const logos = renderLogos(record);
+record.retain([...tiles.kept, ...logos.kept]);
+record.save();
+
+if (tiles.rendered + tiles.removed + logos.rendered + logos.removed === 0) {
+	console.log(
+		`Email icon tiles (${tiles.total}) and logos (${logos.kept.length} of ${logos.total}) unchanged`
+	);
+} else {
+	console.log(
+		`Email icon tiles: ${tiles.rendered} of ${tiles.total} rendered, ${tiles.removed} removed`
+	);
+	console.log(
+		`Email logos: ${logos.rendered} of ${logos.total} rendered, ${logos.removed} removed, ${logos.total - logos.kept.length} failed`
+	);
+}

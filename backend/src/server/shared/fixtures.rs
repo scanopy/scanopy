@@ -30,6 +30,7 @@ use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::definitions::{ServiceDefinition, ServiceDefinitionExt};
 use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::shared::attribution::{AttributeMethod, AttributeSourceDiscriminants};
+use crate::server::shared::build_cache;
 use crate::server::shared::concepts::Concept;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::logos::{Logo, Theming, logo_credits, logo_entries};
@@ -51,7 +52,7 @@ use crate::server::topology::types::views::{InspectorSection, TopologyView};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
 /// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
@@ -68,12 +69,21 @@ pub enum LogoSync {
     Verify,
 }
 
+/// What a fixture run produced.
+pub struct GeneratedFixtures {
+    /// Every fixture in the output directory and every file in the logo catalog.
+    pub outputs: Vec<PathBuf>,
+    /// Whether every logo is in the catalog. A failed download leaves it incomplete, and the
+    /// next run fetches it again.
+    pub logos_complete: bool,
+}
+
 /// Generate all UI data fixture JSON files into the given output directory.
 ///
 /// This is called by:
 /// - `generate-fixtures` binary (local dev, Docker builds)
 /// - Integration tests (CI release workflow)
-pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
+pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> GeneratedFixtures {
     println!(
         "Generating metadata fixtures to {}...",
         output_dir.display()
@@ -134,7 +144,7 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     // a `Paired` logo's dark-theme file beside it as <id>.dark.<ext>, and logos.json, which every
     // logo consumer looks a logo id up in.
     let catalog_dir = output_dir.join("../../../static/logos/catalog");
-    sync_logos(&catalog_logo_urls(), &catalog_dir, logo_sync);
+    let logos_complete = sync_logos(&catalog_logo_urls(), &catalog_dir, logo_sync);
     // A `TextColor` logo's markup goes into logos.json, so the UI draws it inline in the text
     // colour as it draws its own icons. That only works while the file uses `currentColor`.
     let mut entries = logo_entries();
@@ -351,6 +361,65 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .map(|h| h.to_metadata())
             .collect();
     write_fixture(&daemon_healths, output_dir, "daemon-healths.json");
+
+    // A licensed server's status, keyed by `ServerHealth`.
+    let server_healths: Vec<TypeMetadata> =
+        crate::server::servers::r#impl::health::ServerHealth::iter()
+            .map(|h| h.to_metadata())
+            .collect();
+    write_fixture(&server_healths, output_dir, "server-healths.json");
+
+    // The stages an install passes through, and the coded causes that stop one, keyed by
+    // `InstallStage` and by `InstallFailure`'s type. A network failure appears once, whatever its
+    // network problem.
+    let install_stages: Vec<TypeMetadata> = crate::installer::report::InstallStage::iter()
+        .map(|s| s.to_metadata())
+        .collect();
+    write_fixture(&install_stages, output_dir, "install-stages.json");
+    let mut install_failures: Vec<TypeMetadata> = Vec::new();
+    for failure in crate::installer::report::InstallFailure::all() {
+        let metadata: TypeMetadata = failure.to_metadata();
+        if !install_failures.iter().any(|m| m.id == metadata.id) {
+            install_failures.push(metadata);
+        }
+    }
+    write_fixture(&install_failures, output_dir, "install-failures.json");
+
+    // The network problems an install failure carries, keyed by `NetworkProblem`: the fix an
+    // install view shows in place of the failure's own.
+    let network_problems: Vec<TypeMetadata> = crate::installer::network::NetworkProblem::iter()
+        .map(|p| p.to_metadata())
+        .collect();
+    write_fixture(&network_problems, output_dir, "network-problems.json");
+
+    // Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`.
+    let daemon_reach_problems: Vec<TypeMetadata> =
+        crate::server::daemons::r#impl::api::DaemonReachProblem::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(
+        &daemon_reach_problems,
+        output_dir,
+        "daemon-reach-problems.json",
+    );
+
+    // What a setup command needs installed first, keyed by `InstallPrerequisite`.
+    let install_prerequisites: Vec<TypeMetadata> =
+        crate::server::license::install_artifacts::InstallPrerequisite::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(
+        &install_prerequisites,
+        output_dir,
+        "install-prerequisites.json",
+    );
+
+    // What each prerequisite is for in an install, keyed by `InstallPurpose`.
+    let install_purposes: Vec<TypeMetadata> =
+        crate::server::license::install_artifacts::InstallPurpose::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(&install_purposes, output_dir, "install-purposes.json");
 
     // The Setup list: each step type (icon, copy).
     let setup_items: Vec<TypeMetadata> =
@@ -625,6 +694,14 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     write_fixture(&tag_icons, output_dir, "tag-icons.json");
 
     println!("Done! Generated all metadata fixtures.");
+
+    // Dotfiles in the output directory are not fixtures. The catalog's are: its URL record.
+    let mut outputs = build_cache::files_in(output_dir, false);
+    outputs.extend(build_cache::files_in(&catalog_dir, true));
+    GeneratedFixtures {
+        outputs,
+        logos_complete,
+    }
 }
 
 /// Writes the fixture only when its content changed, so unchanged files keep their mtime and the
@@ -732,7 +809,9 @@ fn is_webp(bytes: &[u8]) -> bool {
     bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
 }
 
-/// Record of the URL each logo file in a directory was downloaded from, kept beside the logos.
+/// Record of the URL each logo file in a directory was downloaded from, kept beside the logos: a
+/// build record (`build_cache`) whose fingerprint is the URL. Committed, since `LogoSync::Verify`
+/// checks the catalog against it.
 const LOGO_CACHE_FILE: &str = ".logo-cache.json";
 
 /// Sent on every logo request. Wikimedia refuses requests without a User-Agent, and CDNs
@@ -757,10 +836,7 @@ fn catalog_logo_urls() -> Vec<(String, String)> {
 
 /// The URL record and file names in a logo directory, empty when the directory doesn't exist.
 fn read_logo_dir(dir: &Path) -> (BTreeMap<String, String>, BTreeSet<String>) {
-    let cache = fs::read(dir.join(LOGO_CACHE_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let cache = build_cache::read_record(&dir.join(LOGO_CACHE_FILE));
     let files = fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -821,8 +897,9 @@ fn plan_logos(
 }
 
 /// Bring a logo directory in line with `logos`, one `(file stem, url)` per logo, as `sync` says.
-/// Files keep their extension so the static server sets the right Content-Type.
-fn sync_logos(logos: &[(String, String)], dir: &Path, sync: LogoSync) {
+/// Files keep their extension so the static server sets the right Content-Type. Returns whether
+/// every logo is in the directory.
+fn sync_logos(logos: &[(String, String)], dir: &Path, sync: LogoSync) -> bool {
     let logos: Vec<(String, &str)> = logos
         .iter()
         .map(|(stem, url)| (stem.clone(), url.as_str()))
@@ -832,9 +909,9 @@ fn sync_logos(logos: &[(String, String)], dir: &Path, sync: LogoSync) {
             panic!("{problems}");
         }
         println!("  Logos: {} committed in {}", logos.len(), dir.display());
-        return;
+        return true;
     }
-    download_logos(&logos, dir, sync == LogoSync::Redownload);
+    download_logos(&logos, dir, sync == LogoSync::Redownload)
 }
 
 /// Every logo in `logos` has its file in `dir`, downloaded from its current URL, and `dir` holds
@@ -875,8 +952,8 @@ fn verify_logo_catalog(logos: &[(String, &str)], dir: &Path) -> Result<(), Strin
 /// Download the logos that are missing or whose URL changed (all of them with `force`), and
 /// remove files for logos that no longer exist. A download that still fails after
 /// `LOGO_FETCH_ATTEMPTS` tries keeps any previous file and drops its record, so the next run
-/// fetches it again and `LogoSync::Verify` fails until it does.
-fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
+/// fetches it again and `LogoSync::Verify` fails until it does. Returns whether none failed.
+fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> bool {
     println!("Syncing logos in {}...", static_dir.display());
     fs::create_dir_all(static_dir).expect("Failed to create logos directory");
 
@@ -948,8 +1025,7 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
         }
     }
 
-    let json = serde_json::to_string_pretty(&cache).expect("Failed to serialize logo cache");
-    fs::write(&cache_path, json).expect("Failed to write logo cache");
+    build_cache::write_record(&cache_path, &cache).expect("Failed to write logo cache");
 
     println!(
         "  Logos: {} downloaded, {} failed, {} removed, {} unchanged",
@@ -964,6 +1040,7 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
             failed.join(", ")
         );
     }
+    failed.is_empty()
 }
 
 #[cfg(test)]

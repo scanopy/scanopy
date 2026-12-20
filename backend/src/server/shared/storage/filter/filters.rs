@@ -924,6 +924,49 @@ impl<T: Storable> StorableFilter<T> {
     ///
     /// The empty case belongs to the caller: an inclusion filter wants `FALSE`
     /// (match nothing), an optional one wants no condition at all.
+    /// Widen the condition just pushed to also match the rows in `ids`. No-op when `ids` is empty.
+    fn or_entity_ids(mut self, ids: &[Uuid]) -> Self {
+        if ids.is_empty() {
+            return self;
+        }
+        let Some(last) = self.conditions.pop() else {
+            return self;
+        };
+        let col = self.qualify_column("id");
+        self.conditions.push(format!(
+            "({last} OR {col} = ANY(${}))",
+            self.values.len() + 1
+        ));
+        self.values.push(SqlValue::UuidArray(ids.to_vec()));
+        self
+    }
+
+    /// [`text_search`](Self::text_search), also matching the rows in `ids`: the rows whose value
+    /// for the text is worked out when read (a host's network tier), which no column holds.
+    pub fn text_search_or_ids(self, query: &str, ids: &[Uuid]) -> Self
+    where
+        T: Entity,
+    {
+        if query.trim().is_empty() {
+            return self.text_search(query);
+        }
+        self.text_search(query).or_entity_ids(ids)
+    }
+
+    /// [`has_any_tags`](Self::has_any_tags), also matching the rows in `ids`: the rows a tag is
+    /// worked out for when read (a host's network tier) without being stored on them.
+    pub fn has_any_tags_or_ids(
+        self,
+        tag_ids: &[Uuid],
+        entity_type: EntityDiscriminants,
+        ids: &[Uuid],
+    ) -> Self {
+        if tag_ids.is_empty() {
+            return self;
+        }
+        self.has_any_tags(tag_ids, entity_type).or_entity_ids(ids)
+    }
+
     pub(super) fn push_any(&mut self, expr: &str, array: SqlValue) {
         self.conditions
             .push(format!("{} = ANY(${})", expr, self.values.len() + 1));

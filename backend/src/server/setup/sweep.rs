@@ -379,9 +379,11 @@ mod tests {
     /// A step that leaves Open resolves with where it went: back to Locked, or off the list.
     #[test]
     fn a_step_resolves_with_the_state_it_went_to() {
+        // InstallDaemon follows no step, so it never reads Locked; Tags follows RunFirstScan.
+        const TAGS: SetupItemDiscriminants = SetupItemDiscriminants::Tags;
         let mut org = Org::paying();
-        org.at(0, &[INSTALL_DAEMON, RUN_FIRST_SCAN]);
-        let after = BTreeMap::from([(INSTALL_DAEMON, SetupItemState::Locked)]);
+        org.at(0, &[RUN_FIRST_SCAN, TAGS]);
+        let after = BTreeMap::from([(TAGS, SetupItemState::Locked)]);
         let resolved: Vec<(SetupItemDiscriminants, SetupResolution)> = org
             .sweep_states(1, &after)
             .into_iter()
@@ -393,8 +395,8 @@ mod tests {
         assert_eq!(
             resolved,
             [
-                (INSTALL_DAEMON, SetupResolution::Locked),
-                (RUN_FIRST_SCAN, SetupResolution::NotListed)
+                (RUN_FIRST_SCAN, SetupResolution::NotListed),
+                (TAGS, SetupResolution::Locked)
             ]
         );
     }

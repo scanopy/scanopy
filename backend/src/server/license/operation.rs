@@ -10,7 +10,17 @@ use uuid::Uuid;
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::license::types::LicenseKeyType;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, strum::Display, EnumDiscriminants)]
+#[derive(
+    strum::IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    strum::Display,
+    EnumDiscriminants,
+)]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(
@@ -105,7 +115,18 @@ pub enum LicenseOperation {
 }
 
 /// What a key request did to the org's key.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, strum::Display)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    strum::Display,
+)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum LicenseKeyIssue {

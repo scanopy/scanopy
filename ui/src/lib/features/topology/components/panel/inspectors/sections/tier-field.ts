@@ -16,34 +16,20 @@ import {
 
 type TierSource = components['schemas']['TierSource'];
 
-/** A host the tier names, for a button that goes to it. */
-export interface TierHost {
-	id: string;
-	name: string;
-}
-
 export interface TierField {
 	/** The tier as a chip: its Network Tier tag, or the row number when no tag names the row. */
 	chip: TagProps & { label: string };
 	/** The host holds the tier tag itself, so its tag list would repeat the chip. */
 	tagged: boolean;
-	upstream: TierHost | null;
-	/** The spanning tree's root bridge, for a host spanning tree placed. */
-	rootBridge: TierHost | null;
 }
 
 /**
  * A host's tier in the L2 map: the chip naming its row, with what placed it there in the chip's
- * tooltip, the host above it and the root bridge. Null for a host with no tier (linked to nothing,
- * or a view not laid out by tier).
+ * tooltip. Null for a host with no tier (linked to nothing, or a view not laid out by tier).
  */
 export function tierField(hostId: string, topology: RenderableTopology): TierField | null {
 	const tier = topology.host_tiers?.[hostId];
 	if (!tier) return null;
-	const host = (id: string | null | undefined): TierHost | null => {
-		const found = id ? topology.hosts.find((h) => h.id === id) : undefined;
-		return found ? { id: found.id, name: found.name } : null;
-	};
 	const tag = tier.tag_id ? topology.entity_tags.find((t) => t.id === tier.tag_id) : undefined;
 	const tooltip: TooltipContent = { sections: [placedBy(tier.source)] };
 	return {
@@ -53,9 +39,7 @@ export function tierField(hostId: string, topology: RenderableTopology): TierFie
 			icon: (tag && tagIcon(tag, topology.application_group_id)) || undefined,
 			title: tooltip
 		},
-		tagged: tier.source.type === 'Tag',
-		upstream: host(tier.parent_host_id),
-		rootBridge: tier.source.type === 'SpanningTree' ? host(tier.source.root_host_id) : null
+		tagged: tier.source.type === 'Tag'
 	};
 }
 

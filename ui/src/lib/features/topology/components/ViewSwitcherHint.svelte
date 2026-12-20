@@ -2,6 +2,7 @@
 	import { showViewSwitcherHint } from '../queries';
 	import { topology_viewSwitcherHint } from '#lib/paraglide/messages.js';
 	import { onMount } from 'svelte';
+	import { moveInto } from '#lib/shared/actions/move-into.ts';
 
 	let { anchor }: { anchor: HTMLElement } = $props();
 
@@ -39,22 +40,17 @@
 		};
 	});
 
-	function portal(node: HTMLElement) {
-		portalContainer?.appendChild(node);
-		return {
-			destroy() {
-				node.remove();
-			}
-		};
-	}
-
 	function dismiss() {
 		showViewSwitcherHint.set(false);
 	}
 </script>
 
 {#if ready && portalContainer}
-	<div use:portal class="fixed z-9999 w-64" style="top: {top}px; left: {left}px;">
+	<div
+		use:moveInto={portalContainer}
+		class="fixed z-9999 w-64"
+		style="top: {top}px; left: {left}px;"
+	>
 		<div class="hint-callout relative rounded-lg px-4 py-3">
 			<div class="hint-arrow absolute -top-2 left-1/2 -translate-x-1/2"></div>
 			<p class="text-xs text-primary">

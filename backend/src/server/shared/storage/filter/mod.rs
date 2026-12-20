@@ -45,7 +45,7 @@ mod search;
 mod subnets;
 
 pub use links::Junction;
-pub use search::{RowScope, is_searchable};
+pub use search::{PATTERN, RowScope, fragments, is_searchable};
 
 #[cfg(test)]
 mod tests {

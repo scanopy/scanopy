@@ -27,6 +27,10 @@ const ALLOWED_PLAIN_DROPDOWNS = new Map<string, string>([
 		'Mobile fallback for the OS button row; OS is an enum with no display component.'
 	],
 	[
+		'lib/features/settings/ServerSetupModal/steps/InstallCommand.svelte',
+		'Air-gapped server OS release: a ServerDistro enum with no display component.'
+	],
+	[
 		'lib/features/daemons/components/CreateDaemonModal/steps/AdvancedStep.svelte',
 		'Generic renderer for daemon config fields; options come from the field definitions.'
 	],

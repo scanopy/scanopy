@@ -38,6 +38,7 @@ export const ERROR_CODES = {
 	auth_cloud_signup_business_only:
 		'Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition.',
 	auth_registration_disabled: 'User registration is disabled',
+	auth_setup_required: 'Your sign-up details are no longer available. Start signing up again.',
 	auth_org_limit_reached:
 		'This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization.',
 	auth_email_verification_required: 'Please verify your email to access this feature',
@@ -179,6 +180,7 @@ export interface ErrorParams {
 	auth_password_login_disabled: Record<string, never>;
 	auth_cloud_signup_business_only: Record<string, never>;
 	auth_registration_disabled: Record<string, never>;
+	auth_setup_required: Record<string, never>;
 	auth_org_limit_reached: Record<string, never>;
 	auth_email_verification_required: Record<string, never>;
 	auth_terms_acceptance_required: Record<string, never>;

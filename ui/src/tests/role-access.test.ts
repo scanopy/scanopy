@@ -1,27 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { actionColumns, roleActions, roleResources } from '#lib/features/users/role-access.ts';
+import { actionColumns, comparedResources, roleActions } from '#lib/features/users/role-access.ts';
 import { permissions, productAreas, resources } from '#lib/shared/stores/metadata.ts';
 
 type Resource = Parameters<typeof roleActions>[0];
+type DeploymentType = Parameters<typeof comparedResources>[0];
+
+const DEPLOYMENTS: DeploymentType[] = ['cloud', 'commercial', 'community'];
 
 describe('role access', () => {
-	it('gives a role one row for each resource it can act on, in area order', () => {
+	it('lists each resource of the deployment that some role can act on, in area order', () => {
 		const order = productAreas.getItems().map((area) => area.id);
-		for (const role of permissions.getItems()) {
-			const rows = roleResources(role.id);
+		const roles = permissions.getItems().map((role) => role.id);
+		for (const deployment of DEPLOYMENTS) {
+			const rows = comparedResources(deployment);
 			expect(new Set(rows).size).toBe(rows.length);
 			for (const resource of resources.getItems()) {
 				const id = resource.id as Resource;
-				expect(rows.includes(id)).toBe(roleActions(id, role.id).length > 0);
+				const listed =
+					resource.metadata.deployments.includes(deployment) &&
+					roles.some((role) => roleActions(id, role).length > 0);
+				expect(rows.includes(id)).toBe(listed);
 			}
 			const ranks = rows.map((id) => order.indexOf(resources.getCategory(id) as string));
 			expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
 		}
 	});
 
+	it('names at least one deployment for every resource', () => {
+		for (const resource of resources.getItems()) {
+			expect(resource.metadata.deployments.length).toBeGreaterThan(0);
+		}
+	});
+
 	it('shows Create on Sites rather than a row for new sites', () => {
-		for (const role of permissions.getItems()) {
-			expect(roleResources(role.id)).not.toContain('NewSite');
+		for (const deployment of DEPLOYMENTS) {
+			expect(comparedResources(deployment)).not.toContain('NewSite');
 		}
 		expect(roleActions('Site', 'Admin')).toContain('Create');
 		expect(roleActions('Site', 'Member')).not.toContain('Create');
@@ -39,7 +52,7 @@ describe('role access', () => {
 	it('has an icon for every action a role can hold', () => {
 		const known = actionColumns().map((action) => action.id);
 		for (const role of permissions.getItems()) {
-			for (const resource of roleResources(role.id)) {
+			for (const resource of comparedResources('cloud')) {
 				expect(roleActions(resource, role.id).every((action) => known.includes(action))).toBe(true);
 			}
 		}

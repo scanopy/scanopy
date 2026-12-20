@@ -164,6 +164,7 @@ async fn check_in(
             key,
             instance_id,
             non_production,
+            install_instance_id: None,
         }),
     )
     .await
@@ -249,19 +250,20 @@ async fn a_second_production_server_is_refused_and_a_non_production_one_admitted
         })
     );
 
+    let checked_in_at = reload(&state, org.id).await.base.license_checkin_at;
+    assert!(checked_in_at.is_some());
+
     assert_eq!(
         check_in(&state, key.clone(), second, Some(false))
             .await
             .unwrap_err(),
         StatusCode::FORBIDDEN
     );
-    assert!(
-        reload(&state, org.id)
-            .await
-            .base
-            .notifications
-            .license_over_instance_limit
-    );
+    let after_refusal = reload(&state, org.id).await;
+    assert!(after_refusal.base.notifications.license_over_instance_limit);
+    // The refused server didn't check in: the org's check-in time is the
+    // admitted server's.
+    assert_eq!(after_refusal.base.license_checkin_at, checked_in_at);
 
     let still_admitted = check_in(&state, key.clone(), first, Some(false))
         .await
@@ -448,6 +450,7 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
             key,
             instance_id: Some(Uuid::new_v4()),
             non_production: None,
+            install_instance_id: None,
         }),
     )
     .await
@@ -462,7 +465,7 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
     assert!(
         state
             .services
-            .license_instance_service
+            .server_service
             .list(org.id)
             .await
             .unwrap()
@@ -546,8 +549,8 @@ async fn a_cloud_org_lands_on_free_when_the_subscription_ends() {
                     reason_code: None,
                     stripe_feedback: None,
                     stripe_reason: None,
-                    internal_reason: None,
-                    comment: None,
+                    internal_reason: None.into(),
+                    comment: None.into(),
                     period_end: crate::server::shared::clock::now(),
                     was_trialing: true,
                     mrr_amount_cents: 0,
@@ -872,24 +875,24 @@ async fn license_paid_through_follows_self_hosted_trials_and_invoices() {
     // The first annual invoice after the trial moves it to the period end.
     let period_end = whole_seconds_from_now(395);
     let invoice = BillingInvoice {
-        stripe_invoice_id: "in_test".to_string(),
+        stripe_invoice_id: "in_test".to_string().into(),
         amount_paid_cents: 400_000,
-        currency: "usd".to_string(),
+        currency: "usd".to_string().into(),
         created_at: trial_end,
         period_start: trial_end,
         period_end: trial_end,
         billing_reason: BillingReason::SubscriptionCycle,
         line_items: vec![BillingInvoiceLineItem {
-            description: None,
+            description: None.into(),
             amount_cents: 400_000,
             period_start: trial_end,
             period_end,
-            product: Some(get_self_hosted_standard_plan().stripe_product_id()),
+            product: Some(get_self_hosted_standard_plan().stripe_product_id()).into(),
         }],
-        invoice_pdf: None,
-        hosted_invoice_url: None,
+        invoice_pdf: None.into(),
+        hosted_invoice_url: None.into(),
         collection: InvoiceCollection::ChargeAutomatically,
-        po_number: None,
+        po_number: None.into(),
         amount_due_cents: 400_000,
         total_cents: 400_000,
         due_date: None,
@@ -1022,24 +1025,24 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
     // grace, never the renewed one.
     let renewed_through = whole_seconds_from_now(370);
     let invoice = BillingInvoice {
-        stripe_invoice_id: "in_renewal".to_string(),
+        stripe_invoice_id: "in_renewal".to_string().into(),
         amount_paid_cents: 400_000,
-        currency: "usd".to_string(),
+        currency: "usd".to_string().into(),
         created_at: paid_through_before,
         period_start: paid_through_before,
         period_end: renewed_through,
         billing_reason: BillingReason::SubscriptionCycle,
         line_items: vec![BillingInvoiceLineItem {
-            description: None,
+            description: None.into(),
             amount_cents: 400_000,
             period_start: paid_through_before,
             period_end: renewed_through,
-            product: Some(get_self_hosted_plus_plan().stripe_product_id()),
+            product: Some(get_self_hosted_plus_plan().stripe_product_id()).into(),
         }],
-        invoice_pdf: None,
-        hosted_invoice_url: None,
+        invoice_pdf: None.into(),
+        hosted_invoice_url: None.into(),
         collection: InvoiceCollection::ChargeAutomatically,
-        po_number: None,
+        po_number: None.into(),
         amount_due_cents: 400_000,
         total_cents: 400_000,
         due_date: None,
@@ -1089,6 +1092,38 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
     );
 }
 
+/// The one-shot fill writes an org whose invoice was open before the column
+/// existed, and leaves a date the billing mirror has since recorded.
+#[tokio::test]
+async fn filling_the_unpaid_start_writes_only_an_empty_column() {
+    let (state, _container) = test_state().await;
+    let service = &state.services.organization_service;
+    let org = create_org(&state, get_self_hosted_plus_plan(), None).await;
+    let first = whole_seconds_from_now(-5);
+
+    assert!(
+        service
+            .fill_license_unpaid_from(org.id, first)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        reload(&state, org.id).await.base.license_unpaid_from,
+        Some(first)
+    );
+
+    assert!(
+        !service
+            .fill_license_unpaid_from(org.id, whole_seconds_from_now(-60))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        reload(&state, org.id).await.base.license_unpaid_from,
+        Some(first)
+    );
+}
+
 #[tokio::test]
 async fn sent_invoices_license_until_due_and_give_back_on_void() {
     let (state, _container) = test_state().await;
@@ -1098,24 +1133,24 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     let due = whole_seconds_from_now(33);
 
     let sent = |period_start: DateTime<Utc>, due_date: DateTime<Utc>| BillingInvoice {
-        stripe_invoice_id: "in_sent".to_string(),
+        stripe_invoice_id: "in_sent".to_string().into(),
         amount_paid_cents: 0,
-        currency: "usd".to_string(),
+        currency: "usd".to_string().into(),
         created_at: period_start,
         period_start,
         period_end: period_start,
         billing_reason: BillingReason::SubscriptionCycle,
         line_items: vec![BillingInvoiceLineItem {
-            description: None,
+            description: None.into(),
             amount_cents: 400_000,
             period_start,
             period_end: period_start + Duration::days(365),
-            product: Some(get_self_hosted_standard_plan().stripe_product_id()),
+            product: Some(get_self_hosted_standard_plan().stripe_product_id()).into(),
         }],
-        invoice_pdf: None,
-        hosted_invoice_url: None,
+        invoice_pdf: None.into(),
+        hosted_invoice_url: None.into(),
         collection: InvoiceCollection::SendInvoice,
-        po_number: None,
+        po_number: None.into(),
         amount_due_cents: 400_000,
         total_cents: 400_000,
         due_date: Some(due_date),
@@ -1147,6 +1182,18 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     assert!(reloaded.base.bills_by_invoice);
     assert!(!reloaded.base.has_payment_method);
     assert!(reloaded.can_pay());
+    // An air-gapped key minted while the invoice isn't overdue runs to the
+    // provisional date, so the plan-change lock reads that date. Once the
+    // subscription is past due, a key minted then stops where the unpaid
+    // period starts, and the expiry warning and lock read that date.
+    assert_eq!(reloaded.base.license_unpaid_from, Some(trial_end));
+    let mut air_gapped = reloaded.clone();
+    air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
+    let now = crate::server::shared::clock::now();
+    assert_eq!(air_gapped.air_gapped_key_current_until(), Some(provisional));
+    air_gapped.base.plan_status = Some(crate::server::billing::types::base::PlanStatus::PastDue);
+    assert_eq!(air_gapped.airgap_key_expiring(now), Some(trial_end));
+    assert_eq!(air_gapped.air_gapped_key_current_until(), Some(trial_end));
 
     // An invoice due earlier never shortens the period already granted.
     publish(BillingOperation::InvoiceIssued {
@@ -1169,6 +1216,7 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
         reload(&state, org.id).await.base.license_paid_through,
         Some(trial_end)
     );
+    assert_eq!(reload(&state, org.id).await.base.license_unpaid_from, None);
 
     // Paid: the term end replaces the provisional date, and a late void of the
     // same invoice leaves the paid term alone.
@@ -1188,6 +1236,7 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
         reload(&state, org.id).await.base.license_paid_through,
         term_end
     );
+    assert_eq!(reload(&state, org.id).await.base.license_unpaid_from, None);
     publish(BillingOperation::InvoiceVoided { invoice: issued })
         .await
         .unwrap();
@@ -1203,8 +1252,8 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
         reason_code: None,
         stripe_feedback: None,
         stripe_reason: None,
-        internal_reason: None,
-        comment: None,
+        internal_reason: None.into(),
+        comment: None.into(),
         period_end: crate::server::shared::clock::now(),
         was_trialing: false,
         mrr_amount_cents: 0,

@@ -2,6 +2,7 @@ use crate::server::auth::email_validation::SesEmailValidator;
 use crate::server::license::instances::service::LicenseInstanceService;
 use crate::server::license::service::LicenseService;
 use crate::server::release_notes::service::ReleaseNotesService;
+use crate::server::servers::service::ServerService;
 use crate::server::shared::handlers::cache::AppCache;
 use crate::server::{
     auth::{access_service::AccessService, oidc::OidcService, service::AuthService},
@@ -121,9 +122,10 @@ pub struct ServiceFactory {
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
     pub license_service: Option<Arc<LicenseService>>,
-    /// Server instances per license key: this database's instance id on a
-    /// self-hosted server, and the instances checking in on the cloud.
+    /// This database's instance id and the facts a self-hosted server records about itself.
     pub license_instance_service: Arc<LicenseInstanceService>,
+    /// Scanopy Cloud's licensed servers: their check-ins, slots and install records.
+    pub server_service: Arc<ServerService>,
     /// Extra CA certificates from `SCANOPY_TRUSTED_CA_BUNDLE`, loaded once here and shared by
     /// every outbound client that reaches an operator-controlled host.
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
@@ -205,9 +207,13 @@ impl ServiceFactory {
             event_bus.clone(),
         ));
 
-        let license_instance_service = Arc::new(LicenseInstanceService::new(
-            storage.license_instances.clone(),
-            storage.server_instance.clone(),
+        let license_instance_service = Arc::new(
+            LicenseInstanceService::new(storage.server_instance.clone())
+                .adopting(config.instance_id),
+        );
+        let server_service = Arc::new(ServerService::new(
+            storage.servers.clone(),
+            event_bus.clone(),
         ));
 
         // Commercial mode is driven by the presence of a license key at
@@ -441,6 +447,11 @@ impl ServiceFactory {
         };
         let has_email_service = email_transport.is_some();
 
+        if config.allow_private_daemon_urls_for_testing {
+            tracing::warn!(
+                "SCANOPY_ALLOW_PRIVATE_DAEMON_URLS_FOR_TESTING is on: this server polls daemons on private addresses. Never set it in production."
+            );
+        }
         // Create DaemonService with most dependencies directly (not host_service - circular)
         let daemon_service = Arc::new(DaemonService::new(
             storage.daemons.clone(),
@@ -455,7 +466,7 @@ impl ServiceFactory {
             organization_service.clone(),
             user_service.clone(),
             daemon_api_key_service.clone(),
-            crate::server::config::get_deployment_type(&config),
+            crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(&config),
             trusted_ca.as_deref(),
             has_email_service,
         ));
@@ -476,6 +487,7 @@ impl ServiceFactory {
             organization_service.clone(),
             event_bus.clone(),
             entity_tag_service.clone(),
+            tag_service.clone(),
             discovery_warning_service.clone(),
         ));
 
@@ -567,6 +579,7 @@ impl ServiceFactory {
             invite_service: invite_service.clone(),
             tag_service: tag_service.clone(),
             organization_service: organization_service.clone(),
+            server_service: server_service.clone(),
             deployment_type,
         });
 
@@ -629,10 +642,14 @@ impl ServiceFactory {
             license_service.clone(),
         ));
 
-        let posthog_service = if let Some(api_key) = config.posthog_key {
-            Some(Arc::new(
-                PosthogService::new(api_key, site_service.clone()).await,
-            ))
+        let posthog_service = if config.posthog_test_mode {
+            tracing::info!("PostHog test mode: events are logged, not sent");
+            Some(Arc::new(PosthogService::test_mode(site_service.clone())))
+        } else if let Some(api_key) = config.posthog_key {
+            Some(Arc::new(PosthogService::new(
+                api_key,
+                site_service.clone(),
+            )?))
         } else {
             None
         };
@@ -673,6 +690,7 @@ impl ServiceFactory {
             billing_service: billing_service.clone(),
             license_service: license_service.clone(),
             license_instance_service: license_instance_service.clone(),
+            server_service: server_service.clone(),
             email_service: email_service.clone(),
             config: issue_config,
             deployment_type,
@@ -705,7 +723,7 @@ impl ServiceFactory {
             user_api_key_service: user_api_key_service.clone(),
             invite_service: invite_service.clone(),
             credential_service: credential_service.clone(),
-            license_instance_service: license_instance_service.clone(),
+            server_service: server_service.clone(),
             email_service: email_service.clone(),
             billing_service: billing_service.clone(),
             event_bus: event_bus.clone(),
@@ -760,6 +778,7 @@ impl ServiceFactory {
             organization_lifecycle_service,
             license_service,
             license_instance_service,
+            server_service,
             trusted_ca,
             app_cache,
         };
@@ -829,7 +848,8 @@ impl ServiceFactory {
             email_dispatch_service: _, // not a Subscriber: run by the hourly dispatch pass
             organization_lifecycle_service: _, // not a Subscriber: called by handlers and the daily sweep
             license_service: _, // not a Subscriber: bespoke service, no EventBusService impl
-            license_instance_service: _, // not a Subscriber: called by the license handlers
+            license_instance_service: _, // not a Subscriber: called by the license middleware
+            server_service: _,  // not a Subscriber: called by the license and server handlers
             trusted_ca: _,      // not a service; shared TLS roots
             app_cache: _,       // not a service; the router's cache
         } = self;

@@ -8,13 +8,19 @@
 //! every logo again. `--verify-logos` downloads nothing and fails when the catalog doesn't match
 //! the logos in the code; CI and the Docker build pass it. Without `--output-dir` (a checkout,
 //! not the Docker build) it also refreshes the README's generated spans.
+//!
+//! `make` runs it through `ui/scripts/build-cache.js`, which adds `--cache-record <path>
+//! --cache-key <key>`. After a run in which every logo downloaded, the generator records the
+//! fixtures, the catalog and the README under that key.
 
+use scanopy::server::shared::build_cache::CacheArgs;
 use scanopy::server::shared::fixtures::{LogoSync, generate_ui_data_fixtures, update_readme};
 use std::path::PathBuf;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let output_dir = parse_output_dir(&args);
+    let cache = CacheArgs::from_args(&args);
     let logo_sync = if args.iter().any(|a| a == "--verify-logos") {
         LogoSync::Verify
     } else if args.iter().any(|a| a == "--force") {
@@ -22,7 +28,7 @@ fn main() {
     } else {
         LogoSync::Update
     };
-    generate_ui_data_fixtures(
+    let generated = generate_ui_data_fixtures(
         output_dir
             .as_deref()
             .unwrap_or(std::path::Path::new("../ui/src/lib/data")),
@@ -30,6 +36,13 @@ fn main() {
     );
     if output_dir.is_none() {
         update_readme();
+    }
+    if let Some(cache) = cache
+        && generated.logos_complete
+    {
+        let mut outputs = generated.outputs;
+        outputs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../README.md"));
+        cache.record_outputs(&outputs);
     }
 }
 

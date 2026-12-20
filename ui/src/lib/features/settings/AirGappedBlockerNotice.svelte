@@ -6,6 +6,7 @@
 		settings_billing_license_airGappedNeedsCard,
 		settings_billing_license_airGappedOpenInvoice,
 		settings_billing_license_airGappedPastDue,
+		settings_billing_license_airGappedAcceptQuote,
 		settings_billing_license_offlineKeyUpsell,
 		settings_billing_payInvoice
 	} from '#lib/paraglide/messages.js';
@@ -44,6 +45,8 @@
 				{settings_billing_changePlan()}
 			</button>
 		</div>
+	{:else if blocker === 'quote'}
+		<p>{settings_billing_license_airGappedAcceptQuote()}</p>
 	{:else if blocker === 'pastDue'}
 		<p>{settings_billing_license_airGappedPastDue()}</p>
 	{:else if blocker === 'openInvoice'}

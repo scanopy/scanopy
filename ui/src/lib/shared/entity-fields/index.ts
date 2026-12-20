@@ -21,7 +21,7 @@ export type EntityField = components['schemas']['EntityField'];
 export type FieldFormat = components['schemas']['FieldFormat'];
 export type Hop = components['schemas']['Hop'];
 export type EntityType = components['schemas']['EntityDiscriminants'];
-type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
+export type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
 type HostOs = Parameters<typeof hostOsLabel>[0];
 
 type Obj = Record<string, unknown>;
@@ -178,6 +178,39 @@ export function fieldText(field: EntityField, root: object, lookup: EntityLookup
 		.map((value) => formatFieldValue(field, value))
 		.filter(Boolean)
 		.join(', ');
+}
+
+/**
+ * Each searchable field of `entity` whose value contains `query` (case-insensitive), in registry
+ * order, with its first such value as drawn. The server's text search matches these same
+ * fields, so this names why it matched an entity; a match on something the caller's `lookup`
+ * doesn't carry finds nothing.
+ */
+export function matchedFields(
+	type: EntityType,
+	entity: object,
+	query: string,
+	lookup: EntityLookup
+): { field: EntityField; text: string }[] {
+	const q = query.trim().toLowerCase();
+	if (!q) return [];
+	const found: { field: EntityField; text: string }[] = [];
+	for (const field of entities.getMetadata(type).fields ?? []) {
+		if (!field.searchable) continue;
+		for (const value of resolveField(field, entity, lookup)) {
+			const text = formatFieldValue(field, value);
+			const hit = text.toLowerCase().includes(q)
+				? text
+				: typeof value === 'string' && value.toLowerCase().includes(q)
+					? value
+					: null;
+			if (hit !== null) {
+				found.push({ field, text: hit });
+				break;
+			}
+		}
+	}
+	return found;
 }
 
 /** The registry fields that describe an entity outside its list table. */

@@ -13,7 +13,6 @@ import {
 	columnSections,
 	movableGroups,
 	moveGroup,
-	moveGroupTo,
 	buildTagColumn,
 	columnWidth,
 	MAX_COLUMN_WIDTH,
@@ -21,6 +20,7 @@ import {
 	TAG_COLUMN_ID,
 	type ColumnState
 } from '#lib/shared/components/data/table/columns.ts';
+import { moveIdTo } from '#lib/shared/utils/stored-order.ts';
 import { fieldGroups } from '#lib/shared/stores/metadata.ts';
 import { defineFields, getFieldKey, type FieldConfig } from '#lib/shared/components/data/types.ts';
 import {
@@ -477,7 +477,7 @@ describe('column headings', () => {
 			'rack'
 		]);
 
-		const dragged = moveGroupTo(groupOrder, TAG_GROUPS, 'identity', 'before');
+		const dragged = moveIdTo(groupOrder, TAG_GROUPS, 'identity', 'before');
 		expect(reconcile({ order, groupOrder: dragged }).order).toEqual([
 			'name',
 			'port',
@@ -510,7 +510,7 @@ describe('column headings', () => {
 
 		expect(moveGroup(groupOrder, movable, 'identity', -1)).toBe(groupOrder);
 		expect(moveGroup(groupOrder, movable, TAG_GROUPS, 1)).toBe(groupOrder);
-		expect(moveGroupTo(groupOrder, 'status', 'status', 'after')).toBe(groupOrder);
+		expect(moveIdTo(groupOrder, 'status', 'status', 'after')).toBe(groupOrder);
 	});
 
 	it('places a heading the stored order lacks after its default predecessor', () => {

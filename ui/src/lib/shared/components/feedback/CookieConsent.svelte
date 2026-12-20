@@ -1,16 +1,12 @@
 <script lang="ts" module>
+	import { getCookie } from '#lib/shared/utils/cookies.ts';
+
 	export const COOKIE_NAME = 'scanopy_gdpr';
 
 	export interface CookiePreferences {
 		necessary: boolean;
 		analytics: boolean;
 		marketing: boolean;
-	}
-
-	export function getCookie(name: string): string | null {
-		if (typeof document === 'undefined') return null;
-		const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
-		return match ? decodeURIComponent(match[2]) : null;
 	}
 
 	export function getGdprPreferences(): CookiePreferences | null {

@@ -73,6 +73,8 @@ fn search_type<'a>(
         // A group is found through the Tags page, where its tags are listed with it.
         E::TagGroup => async { Ok(empty()) }.boxed(),
         E::Invite => listed(&*s.invite_service, scope, query),
+        // Servers are listed on the Servers tab, where the license key's owner sees them.
+        E::Server => async { Ok(empty()) }.boxed(),
         E::Share => listed(&*s.share_service, scope, query),
         E::Site => listed(&*s.site_service, scope, query),
         // Daemon keys are searched from their own list, not the palette.
@@ -116,7 +118,15 @@ where
     T: CrudHandlers + Display + ChangeTriggersTopologyStaleness<T> + Default,
     Entity: From<T>,
 {
-    let filter = query.narrow(base)?;
+    paged(query.narrow(base)?, query)
+}
+
+/// `filter`, paged and with the ORDER BY `T`'s list sorts by name.
+fn paged<T>(filter: StorableFilter<T>, query: &SearchQuery) -> Option<(StorableFilter<T>, String)>
+where
+    T: CrudHandlers + Display + ChangeTriggersTopologyStaleness<T> + Default,
+    Entity: From<T>,
+{
     let default_order = format!("{}.created_at ASC", T::table_name());
     let (filter, order) = apply_ordering(None, T::search_order(), None, filter, &default_order);
     Some((filter.limit(query.limit).offset(query.offset), order))
@@ -163,7 +173,8 @@ fn empty() -> Page {
 }
 
 /// Hosts as the host list returns them: with their addresses, which their titles can fall back
-/// to, and without the other children.
+/// to, and without the other children. A host also matches by its network tier, as the host list
+/// shows it: the text by the tier's name, a tier's tag by the hosts in that tier.
 async fn hosts(
     s: &ServiceFactory,
     scope: &SearchScope,
@@ -172,8 +183,22 @@ async fn hosts(
     let Some(site_ids) = scope.site_ids::<Host>() else {
         return Ok(empty());
     };
+    let tiers = s
+        .host_service
+        .tier_matches(
+            &scope.organization_id,
+            &site_ids,
+            query.text(),
+            query.tag_ids(),
+        )
+        .await?;
+    // The site filter stays on the rows, so a tier match on a site outside the caller's scope
+    // (a neighbour row can name one) never comes back.
     let base = StorableFilter::<Host>::new_from_site_ids(&site_ids);
-    let Some((filter, order)) = search_filter(base, query) else {
+    let Some((filter, order)) = query
+        .narrow_hosts(base, &tiers)
+        .and_then(|filter| paged(filter, query))
+    else {
         return Ok(empty());
     };
     let found = s

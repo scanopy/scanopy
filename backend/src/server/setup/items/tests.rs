@@ -10,7 +10,7 @@ use strum::IntoEnumIterator;
 fn ctx() -> SetupContext {
     SetupContext {
         recorded: HashSet::new(),
-        has_daemon_awaiting_connection: false,
+        pending_daemon_id: None,
         first_scan_daemon_id: None,
         counts: SetupCounts {
             members: 1,
@@ -56,19 +56,170 @@ fn state(item_type: T, ctx: &SetupContext) -> Option<SetupItemState> {
     }
 }
 
-/// A daemon created and never connected is an AwaitingConnection Issue, and InstallDaemon waits
-/// behind it.
+/// The first daemon, created and never connected, stays on the Open InstallDaemon step, which
+/// names it and leads to its troubleshooting, the DaemonHealth Issue's own fix.
 #[test]
-fn a_never_connected_daemon_locks_install_daemon() {
+fn a_never_connected_first_daemon_keeps_install_daemon_open_with_its_fix() {
     let mut ctx = ctx();
-    assert_eq!(state(T::InstallDaemon, &ctx), Some(SetupItemState::Open));
+    let daemon_id = Uuid::new_v4();
+    ctx.pending_daemon_id = Some(daemon_id);
+    let [entry] = T::InstallDaemon.items(&ctx).try_into().unwrap();
+    assert_eq!(entry.state, SetupItemState::Open);
+    assert!(matches!(
+        entry.item,
+        SetupItem::InstallDaemon { pending_daemon_id: Some(d) } if d == daemon_id
+    ));
+    assert_eq!(entry.fix_path, troubleshoot_daemon_path(daemon_id));
+    assert_eq!(state(T::RunFirstScan, &ctx), Some(SetupItemState::Locked));
+}
 
-    ctx.has_daemon_awaiting_connection = true;
-    assert_eq!(state(T::InstallDaemon, &ctx), Some(SetupItemState::Locked));
+/// Gathering names the oldest never-connected daemon until any daemon connects or the step is
+/// recorded, whatever state its install is in.
+#[test]
+fn the_pending_daemon_is_the_oldest_unconnected_until_one_connects() {
+    use crate::server::daemons::r#impl::api::DaemonHealth;
+    let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+    for unconnected in DaemonHealth::iter().filter(|h| h.is_unconnected()) {
+        assert_eq!(
+            DaemonHealth::pending_first_daemon(
+                false,
+                [
+                    (first, unconnected),
+                    (second, DaemonHealth::AwaitingConnection)
+                ]
+            ),
+            Some(first),
+            "{unconnected:?}"
+        );
+    }
+    for connected in DaemonHealth::iter().filter(|h| !h.is_unconnected()) {
+        assert_eq!(
+            DaemonHealth::pending_first_daemon(
+                false,
+                [
+                    (first, DaemonHealth::AwaitingConnection),
+                    (second, connected)
+                ]
+            ),
+            None,
+            "{connected:?}"
+        );
+    }
+    assert_eq!(
+        DaemonHealth::pending_first_daemon(true, [(first, DaemonHealth::AwaitingConnection)]),
+        None
+    );
+}
 
-    ctx.has_daemon_awaiting_connection = false;
-    let ctx = recorded(ctx, &[T::InstallDaemon]);
-    assert_eq!(state(T::InstallDaemon, &ctx), Some(SetupItemState::Done));
+/// The first server, in each state before it first runs, stays on the Open InstallServer step,
+/// which leads to its setup dialog, the ServerHealth Issue's own fix. Once any server runs, no
+/// server is pending.
+#[test]
+fn a_first_server_before_its_first_run_keeps_install_server_open_with_its_fix() {
+    use crate::server::servers::r#impl::health::ServerHealth;
+    let (older, newer) = (Uuid::new_v4(), Uuid::new_v4());
+    let now = crate::server::shared::clock::now();
+    let earlier = now - chrono::Duration::hours(1);
+    for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
+        let pending = ServerHealth::pending_first_server(
+            false,
+            [
+                (newer, now, ServerHealth::AwaitingConnection),
+                (older, earlier, health),
+            ],
+        );
+        assert_eq!(pending, Some(older), "{health:?}");
+        let ctx = SetupContext {
+            license_server: Some(LicenseServerFacts {
+                expects_server: true,
+                running: false,
+                pending_server_id: pending,
+            }),
+            ..ctx()
+        };
+        let [entry] = T::InstallServer.items(&ctx).try_into().unwrap();
+        assert_eq!(entry.state, SetupItemState::Open, "{health:?}");
+        assert_eq!(entry.fix_path, server_setup_path(older), "{health:?}");
+    }
+    for ran in ServerHealth::iter().filter(|h| !h.is_before_first_run()) {
+        assert_eq!(
+            ServerHealth::pending_first_server(
+                false,
+                [
+                    (older, earlier, ServerHealth::AwaitingConnection),
+                    (newer, now, ran)
+                ],
+            ),
+            None,
+            "{ran:?}"
+        );
+    }
+    assert_eq!(
+        ServerHealth::pending_first_server(true, [(older, earlier, ServerHealth::Installing)]),
+        None
+    );
+}
+
+/// The contexts the lock invariant is checked over: each first step recorded or not, with and
+/// without a pending daemon, on Cloud and self-hosted, as a license-plan org or not.
+fn context_matrix() -> Vec<SetupContext> {
+    let firsts = [T::InstallDaemon, T::RunFirstScan, T::OpenTopology];
+    let mut out = Vec::new();
+    for plan in BillingPlan::iter() {
+        for mask in 0..(1u8 << firsts.len()) {
+            for (pending, cloud, license) in
+                itertools::iproduct!([false, true], [false, true], [false, true])
+            {
+                let done: Vec<T> = firsts
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(_, t)| *t)
+                    .collect();
+                let mut ctx = recorded(ctx(), &done);
+                ctx.plan = plan;
+                ctx.cloud = cloud;
+                ctx.pending_daemon_id = pending.then(Uuid::new_v4);
+                ctx.license_server = license.then_some(LicenseServerFacts {
+                    expects_server: true,
+                    running: false,
+                    pending_server_id: pending.then(Uuid::new_v4),
+                });
+                out.push(ctx);
+            }
+        }
+    }
+    out
+}
+
+/// A Locked step always has its action above it: the step it follows is listed for the org and
+/// isn't Done. So a list that isn't all Done always has an Open step.
+#[test]
+fn every_locked_step_follows_a_listed_open_step() {
+    for ctx in context_matrix() {
+        let list = super::super::service::SetupService::list(&ctx);
+        for entry in &list {
+            if entry.state != SetupItemState::Locked {
+                continue;
+            }
+            let item_type = T::from(&entry.item);
+            let after = item_type.after().expect("a Locked step follows a step");
+            let after_entry = list.iter().find(|e| T::from(&e.item) == after);
+            assert!(
+                after_entry.is_some_and(|e| e.state != SetupItemState::Done),
+                "{item_type:?} is Locked behind {after:?}, which isn't listed or is Done"
+            );
+        }
+        if list.iter().any(|e| e.state != SetupItemState::Done) {
+            assert!(
+                list.iter().any(|e| e.state == SetupItemState::Open),
+                "a list with steps left has none Open: {:?}",
+                list.iter()
+                    .map(|e| (T::from(&e.item), e.state))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
 }
 
 #[test]
@@ -335,14 +486,15 @@ fn intents_move_their_steps_up_without_unlocking_them() {
 }
 
 /// A license-plan org on Scanopy Cloud lists its server and the two questions: the server Open
-/// until a server checks in with its key, then Done. An air-gapped key, which never checks in,
-/// lists the questions alone, and no other org lists the server step.
+/// until a server checks in or is marked running, then Done. A lapsed org lists the questions
+/// alone, and no other org lists the server step.
 #[test]
 fn a_license_plan_org_on_cloud_lists_its_server_and_the_questions() {
-    let license = |expects_check_ins, checked_in| SetupContext {
+    let license = |expects_server, running| SetupContext {
         license_server: Some(LicenseServerFacts {
-            expects_check_ins,
-            checked_in,
+            expects_server,
+            running,
+            pending_server_id: None,
         }),
         ..ctx()
     };
@@ -417,7 +569,10 @@ fn run_first_scan_without_its_daemon_leads_to_installing_one() {
     let without = SetupItem::RunFirstScan { daemon_id: None };
     assert_eq!(
         without.fix_path(false),
-        SetupItem::InstallDaemon.fix_path(false)
+        SetupItem::InstallDaemon {
+            pending_daemon_id: None
+        }
+        .fix_path(false)
     );
     assert!(with.fix_path(false).contains(&daemon_id.to_string()));
 }

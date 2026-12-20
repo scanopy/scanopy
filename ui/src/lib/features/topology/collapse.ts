@@ -17,7 +17,7 @@ import { browser } from '$app/env';
 import type { TopologyEdge, TopologyNode } from './types/base';
 import type { ContainerTypeMetadata } from '#lib/shared/stores/metadata.ts';
 import { isDisabledEdge } from './layout/edge-classification';
-import { persistedSet, toggleInSet } from '#lib/shared/stores/persisted-set.ts';
+import { persistedSet, toggleInSet } from '#lib/shared/stores/persisted.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -472,6 +472,28 @@ export function getAutoCollapseIds(
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
+
+/**
+ * Expand every collapsed container `ids` sit in, at any depth, so the canvas draws them. Returns
+ * whether any container opened.
+ */
+export function expandAncestors(
+	ids: readonly string[],
+	parentMap: ReadonlyMap<string, string>
+): boolean {
+	const collapsed = get(collapsedContainers);
+	const open = new Set<string>();
+	for (const id of ids) {
+		const seen = new Set([id]);
+		for (let p = parentMap.get(id); p && !seen.has(p); p = parentMap.get(p)) {
+			seen.add(p);
+			if (collapsed.has(p)) open.add(p);
+		}
+	}
+	if (open.size === 0) return false;
+	collapsedContainers.set(new Set([...collapsed].filter((id) => !open.has(id))));
+	return true;
+}
 
 export function toggleCollapse(containerId: string, allNodes?: TopologyNode[]): void {
 	collapsedContainers.update((set) => {

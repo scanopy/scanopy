@@ -42,3 +42,13 @@ pub enum TierSource {
     #[schema(title = "LinkDistance")]
     LinkDistance,
 }
+
+impl HostTier {
+    /// The spanning tree's root bridge, for a host spanning tree placed.
+    pub fn root_bridge_host_id(&self) -> Option<Uuid> {
+        match self.source {
+            TierSource::SpanningTree { root_host_id, .. } => root_host_id,
+            TierSource::Tag { .. } | TierSource::LinkDistance => None,
+        }
+    }
+}

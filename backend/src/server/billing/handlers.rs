@@ -1,8 +1,8 @@
 use crate::server::auth::middleware::permissions::{Authorized, Billing, Can, Read, Write};
 use crate::server::billing::types::api::{
     CancelSubscriptionRequest, CancelSubscriptionResponse, CardBillingDetails, ChangePlanPreview,
-    ChangePlanRequest, CreateCheckoutRequest, FinalizePaymentMethodRequest,
-    PauseSubscriptionRequest, SaveOfferCoupon, SetupIntentResponse,
+    ChangePlanRequest, ChoosePlanRequest, FinalizePaymentMethodRequest, PauseSubscriptionRequest,
+    SaveOfferCoupon, SetupIntentResponse,
 };
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
@@ -21,14 +21,13 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_billing_plans))
-        .routes(routes!(create_checkout_session))
+        .routes(routes!(choose_plan))
         .routes(routes!(create_payment_method_setup_intent))
         .routes(routes!(finalize_payment_method))
         .routes(routes!(save_card_billing_details))
         .routes(routes!(change_plan))
         .routes(routes!(preview_plan_change))
         .routes(routes!(handle_webhook))
-        .routes(routes!(create_portal_session))
         .routes(routes!(pause_subscription))
         .routes(routes!(resume_subscription))
         .routes(routes!(extend_trial))
@@ -65,22 +64,25 @@ async fn get_billing_plans(
     }
 }
 
-/// Create checkout session
+/// Choose plan
+///
+/// Starts a trial, changes the plan in place, or starts a paid subscription, in the app. Refuses
+/// when a payment method is needed and none is on file.
 #[utoipa::path(
     post,
     path = "/checkout",
     tags = [api_tags::INTERNAL],
-    request_body = CreateCheckoutRequest,
+    request_body = ChoosePlanRequest,
     responses(
-        (status = 200, description = "Checkout session URL", body = ApiResponse<String>),
-        (status = 400, description = "Invalid plan or billing not enabled", body = ApiErrorResponse),
+        (status = 200, description = "What changed, for the user", body = ApiResponse<String>),
+        (status = 400, description = "Invalid plan, no payment method, or billing not enabled", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
-async fn create_checkout_session(
+async fn choose_plan(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Billing, Write>>,
-    ApiJson(request): ApiJson<CreateCheckoutRequest>,
+    ApiJson(request): ApiJson<ChoosePlanRequest>,
 ) -> ApiResult<Json<ApiResponse<String>>> {
     let organization_id = auth
         .organization_id()
@@ -95,17 +97,14 @@ async fn create_checkout_session(
             }));
         }
 
-        let success_url = format!("{}?billing_flow=checkout", request.url);
-
-        // Check if org already has a plan — route based on target plan and payment state
         let org = billing_service.get_organization(organization_id).await?;
 
         // An air-gapped key carries the plan it was issued for and validates
         // offline, so a move to another license plan would leave a key on the
         // customer's server naming a plan they no longer hold, with no way to
         // retire it. Refused until the period they paid for ends; a cloud plan
-        // and cancelling stay open. Checked before the routing below, because
-        // the Checkout branches are plan changes too.
+        // and cancelling stay open. Checked before the routing, because a new
+        // subscription is a plan change too.
         if let Some(current_until) = org.air_gapped_plan_change_blocked_until(request.plan) {
             return Err(ApiError::air_gapped_plan_change_blocked(
                 current_until.format("%B %-d, %Y").to_string(),
@@ -120,123 +119,10 @@ async fn create_checkout_session(
             ));
         }
 
-        let plan_status = org.base.plan_status;
-        // A lapsed org has no live subscription to modify or schedule against:
-        // its way back is a new paid subscription.
-        let is_lapsed = org.is_lapsed();
-
-        if plan_status.is_some() && org.base.stripe_customer_id.is_some() {
-            {
-                // Paid target — check trial eligibility and payment state
-                use crate::server::billing::types::base::PlanStatus;
-                let is_currently_trialing = plan_status == Some(PlanStatus::Trialing);
-
-                if is_currently_trialing {
-                    // Currently trialing — switch plan via subscription update (preserves trial)
-                    let result = billing_service
-                        .change_plan(organization_id, request.plan, auth.into_entity())
-                        .await?;
-                    return Ok(Json(ApiResponse::success(result)));
-                }
-
-                let has_non_free_plan = !org.base.plan.is_free();
-                let is_returning = has_non_free_plan || org.base.trial_end_date.is_some();
-                let is_trial_eligible = !is_returning && request.plan.config().trial_days > 0;
-
-                // Authoritative card-on-file check via Stripe (not the
-                // `has_payment_method` mirror, which lags the in-app SetupIntent
-                // flow by an event-bus tick). Only queried when we might route to
-                // a direct charge — trial-eligible orgs skip it.
-                // A subscription billed by invoice needs no card to change plan.
-                let has_payment_method = if is_trial_eligible {
-                    false
-                } else {
-                    org.base.bills_by_invoice
-                        || billing_service
-                            .customer_has_payment_method(organization_id)
-                            .await?
-                };
-
-                if is_trial_eligible {
-                    // Trial-eligible — create subscription directly, skip Checkout
-                    let result = billing_service
-                        .create_trial_subscription(
-                            organization_id,
-                            request.plan,
-                            auth.into_entity(),
-                        )
-                        .await?;
-                    Ok(Json(ApiResponse::success(result)))
-                } else if has_non_free_plan && has_payment_method && !is_lapsed {
-                    // Live paid subscription + card on file — modify it in place.
-                    let result = billing_service
-                        .change_plan(organization_id, request.plan, auth.into_entity())
-                        .await?;
-                    Ok(Json(ApiResponse::success(result)))
-                } else if has_payment_method {
-                    // No live subscription to modify (currently on Free, or
-                    // lapsed after a subscription ended), but a way to pay is
-                    // on file — create the subscription here instead of
-                    // handing the customer to Stripe Checkout. Routing such an
-                    // org to change_plan would fail with "No active
-                    // subscription found to modify"; it only updates an
-                    // existing paid sub.
-                    let result = billing_service
-                        .create_paid_subscription(organization_id, request.plan, auth.into_entity())
-                        .await?;
-                    Ok(Json(ApiResponse::success(result)))
-                } else {
-                    // Nothing to pay with. Checkout collects a card and creates
-                    // the subscription in one hosted step; the in-app dialog
-                    // routes here only when it could not collect one itself.
-                    let cancel_url = request.url.clone();
-                    let session = billing_service
-                        .create_checkout_session(
-                            organization_id,
-                            request.plan,
-                            success_url,
-                            cancel_url,
-                            auth.into_entity(),
-                        )
-                        .await?;
-                    Ok(Json(ApiResponse::success(session.url.unwrap())))
-                }
-            }
-        } else {
-            // No subscription: an org on Free, or a license signup whose
-            // trial hasn't started. A trial is offered once per org.
-            if request.plan.config().trial_days > 0 && org.base.trial_end_date.is_none() {
-                // Trial plan — create subscription directly, skip Checkout. A
-                // cloud plan's trial refuses without a card on file.
-                let result = billing_service
-                    .create_trial_subscription(organization_id, request.plan, auth.into_entity())
-                    .await?;
-                Ok(Json(ApiResponse::success(result)))
-            } else if org.base.stripe_customer_id.is_some()
-                && billing_service
-                    .customer_has_payment_method(organization_id)
-                    .await?
-            {
-                // Trial used, card on file — subscribe here rather than in Checkout.
-                let result = billing_service
-                    .create_paid_subscription(organization_id, request.plan, auth.into_entity())
-                    .await?;
-                Ok(Json(ApiResponse::success(result)))
-            } else {
-                // No trial — go through Stripe Checkout
-                let cancel_url = request.url.clone();
-                let session = billing_service
-                    .create_checkout_session(
-                        organization_id,
-                        request.plan,
-                        success_url,
-                        cancel_url,
-                        auth.into_entity(),
-                    )
-                    .await?;
-                Ok(Json(ApiResponse::success(session.url.unwrap())))
-            }
-        }
+        let result = billing_service
+            .choose_plan(organization_id, request.plan, auth.into_entity())
+            .await?;
+        Ok(Json(ApiResponse::success(result)))
     } else {
         Err(ApiError::billing_setup_incomplete())
     }
@@ -371,7 +257,7 @@ async fn change_plan(
         .ok_or_else(ApiError::organization_required)?;
 
     if let Some(billing_service) = state.services.billing_service.clone() {
-        // Same rule as `create_checkout_session`: an air-gapped key commits the
+        // Same rule as `choose_plan`: an air-gapped key commits the
         // org to its license tier until the period it paid for ends.
         let org = billing_service.get_organization(organization_id).await?;
         if let Some(current_until) = org.air_gapped_plan_change_blocked_until(request.plan) {
@@ -460,38 +346,6 @@ async fn handle_webhook(
     if let Some(billing_service) = &state.services.billing_service {
         billing_service.handle_webhook(&body, signature).await?;
         Ok(Json(ApiResponse::success(())))
-    } else {
-        Err(ApiError::billing_setup_incomplete())
-    }
-}
-
-/// Create billing portal session
-#[utoipa::path(
-    post,
-    path = "/portal",
-    tags = [api_tags::INTERNAL],
-    request_body = String,
-    responses(
-        (status = 200, description = "Portal session URL", body = ApiResponse<String>),
-        (status = 400, description = "Billing not enabled", body = ApiErrorResponse),
-    ),
-     security(("user_api_key" = []), ("session" = []))
-)]
-async fn create_portal_session(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<Billing, Write>>,
-    ApiJson(return_url): ApiJson<String>,
-) -> ApiResult<Json<ApiResponse<String>>> {
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
-    if let Some(billing_service) = &state.services.billing_service {
-        let session_url = billing_service
-            .create_portal_session(organization_id, return_url)
-            .await?;
-
-        Ok(Json(ApiResponse::success(session_url)))
     } else {
         Err(ApiError::billing_setup_incomplete())
     }

@@ -26,6 +26,9 @@
 		glyph,
 		actions,
 		inline,
+		collapsed: controlledCollapsed,
+		onToggle,
+		guide = true,
 		children
 	}: {
 		/** Collapse key; persisted, shared by every node that shows this section. */
@@ -42,6 +45,14 @@
 		actions?: Snippet;
 		/** Drawn on the heading line right after the title, such as the host a link end sits on. */
 		inline?: Snippet;
+		/**
+		 * Collapse state the caller owns, such as a section that shows or hides by a saved option. Pass
+		 * it with `onToggle`; the section then leaves its persisted collapse key alone.
+		 */
+		collapsed?: boolean;
+		onToggle?: () => void;
+		/** False: the body spans the section's width, with no guide line or indent. */
+		guide?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -57,7 +68,7 @@
 	let resolvedIconClass = $derived(
 		iconClass ?? (section ? inspectorSections.getColorHelper(section).icon : 'text-tertiary')
 	);
-	let collapsed = $derived($collapsedInspectorSections.has(id));
+	let collapsed = $derived(controlledCollapsed ?? $collapsedInspectorSections.has(id));
 </script>
 
 <section>
@@ -70,7 +81,7 @@
 			data-tooltip={resolvedDescription}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? common_expand() : common_collapse()}
-			onclick={() => toggleInspectorSection(id)}
+			onclick={() => (onToggle ? onToggle() : toggleInspectorSection(id))}
 		>
 			{#if collapsed}
 				<ChevronRight class="h-4 w-4 shrink-0 text-tertiary" />
@@ -82,7 +93,9 @@
 			{:else if Icon}
 				<Icon class="h-4 w-4 shrink-0 {resolvedIconClass}" />
 			{/if}
-			<span class="truncate text-sm font-semibold text-primary">{resolvedTitle}</span>
+			{#if resolvedTitle}
+				<span class="truncate text-sm font-semibold text-primary">{resolvedTitle}</span>
+			{/if}
 			{#if count !== undefined}
 				<span
 					class="bg-surface-secondary shrink-0 rounded-full px-1.5 text-xs text-tertiary tabular-nums"
@@ -101,7 +114,7 @@
 	{#if !collapsed}
 		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
 		     body starts in line with the title. -->
-		<div class="mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]">
+		<div class={guide ? 'mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]' : 'mt-2'}>
 			{@render children()}
 		</div>
 	{/if}

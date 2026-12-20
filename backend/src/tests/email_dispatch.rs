@@ -18,6 +18,7 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_plus_plan};
 use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
+use crate::server::email::EmailService;
 use crate::server::email::dispatch::EmailDispatchService;
 use crate::server::email::rate_limit;
 use crate::server::license::types::LicenseKeyType;
@@ -35,9 +36,15 @@ pub(super) fn dispatch_for(
     dir: &Path,
     deployment_type: DeploymentType,
 ) -> EmailDispatchService {
+    dispatch_with(state, email_service_for(state, dir, deployment_type))
+}
+
+/// A dispatcher over the state's own services, sending through `email_service`.
+pub(super) fn dispatch_with(state: &AppState, email_service: EmailService) -> EmailDispatchService {
     let services = &state.services;
+    let deployment_type = email_service.deployment_type;
     EmailDispatchService::new(
-        Some(Arc::new(email_service_for(state, dir, deployment_type))),
+        Some(Arc::new(email_service)),
         services.organization_service.clone(),
         services.user_service.clone(),
         services.daemon_service.clone(),

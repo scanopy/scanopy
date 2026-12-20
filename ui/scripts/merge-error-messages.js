@@ -6,16 +6,20 @@
  * This script:
  * 1. Reads the generated error-messages.json (from Rust ErrorCode enum)
  * 2. Reads the existing messages/en.json
- * 3. Merges error messages (errors_* keys) into en.json
+ * 3. Replaces its errors_* keys with the generated ones
  * 4. Preserves manual translations and other keys
- * 5. Writes the merged result back to en.json
+ * 5. Writes the merged result back to en.json when it changed
+ *
+ * Skipped when error-messages.json, this script and en.json are unchanged since the last run
+ * (build-cache.js).
  *
  * Run via: make generate-error-codes
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { cachedOutput, fingerprint } from './build-cache.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(__dirname, '..');
@@ -25,55 +29,40 @@ const GENERATED_FILE = join(UI_DIR, 'src/lib/generated/error-messages.json');
 const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
 
 function main() {
-	// Check if generated file exists
 	if (!existsSync(GENERATED_FILE)) {
 		console.error(`Error: Generated file not found: ${GENERATED_FILE}`);
 		console.error('Run `cargo run --bin generate-error-codes` first');
 		process.exit(1);
 	}
 
-	// Read generated error messages
-	const errorMessages = JSON.parse(readFileSync(GENERATED_FILE, 'utf-8'));
-	console.log(`Read ${Object.keys(errorMessages).length} error messages from generated file`);
+	const generated = readFileSync(GENERATED_FILE);
+	cachedOutput({
+		step: 'error-messages',
+		output: MESSAGES_FILE,
+		inputHash: fingerprint(readFileSync(fileURLToPath(import.meta.url)), generated),
+		label: 'errors_* keys in en.json',
+		build: () => {
+			/** @type {Record<string, string>} */
+			const errorMessages = JSON.parse(generated.toString('utf-8'));
+			/** @type {Record<string, string>} */
+			const existing = existsSync(MESSAGES_FILE)
+				? JSON.parse(readFileSync(MESSAGES_FILE, 'utf-8'))
+				: {};
 
-	// Read existing en.json (or start fresh)
-	let existingMessages = {};
-	if (existsSync(MESSAGES_FILE)) {
-		existingMessages = JSON.parse(readFileSync(MESSAGES_FILE, 'utf-8'));
-		console.log(`Read ${Object.keys(existingMessages).length} existing messages from en.json`);
-	}
+			/** @type {Record<string, string>} */
+			const merged = {};
+			for (const [key, value] of Object.entries(existing)) {
+				if (!key.startsWith('errors_')) merged[key] = value;
+			}
+			Object.assign(merged, errorMessages);
 
-	// Remove old error messages (they'll be replaced with fresh ones)
-	const manualMessages = {};
-	let removedCount = 0;
-	for (const [key, value] of Object.entries(existingMessages)) {
-		if (key.startsWith('errors_')) {
-			removedCount++;
-		} else {
-			manualMessages[key] = value;
+			/** @type {Record<string, string>} */
+			const sorted = {};
+			for (const key of Object.keys(merged).sort()) sorted[key] = merged[key];
+			console.log(`Merged ${Object.keys(errorMessages).length} errors_* keys into en.json`);
+			return JSON.stringify(sorted, null, '\t') + '\n';
 		}
-	}
-	if (removedCount > 0) {
-		console.log(`Removed ${removedCount} old error messages`);
-	}
-
-	// Merge: manual messages + new error messages
-	const merged = {
-		...manualMessages,
-		...errorMessages
-	};
-
-	// Sort keys for consistent output
-	const sorted = {};
-	for (const key of Object.keys(merged).sort()) {
-		sorted[key] = merged[key];
-	}
-
-	// Write back to en.json
-	writeFileSync(MESSAGES_FILE, JSON.stringify(sorted, null, '\t') + '\n');
-	console.log(`Wrote ${Object.keys(sorted).length} total messages to en.json`);
-	console.log(`  - ${Object.keys(manualMessages).length} manual messages`);
-	console.log(`  - ${Object.keys(errorMessages).length} error messages`);
+	});
 }
 
 main();

@@ -119,6 +119,7 @@ async fn sign_up(services: &ServiceFactory, site: Option<PendingSiteSetup>) -> U
                 site,
                 use_case: UseCase::InternalIt,
                 answers: Default::default(),
+                first_touch: None,
             }),
             permissions: None,
             site_assignments: Vec::new(),
@@ -151,7 +152,7 @@ async fn seeding_twice_creates_the_requested_site_once() {
     storage.organizations.create(&org).await.unwrap();
 
     let requested = PendingSiteSetup {
-        name: "Head Office".to_string(),
+        name: "Head Office".to_string().into(),
         site_id: Uuid::new_v4(),
     };
     for _ in 0..2 {
@@ -253,7 +254,7 @@ async fn cloud_signup_gets_its_requested_site() {
     let (_storage, services, _container) = test_services().await;
 
     let requested = PendingSiteSetup {
-        name: "Lab".to_string(),
+        name: "Lab".to_string().into(),
         site_id: Uuid::new_v4(),
     };
     let org_id = sign_up(&services, Some(requested.clone())).await;
@@ -286,7 +287,7 @@ async fn concurrent_setup_runs_create_one_site() {
     storage.organizations.create(&org).await.unwrap();
 
     let requested = PendingSiteSetup {
-        name: "Lab".to_string(),
+        name: "Lab".to_string().into(),
         site_id: Uuid::new_v4(),
     };
     let setup = &services.org_setup_service;

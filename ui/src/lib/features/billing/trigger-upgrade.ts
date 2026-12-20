@@ -1,6 +1,6 @@
 import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 import { isCloud, type PublicServerConfig } from '#lib/shared/stores/config-query.ts';
-import { trackEvent } from '#lib/shared/utils/analytics.ts';
+import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 import { openModal } from '#lib/shared/stores/modal-registry.ts';
 import {
 	billingOpensOverModal,
@@ -78,15 +78,12 @@ export function triggerUpgrade(options: TriggerUpgradeOptions): void {
 	const config = queryClient.getQueryData<PublicServerConfig>(queryKeys.config.all);
 	const cloud = config ? isCloud(config) : false;
 
-	trackEvent('paywall_gate_hit', {
-		feature: options.feature ?? null,
-		surface: options.surface,
-		gate_type: options.gate_type ?? 'plan_required'
-	});
-
 	trackEvent('upgrade_button_clicked', {
-		feature: options.feature ?? options.source,
-		source: options.source,
+		// Null for an upgrade button that no feature gates.
+		feature: options.feature ?? null,
+		source: redacted(options.source),
+		surface: options.surface,
+		gate_type: options.gate_type ?? 'plan_required',
 		external: !cloud
 	});
 

@@ -210,16 +210,11 @@
 		}
 
 		// Buying a plan: the card is now on file, so the backend creates the
-		// subscription in place. It only returns a URL when Stripe still needs
-		// the customer (3D Secure), and then we follow it.
+		// subscription in place.
 		if (plan) {
 			closeAndReturn();
 			try {
-				const result = await checkoutMutation.mutateAsync(plan);
-				if (result.startsWith('http')) {
-					window.location.href = result;
-					return;
-				}
+				await checkoutMutation.mutateAsync(plan);
 				// The subscription lands on the org when the webhook does; poll for
 				// the picked plan so the banner and Billing tab converge without a
 				// reload.

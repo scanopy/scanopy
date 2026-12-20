@@ -55,7 +55,9 @@
 </script>
 
 {#if !hidden}
-	<div class="mb-2 flex h-[38px] min-w-0 items-center gap-2">
+	<!-- Level with the sidebar: the 38px row sits beside its logo row, and the 16px below it puts the
+	     page's filter box level with the sidebar's search. -->
+	<div class="mb-4 flex h-[38px] min-w-0 items-center gap-2">
 		{#if tabs}
 			<div
 				class="-ml-1 flex min-w-0 gap-5 self-stretch"

@@ -186,7 +186,7 @@ async fn every_documented_host_filter_narrows_the_rows() {
     assert_every_param_narrows(
         |query: &HostFilterQuery| {
             query
-                .narrow(&[site, other_site], org)
+                .narrow(&[site, other_site], org, &Default::default())
                 .expect("filter builds")
         },
         &[
@@ -201,6 +201,7 @@ async fn every_documented_host_filter_narrows_the_rows() {
             ("models", "C2960X"),
             ("sys_locations", "Lobby"),
             ("os_families", "Linux"),
+            ("network_tier_tag_ids", id.as_str()),
             ("credential_ids", id.as_str()),
             ("tag_ids", id.as_str()),
             ("tag_sets", id.as_str()),

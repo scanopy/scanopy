@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashSet};
 use uuid::Uuid;
 
 use super::types::{SetupItem, SetupItemDiscriminants, SetupItemState, SetupListEntry};
+use crate::server::issues::types::{server_setup_path, troubleshoot_daemon_path};
 use crate::server::organizations::r#impl::intent::SignupIntent;
 use crate::server::topology::types::views::TopologyView;
 use crate::server::{auth::access::Resource, billing::types::base::BillingPlan};
@@ -33,9 +34,11 @@ pub struct SetupCounts {
 pub struct SetupContext {
     /// The Setup types the org has done (`organizations.setup`).
     pub recorded: HashSet<SetupItemDiscriminants>,
-    /// Some daemon was created and has never connected. Its AwaitingConnection Issue waits in the
-    /// InstallDaemon step's place.
-    pub has_daemon_awaiting_connection: bool,
+    /// The daemon the InstallDaemon step names: the oldest that has never connected, while none in
+    /// the org has ([`DaemonHealth::pending_first_daemon`]).
+    ///
+    /// [`DaemonHealth::pending_first_daemon`]: crate::server::daemons::r#impl::api::DaemonHealth::pending_first_daemon
+    pub pending_daemon_id: Option<Uuid>,
     /// The first daemon to connect, which runs the first scan.
     pub first_scan_daemon_id: Option<Uuid>,
     pub counts: SetupCounts,
@@ -57,14 +60,18 @@ pub struct SetupContext {
     pub license_server: Option<LicenseServerFacts>,
 }
 
-/// A license-plan org's own server, as Scanopy Cloud sees it from its key.
+/// A license-plan org's own servers, as Scanopy Cloud records them.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LicenseServerFacts {
-    /// Its online key is expected to check in: it is licensed and hasn't lapsed. An air-gapped
-    /// key never checks in.
-    pub expects_check_ins: bool,
-    /// A server has checked in with the key.
-    pub checked_in: bool,
+    /// The org is licensed and hasn't lapsed, so it is expected to run a server.
+    pub expects_server: bool,
+    /// A server has checked in with the key, or someone marked an air-gapped one running.
+    pub running: bool,
+    /// The server the InstallServer step names: the oldest that has never run, while none has
+    /// ([`ServerHealth::pending_first_server`]).
+    ///
+    /// [`ServerHealth::pending_first_server`]: crate::server::servers::r#impl::health::ServerHealth::pending_first_server
+    pub pending_server_id: Option<Uuid>,
 }
 
 impl SetupContext {
@@ -121,10 +128,19 @@ impl SetupItem {
             TopologyView::Workloads.into()
         };
         match self {
-            Self::InstallServer => "?modal=server-setup".to_string(),
-            Self::InstallDaemon | Self::RunFirstScan { daemon_id: None } => {
-                "?modal=create-daemon#daemons".to_string()
+            Self::InstallServer {
+                pending_server_id: Some(server_id),
+            } => server_setup_path(*server_id),
+            Self::InstallServer {
+                pending_server_id: None,
+            } => "?modal=server-setup".to_string(),
+            Self::InstallDaemon {
+                pending_daemon_id: Some(daemon_id),
+            } => troubleshoot_daemon_path(*daemon_id),
+            Self::InstallDaemon {
+                pending_daemon_id: None,
             }
+            | Self::RunFirstScan { daemon_id: None } => "?modal=create-daemon#daemons".to_string(),
             Self::RunFirstScan {
                 daemon_id: Some(daemon_id),
             } => format!("?daemon_ids={daemon_id}#discovery-scans"),
@@ -153,12 +169,26 @@ impl SetupItem {
 }
 
 impl SetupItemDiscriminants {
-    /// Every row this type can list, by the shapes its data takes: RunFirstScan with its daemon and
-    /// without. The daemon id is a placeholder.
+    /// Every row this type can list, by the shapes its data takes: the first steps with their
+    /// daemon or server and without. The ids are placeholders.
     pub fn sample_items(self) -> Vec<SetupItem> {
         match self {
-            Self::InstallServer => vec![SetupItem::InstallServer],
-            Self::InstallDaemon => vec![SetupItem::InstallDaemon],
+            Self::InstallServer => vec![
+                SetupItem::InstallServer {
+                    pending_server_id: Some(Uuid::nil()),
+                },
+                SetupItem::InstallServer {
+                    pending_server_id: None,
+                },
+            ],
+            Self::InstallDaemon => vec![
+                SetupItem::InstallDaemon {
+                    pending_daemon_id: Some(Uuid::nil()),
+                },
+                SetupItem::InstallDaemon {
+                    pending_daemon_id: None,
+                },
+            ],
             Self::RunFirstScan => vec![
                 SetupItem::RunFirstScan {
                     daemon_id: Some(Uuid::nil()),
@@ -199,8 +229,8 @@ impl SetupItemDiscriminants {
 impl SetupItemDiscriminants {
     /// This type's entry for the org, or none when it doesn't apply to this org and user (a plan
     /// feature, Scanopy Cloud, a write permission). An entry is Done once recorded or once
-    /// [`Self::live_done`] holds, Locked while its prerequisite isn't recorded, and Open
-    /// otherwise.
+    /// [`Self::live_done`] holds, Locked while the earlier step it follows is listed and not Done
+    /// ([`Self::blocks`]), and Open otherwise.
     pub fn items(self, ctx: &SetupContext) -> Vec<SetupListEntry> {
         use SetupItemDiscriminants as T;
         let features = ctx.plan.features();
@@ -216,13 +246,16 @@ impl SetupItemDiscriminants {
         if !listed {
             return Vec::new();
         }
-        let step = |applies: bool, locked: bool, item: SetupItem| {
+        // A step is Locked only behind the earlier step it follows, while that step is on this
+        // org's list and isn't Done, so it holds the action. A prerequisite the org doesn't list
+        // leaves the step Open.
+        let step = |applies: bool, item: SetupItem| {
             if !applies {
                 return Vec::new();
             }
-            let state = if ctx.has(self) || self.live_done(ctx) {
+            let state = if self.is_done(ctx) {
                 SetupItemState::Done
-            } else if locked {
+            } else if self.after().is_some_and(|after| after.blocks(ctx)) {
                 SetupItemState::Locked
             } else {
                 SetupItemState::Open
@@ -231,43 +264,36 @@ impl SetupItemDiscriminants {
             vec![SetupListEntry::new(item, state, fix_path)]
         };
         match self {
+            // The first server's install, failed install or unconfirmed state shows on this step.
             T::InstallServer => step(
                 ctx.license_server
-                    .is_some_and(|s| s.expects_check_ins || s.checked_in),
-                false,
-                SetupItem::InstallServer,
+                    .is_some_and(|s| s.expects_server || s.running),
+                SetupItem::InstallServer {
+                    pending_server_id: ctx.license_server.and_then(|s| s.pending_server_id),
+                },
             ),
-            // A daemon created and never connected is an AwaitingConnection Issue, which waits
-            // in this step's place.
+            // The first daemon's install, failed install or wait for its first connection shows on
+            // this step, which leads to its troubleshooting.
             T::InstallDaemon => step(
                 true,
-                ctx.has_daemon_awaiting_connection,
-                SetupItem::InstallDaemon,
+                SetupItem::InstallDaemon {
+                    pending_daemon_id: ctx.pending_daemon_id,
+                },
             ),
             T::RunFirstScan => step(
                 true,
-                !ctx.has(T::InstallDaemon),
                 SetupItem::RunFirstScan {
                     daemon_id: ctx.first_scan_daemon_id,
                 },
             ),
             // The topology views are a plan feature.
-            T::OpenTopology => step(
-                features.includes_topology(),
-                !ctx.has(T::RunFirstScan),
-                SetupItem::OpenTopology,
-            ),
-            // Cloud only. Questions are never locked: they can be answered from the start.
-            T::AnswerReferralSource => step(ctx.cloud, false, SetupItem::AnswerReferralSource),
-            T::AnswerProfile => step(ctx.cloud, false, SetupItem::AnswerProfile),
-            T::ExploreViews => step(
-                features.includes_topology(),
-                !ctx.has(T::OpenTopology),
-                SetupItem::ExploreViews,
-            ),
+            T::OpenTopology => step(features.includes_topology(), SetupItem::OpenTopology),
+            // Cloud only.
+            T::AnswerReferralSource => step(ctx.cloud, SetupItem::AnswerReferralSource),
+            T::AnswerProfile => step(ctx.cloud, SetupItem::AnswerProfile),
+            T::ExploreViews => step(features.includes_topology(), SetupItem::ExploreViews),
             T::ApplicationTags => step(
                 features.tagging && ctx.can_write(Resource::Tag),
-                !ctx.has(T::OpenTopology),
                 SetupItem::ApplicationTags,
             ),
             // The tutorial and the step it unlocks read the same; only the click differs. They are
@@ -277,42 +303,64 @@ impl SetupItemDiscriminants {
                 features.includes_topology()
                     && ctx.can_write(Resource::Dependency)
                     && !ctx.dependency_tutorial_done(),
-                !ctx.has(T::OpenTopology),
                 SetupItem::DependencyTutorial,
             ),
             T::Dependencies => step(
                 features.includes_topology()
                     && ctx.can_write(Resource::Dependency)
                     && ctx.dependency_tutorial_done(),
-                false,
                 SetupItem::Dependencies,
             ),
             T::Tags => step(
                 features.tagging && ctx.can_write(Resource::Tag),
-                !ctx.has(T::RunFirstScan),
                 SetupItem::Tags,
             ),
             T::InviteTeam => step(
                 ctx.plan.can_invite_users() && ctx.can_write(Resource::Member),
-                false,
                 SetupItem::InviteTeam,
             ),
             T::MultiSite => step(
                 plan_allows_several_sites(&ctx.plan) && ctx.can_write(Resource::NewSite),
-                false,
                 SetupItem::MultiSite,
             ),
-            T::ApiKeys => step(
-                features.api_access,
-                !ctx.has(T::RunFirstScan),
-                SetupItem::ApiKeys,
-            ),
+            T::ApiKeys => step(features.api_access, SetupItem::ApiKeys),
             T::Share => step(
                 features.sharing && ctx.can_write(Resource::Share),
-                !ctx.has(T::OpenTopology),
                 SetupItem::Share,
             ),
         }
+    }
+
+    /// The earlier step this one follows, which holds the action while this one is Locked. Only
+    /// a step can be named, so a step can't be locked on a fact the list can't act on.
+    pub fn after(self) -> Option<SetupItemDiscriminants> {
+        use SetupItemDiscriminants as T;
+        match self {
+            T::RunFirstScan => Some(T::InstallDaemon),
+            T::OpenTopology | T::Tags | T::ApiKeys => Some(T::RunFirstScan),
+            T::ExploreViews | T::ApplicationTags | T::DependencyTutorial | T::Share => {
+                Some(T::OpenTopology)
+            }
+            // The first steps start the list, and the questions can be answered from the start.
+            T::InstallServer
+            | T::InstallDaemon
+            | T::AnswerReferralSource
+            | T::AnswerProfile
+            | T::Dependencies
+            | T::InviteTeam
+            | T::MultiSite => None,
+        }
+    }
+
+    /// Whether this step is Done: recorded, or shown done by the org's rows.
+    fn is_done(self, ctx: &SetupContext) -> bool {
+        ctx.has(self) || self.live_done(ctx)
+    }
+
+    /// Whether a step listed after this one waits on it: this step is on the org's list and isn't
+    /// Done.
+    pub fn blocks(self, ctx: &SetupContext) -> bool {
+        !self.items(ctx).is_empty() && !self.is_done(ctx)
     }
 
     /// Whether the org's rows show this step done, which records it. `false` for the types a
@@ -320,7 +368,7 @@ impl SetupItemDiscriminants {
     /// answers).
     pub fn live_done(self, ctx: &SetupContext) -> bool {
         match self {
-            Self::InstallServer => ctx.license_server.is_some_and(|s| s.checked_in),
+            Self::InstallServer => ctx.license_server.is_some_and(|s| s.running),
             Self::InstallDaemon
             | Self::RunFirstScan
             | Self::OpenTopology

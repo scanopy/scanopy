@@ -628,7 +628,7 @@
 		--color-glass-bg: rgba(0, 0, 0, 0.03);
 		--color-glass-border: rgba(0, 0, 0, 0.08);
 		--gradient-text: linear-gradient(135deg, #334155 0%, #64748b 50%, #94a3b8 100%);
-		--color-topology-bg: #f8fafc;
+		--color-topology-bg: #eef1f5;
 		--color-topology-node-bg: #ffffff;
 		--color-topology-subgroup-bg: rgba(0, 0, 0, 0.03);
 		--color-topology-zone: rgba(229, 231, 235, 0.2);
@@ -666,7 +666,7 @@
 		--color-glass-bg: rgba(255, 255, 255, 0.03);
 		--color-glass-border: rgba(255, 255, 255, 0.08);
 		--gradient-text: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 50%, #64748b 100%);
-		--color-topology-bg: #15131e;
+		--color-topology-bg: #0e0c15;
 		--color-topology-node-bg: #1a1d29;
 		--color-topology-subgroup-bg: rgba(255, 255, 255, 0.04);
 		--color-topology-zone: rgba(17, 24, 39, 0.2);
@@ -756,6 +756,23 @@
 
 .animate-pulse-highlight {
 	animation: pulse-highlight 1s ease-in-out 2;
+}
+
+/* A focused node: one flash as its ring appears. */
+.animate-focus-flash {
+	animation: pulse-highlight 1s ease-in-out 1;
+}
+
+/* A sheet that slides up over the content beneath it (the topology inspector at full height). */
+.animate-slide-over {
+	animation: slide-over 160ms ease-out;
+}
+
+@keyframes slide-over {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
 }
 
 .animate-pulse-highlight-once {

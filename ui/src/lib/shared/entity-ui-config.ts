@@ -24,6 +24,7 @@ import { PortDisplay } from '#lib/shared/components/forms/selection/display/Port
 import { VlanDisplay } from '#lib/shared/components/forms/selection/display/VlanDisplay.svelte';
 import { TagDisplay } from '#lib/shared/components/forms/selection/display/TagDisplay.svelte';
 import { UserApiKeyDisplay } from '#lib/shared/components/forms/selection/display/UserApiKeyDisplay.svelte';
+import { ServerDisplay } from '#lib/shared/components/forms/selection/display/ServerDisplay.svelte';
 
 export interface EntityUIConfig {
 	tabId: string;
@@ -65,6 +66,7 @@ export const TAB_LABELS: Record<string, string> = {
 	tags: 'Tags',
 	'tag-groups': 'Tag Groups',
 	users: 'Users',
+	servers: 'Servers',
 	'api-keys': 'API Keys',
 	credentials: 'Credentials'
 };
@@ -154,6 +156,8 @@ export const entityUIConfig: Record<EntityDiscriminants, EntityUIConfig | null> 
 		modalName: 'user-api-key',
 		displayComponent: UserApiKeyDisplay
 	},
+	// The setup modal opens one server: its install stages, command and confirmation.
+	Server: { tabId: 'servers', modalName: 'server-setup', displayComponent: ServerDisplay },
 	Organization: null,
 	Invite: null
 };

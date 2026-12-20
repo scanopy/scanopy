@@ -6,7 +6,6 @@
 	import { type UseCase, type SetupRequest, getUseCases } from '../../types/base';
 	import { required, max, min } from '#lib/shared/components/forms/validators.ts';
 	import { onboardingStore } from '../../stores/onboarding';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
 		auth_scanopyLogo,
@@ -21,6 +20,8 @@
 		sites_planningHelpLinkText
 	} from '#lib/paraglide/messages.js';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import { resolveFirstTouch } from '#lib/shared/utils/first-touch.ts';
+	import { hasAnalyticsConsent } from '#lib/shared/components/feedback/CookieConsent.svelte';
 
 	interface Props {
 		isOpen?: boolean;
@@ -66,13 +67,9 @@
 
 			const formData: SetupRequest = {
 				organization_name: (formValues.organizationName as string).trim(),
-				site
+				site,
+				first_touch: resolveFirstTouch(hasAnalyticsConsent())
 			};
-
-			trackEvent('onboarding_org_sites_selected', {
-				sites_count: site ? 1 : 0,
-				use_case: useCase
-			});
 
 			// Update store with final values
 			onboardingStore.setOrganizationName(formData.organization_name);

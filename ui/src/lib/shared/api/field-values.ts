@@ -92,6 +92,15 @@ const FIELD_VALUES_ENDPOINTS: { [P in FieldValuesPath]: FieldValuesEndpoint<P> }
 				})
 			)
 	},
+	'/api/v1/servers/field-values': {
+		key: queryKeys.servers.fieldValues,
+		fetch: async (fields, query) =>
+			unwrapData(
+				await apiClient.GET('/api/v1/servers/field-values', {
+					params: { query: { ...query, fields } }
+				})
+			)
+	},
 	'/api/v1/user-api-keys/field-values': {
 		key: queryKeys.userApiKeys.fieldValues,
 		fetch: async (fields, query) =>

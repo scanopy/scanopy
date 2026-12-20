@@ -3,6 +3,7 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
+	import { newerReport } from '#lib/shared/components/setup/connection-status.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
@@ -13,7 +14,7 @@
 	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
@@ -33,7 +34,6 @@
 		useProvisionDaemonMutation,
 		useDaemonQuery,
 		useDaemonInstallCommandQuery,
-		useDaemonInstallCommandCopiedMutation,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
 		type InstallCommandParams
@@ -222,9 +222,12 @@
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
 
-	const copiedMutation = useDaemonInstallCommandCopiedMutation();
 	function recordCopy() {
-		copiedMutation.mutate({ os: selectedOS, method: isDockerInstall ? 'compose' : 'binary' });
+		trackEvent('daemon_install_command_copied', {
+			os: selectedOS,
+			method: isDockerInstall ? 'compose' : 'binary',
+			plan: org?.plan?.type ?? null
+		});
 	}
 	let installCtaLabel = $derived(
 		isDockerInstall ? daemons_installIveStartedDocker() : daemons_installIveRunCommand()
@@ -269,6 +272,12 @@
 	const discoveriesQuery = useDiscoveriesQuery();
 	const updateDiscoveryMutation = useUpdateDiscoveryMutation();
 
+	// Reactive form values (form.state.values is NOT tracked by $derived)
+	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
+	// A copied folder is offered only for Server Poll: a Daemon Poll daemon dials out anyway.
+	// Declared before installCommandQuery, which reads it when the query is created.
+	let copiedFolder = $derived(offlineInstall.copiedFolder && formValues.mode === 'server_poll');
+
 	// Advanced settings committed for the install-command builder. Set at provision and on
 	// leaving the Advanced panel — the builder is a pure read, so changing these re-fetches the
 	// command without re-minting the key.
@@ -280,7 +289,8 @@
 		() => provisionedDaemonId || null,
 		() => ({
 			...(committedInstallParams ?? { purpose: 'install' }),
-			offline: offlineInstall.ready
+			offline: offlineInstall.ready,
+			copied_folder: copiedFolder
 		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
@@ -300,7 +310,8 @@
 		if (currentInstallCommand) installStepShown = true;
 	});
 	let connectionStatus = $state<DaemonConnectionStatus>('idle');
-	let troubleTimeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
+	// Whether the connection wait runs. ServerPoll holds it until the server reaches the daemon.
+	let waitProgressing = $state(false);
 
 	// Daemon-specific queries for connection detection
 	const queryClient = useQueryClient();
@@ -309,9 +320,14 @@
 	// its declaration, because the query's `enabled` reads this on creation.
 	// eslint-disable-next-line svelte/prefer-writable-derived
 	let findingNetworks = $state(false);
+	// The copied-folder download reports its stages on the daemon, which the install step shows.
+	let downloadCopied = $state(false);
 	const provisionedDaemonQuery = useDaemonQuery(() => provisionedDaemonId || null, {
 		enabled: () =>
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
+			(connectionStatus === 'waiting' ||
+				connectionStatus === 'trouble' ||
+				findingNetworks ||
+				downloadCopied) &&
 			!!provisionedDaemonId
 	});
 
@@ -356,7 +372,7 @@
 		}
 		if (activeTab !== lastViewedStep) {
 			lastViewedStep = activeTab;
-			trackEvent('daemon_wizard_step_viewed', { step: activeTab });
+			trackEvent('daemon_wizard_step_viewed', { step: redacted(activeTab) });
 		}
 	});
 
@@ -374,9 +390,6 @@
 			// No-op; submission is handled by step navigation
 		}
 	}));
-
-	// Reactive form values (form.state.values is NOT tracked by $derived)
-	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
 
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
@@ -642,14 +655,7 @@
 
 	// --- Connection waiting ---
 	function startWaitingTimeout() {
-		if (troubleTimeoutId) return; // already started
-		troubleTimeoutId = setTimeout(() => {
-			if (connectionStatus === 'waiting') {
-				connectionStatus = 'trouble';
-				daemonSetupState.set({ connectionStatus: 'trouble' });
-				trackEvent('daemon_connection_timeout');
-			}
-		}, 45_000);
+		waitProgressing = true;
 	}
 
 	function getCopiedToastMessage(): string {
@@ -677,13 +683,20 @@
 		daemonSetupState.set({ connectionStatus: 'waiting' });
 		trackEvent('daemon_install_confirmed');
 
-		// DaemonPoll: start timeout immediately. ServerPoll: wait for health check to pass.
-		if (formValues.mode !== 'server_poll') {
-			startWaitingTimeout();
-		}
+		// Every mode starts the wait at once. A ServerPoll wait that runs out tests the daemon's URL,
+		// which names why the server can't reach it.
+		startWaitingTimeout();
 	}
 
+	// The report on screen when the user went back to the commands. It belongs to the run they are
+	// replacing, so the wizard ignores it until the new run sends its own.
+	let staleReportAt = $state<string | null>(null);
+	let installReport = $derived(
+		newerReport(provisionedDaemonQuery.data?.install_report, staleReportAt)
+	);
+
 	function handleReviewCommands() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		// Don't update store — polling continues via org query
 	}
@@ -693,15 +706,20 @@
 		handleOnClose();
 	}
 
-	function handleProgressComplete() {
+	function handleProgressComplete(reason?: 'troubleshoot') {
 		if (connectionStatus === 'waiting') {
 			connectionStatus = 'trouble';
 			daemonSetupState.set({ connectionStatus: 'trouble' });
-			trackEvent('daemon_connection_timeout');
+			trackEvent(
+				reason === 'troubleshoot'
+					? 'daemon_install_troubleshoot_opened'
+					: 'daemon_connection_timeout'
+			);
 		}
 	}
 
 	function handleReviewCommandsFromTrouble() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		trackEvent('daemon_trouble_review_commands');
 	}
@@ -724,25 +742,19 @@
 		// pages, which still hold the daemon as never seen. Refetch rather than patch: the server
 		// derives its status.
 		queryClient.invalidateQueries({ queryKey: queryKeys.daemons.all });
-		if (troubleTimeoutId) {
-			clearTimeout(troubleTimeoutId);
-			troubleTimeoutId = null;
-		}
+		waitProgressing = false;
 		confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
 		trackEvent('daemon_connected');
 	}
 
-	// Poll the provisioned daemon every 5s while waiting for it, and after it connects until its
-	// networks arrive
+	// While waiting, the live-update stream refetches the provisioned daemon when it reports an
+	// install stage or first checks in. Its networks have no live update, so after it connects the
+	// daemon and its subnets are polled every 5s until they arrive.
 	$effect(() => {
-		if (
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
-			provisionedDaemonId
-		) {
+		if (findingNetworks && provisionedDaemonId) {
 			const interval = setInterval(() => {
 				provisionedDaemonQuery.refetch();
-				// The daemon creates its subnets as it reports them, so the list has to catch up too.
-				if (findingNetworks) subnetsQuery.refetch();
+				subnetsQuery.refetch();
 			}, 5000);
 			return () => clearInterval(interval);
 		}
@@ -767,10 +779,7 @@
 
 		daemonSetupState.set({ connectionStatus: 'idle' });
 
-		if (troubleTimeoutId) {
-			clearTimeout(troubleTimeoutId);
-			troubleTimeoutId = null;
-		}
+		waitProgressing = false;
 
 		// The key and the daemon it is bound to go together: keeping the daemon id while dropping
 		// the key left a reopened wizard skipping provisioning with no key to show.
@@ -802,6 +811,8 @@
 
 	function handleOpen() {
 		trackEvent('daemon_wizard_opened');
+		staleReportAt = null;
+		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = 'configure';
 		furthestReached = 0;
@@ -849,6 +860,7 @@
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
 				offline: offlineInstall.ready,
+				copied_folder: copiedFolder,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
@@ -1022,6 +1034,11 @@
 							command={currentInstallCommand ?? ''}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}
+							{copiedFolder}
+							onCopiedFolderChange={formValues.mode === 'server_poll'
+								? offlineInstall.setCopiedFolder
+								: undefined}
+							onCopiedFolderDownloadCopied={() => (downloadCopied = true)}
 							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
@@ -1039,6 +1056,8 @@
 								Number(formValues.daemonPort) || 60073
 							)}
 							{provisionedDaemonId}
+							{installReport}
+							{waitProgressing}
 							onStartWaitingTimeout={startWaitingTimeout}
 							onProgressComplete={handleProgressComplete}
 							onReviewCommands={handleReviewCommandsFromTrouble}

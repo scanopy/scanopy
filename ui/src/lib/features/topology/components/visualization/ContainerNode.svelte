@@ -23,7 +23,12 @@
 	import type { Writable } from 'svelte/store';
 	import { getContext } from 'svelte';
 	import { editModeEnabled } from '../../state';
-	import { hoveredTagColor, matchesHoveredMetadata, TYPE_HOVER_COLOR } from '../../interactions';
+	import {
+		hoveredTagColor,
+		matchesHoveredMetadata,
+		TYPE_HOVER_COLOR,
+		FOCUS_RING_STYLE
+	} from '../../interactions';
 	import * as sharedStores from '../../reactive-stores.svelte';
 	import { toggleCollapse } from '../../collapse';
 	import type { Node, Edge } from '@xyflow/svelte';
@@ -60,6 +65,7 @@
 
 	// `selected` is read only by the commented-out resize controls.
 	let { id, data, width, height }: NodeProps = $props();
+	let isFocused = $derived(sharedStores.focusedNodes.current.has(id));
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
@@ -440,7 +446,11 @@
 			<div
 				class="rounded-xl text-center text-sm font-semibold shadow-lg transition-all duration-200"
 				class:lod-box={simplified}
-				style="background: var(--color-topology-node-bg); width: 100%; height: 100%; position: relative; overflow: hidden; transition: box-shadow 0.15s ease-in-out; border-top: 2px solid {colorHelper.rgb}; {tagHoverRingStyle}"
+				class:animate-focus-flash={isFocused}
+				style="background: var(--color-topology-node-bg); width: 100%; height: 100%; position: relative; overflow: hidden; transition: box-shadow 0.15s ease-in-out; border-top: 2px solid {colorHelper.rgb}; {isFocused &&
+				!tagHoverRingStyle
+					? FOCUS_RING_STYLE
+					: tagHoverRingStyle}"
 			></div>
 
 			<!-- Resize handles are gated on edit mode alone. They used to also test

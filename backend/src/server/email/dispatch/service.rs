@@ -197,7 +197,8 @@ impl EmailDispatchService {
             match self.dispatch_org(org, &mut pass, now).await {
                 Ok(count) => sent += count,
                 // A relay that keeps refusing (a daily quota, an outage) stops the pass, and the
-                // next one sends what is still due. The email in flight was claimed, so it is lost.
+                // next one sends what is still due. The email in flight stays claimed and is lost, apart from a
+                // terms notice, which goes back to due.
                 Err(e) if rate_limit::is_transient(&e) => {
                     tracing::error!(error = %e, sent, "The relay keeps refusing; the next dispatch pass sends the rest");
                     break;
@@ -250,7 +251,20 @@ impl EmailDispatchService {
                         pass.served.insert(user.id);
                     }
                     Ok(false) => {}
-                    Err(e) if rate_limit::is_transient(&e) => return Err(e),
+                    // The relay may take it later. A terms notice goes back to due, so the next
+                    // pass sends it; a legal notice can't be dropped the way a digest can.
+                    Err(e) if rate_limit::is_transient(&e) => {
+                        if let Covers::TermsVersion(version) = candidate.covers {
+                            self.user_service
+                                .release_terms_notice(
+                                    &user.id,
+                                    version,
+                                    user.base.terms_notice_version,
+                                )
+                                .await?;
+                        }
+                        return Err(e);
+                    }
                     // Not retried: the claim stands, as a failed Issue email always has.
                     Err(e) => tracing::warn!(
                         user_id = %user.id,
@@ -707,6 +721,7 @@ impl EmailDispatchService {
                     plan_name: plan.name(),
                     key_expires: format_timestamp(*paid_through),
                     amount: format_cents(plan.config().base_cents, "usd"),
+                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
                 }
             }
             (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(renews_at)) => {
