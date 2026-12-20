@@ -3,6 +3,7 @@ import type { ElementNode, RenderableTopology, TopologyEdge, TopologyNode } from
 import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
 import {
 	collectionLookup,
+	entityDisplayText,
 	entityFields,
 	type EntityLookup,
 	type EntityType
@@ -712,6 +713,16 @@ export function nodeEntity(
 	if (!entityType || !node.entity_id) return null;
 	const entity = entityById(topology, entityType, node.entity_id);
 	return entity ? { entityType, entity: entity as NodeEntity } : null;
+}
+
+/** What a node is called: its entity's name, or the header drawn on a container with no entity. */
+export function nodeName(node: TopologyNode, topology: RenderableTopology): string {
+	const resolved = nodeEntity(node, topology);
+	return (
+		(resolved && entityDisplayText(resolved.entityType, resolved.entity)) ||
+		(node as TopologyNode & { header?: string | null }).header ||
+		node.id
+	);
 }
 
 /**

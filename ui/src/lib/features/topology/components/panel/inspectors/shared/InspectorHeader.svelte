@@ -4,7 +4,7 @@
 	on its own, at full height, for a selection on the canvas or a result opened from the search.
 	Partial, it carries the button that opens it to full height (`onMaximize`), with the search kept
 	behind it; opened that way, the button that brings the results back beside it (`onMinimize`). Both sizes carry the close button (`onClose`), and after a
-	Go to, Back at the left (`onBack`), to what it showed before.
+	Go to, Back (`onBack`), to what it showed before, named in its tooltip (`backLabel`).
 -->
 <script lang="ts">
 	import { ArrowLeft, Maximize2, Minimize2, X } from '@lucide/svelte';
@@ -18,11 +18,14 @@
 
 	let {
 		onBack,
+		backLabel = common_back(),
 		onMaximize,
 		onMinimize,
 		onClose
 	}: {
 		onBack?: () => void;
+		/** Names what Back returns to. */
+		backLabel?: string;
 		onMaximize?: () => void;
 		onMinimize?: () => void;
 		onClose: () => void;
@@ -32,19 +35,20 @@
 <!-- A title bar: the panel's own controls, smaller than an entity's and set apart from the
      content by a faint rule, on the sheet's own surface; the content scrolls off at its lower edge. The close
      icon sits 7px from the top and from the right. -->
-<div class="flex h-7 shrink-0 items-center gap-0.5 border-b border-(--color-border)/40 px-[5px]">
+<div
+	class="flex h-7 shrink-0 items-center justify-end gap-0.5 border-b border-(--color-border)/40 px-[5px]"
+>
 	{#if onBack}
 		<button
 			class="btn-icon p-0.5"
 			onclick={onBack}
-			aria-label={common_back()}
-			data-tooltip={common_back()}
+			aria-label={backLabel}
+			data-tooltip={backLabel}
 			use:tooltip
 		>
 			<ArrowLeft class="h-3.5 w-3.5" />
 		</button>
 	{/if}
-	<span class="flex-1"></span>
 	{#if onMaximize}
 		<button
 			class="btn-icon p-0.5"
