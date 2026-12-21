@@ -5,8 +5,8 @@
       "method": "POST",
       "path": "/api/initialize",
       "request_body": {
-        "api_key": "scp_d_5LyOfyBV5cHYSwFZNjtv1bbkZmDKAxBy",
-        "network_id": "6f7611e4-3498-4077-b191-0cec8ee71e3b"
+        "api_key": "scp_d_xKVncOebu4vrW5zUuZTzaOITw1RpbEBF",
+        "network_id": "1fcca237-6b16-473d-9e68-7c7c5838a723"
       },
       "response_status": 200,
       "response_body": {
