@@ -322,7 +322,8 @@
     "Topology",
     "Snapshot",
     "Unknown",
-    "TagGroup"
+    "TagGroup",
+    "Server"
   ],
   "EntitySource": [
     "Manual",
@@ -420,7 +421,10 @@
     "ClientIpSourceNotSet",
     "LicenseServerSilent",
     "AirGappedKeyExpiring",
-    "LicensedServerOutdated"
+    "LicensedServerOutdated",
+    "TrialEndingWithQuote",
+    "ServerHealth",
+    "AirGappedRenewalInvoice"
   ],
   "IssueKey": [
     "Entity",
@@ -428,6 +432,10 @@
     "FailedScans",
     "Org",
     "UncoveredIntegration"
+  ],
+  "LicenseKeyType": [
+    "online",
+    "offline"
   ],
   "LldpChassisId": [
     "ChassisComponent",
@@ -464,6 +472,21 @@
     "Historical",
     "AdHoc"
   ],
+  "ServerArch": [
+    "Amd64",
+    "Arm64"
+  ],
+  "ServerDistro": [
+    "Debian12",
+    "Debian13",
+    "Ubuntu2204",
+    "Ubuntu2404",
+    "Other"
+  ],
+  "ServerOs": [
+    "Linux",
+    "Windows"
+  ],
   "ServiceVirtualization": [
     "Docker",
     "Podman"
@@ -487,7 +510,8 @@
     "UnconfirmedSubnets",
     "ExploreViews",
     "DependencyTutorial",
-    "InstallServer"
+    "InstallServer",
+    "ClientTags"
   ],
   "SnmpWalkGroup": [
     "Lldp",
