@@ -1047,12 +1047,15 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # A daemon host loads this and runs the daemon by its GHCR name for the release.
+      # `docker save` takes --platform because the runner's containerd image store otherwise
+      # exports the whole multi-arch index, and fails on the other architecture's manifest,
+      # which `docker pull --platform` never fetched.
       - name: Save the daemon image
         run: |
           image=ghcr.io/${{ github.repository }}/daemon:${{ github.event.release.tag_name }}
           docker pull --platform linux/${{ matrix.arch }} "$image"
           mkdir -p archives
-          docker save -o "archives/${{ matrix.daemon_archive }}" "$image"
+          docker save --platform linux/${{ matrix.arch }} -o "archives/${{ matrix.daemon_archive }}" "$image"
 
       # Every image the Compose file names, under the names it uses, so `docker compose up
       # --pull never` finds them after `docker load`. Scanopy's images come from this release in
@@ -1077,7 +1080,7 @@ jobs:
                 ;;
             esac
           done
-          docker save -o "archives/${{ matrix.compose_archive }}" $images
+          docker save --platform linux/${{ matrix.arch }} -o "archives/${{ matrix.compose_archive }}" $images
           ls -l archives
 
       - name: Upload the archives
