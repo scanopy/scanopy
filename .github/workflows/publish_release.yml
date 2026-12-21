@@ -4,7 +4,9 @@ name: Publish Release
 # release/vX.Y.Z notes PR from prepare_release.yml is merged into dev, reading
 # the deploy mode from the PR body. prepare_release.yml also calls it directly
 # when it's re-run for a version whose notes are already on dev, which is how a
-# failed publish or build is retried without regenerating the notes.
+# failed publish or build is retried without regenerating the notes. A retry can
+# target a hotfix/vX.Y.Z branch cut from the failed tag, so it ships that
+# release plus its fix and nothing else merged into dev since.
 
 on:
   pull_request:
@@ -17,6 +19,11 @@ on:
         type: string
       deploy_mode:
         required: true
+        type: string
+      target:
+        description: 'Branch the release is built from: dev, or a hotfix/vX.Y.Z branch.'
+        required: false
+        default: 'dev'
         type: string
 
 permissions: {}
@@ -39,6 +46,7 @@ jobs:
         env:
           CALLED_VERSION: ${{ inputs.version }}
           CALLED_DEPLOY_MODE: ${{ inputs.deploy_mode }}
+          CALLED_TARGET: ${{ inputs.target }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -51,6 +59,11 @@ jobs:
             DEPLOY_MODE=$(printf '%s\n' "$PR_BODY" | tr -d '\r' \
               | sed -n 's/^Deploy-Mode: *\([a-z-]*\) *$/\1/p' | head -1)
           fi
+          TARGET="${CALLED_TARGET:-dev}"
+          if [ "$TARGET" != dev ] && [ "$TARGET" != "hotfix/v$VERSION" ]; then
+            echo "::error::Target '$TARGET' is not dev or hotfix/v$VERSION."
+            exit 1
+          fi
           case "$DEPLOY_MODE" in
             backward-compatible|downtime) ;;
             *)
@@ -60,23 +73,25 @@ jobs:
           esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "deploy_mode=$DEPLOY_MODE" >> "$GITHUB_OUTPUT"
-          echo "Publishing v$VERSION ($DEPLOY_MODE)"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          echo "Publishing v$VERSION ($DEPLOY_MODE) from $TARGET"
 
       - uses: actions/checkout@v7
         with:
-          ref: dev
+          ref: ${{ steps.inputs.outputs.target }}
 
-      - name: Check dev is ready to release
+      - name: Check the target branch is ready to release
         env:
           VERSION: ${{ steps.inputs.outputs.version }}
+          TARGET: ${{ steps.inputs.outputs.target }}
         run: |
           CARGO_VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           if [ "$CARGO_VERSION" != "$VERSION" ]; then
-            echo "::error::backend/Cargo.toml on dev is $CARGO_VERSION, not $VERSION. Merge the release notes PR first."
+            echo "::error::backend/Cargo.toml on $TARGET is $CARGO_VERSION, not $VERSION. Merge the release notes PR first."
             exit 1
           fi
           if [ ! -f "backend/release-notes/v$VERSION.md" ]; then
-            echo "::error::backend/release-notes/v$VERSION.md is not on dev. Run Prepare Release for $VERSION."
+            echo "::error::backend/release-notes/v$VERSION.md is not on $TARGET. Run Prepare Release for $VERSION."
             exit 1
           fi
 
@@ -92,6 +107,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           TAG: v${{ steps.inputs.outputs.version }}
           DEPLOY_MODE: ${{ steps.inputs.outputs.deploy_mode }}
+          TARGET: ${{ steps.inputs.outputs.target }}
         run: |
           # The body is the notes reviewed in the release PR (frontmatter
           # stripped), so the prerelease shows them from the start rather than
@@ -99,7 +115,7 @@ jobs:
           NOTES=$(awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; body=1; next} body {print}' \
             "backend/release-notes/$TAG.md")
           COMPARE=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="$TAG" -f target_commitish=dev -q '.body' | grep '^\*\*Full Changelog\*\*' || true)
+            -f tag_name="$TAG" -f target_commitish="$TARGET" -q '.body' | grep '^\*\*Full Changelog\*\*' || true)
 
           # A machine-readable Deploy-Mode marker leads the body. release.yml
           # parses it to decide whether to run the backward-compat harness / enum
@@ -111,4 +127,4 @@ jobs:
             --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease \
-            --target dev
+            --target "$TARGET"

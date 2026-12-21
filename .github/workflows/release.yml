@@ -1273,9 +1273,11 @@ jobs:
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
+      # The released branch, not dev: a hotfix release's binary lacks whatever dev added since
+      # its tag, and the baseline has to match the binary that shipped.
       - uses: actions/checkout@v7
         with:
-          ref: dev
+          ref: ${{ github.event.release.target_commitish }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
