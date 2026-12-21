@@ -14,11 +14,15 @@ jobs:
       contents: write
     
     steps:
+      # RELEASE_TOKEN, not GITHUB_TOKEN: the fixture push below goes straight to dev, whose
+      # rulesets require status checks a new commit can't have yet. Only the token owner's
+      # admin bypass lets it through.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.target_commitish }}
           fetch-depth: 0
-      
+          token: ${{ secrets.RELEASE_TOKEN }}
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
         with:
