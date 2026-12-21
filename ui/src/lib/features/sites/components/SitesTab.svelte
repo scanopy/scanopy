@@ -14,7 +14,9 @@
 	import type { RowAction } from '#lib/shared/components/data/types.ts';
 	import { useCredentialsQuery } from '#lib/features/credentials/queries.ts';
 	import { Trash2, Edit } from '@lucide/svelte';
-	import { useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
+	import { systemGroup } from '#lib/features/tags/groups.ts';
+	import { tagGroupFieldKey } from '#lib/features/tags/groupFields.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import {
@@ -200,9 +202,15 @@
 		await downloadCsv('Site', page.listQuery);
 	}
 
-	const tableDefaults: TableDefaults<SiteOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
-	};
+	const tagGroupsQuery = useTagGroupsQuery();
+	// An MSP's sites belong to its clients, so the list opens grouped by client.
+	let clientGroup = $derived(
+		org?.use_case === 'msp' ? systemGroup(tagGroupsQuery.data ?? [], 'Client') : null
+	);
+	let tableDefaults = $derived<TableDefaults>({
+		sort: { field: 'name' satisfies SiteOrderField, direction: 'asc' },
+		...(clientGroup && { group: tagGroupFieldKey(clientGroup.id) })
+	});
 
 	// The registry's site fields reach no related entity.
 	const lookup = collectionLookup({});

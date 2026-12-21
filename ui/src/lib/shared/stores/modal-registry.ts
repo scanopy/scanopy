@@ -29,7 +29,7 @@ export interface ModalState {
 
 /**
  * The URL params a modal can be pre-filled from. `daemon` and `run` name the run the bug report
- * dialog shows the log command for.
+ * dialog shows the log command for. `tagGroup` names the system tag group type a new tag starts in.
  */
 export const PREFILL_PARAMS = [
 	'integration',
@@ -38,7 +38,8 @@ export const PREFILL_PARAMS = [
 	'unassignHosts',
 	'cidr',
 	'daemon',
-	'run'
+	'run',
+	'tagGroup'
 ] as const;
 export type PrefillParam = (typeof PREFILL_PARAMS)[number];
 

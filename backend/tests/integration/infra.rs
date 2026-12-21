@@ -673,30 +673,35 @@ pub async fn provision_serverpoll_daemon(
         provision_response.daemon.id
     );
 
-    // Step 2: Initialize daemon with site_id and API key
-    println!("  Initializing ServerPoll daemon with credentials...");
-
-    let http_client = scanopy::server::shared::outbound::local_client()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("Failed to create client: {}", e))?;
-
-    let response = http_client
-        .post(format!("{}/api/initialize", SERVERPOLL_DAEMON_URL))
-        .json(&serde_json::json!({
-            "site_id": site_id,
-            "api_key": provision_response.daemon_api_key
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to initialize daemon: {}", e))?;
-
-    if !response.status().is_success() {
-        let body = response.text().await.unwrap_or_default();
-        return Err(format!("Daemon initialization failed: {}", body));
+    // Step 2: Give the daemon its key the way an install does. A ServerPoll daemon serves no
+    // `/api/initialize` (GHSA-8hwq-f6qq-p4c5), so the container is recreated with the key in its
+    // environment, which overrides its persisted config. Its site comes from the server's first
+    // contact.
+    println!("  Restarting ServerPoll daemon with its API key...");
+    let output = Command::new("docker")
+        .args([
+            "compose",
+            "-f",
+            "docker-compose.test.yml",
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "--wait",
+            "daemon-serverpoll",
+        ])
+        .env("SCANOPY_DAEMON_API_KEY", &provision_response.daemon_api_key)
+        .current_dir("..")
+        .output()
+        .map_err(|e| format!("Failed to restart the ServerPoll daemon: {}", e))?;
+    if !output.status.success() {
+        return Err(format!(
+            "ServerPoll daemon restart failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
     }
 
-    println!("✅ ServerPoll daemon initialized");
+    println!("✅ ServerPoll daemon started with its key");
     Ok(provision_response)
 }
 

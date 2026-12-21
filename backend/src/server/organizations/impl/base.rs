@@ -97,6 +97,15 @@ impl UseCase {
     pub fn is_offered(&self) -> bool {
         OnboardingUseCase::try_from(*self).is_ok()
     }
+
+    /// The Setup items only an org with this use case lists. They sit after the daemon, the first
+    /// scan and the topology, as an intent's do: an MSP names its clients.
+    pub fn setup_items(self) -> &'static [SetupItemDiscriminants] {
+        match self {
+            Self::Msp => &[SetupItemDiscriminants::ClientTags],
+            Self::InternalIt | Self::Homelab | Self::Other => &[],
+        }
+    }
 }
 
 impl HasId for UseCase {

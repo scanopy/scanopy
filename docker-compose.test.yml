@@ -134,6 +134,9 @@ services:
       - SCANOPY_BIND_ADDRESS=0.0.0.0
       - SCANOPY_NAME=scanopy-daemon-serverpoll
       - SCANOPY_LOG_LEVEL=debug
+      # Its key, as an install sets it: the integration test provisions the daemon, then recreates
+      # this container with the key in its environment. Passed through only when set.
+      - SCANOPY_DAEMON_API_KEY
       - CAPTURE_COMPAT_FIXTURES=${CAPTURE_COMPAT_FIXTURES:-false}
     volumes:
       - ./backend:/app

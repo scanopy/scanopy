@@ -4,6 +4,7 @@ import { concepts } from '#lib/shared/stores/metadata.ts';
 import { createIconComponent } from '#lib/shared/utils/styling.ts';
 import {
 	common_application,
+	common_client,
 	common_networkTier,
 	common_status,
 	common_visibility,
@@ -29,8 +30,16 @@ const SYSTEM_GROUPS: Record<SystemTagGroupType, { label: () => string }> = {
 	Application: { label: () => common_application() },
 	Status: { label: () => common_status() },
 	Visibility: { label: () => common_visibility() },
-	NetworkTier: { label: () => common_networkTier() }
+	NetworkTier: { label: () => common_networkTier() },
+	Client: { label: () => common_client() }
 };
+
+/** Whether `value` names a system group type, as a link param does. */
+export function isSystemTagGroupType(
+	value: string | null | undefined
+): value is SystemTagGroupType {
+	return !!value && Object.hasOwn(SYSTEM_GROUPS, value);
+}
 
 /** Whether Scanopy defines this group: it can't be renamed or deleted. */
 export function isSystemGroup(group: Pick<TagGroup, 'group_type'> | null | undefined): boolean {
@@ -70,9 +79,14 @@ export function groupNamed(groups: TagGroup[], name: string): TagGroup | null {
 	);
 }
 
+/** The organization's system group of `type`, if it has one. */
+export function systemGroup(groups: TagGroup[], type: SystemTagGroupType): TagGroup | null {
+	return groups.find((group) => group.group_type === type) ?? null;
+}
+
 /** The id of the organization's Application group, whose tags place entities in applications. */
 export function applicationGroupId(groups: TagGroup[]): string | null {
-	return groups.find((group) => group.group_type === 'Application')?.id ?? null;
+	return systemGroup(groups, 'Application')?.id ?? null;
 }
 
 /** Whether this tag drives the application view. */

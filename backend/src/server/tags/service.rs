@@ -212,15 +212,16 @@ impl TagService {
             .map(|g| g.id))
     }
 
-    /// The organization's Network Tier group and its live tags. The group is `None`, and the tags
-    /// empty, only for an organization that predates the group and was never seeded.
-    pub async fn network_tier_tags(
+    /// The organization's system group of `group_type` and its live tags. The group is `None`, and
+    /// the tags empty, only for an organization that predates the group and was never seeded.
+    pub async fn system_group_tags(
         &self,
         organization_id: &Uuid,
+        group_type: TagGroupType,
     ) -> Result<(Option<Uuid>, Vec<Tag>)> {
         let Some(group) = self
             .tag_group_service
-            .system_group(organization_id, TagGroupType::NetworkTier)
+            .system_group(organization_id, group_type)
             .await?
         else {
             return Ok((None, vec![]));

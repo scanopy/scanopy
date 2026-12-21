@@ -16,6 +16,7 @@
 		nextSortState,
 		sortableFields as sortableFieldsOf,
 		groupableFields as groupableFieldsOf,
+		showDefaultGroupColumn,
 		type SortState
 	} from './controls/sorting';
 	import {
@@ -233,20 +234,25 @@
 	/**
 	 * The tab's fields, then one per tag group that applies to the rows, built here so every
 	 * taggable table gets them: hidden until shown, and sorted, filtered and grouped like any other
-	 * column.
+	 * column. The column the tab groups by default renders by default, so ungrouping shows it.
 	 */
-	let fields = $derived<FieldConfig<T>[]>([
-		...tabFields,
-		...(entityType && getItemTags
-			? tagGroupFields<T>({
-					groups: tagGroups.filter((g) => !omitTagGroupTypes.includes(g.group_type)),
-					tags: allTags,
-					entityType,
-					getItemTags,
-					cell: canEditTags ? tagGroupCell : undefined
-				})
-			: [])
-	]);
+	let fields = $derived<FieldConfig<T>[]>(
+		showDefaultGroupColumn(
+			[
+				...tabFields,
+				...(entityType && getItemTags
+					? tagGroupFields<T>({
+							groups: tagGroups.filter((g) => !omitTagGroupTypes.includes(g.group_type)),
+							tags: allTags,
+							entityType,
+							getItemTags,
+							cell: canEditTags ? tagGroupCell : undefined
+						})
+					: [])
+			],
+			defaults.group
+		)
+	);
 
 	/** What the server applies from the query. */
 	let server = $derived<ServerQuery>({ tags: true, stale: true, search: true, ...serverQuery });

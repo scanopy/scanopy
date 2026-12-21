@@ -82,6 +82,9 @@ pub enum SetupItem {
     #[schema(title = "AnswerProfile")]
     #[strum_discriminants(serde(alias = "ProfileCompleted"))]
     AnswerProfile,
+    /// Client tags, for an MSP: one per client it manages, in the Client group.
+    #[schema(title = "ClientTags")]
+    ClientTags,
     /// The topology's other views.
     #[schema(title = "ExploreViews")]
     ExploreViews,
@@ -123,6 +126,7 @@ impl SetupItemDiscriminants {
             }
             Self::AnswerReferralSource
             | Self::AnswerProfile
+            | Self::ClientTags
             | Self::ExploreViews
             | Self::ApplicationTags
             | Self::DependencyTutorial
@@ -157,6 +161,7 @@ impl SetupItemDiscriminants {
             Self::RunFirstScan => "Run a discovery",
             Self::OpenTopology => "View Topology",
             Self::AnswerReferralSource | Self::AnswerProfile => "Answer",
+            Self::ClientTags => "Add Client",
             Self::ExploreViews => "Switch Views",
             Self::ApplicationTags => "Get Started",
             // The same step to the user: the first opens the tutorial, the second (once the
@@ -218,6 +223,7 @@ impl SetupItemDiscriminants {
             Self::OpenTopology | Self::ExploreViews => &EntityDiscriminants::Topology,
             Self::AnswerProfile => &EntityDiscriminants::User,
             Self::ApplicationTags => &Concept::Application,
+            Self::ClientTags => &Concept::Client,
             Self::DependencyTutorial | Self::Dependencies => &EntityDiscriminants::Dependency,
             Self::Tags => &EntityDiscriminants::Tag,
             Self::InviteTeam => &EntityDiscriminants::Invite,
@@ -249,6 +255,7 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::OpenTopology => "Open your network map",
             Self::AnswerReferralSource => "How did you hear about Scanopy?",
             Self::AnswerProfile => "Tell us about your role",
+            Self::ClientTags => "Add your clients",
             Self::ExploreViews => "Switch topology views",
             Self::ApplicationTags => "Visualize your applications",
             Self::DependencyTutorial | Self::Dependencies => "Map a dependency",
@@ -272,6 +279,9 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::OpenTopology => "See the hosts, subnets and links your scan found.",
             // The question is the whole row.
             Self::AnswerReferralSource | Self::AnswerProfile => "",
+            Self::ClientTags => {
+                "Create a tag for each client you manage. Tag each site with its client to list your sites under it."
+            }
             Self::ExploreViews => "Switch the map to its layer 2, workloads or applications view.",
             Self::ApplicationTags => {
                 "Tag a host or service with an application to see what makes it up as one group on the map."

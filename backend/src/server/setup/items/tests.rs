@@ -19,6 +19,8 @@ fn ctx() -> SetupContext {
         },
         has_tag_assignment: false,
         has_application_tag_assignment: false,
+        has_client_tag: false,
+        use_case: UseCase::InternalIt,
         plan: get_enterprise_plan(),
         cloud: true,
         intents: Vec::new(),
@@ -284,7 +286,8 @@ fn setup_cases() -> Vec<(T, Option<T>, Option<SetupContext>)> {
 
 /// Every type is Locked until its prerequisite is recorded, then Open, then Done once recorded or
 /// once the rows show it done, whatever its prerequisite. The dependency pair, one row between
-/// them, and a license-plan org's server, its only step, have their own tests.
+/// them, a license-plan org's server, its only step, and an MSP's client tags have their own
+/// tests.
 #[test]
 fn a_setup_item_is_locked_then_open_then_done() {
     let cases = setup_cases();
@@ -293,7 +296,7 @@ fn a_setup_item_is_locked_then_open_then_done() {
         T::iter()
             .filter(|t| !matches!(
                 t,
-                T::DependencyTutorial | T::Dependencies | T::InstallServer
+                T::DependencyTutorial | T::Dependencies | T::InstallServer | T::ClientTags
             ))
             .collect::<Vec<_>>(),
         "every type has a case"
@@ -602,4 +605,40 @@ fn the_dependency_row_follows_application_tags() {
     let after = recorded(ctx(), &[T::OpenTopology, T::ApplicationTags]);
     assert_ne!(view(&before).as_deref(), Some(application));
     assert_eq!(view(&after).as_deref(), Some(application));
+}
+
+/// Only an MSP lists the ClientTags step, Open from the start and right after the first steps,
+/// and it reads Done once the Client group holds a tag.
+#[test]
+fn an_msp_lists_client_tags_until_a_client_tag_exists() {
+    for use_case in [UseCase::InternalIt, UseCase::Homelab, UseCase::Other] {
+        let other = SetupContext { use_case, ..ctx() };
+        assert_eq!(state(T::ClientTags, &other), None, "{use_case:?}");
+    }
+
+    let msp = SetupContext {
+        use_case: UseCase::Msp,
+        ..ctx()
+    };
+    assert_eq!(state(T::ClientTags, &msp), Some(SetupItemState::Open));
+    let order: Vec<T> = crate::server::setup::service::SetupService::list(&msp)
+        .iter()
+        .map(|e| T::from(&e.item))
+        .collect();
+    let first_steps = order.iter().filter(|t| t.is_first_step()).count();
+    assert_eq!(order.get(first_steps), Some(&T::ClientTags), "{order:?}");
+
+    assert_eq!(
+        state(T::ClientTags, &without_write(msp.clone(), Resource::Tag)),
+        None
+    );
+    assert_eq!(
+        state(T::ClientTags, &recorded(msp.clone(), &[T::ClientTags])),
+        Some(SetupItemState::Done)
+    );
+    let named = SetupContext {
+        has_client_tag: true,
+        ..msp
+    };
+    assert_eq!(state(T::ClientTags, &named), Some(SetupItemState::Done));
 }

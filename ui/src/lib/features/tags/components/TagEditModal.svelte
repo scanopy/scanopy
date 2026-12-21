@@ -20,6 +20,7 @@
 		TagGroupOptionDisplay
 	} from '#lib/shared/components/forms/selection/display/TagGroupDisplay.svelte';
 	import { useTagGroupsQuery } from '../queries';
+	import { systemGroup, type SystemTagGroupType } from '../groups';
 	import tagIconsFixture from '#lib/data/tag-icons.json';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
@@ -51,7 +52,8 @@
 		onUpdate,
 		onClose,
 		onDelete = null,
-		name = undefined
+		name = undefined,
+		groupType = null
 	}: {
 		tag?: Tag | null;
 		isOpen?: boolean;
@@ -60,6 +62,8 @@
 		onClose: () => void;
 		onDelete?: ((id: string) => Promise<void> | void) | null;
 		name?: string;
+		/** The system group a new tag starts in. */
+		groupType?: SystemTagGroupType | null;
 	} = $props();
 
 	// TanStack Query for organization
@@ -88,8 +92,9 @@
 
 	function getDefaultValues(): TagFormValues {
 		if (tag) return formValues(tag);
-		if (organization) return formValues(createDefaultTag(organization.id));
-		return formValues(createDefaultTag(''));
+		const values = formValues(createDefaultTag(organization?.id ?? ''));
+		const group = groupType ? systemGroup(tagGroups, groupType) : null;
+		return group ? { ...values, tag_group_id: group.id } : values;
 	}
 
 	// Create form
@@ -151,7 +156,18 @@
 		form.reset(defaults);
 		selectedGroupId = defaults.tag_group_id ?? null;
 		selectedIcon = defaults.icon ?? null;
+		awaitingGroup = !tag && !!groupType && !defaults.tag_group_id;
 	}
+
+	// A new tag opened for a system group before the groups loaded takes the group once they arrive.
+	let awaitingGroup = $state(false);
+	$effect(() => {
+		if (!awaitingGroup || !groupType) return;
+		const group = systemGroup(tagGroups, groupType);
+		if (!group) return;
+		awaitingGroup = false;
+		handleGroupChange(group.id);
+	});
 
 	async function handleSubmit() {
 		await submitForm(form);

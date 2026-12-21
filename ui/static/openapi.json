@@ -57075,6 +57075,22 @@
           },
           {
             "type": "object",
+            "title": "ClientTags",
+            "description": "Client tags, for an MSP: one per client it manages, in the Client group.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ClientTags"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "ExploreViews",
             "description": "The topology's other views.",
             "required": [
@@ -57229,6 +57245,7 @@
           "OpenTopology",
           "AnswerReferralSource",
           "AnswerProfile",
+          "ClientTags",
           "ExploreViews",
           "ApplicationTags",
           "DependencyTutorial",
@@ -59005,12 +59022,13 @@
       },
       "TagGroupType": {
         "type": "string",
-        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.",
+        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility`, `NetworkTier` and `Client` are system groups: every\norganization has exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. A Client tag names the client a site serves, for an\nMSP. `Custom` groups are named by the organization.",
         "enum": [
           "Application",
           "Status",
           "Visibility",
           "NetworkTier",
+          "Client",
           "Custom"
         ]
       },

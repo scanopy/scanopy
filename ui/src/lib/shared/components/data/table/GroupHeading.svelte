@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import Tag from '../Tag.svelte';
+	import EntityTag from '../EntityTag.svelte';
 	import type { CardFieldItem, GroupSlice } from '../types';
 	import { common_groupTotalShowing } from '#lib/paraglide/messages.js';
 
@@ -38,7 +39,17 @@
 	{:else}
 		<ChevronDown class="h-4 w-4" aria-hidden="true" />
 	{/if}
-	{#if tag}
+	{#if tag?.entityRef}
+		<!-- The entity's chip, with its tooltip. The heading's click collapses the group, so the chip
+		     doesn't navigate. -->
+		<EntityTag
+			entityRef={tag.entityRef}
+			icon={tag.icon}
+			color={tag.color}
+			label={tag.label}
+			disableNavigate
+		/>
+	{:else if tag}
 		<Tag icon={tag.icon} color={tag.color} label={tag.label} title={tag.title} />
 	{:else}
 		<span>{name}</span>

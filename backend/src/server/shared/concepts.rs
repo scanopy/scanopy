@@ -39,6 +39,8 @@ pub enum Concept {
     Visibility,
     /// The row of the L2 map a host is drawn in: the Network Tier tag group.
     NetworkTier,
+    /// The client a site serves, for an MSP: the Client tag group.
+    Client,
 }
 
 impl HasId for Concept {
@@ -69,6 +71,7 @@ impl EntityMetadataProvider for Concept {
             Concept::Status => Color::Blue,
             Concept::Visibility => Color::Gray,
             Concept::NetworkTier => Color::Indigo,
+            Concept::Client => Color::Emerald,
         }
     }
 
@@ -93,6 +96,7 @@ impl EntityMetadataProvider for Concept {
             Concept::Status => Icon::ListChecks,
             Concept::Visibility => Icon::EyeOff,
             Concept::NetworkTier => Icon::CirclePile,
+            Concept::Client => Icon::Building2,
         }
     }
 }

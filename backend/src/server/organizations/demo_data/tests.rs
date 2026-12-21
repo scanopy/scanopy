@@ -867,3 +867,43 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
     assert!(tagged[0].base.name.value().as_str().starts_with("dist-sw-"));
     assert!(tagged[0].base.spanning_tree.is_none());
 }
+
+/// Every demo site serves one client, and at least one client has several sites, so grouping the
+/// Sites tab by Client shows what an MSP's list looks like.
+#[test]
+fn every_demo_site_holds_one_client_tag() {
+    use crate::server::tags::groups::base::TagGroupType;
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let client_group = demo
+        .tag_groups
+        .iter()
+        .find(|g| g.base.group_type == TagGroupType::Client)
+        .map(|g| g.id);
+    let clients: HashSet<Uuid> = demo
+        .tags
+        .iter()
+        .filter(|t| t.in_group(client_group))
+        .map(|t| t.id)
+        .collect();
+
+    let mut sites_per_client: HashMap<Uuid, usize> = HashMap::new();
+    for site in &demo.sites {
+        let held: Vec<&Uuid> = site
+            .base
+            .tags
+            .iter()
+            .filter(|id| clients.contains(id))
+            .collect();
+        assert_eq!(
+            held.len(),
+            1,
+            "{} holds {} client tags",
+            site.base.name,
+            held.len()
+        );
+        *sites_per_client.entry(*held[0]).or_default() += 1;
+    }
+    assert!(sites_per_client.len() > 1);
+    assert!(sites_per_client.values().any(|count| *count > 1));
+}

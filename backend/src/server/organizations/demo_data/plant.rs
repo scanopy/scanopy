@@ -15,7 +15,14 @@ pub(super) fn add_plant_site(
     use_case: UseCase,
     now: DateTime<Utc>,
 ) {
-    let site = plant_site(organization_id, now);
+    let mut site = plant_site(organization_id, now);
+    // The plant is its own client's, from the Client group.
+    site.base.tags.extend(
+        data.tags
+            .iter()
+            .find(|t| t.base.name == "Ironbridge Manufacturing")
+            .map(|t| t.id),
+    );
     let params = EstateParams::default();
     let mut estate = generate_large_estate(&params, &site, now);
 

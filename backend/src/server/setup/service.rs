@@ -26,7 +26,7 @@ use crate::server::{
     shared::{services::traits::CrudService, storage::filter::StorableFilter},
     shares::service::ShareService,
     sites::{r#impl::Site, service::SiteService},
-    tags::{r#impl::base::Tag, service::TagService},
+    tags::{groups::base::TagGroupType, r#impl::base::Tag, service::TagService},
     user_api_keys::service::UserApiKeyService,
     users::service::UserService,
 };
@@ -90,6 +90,8 @@ impl SetupService {
                 counts: SetupCounts::default(),
                 has_tag_assignment: false,
                 has_application_tag_assignment: false,
+                has_client_tag: false,
+                use_case: org.base.use_case,
                 plan: org.base.plan,
                 cloud,
                 intents: Vec::new(),
@@ -178,6 +180,20 @@ impl SetupService {
                 }
                 None => false,
             };
+        // Clients are named before any site is tagged, so a Client tag existing is enough. Read
+        // only for a use case that lists the step.
+        let has_client_tag = org
+            .base
+            .use_case
+            .setup_items()
+            .contains(&SetupItemDiscriminants::ClientTags)
+            && !org.has_setup(SetupItemDiscriminants::ClientTags)
+            && !self
+                .tag_service
+                .system_group_tags(&org_id, TagGroupType::Client)
+                .await?
+                .1
+                .is_empty();
 
         Ok(SetupContext {
             recorded: org.base.setup.iter().copied().collect(),
@@ -186,6 +202,8 @@ impl SetupService {
             counts,
             has_tag_assignment,
             has_application_tag_assignment,
+            has_client_tag,
+            use_case: org.base.use_case,
             plan: org.base.plan,
             cloud,
             intents: org.base.intents.clone().unwrap_or_default(),
