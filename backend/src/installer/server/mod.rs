@@ -25,12 +25,13 @@ use crate::installer::preflight::{
     DockerReady, Elevated, OsVersionSupported, PortFree, ServiceManagerPresent,
 };
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
+use crate::installer::daemon::install::daemon_asset;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
-use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
 use crate::server::license::install_artifacts::{
-    IMAGES_ARCHIVE, InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues,
-    ServerOs, quote_bash, render_server_install,
+    COMPOSE_FILE, InstallMethod, STEP_PREFIX, ServerArch, ServerDistro, ServerInstallSettings,
+    ServerInstallValues, ServerOs, WINDOWS_SERVER_ASSET, quote_bash, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 // Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
@@ -260,7 +261,7 @@ impl ServerInstall {
 /// Install a server on this host: `scanopy server install`.
 pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
     let folder = offline_folder(&args);
-    // A copied folder holds the key and, for a Compose install, the images, so its install command
+    // A copied folder holds the key and, for a Compose install, the compose file, so its install command
     // carries neither.
     let license_key = match (args.license_key.take(), &folder) {
         (Some(key), _) => key,
@@ -270,7 +271,7 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
         ),
     };
     if let Some(folder) = &folder {
-        args.docker |= folder.join(IMAGES_ARCHIVE).is_file();
+        args.docker |= folder.join(COMPOSE_FILE).is_file();
     }
     let settings = ServerInstall {
         args,
@@ -435,7 +436,7 @@ impl InstallStep<ServerInstall> for SupportedHost {
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let docker = ctx.settings.args.docker;
         let supported = match std::env::consts::OS {
-            "linux" => docker || std::path::Path::new("/etc/debian_version").exists(),
+            "linux" => true,
             "windows" => !docker,
             _ => false,
         };
@@ -447,7 +448,7 @@ impl InstallStep<ServerInstall> for SupportedHost {
             if docker {
                 "Docker Compose installs run on Linux"
             } else {
-                "service installs run on Debian, Ubuntu or Windows; use --docker on other Linux"
+                "the server runs on Linux or Windows"
             },
         ))
     }
@@ -476,6 +477,18 @@ impl InstallStep<ServerInstall> for FetchSettings {
             return Err(StepError::new(
                 InstallFailure::OsMismatch,
                 "the setup in Scanopy Cloud is for another operating system",
+            ));
+        }
+        // The online script installs PostgreSQL with apt.
+        if !settings.args.docker
+            && cfg!(target_os = "linux")
+            && fetched.settings.external_database.is_none()
+            && !std::path::Path::new("/etc/debian_version").exists()
+        {
+            return Err(StepError::new(
+                InstallFailure::UnsupportedPlatform,
+                "the install sets up PostgreSQL on Debian and Ubuntu only. Open the server's setup in \
+                 Scanopy and pick Docker Compose, or an existing PostgreSQL database",
             ));
         }
         if let Some(id) = fetched.instance_id {
@@ -591,8 +604,9 @@ impl InstallStep<ServerInstall> for LoadSettings {
     }
 }
 
-/// The copied folder's files are for this host's architecture, and its PostgreSQL packages for
-/// this host's release.
+/// The copied folder holds the files this host installs from, and PostgreSQL's packages for this
+/// host's release unless PostgreSQL is already installed. Runs before anything outside the folder
+/// changes.
 struct FolderMatchesHost;
 
 #[async_trait]
@@ -601,24 +615,89 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
         InstallStage::Settings
     }
     fn describe(&self) -> &'static str {
-        "Checking the folder was downloaded for this server"
+        "Checking the folder has this server's files"
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let Some(fetched) = &ctx.settings.fetched else {
+        let install = &ctx.settings;
+        let (Some(fetched), Some(folder)) = (&install.fetched, install.offline_folder()) else {
             return Ok(());
         };
-        let os_release = std::fs::read_to_string("/etc/os-release")
+        let method = install.method();
+        folder_file(&folder, &server_file(method)?)?;
+        if cfg!(windows) || method == InstallMethod::Compose {
+            return Ok(());
+        }
+        if fetched.settings.integrated_daemon {
+            folder_file(
+                &folder,
+                &format!("{DAEMON_BUNDLE_FOLDER}/{}", daemon_asset()?),
+            )?;
+        }
+        if fetched.settings.external_database.is_some() || postgresql_installed() {
+            return Ok(());
+        }
+        let release = std::fs::read_to_string("/etc/os-release")
             .ok()
             .and_then(|text| os_release_id(&text));
-        match fetched.settings.offline_host_mismatch(
-            ctx.settings.method(),
-            std::env::consts::ARCH,
-            os_release.as_deref(),
-        ) {
-            Some(detail) => Err(StepError::new(InstallFailure::FolderMismatch, detail)),
-            None => Ok(()),
-        }
+        folder_file(&folder, &postgresql_file(release.as_deref())?).map(|_| ())
     }
+}
+
+/// The release file this host's server comes from: the Compose images or the server binary.
+fn server_file(method: InstallMethod) -> Result<String, StepError> {
+    let arch = ServerArch::current().ok_or_else(|| {
+        StepError::new(
+            InstallFailure::UnsupportedPlatform,
+            format!("no server release for {}", std::env::consts::ARCH),
+        )
+    })?;
+    Ok(match method {
+        InstallMethod::Compose => arch.compose_images_asset(),
+        InstallMethod::Binary if cfg!(windows) => WINDOWS_SERVER_ASSET.to_string(),
+        InstallMethod::Binary => arch.server_asset(),
+    })
+}
+
+/// The archive of PostgreSQL's packages for this host, whose `/etc/os-release` names `release`.
+fn postgresql_file(release: Option<&str>) -> Result<String, StepError> {
+    use crate::server::shared::types::metadata::TypeMetadataProvider;
+    use strum::IntoEnumIterator;
+    release
+        .and_then(ServerDistro::from_os_release)
+        .zip(ServerArch::current())
+        .map(|(distro, arch)| distro.postgresql_asset(arch))
+        .ok_or_else(|| {
+            let packaged: Vec<_> = ServerDistro::iter().map(|d| d.name()).collect();
+            StepError::new(
+                InstallFailure::PostgresqlMissing,
+                format!(
+                    "the folder has PostgreSQL for {}, and this server runs {}",
+                    packaged.join(", "),
+                    release.unwrap_or("another OS")
+                ),
+            )
+        })
+}
+
+fn postgresql_installed() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("psql").is_file()))
+}
+
+/// `name` in the copied folder, or why the install stops without it.
+fn folder_file(folder: &std::path::Path, name: &str) -> Result<std::path::PathBuf, StepError> {
+    let path = folder.join(name);
+    if path.is_file() {
+        return Ok(path);
+    }
+    Err(StepError::new(
+        InstallFailure::FolderMismatch,
+        format!(
+            "{} has no {name}. Nothing was changed. Run the download command from the Scanopy \
+             setup again, and copy the whole folder over.",
+            folder.display()
+        ),
+    ))
 }
 
 /// `$ID $VERSION_ID` from the text of `/etc/os-release`.

@@ -403,6 +403,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         "daemon-reach-problems.json",
     );
 
+    // The Linux releases an air-gapped server's download brings PostgreSQL for.
+    let server_distros: Vec<TypeMetadata> =
+        crate::server::license::install_artifacts::ServerDistro::iter()
+            .map(|d| d.to_metadata())
+            .collect();
+    write_fixture(&server_distros, output_dir, "server-distros.json");
+
     // What a setup command needs installed first, keyed by `InstallPrerequisite`.
     let install_prerequisites: Vec<TypeMetadata> =
         crate::server::license::install_artifacts::InstallPrerequisite::iter()

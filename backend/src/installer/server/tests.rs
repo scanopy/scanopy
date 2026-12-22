@@ -162,25 +162,15 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
 }
 
 #[test]
-fn a_folder_downloaded_for_another_host_is_refused() {
-    let setup = ServerInstallSettings {
-        air_gapped: true,
-        arch: crate::server::license::install_artifacts::ServerArch::Arm64,
-        ..Default::default()
-    };
-    assert!(
-        setup
-            .offline_host_mismatch(InstallMethod::Compose, "x86_64", None)
-            .is_some()
-    );
-    assert!(
-        setup
-            .offline_host_mismatch(InstallMethod::Compose, "aarch64", None)
-            .is_none()
-    );
+fn a_release_without_packaged_postgresql_is_refused_by_name() {
     let release =
         os_release_id("PRETTY_NAME=\"Debian GNU/Linux 12\"\nID=debian\nVERSION_ID=\"12\"\n");
     assert_eq!(release.as_deref(), Some("debian 12"));
+    assert!(postgresql_file(release.as_deref()).is_ok());
+    for release in [Some("fedora 43"), None] {
+        let err = postgresql_file(release).unwrap_err();
+        assert_eq!(err.failure, InstallFailure::PostgresqlMissing);
+    }
 }
 
 /// The copied folder's install command carries no key: the folder holds the one the download

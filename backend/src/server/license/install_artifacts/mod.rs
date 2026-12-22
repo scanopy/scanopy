@@ -29,19 +29,12 @@ pub const SMTP_PASSWORD_PLACEHOLDER: &str = "<SMTP_PASSWORD>";
 /// Stands in for an existing database's password, percent-encoded, inside its URL.
 pub const DATABASE_PASSWORD_PLACEHOLDER: &str = "<DATABASE_PASSWORD>";
 
-const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
+pub const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
 const COMPOSE_SCARF_URL: &str = "https://get.scanopy.net/docker-compose.commercial.yml";
 const COMPOSE_GITHUB_URL: &str = "https://raw.githubusercontent.com/scanopy/scanopy/refs/heads/main/docker-compose.commercial.yml";
 const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-linux";
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
-const DAEMON_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-daemon-linux";
-const DAEMON_GITHUB_URL: &str =
-    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-daemon-linux";
-/// The `scanopy` CLI, which an air-gapped server installs with from its copied folder.
-const CLI_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-linux";
-const CLI_GITHUB_URL: &str =
-    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-linux";
 /// The compose profile that runs the integrated daemon. Off unless `.env` names it.
 const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
@@ -67,11 +60,6 @@ const NATIVE_DAEMON_INSTALL: &str = concat!(
     " --instance ",
     integrated_daemon_name!()
 );
-/// The air-gapped compose install carries its images in this file.
-pub const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
-/// The air-gapped binary install carries PostgreSQL's packages in this file, which it unpacks into
-/// `postgresql/`.
-pub const POSTGRESQL_ARCHIVE: &str = "postgresql.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
 const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
@@ -143,14 +131,6 @@ pub struct ServerInstallSettings {
     /// password stays out of the request: the command carries [`DATABASE_PASSWORD_PLACEHOLDER`].
     #[serde(default)]
     pub external_database: Option<ExternalDatabase>,
-    /// Air-gapped only: the server's CPU architecture. The download step runs on another machine,
-    /// so it fetches the binary and images for this one.
-    #[serde(default)]
-    pub arch: ServerArch,
-    /// Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
-    /// are downloaded for.
-    #[serde(default)]
-    pub distro: ServerDistro,
     /// The server's operating system, which picks the commands' shell and service manager.
     #[serde(default)]
     pub os: ServerOs,
@@ -243,10 +223,19 @@ pub enum ServerArch {
 }
 
 impl ServerArch {
-    /// The release asset holding every image the compose file names, for this architecture. The
-    /// download saves it in the folder as [`IMAGES_ARCHIVE`].
+    /// The release asset holding every image the compose file names, for this architecture.
     pub fn compose_images_asset(self) -> String {
         format!("scanopy-compose-images-{}.tar", self.slug())
+    }
+
+    /// The release asset holding the Linux server binary for this architecture.
+    pub fn server_asset(self) -> String {
+        format!("scanopy-server-linux-{}", self.slug())
+    }
+
+    /// The release asset holding the Linux `scanopy` CLI for this architecture.
+    pub fn cli_asset(self) -> String {
+        format!("scanopy-linux-{}", self.slug())
     }
 
     /// The architecture this binary was built for, or `None` for one Scanopy doesn't publish.
@@ -272,105 +261,59 @@ impl ServerArch {
     }
 }
 
-impl ServerInstallSettings {
-    /// Why a folder downloaded for these air-gapped settings can't install on a host whose machine
-    /// is `arch` (what `uname -m` prints) running `os_release` (`$ID $VERSION_ID`), or `None` when
-    /// it can. The images and binaries are for one architecture, and the binary method's
-    /// PostgreSQL packages for one release.
-    pub(crate) fn offline_host_mismatch(
-        &self,
-        method: InstallMethod,
-        arch: &str,
-        os_release: Option<&str>,
-    ) -> Option<String> {
-        if self.os == ServerOs::Windows {
-            return None;
-        }
-        let expected = self.arch.uname();
-        if arch != expected {
-            return Some(format!(
-                "this server is {arch} and the folder was downloaded for {expected}. Pick {arch} in the Scanopy setup and run the download again."
-            ));
-        }
-        let packaged = self.packaged_release(method)?;
-        (os_release != Some(packaged)).then(|| {
-            format!(
-                "this server runs {} and the folder's PostgreSQL packages are for {}. Pick this server's release in the Scanopy setup and run the download again.",
-                os_release.unwrap_or("an unrecognized release"),
-                packaged
-            )
-        })
-    }
-
-    /// The `$ID $VERSION_ID` the server must run, when `method` downloads PostgreSQL's packages
-    /// for one release: an air-gapped binary install with a local database on a named release.
-    fn packaged_release(&self, method: InstallMethod) -> Option<&'static str> {
-        self.distro
-            .packaged(self.arch)
-            .filter(|_| method == InstallMethod::Binary && self.external_database.is_none())
-            .map(|packages| packages.os_release)
-    }
-}
-
-/// The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
-/// downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
-#[derive(
-    crate::server::shared::telemetry::TelemetrySafe,
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    ToSchema,
-    strum::VariantNames,
-    strum::EnumIter,
-)]
-#[serde(rename_all = "snake_case")]
+/// A Debian or Ubuntu release an air-gapped binary install brings PostgreSQL's packages for. On any
+/// other Linux, the user installs PostgreSQL first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumIter, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum ServerDistro {
-    #[default]
     Debian12,
     Debian13,
     Ubuntu2204,
     Ubuntu2404,
-    Other,
 }
 
-/// A release PostgreSQL's packages are downloaded for.
-struct PackagedRelease {
+/// What PostgreSQL's packages for a release are downloaded from.
+struct PackageSource {
     /// The Docker image the packages are downloaded in.
     image: &'static str,
-    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
-    os_release: &'static str,
     /// The release's apt sources for one architecture.
     apt_sources: Vec<String>,
 }
 
 impl ServerDistro {
-    /// The release asset holding PostgreSQL's packages for this release on `arch`, or `None` when the
-    /// user installs PostgreSQL. The download saves it in the folder as [`POSTGRESQL_ARCHIVE`].
-    pub fn postgresql_asset(self, arch: ServerArch) -> Option<String> {
-        let slug = match self {
-            Self::Debian12 => "debian12",
-            Self::Debian13 => "debian13",
-            Self::Ubuntu2204 => "ubuntu2204",
-            Self::Ubuntu2404 => "ubuntu2404",
-            Self::Other => return None,
-        };
-        Some(format!("scanopy-postgresql-{slug}-{}.tar", arch.slug()))
+    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
+    fn os_release(self) -> &'static str {
+        match self {
+            Self::Debian12 => "debian 12",
+            Self::Debian13 => "debian 13",
+            Self::Ubuntu2204 => "ubuntu 22.04",
+            Self::Ubuntu2404 => "ubuntu 24.04",
+        }
     }
 
-    /// The release PostgreSQL is downloaded for on `arch`, or `None` when the user installs it.
-    fn packaged(self, arch: ServerArch) -> Option<PackagedRelease> {
-        let (image, os_release, codename) = match self {
-            Self::Debian12 => ("debian:12", "debian 12", "bookworm"),
-            Self::Debian13 => ("debian:13", "debian 13", "trixie"),
-            Self::Ubuntu2204 => ("ubuntu:22.04", "ubuntu 22.04", "jammy"),
-            Self::Ubuntu2404 => ("ubuntu:24.04", "ubuntu 24.04", "noble"),
-            Self::Other => return None,
+    /// The release a host runs, from its `$ID $VERSION_ID`, or `None` for one without packages.
+    pub fn from_os_release(os_release: &str) -> Option<Self> {
+        use strum::IntoEnumIterator;
+        Self::iter().find(|distro| distro.os_release() == os_release)
+    }
+
+    /// The release asset holding PostgreSQL's packages for this release on `arch`. The install's
+    /// script builds the same name from the host's `/etc/os-release` and `uname -m`.
+    pub fn postgresql_asset(self, arch: ServerArch) -> String {
+        format!(
+            "scanopy-postgresql-{}-{}.tar",
+            self.os_release().replace([' ', '.'], ""),
+            arch.slug()
+        )
+    }
+
+    /// Where PostgreSQL's packages for this release on `arch` are downloaded from.
+    fn package_source(self, arch: ServerArch) -> PackageSource {
+        let (image, codename) = match self {
+            Self::Debian12 => ("debian:12", "bookworm"),
+            Self::Debian13 => ("debian:13", "trixie"),
+            Self::Ubuntu2204 => ("ubuntu:22.04", "jammy"),
+            Self::Ubuntu2404 => ("ubuntu:24.04", "noble"),
         };
         // Debian serves every architecture from one mirror. Ubuntu serves amd64 from its archive
         // and every other architecture from its ports mirror.
@@ -388,16 +331,41 @@ impl ServerDistro {
                 format!("http://ports.ubuntu.com/ubuntu-ports {codename}-security"),
             ),
         };
-        let apt_sources = vec![
-            format!("deb {main} {codename} main"),
-            format!("deb {main} {codename}-updates main"),
-            format!("deb {security} main"),
-        ];
-        Some(PackagedRelease {
+        PackageSource {
             image,
-            os_release,
-            apt_sources,
-        })
+            apt_sources: vec![
+                format!("deb {main} {codename} main"),
+                format!("deb {main} {codename}-updates main"),
+                format!("deb {security} main"),
+            ],
+        }
+    }
+}
+
+impl HasId for ServerDistro {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for ServerDistro {
+    fn color(&self) -> Color {
+        Color::Blue
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::Server
+    }
+}
+
+impl TypeMetadataProvider for ServerDistro {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Debian12 => "Debian 12",
+            Self::Debian13 => "Debian 13",
+            Self::Ubuntu2204 => "Ubuntu 22.04",
+            Self::Ubuntu2404 => "Ubuntu 24.04",
+        }
     }
 }
 
@@ -443,23 +411,6 @@ pub struct ServerInstallCommand {
     pub install: String,
     /// What the server needs before `install` runs.
     pub install_requires: Vec<InstallRequirement>,
-    /// Air-gapped Linux only: run on the server before the download, so a download for another
-    /// architecture is caught before it runs. The install checks the folder again.
-    #[serde(default)]
-    pub arch_check: Option<HostCheck>,
-    /// Air-gapped binary installs that bring PostgreSQL's packages for one release: run on the
-    /// server before the download, like `arch_check`. The install checks the release again.
-    #[serde(default)]
-    pub os_check: Option<HostCheck>,
-}
-
-/// A command to run on the server, and what it prints when the server matches the setup.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct HostCheck {
-    /// The command to run on the server.
-    pub command: String,
-    /// What the command prints on a server that matches the setup.
-    pub expected: String,
 }
 
 impl ServerInstallCommand {
@@ -473,8 +424,6 @@ impl ServerInstallCommand {
         let with_key = |text: &str| text.replace(LICENSE_KEY_PLACEHOLDER, key);
         crate::server::email::messages::install_command::InstallSteps {
             install_requires: &self.install_requires,
-            arch_check: self.arch_check.as_ref(),
-            os_check: self.os_check.as_ref(),
             download: self.prepare.as_deref().map(with_key),
             remove_download: self.remove_download.clone(),
             install: with_key(&self.install),
@@ -494,20 +443,6 @@ impl ServerInstallCommand {
             remove_download: None,
             install,
             install_requires,
-            // The Windows server is one amd64 build, so only Linux picks an architecture.
-            arch_check: (settings.air_gapped && settings.os == ServerOs::Linux).then(|| {
-                HostCheck {
-                    command: "uname -m".to_string(),
-                    expected: settings.arch.uname().to_string(),
-                }
-            }),
-            os_check: (settings.air_gapped && settings.os == ServerOs::Linux)
-                .then(|| settings.packaged_release(method))
-                .flatten()
-                .map(|release| HostCheck {
-                    command: ". /etc/os-release; echo \"$ID $VERSION_ID\"".to_string(),
-                    expected: release.to_string(),
-                }),
         }
     }
 }
@@ -525,20 +460,30 @@ impl ServerInstallSettings {
         }
     }
 
-    /// The release assets an air-gapped download fetches for `method` beyond the server and the
-    /// daemon bundle, each with the name the install reads it by: the Compose images, or
-    /// PostgreSQL's packages for a binary install with its own database.
-    pub fn air_gapped_assets(&self, method: InstallMethod) -> Vec<(String, &'static str)> {
-        match method {
-            InstallMethod::Compose => vec![(self.arch.compose_images_asset(), IMAGES_ARCHIVE)],
-            InstallMethod::Binary => self
-                .distro
-                .postgresql_asset(self.arch)
-                .filter(|_| self.external_database.is_none() && self.os == ServerOs::Linux)
-                .map(|asset| (asset, POSTGRESQL_ARCHIVE))
-                .into_iter()
-                .collect(),
+    /// The release assets an air-gapped Linux download fetches for `method` beyond the daemon
+    /// bundle, under their release names. They cover every architecture, and every release
+    /// PostgreSQL is packaged for, so the folder installs on any server and the install picks by
+    /// its host. The Windows server is one build, which its script downloads.
+    pub fn air_gapped_assets(&self, method: InstallMethod) -> Vec<String> {
+        use strum::IntoEnumIterator;
+        if self.os == ServerOs::Windows {
+            return Vec::new();
         }
+        ServerArch::iter()
+            .flat_map(|arch| {
+                let mut assets = vec![arch.cli_asset()];
+                match method {
+                    InstallMethod::Compose => assets.push(arch.compose_images_asset()),
+                    InstallMethod::Binary => {
+                        assets.push(arch.server_asset());
+                        if self.external_database.is_none() {
+                            assets.extend(ServerDistro::iter().map(|d| d.postgresql_asset(arch)));
+                        }
+                    }
+                }
+                assets
+            })
+            .collect()
     }
 }
 
@@ -576,9 +521,6 @@ fn is_plain(value: &str) -> bool {
 impl ServerInstallSettings {
     /// Refuses a setting the command can't carry as typed.
     pub fn validate(&self) -> anyhow::Result<()> {
-        if self.os == ServerOs::Windows && self.arch != ServerArch::Amd64 {
-            crate::bail_validation!("The Windows server is published for amd64 only");
-        }
         if let Some(public_url) = &self.public_url {
             let scheme = url::Url::parse(public_url)
                 .ok()
@@ -698,20 +640,6 @@ impl DownloadSource {
         match self {
             Self::Scarf => BINARY_SCARF_URL,
             Self::Github => BINARY_GITHUB_URL,
-        }
-    }
-
-    fn daemon_binary_url(self) -> &'static str {
-        match self {
-            Self::Scarf => DAEMON_SCARF_URL,
-            Self::Github => DAEMON_GITHUB_URL,
-        }
-    }
-
-    fn cli_url(self) -> &'static str {
-        match self {
-            Self::Scarf => CLI_SCARF_URL,
-            Self::Github => CLI_GITHUB_URL,
         }
     }
 }

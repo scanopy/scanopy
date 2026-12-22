@@ -44049,24 +44049,6 @@
           }
         }
       },
-      "HostCheck": {
-        "type": "object",
-        "description": "A command to run on the server, and what it prints when the server matches the setup.",
-        "required": [
-          "command",
-          "expected"
-        ],
-        "properties": {
-          "command": {
-            "type": "string",
-            "description": "The command to run on the server."
-          },
-          "expected": {
-            "type": "string",
-            "description": "What the command prints on a server that matches the setup."
-          }
-        }
-      },
       "HostDeviceTypeSource": {
         "oneOf": [
           {
@@ -46492,6 +46474,22 @@
                 "type": "string",
                 "enum": [
                   "folder_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "PostgresqlMissing",
+            "description": "An air-gapped server's OS release has no packaged PostgreSQL, and none is installed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "postgresql_missing"
                 ]
               }
             }
@@ -56175,17 +56173,6 @@
           }
         }
       },
-      "ServerDistro": {
-        "type": "string",
-        "description": "The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL\ndownloaded with the binary. On any other OS, the user installs PostgreSQL themselves.",
-        "enum": [
-          "debian12",
-          "debian13",
-          "ubuntu2204",
-          "ubuntu2404",
-          "other"
-        ]
-      },
       "ServerHealth": {
         "type": "string",
         "description": "A server's status, the most severe that applies, in that order. The Servers table sorts and\nfilters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.",
@@ -56254,17 +56241,6 @@
           "install_requires"
         ],
         "properties": {
-          "arch_check": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/HostCheck",
-                "description": "Air-gapped Linux only: run on the server before the download, so a download for another\narchitecture is caught before it runs. The install checks the folder again."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "install": {
             "type": "string",
             "description": "Run on the server."
@@ -56275,17 +56251,6 @@
               "$ref": "#/components/schemas/InstallRequirement"
             },
             "description": "What the server needs before `install` runs."
-          },
-          "os_check": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/HostCheck",
-                "description": "Air-gapped binary installs that bring PostgreSQL's packages for one release: run on the\nserver before the download, like `arch_check`. The install checks the release again."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "prepare": {
             "type": [
@@ -56336,10 +56301,6 @@
             "type": "boolean",
             "description": "The server has no internet access, so the command splits into a download step on a\nmachine that has it and an install step on the server."
           },
-          "arch": {
-            "$ref": "#/components/schemas/ServerArch",
-            "description": "Air-gapped only: the server's CPU architecture. The download step runs on another machine,\nso it fetches the binary and images for this one."
-          },
           "daemon_poll": {
             "type": [
               "boolean",
@@ -56362,10 +56323,6 @@
           "disable_update_check": {
             "type": "boolean",
             "description": "No release check against GitHub."
-          },
-          "distro": {
-            "$ref": "#/components/schemas/ServerDistro",
-            "description": "Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages\nare downloaded for."
           },
           "external_database": {
             "oneOf": [

@@ -202,15 +202,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             },
         },
     );
-    let arch_check = crate::server::license::install_artifacts::HostCheck {
-        command: "uname -m".to_string(),
-        expected: "aarch64".to_string(),
-    };
     f(
         "server_install_command_air_gapped",
         &InstallCommand {
             steps: install_command::InstallSteps {
-                arch_check: Some(&arch_check),
                 download: Some("scanopy server download --license-key 'key'".to_string()),
                 remove_download: Some("rm -rf scanopy".to_string()),
                 install: "sudo ./scanopy server install".to_string(),

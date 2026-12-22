@@ -12,33 +12,24 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import type {
-		InstallMethod,
-		ServerArch,
-		ServerDistro,
-		ServerOs
-	} from '#lib/features/billing/queries.ts';
+	import { joinList } from '#lib/i18n/list.ts';
+	import { serverDistros } from '#lib/shared/stores/metadata.ts';
+	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import { SERVER_OSES } from '../server-os.ts';
 	import {
 		DATABASE_PASSWORD_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER
 	} from '../server-setup-form.ts';
 	import {
-		common_other,
-		common_selectOption,
 		daemons_verifyEmailToEmailCommand,
 		settings_billing_license_installLinkText,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
-		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedCopyStep,
 		common_airGappedRunInFolderLabel,
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
-		settings_serverSetup_archLabel,
-		common_aarch64,
-		common_x86_64,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
@@ -47,12 +38,7 @@
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_methodLabel,
-		settings_serverSetup_osDebian12,
-		settings_serverSetup_osDebian13,
-		settings_serverSetup_osLabel,
 		settings_serverSetup_pickToGenerate,
-		settings_serverSetup_osUbuntu2204,
-		settings_serverSetup_osUbuntu2404,
 		settings_serverSetup_sizingDocsHint,
 		settings_serverSetup_sizingLinkText,
 		settings_serverSetup_smtpPasswordNote,
@@ -62,31 +48,21 @@
 	} from '#lib/paraglide/messages.js';
 
 	type InstallRequirement = components['schemas']['InstallRequirement'];
-	type HostCheck = components['schemas']['HostCheck'];
 
-	/** The server's OS, method and, air-gapped, its architecture and release, then the command. */
+	/** The server's OS and method, then the command. */
 	interface Props {
 		os: ServerOs;
 		method: InstallMethod | null;
-		arch: ServerArch | null;
-		distro: ServerDistro | null;
 		airGapped: boolean;
-		/** An air-gapped binary install downloads PostgreSQL for the server's release. */
-		asksOs: boolean;
 		existingDatabase: boolean;
-		/** The command with the key and passwords filled in, once every choice is made. */
+		/** The command with the key and passwords filled in, once a method is picked. */
 		command: {
 			prepare: string | null;
 			install: string;
 			installRequires: InstallRequirement[];
 			/** Deletes the downloaded folder, which holds the key, from the download machine. */
 			removeDownload: string | null;
-			/** Run on the server before the download, to check its architecture. */
-			archCheck: HostCheck | null;
-			osCheck: HostCheck | null;
 		} | null;
-		/** What the user still has to pick before the command shows. */
-		pickHint: string | null;
 		/** The key matches the deployment chosen, so the command can carry it. */
 		keyMatches: boolean;
 		generateError: string | null;
@@ -114,13 +90,9 @@
 	let {
 		os,
 		method = $bindable(),
-		arch = $bindable(),
-		distro = $bindable(),
 		airGapped,
-		asksOs,
 		existingDatabase,
 		command,
-		pickHint,
 		keyMatches,
 		generateError,
 		trialNote,
@@ -146,17 +118,6 @@
 		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
-	const archOptions: { value: ServerArch; label: string }[] = [
-		{ value: 'amd64', label: common_x86_64() },
-		{ value: 'arm64', label: common_aarch64() }
-	];
-	const distroOptions: { value: ServerDistro; label: string }[] = [
-		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
-		{ value: 'debian13', label: settings_serverSetup_osDebian13() },
-		{ value: 'ubuntu2204', label: settings_serverSetup_osUbuntu2204() },
-		{ value: 'ubuntu2404', label: settings_serverSetup_osUbuntu2404() },
-		{ value: 'other', label: common_other() }
-	];
 	// The install docs sentence, split where the link goes.
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
 	const sizingDocsParts = settings_serverSetup_sizingDocsHint().split('%link%');
@@ -178,9 +139,12 @@
 					? airGapped
 						? existingDatabase
 							? settings_serverSetup_airGappedBinaryExistingDbDescription()
-							: distro === 'other'
-								? settings_serverSetup_airGappedBinaryOtherDescription()
-								: settings_serverSetup_airGappedBinaryDescription()
+							: settings_serverSetup_airGappedBinaryDescription({
+									releases: joinList(
+										serverDistros.getItems().map((d) => d.name ?? d.id),
+										'conjunction'
+									)
+								})
 						: existingDatabase
 							? settings_serverSetup_binaryExistingDbDescription()
 							: settings_serverSetup_binaryDescription()
@@ -195,58 +159,19 @@
 	showMethods={false}
 	minimumOsTarget="server"
 />
-<!-- The OS cards are taller than the other choices, so they take their own line. The other
-     choices share one row, each under a noun label like the OS selector's, wrapping when the modal
-     is narrow. -->
 {#if !windows}
-	<div class="flex flex-wrap items-start gap-x-6 gap-y-4">
-		<div class="space-y-2">
-			<p class="text-sm font-medium text-secondary">{settings_serverSetup_methodLabel()}</p>
-			<SegmentedControl
-				options={methodOptions}
-				selected={method ?? ''}
-				onchange={(value) => {
-					method = value as InstallMethod;
-					onChoiceChange();
-					trackEvent('server_setup_method_selected', { method });
-				}}
-				size="md"
-			/>
-		</div>
-		{#if airGapped}
-			<div class="space-y-2">
-				<p class="text-sm font-medium text-secondary">{settings_serverSetup_archLabel()}</p>
-				<SegmentedControl
-					options={archOptions}
-					selected={arch ?? ''}
-					onchange={(value) => {
-						arch = value as ServerArch;
-						onChoiceChange();
-					}}
-					size="md"
-				/>
-			</div>
-			{#if asksOs}
-				<div class="space-y-2">
-					<p class="text-sm font-medium text-secondary">{settings_serverSetup_osLabel()}</p>
-					<!-- A dropdown: five releases as buttons would push the row onto a second line. -->
-					<select
-						class="input-field"
-						aria-label={settings_serverSetup_osLabel()}
-						value={distro ?? ''}
-						onchange={(event) => {
-							distro = event.currentTarget.value as ServerDistro;
-							onChoiceChange();
-						}}
-					>
-						{#if distro == null}<option value="" disabled>{common_selectOption()}</option>{/if}
-						{#each distroOptions as option (option.value)}
-							<option value={option.value}>{option.label}</option>
-						{/each}
-					</select>
-				</div>
-			{/if}
-		{/if}
+	<div class="space-y-2">
+		<p class="text-sm font-medium text-secondary">{settings_serverSetup_methodLabel()}</p>
+		<SegmentedControl
+			options={methodOptions}
+			selected={method ?? ''}
+			onchange={(value) => {
+				method = value as InstallMethod;
+				onChoiceChange();
+				trackEvent('server_setup_method_selected', { method });
+			}}
+			size="md"
+		/>
 	</div>
 {/if}
 {#if windows}
@@ -294,8 +219,6 @@
 			installRequires={command.installRequires}
 			copyStep={settings_serverSetup_airGappedCopyStep()}
 			removeDownload={command.removeDownload}
-			archCheck={command.archCheck}
-			osCheck={command.osCheck}
 			installLabel={common_airGappedRunInFolderLabel()}
 			target="server"
 			{report}
@@ -321,12 +244,12 @@
 	<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
 		     trial costs under it and why a request failed under that. -->
 	<div class="flex flex-col items-center gap-3 pt-4">
-		<!-- Shown disabled until every choice is made. The reason sits on a wrapper: a disabled button
+		<!-- Shown disabled until a method is picked. The reason sits on a wrapper: a disabled button
 		     fires no pointer events. -->
 		<span
 			class="flex w-full max-w-sm"
 			use:tooltip
-			data-tooltip={pickHint ? settings_serverSetup_pickToGenerate() : null}
+			data-tooltip={method == null ? settings_serverSetup_pickToGenerate() : null}
 		>
 			<button
 				type="button"

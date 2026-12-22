@@ -18,8 +18,6 @@ fn settings() -> ServerInstallSettings {
         disable_install_reports: false,
         disable_download_gateway: true,
         air_gapped: false,
-        arch: ServerArch::Amd64,
-        distro: ServerDistro::Debian12,
         integrated_daemon: false,
         non_production: true,
         external_database: None,
@@ -197,8 +195,7 @@ fn an_air_gapped_server_always_skips_release_checks() {
     }
 }
 
-/// The air-gapped download fetches the CLI the server installs with, and the CLI fetches the daemon
-/// bundle into the folder the server reads it from: next to the compose file, or copied to the
+/// The air-gapped download fetches the daemon bundle into the folder the server reads it from: next to the compose file, or copied to the
 /// binary's working directory.
 #[test]
 fn an_air_gapped_server_gets_the_daemon_bundle() {
@@ -209,10 +206,6 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         },
         DownloadSource::Scarf,
     );
-    for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
-        assert!(prepare.contains("-o scanopy "), "{method:?}");
-    }
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!(
         "./{DAEMON_BUNDLE_FOLDER}:/app/{DAEMON_BUNDLE_FOLDER}"
@@ -408,69 +401,6 @@ fn a_compose_install_generates_a_password_first_and_keeps_it_after() {
     assert_eq!(run(dir.path()), "kept");
 }
 
-/// Pasted outside the copied folder, the offline install stops before its first step and
-/// says where to run it, and the file it looks for is one the download step creates.
-#[test]
-fn an_air_gapped_install_outside_the_copied_folder_stops_first() {
-    let artifacts = build_server_install_artifacts(
-        &ServerInstallSettings {
-            air_gapped: true,
-            ..settings()
-        },
-        DownloadSource::Scarf,
-    );
-    // Only what the paste wrapper needs is on PATH, so a step after the check fails to
-    // find docker, sudo or uname instead of running them.
-    let bin = tempfile::tempdir().unwrap();
-    for tool in ["bash", "mktemp", "cat", "rm"] {
-        let path = ["/usr/bin", "/bin"]
-            .iter()
-            .map(|dir| std::path::Path::new(dir).join(tool))
-            .find(|path| path.exists())
-            .unwrap();
-        std::os::unix::fs::symlink(path, bin.path().join(tool)).unwrap();
-    }
-    for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let command = artifacts.command(method).unwrap();
-        let empty = tempfile::tempdir().unwrap();
-        let output = std::process::Command::new("/bin/bash")
-            .arg("-c")
-            .arg(&command.install)
-            .current_dir(empty.path())
-            .env_clear()
-            .env("PATH", bin.path())
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        // After the step's own announcement, the message is the only output.
-        assert_eq!(
-            stdout
-                .lines()
-                .filter(|line| !line.starts_with("==> "))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            "Run this inside the scanopy folder you copied over: cd into it, then run the command again.",
-            "{method:?}: {stderr}"
-        );
-        assert!(stderr.is_empty(), "{method:?} ran a later step: {stderr}");
-        let marker = command
-            .install
-            .lines()
-            .find_map(|line| line.strip_prefix("[ -f ")?.split(' ').next())
-            .unwrap();
-        assert!(
-            command
-                .prepare
-                .as_deref()
-                .unwrap()
-                .split_whitespace()
-                .any(|word| word == marker || word.ends_with(&format!("/{marker}"))),
-            "{method:?} checks for {marker}, which the download step doesn't create"
-        );
-    }
-}
-
 /// The server side of an air-gapped install reaches no network, and finds the files the
 /// download step put in the directory.
 #[test]
@@ -497,24 +427,16 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
                 "{method:?} install runs {network}"
             );
         }
-        assert!(command.prepare.as_deref().unwrap().contains("curl"));
     }
     let compose = artifacts.compose.as_ref().unwrap();
     assert!(
         compose
             .install
-            .contains(&format!("docker load -i {IMAGES_ARCHIVE}"))
+            .contains("docker load -i \"scanopy-compose-images-$ARCH.tar\"")
     );
     assert!(compose.install.contains("--pull never"));
     let binary = &artifacts.binary;
-    let prepare = binary.prepare.as_deref().unwrap();
-    assert_eq!(
-        prepare.matches("scanopy-server-linux").count(),
-        1,
-        "one server binary download"
-    );
     // apt reads only the archive the download saved, never the host's own sources.
-    assert!(binary.install.contains(POSTGRESQL_ARCHIVE));
     assert!(
         binary
             .install
@@ -627,7 +549,7 @@ fn the_integrated_daemon_is_opt_in() {
         assert!(compose.contains(COMPOSE_DAEMON_URL));
         let binary = all_text(&on.binary);
         assert!(binary.contains(NATIVE_DAEMON_URL));
-        assert!(binary.contains(&format!("daemon install {NATIVE_DAEMON_INSTALL}")));
+        assert!(binary.contains(&format!(" install {NATIVE_DAEMON_INSTALL}")));
     }
 }
 
@@ -639,65 +561,74 @@ fn all_text(command: &ServerInstallCommand) -> String {
     )
 }
 
-/// On an OS with no packaged PostgreSQL, the download needs no Docker and the server step
-/// stops until the user has installed PostgreSQL.
+/// The release job collects PostgreSQL's packages in the server's architecture, from the mirror that
+/// serves it, by a container in its own architecture.
 #[test]
-fn an_air_gapped_binary_on_another_os_leaves_postgresql_to_the_user() {
-    let artifacts = build_server_install_artifacts(
-        &ServerInstallSettings {
-            air_gapped: true,
-            distro: ServerDistro::Other,
-            ..settings()
-        },
-        DownloadSource::Scarf,
-    );
-    let binary = &artifacts.binary;
-    let prepare = binary.prepare.as_deref().unwrap();
-    assert!(prepare.contains("scanopy-server-linux-amd64\""));
-    assert!(!prepare.contains("docker run"), "no PostgreSQL container");
-    assert!(binary.install.contains(r#"[ "$(uname -m)" != "x86_64" ]"#));
-    assert!(binary.install.contains("! command -v psql"));
-    assert!(!binary.install.contains("apt-get"));
-    assert!(!binary.install.contains("os-release"));
-}
-
-/// The download runs on another machine, so it fetches for the server's chosen architecture
-/// and release, and the server step refuses to run on any other.
-#[test]
-fn an_air_gapped_download_is_for_the_chosen_architecture_and_release() {
-    let artifacts = build_server_install_artifacts(
-        &ServerInstallSettings {
-            air_gapped: true,
-            arch: ServerArch::Arm64,
-            distro: ServerDistro::Ubuntu2404,
-            ..settings()
-        },
-        DownloadSource::Scarf,
-    );
-    let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
-    assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
-    assert!(!binary_prepare.contains("scanopy-server-linux-amd64"));
-    assert!(binary_prepare.contains("scanopy-linux-arm64\""));
-    // The release job collects the packages in the server's architecture, from the mirror that
-    // serves it, by a container in its own architecture.
-    let packages =
-        postgresql_packages_script(ServerDistro::Ubuntu2404, ServerArch::Arm64, "/out").unwrap();
+fn postgresqls_packages_come_from_the_mirror_for_their_architecture() {
+    let packages = postgresql_packages_script(ServerDistro::Ubuntu2404, ServerArch::Arm64, "/out");
     assert!(packages.contains("-o APT::Architecture=arm64"));
     assert!(packages.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
     assert!(packages.contains("--platform \"linux/$(docker info"));
     assert!(packages.contains("ubuntu:24.04"));
-    assert!(
-        artifacts.binary.install.contains(
-            r#"[ "$(uname -m)" != "aarch64" ] || [ "$ID $VERSION_ID" != "ubuntu 24.04" ]"#
-        )
-    );
-    assert!(
-        artifacts
-            .compose
-            .unwrap()
-            .install
-            .contains(r#"[ "$(uname -m)" != "aarch64" ]"#)
-    );
+}
+
+/// Runs the start of the offline install script as a host would, up to its first change, and
+/// returns the PostgreSQL archive it picks for the host's `/etc/os-release`.
+#[test]
+fn the_offline_script_names_the_archive_the_download_fetched() {
+    use strum::IntoEnumIterator;
+    for (distro, id, version) in [
+        (ServerDistro::Debian12, "debian", "12"),
+        (ServerDistro::Debian13, "debian", "13"),
+        (ServerDistro::Ubuntu2204, "ubuntu", "22.04"),
+        (ServerDistro::Ubuntu2404, "ubuntu", "24.04"),
+    ] {
+        assert_eq!(
+            ServerDistro::from_os_release(&format!("{id} {version}")),
+            Some(distro)
+        );
+        for arch in ServerArch::iter() {
+            let install = render_server_install(
+                &ServerInstallSettings {
+                    air_gapped: true,
+                    ..settings()
+                },
+                DownloadSource::Scarf,
+                None,
+                &ServerInstallValues::placeholders(),
+            )
+            .binary
+            .install;
+            let line = install
+                .lines()
+                .find(|line| line.starts_with("POSTGRESQL="))
+                .unwrap();
+            let script = format!(
+                "ID={id}; VERSION_ID={version}; ARCH={}; {line}; echo \"$POSTGRESQL\"",
+                arch.slug()
+            );
+            let out = std::process::Command::new("bash")
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout).trim(),
+                distro.postgresql_asset(arch)
+            );
+        }
+    }
+    assert_eq!(ServerDistro::from_os_release("debian 11"), None);
+}
+
+/// A setup saved before the download covered every architecture and release still loads.
+#[test]
+fn a_setup_saved_with_an_architecture_and_release_still_loads() {
+    let mut saved = serde_json::to_value(settings()).unwrap();
+    for (field, value) in [("arch", "arm64"), ("distro", "other")] {
+        saved[field] = value.into();
+    }
+    let loaded: ServerInstallSettings = serde_json::from_value(saved).unwrap();
+    assert_eq!(loaded, settings());
 }
 
 #[test]
@@ -927,17 +858,12 @@ fn a_windows_server_on_an_existing_database_installs_no_postgresql() {
     }
 }
 
-/// Windows offers no Compose install, and the server is built for amd64 only.
+/// Windows offers no Compose install.
 #[test]
-fn windows_offers_the_binary_on_amd64_only() {
+fn windows_offers_the_binary_only() {
     let artifacts = build_server_install_artifacts(&windows(settings()), DownloadSource::Scarf);
     assert!(artifacts.command(InstallMethod::Compose).is_none());
     assert!(windows(settings()).validate().is_ok());
-    let arm = windows(ServerInstallSettings {
-        arch: ServerArch::Arm64,
-        ..settings()
-    });
-    assert!(arm.validate().is_err());
 }
 
 /// Each Windows step is one script block, so a console that runs a paste line by line still runs
@@ -1093,40 +1019,37 @@ fn only_a_compose_install_needs_docker() {
     for os in [ServerOs::Linux, ServerOs::Windows] {
         for air_gapped in [false, true] {
             for external_database in [None, Some(existing_database())] {
-                for distro in [ServerDistro::Debian12, ServerDistro::Other] {
-                    for integrated_daemon in [false, true] {
-                        let settings = ServerInstallSettings {
-                            os,
-                            air_gapped,
-                            external_database: external_database.clone(),
-                            distro,
-                            integrated_daemon,
-                            ..settings()
+                for integrated_daemon in [false, true] {
+                    let settings = ServerInstallSettings {
+                        os,
+                        air_gapped,
+                        external_database: external_database.clone(),
+                        integrated_daemon,
+                        ..settings()
+                    };
+                    let scripts = render_server_install(
+                        &settings,
+                        DownloadSource::Scarf,
+                        None,
+                        &ServerInstallValues::placeholders(),
+                    );
+                    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                        let Some(command) = scripts.command(method) else {
+                            continue;
                         };
-                        let scripts = render_server_install(
-                            &settings,
-                            DownloadSource::Scarf,
-                            None,
-                            &ServerInstallValues::placeholders(),
+                        let download = command.prepare.clone().unwrap_or_default();
+                        let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
+                        // Every file a download saves comes from the release, so the
+                        // download machine needs no Docker.
+                        assert!(!calls_docker(&download), "download, {case}");
+                        assert_eq!(
+                            command
+                                .install_requires
+                                .iter()
+                                .any(|r| r.prerequisite == InstallPrerequisite::DockerCompose),
+                            calls_docker(&command.install),
+                            "install, {case}"
                         );
-                        for method in [InstallMethod::Compose, InstallMethod::Binary] {
-                            let Some(command) = scripts.command(method) else {
-                                continue;
-                            };
-                            let download = command.prepare.clone().unwrap_or_default();
-                            let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                            // Every file a download saves comes from the release, so the
-                            // download machine needs no Docker.
-                            assert!(!calls_docker(&download), "download, {case}");
-                            assert_eq!(
-                                command
-                                    .install_requires
-                                    .iter()
-                                    .any(|r| r.prerequisite == InstallPrerequisite::DockerCompose),
-                                calls_docker(&command.install),
-                                "install, {case}"
-                            );
-                        }
                     }
                 }
             }
@@ -1188,16 +1111,9 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 .body_html();
 
                 let expected: Vec<String> = command
-                    .arch_check
+                    .install_requires
                     .iter()
-                    .map(|check| check.expected.clone())
-                    .chain(command.os_check.iter().map(|check| check.expected.clone()))
-                    .chain(
-                        command
-                            .install_requires
-                            .iter()
-                            .map(|r| r.purpose.description().to_string()),
-                    )
+                    .map(|r| r.purpose.description().to_string())
                     .chain(steps.download.clone())
                     .chain(steps.remove_download.clone())
                     .chain([steps.install.clone()])
@@ -1212,8 +1128,7 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 }
                 // Before you start is the modal's callout: a numbered list under the callout icon,
                 // each requirement with its docs link.
-                let has_items =
-                    command.arch_check.is_some() || !command.install_requires.is_empty();
+                let has_items = !command.install_requires.is_empty();
                 assert_eq!(
                     html.contains("cid:glyph-clipboard-list"),
                     has_items,
@@ -1229,12 +1144,6 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                     steps.download.is_some(),
                     "{case}"
                 );
-                // Every air-gapped Linux download is checked against the server first.
-                assert_eq!(
-                    command.arch_check.is_some(),
-                    air_gapped && os == ServerOs::Linux,
-                    "{case}"
-                );
                 assert!(
                     !html.contains(LICENSE_KEY_PLACEHOLDER),
                     "{case}: a command lacks the key"
@@ -1244,115 +1153,42 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
     }
 }
 
-/// An air-gapped download fetches the Compose images for a Compose install, PostgreSQL's packages
-/// for a binary install with its own database on a packaged release, and nothing more otherwise.
-/// The install reads each by the name it is saved as.
+/// An air-gapped Linux folder installs on either architecture: the download fetches each one's CLI
+/// and server, and PostgreSQL's packages for every release only when the server gets its own
+/// database.
 #[test]
-fn an_air_gapped_download_fetches_the_files_its_install_reads() {
-    let arm = ServerInstallSettings {
+fn an_air_gapped_download_fetches_the_files_every_server_installs_from() {
+    use strum::IntoEnumIterator;
+    let own_database = ServerInstallSettings {
         air_gapped: true,
-        arch: ServerArch::Arm64,
-        distro: ServerDistro::Ubuntu2404,
         ..settings()
     };
-    assert_eq!(
-        arm.air_gapped_assets(InstallMethod::Compose),
-        vec![(
-            "scanopy-compose-images-arm64.tar".to_string(),
-            IMAGES_ARCHIVE
-        )]
-    );
-    assert_eq!(
-        arm.air_gapped_assets(InstallMethod::Binary),
-        vec![(
-            "scanopy-postgresql-ubuntu2404-arm64.tar".to_string(),
-            POSTGRESQL_ARCHIVE
-        )]
-    );
-    let render = |settings: &ServerInstallSettings| {
-        render_server_install(
-            settings,
-            DownloadSource::Scarf,
-            None,
-            &ServerInstallValues::placeholders(),
-        )
+    let existing = ServerInstallSettings {
+        external_database: Some(existing_database()),
+        ..own_database.clone()
     };
-    assert!(
-        render(&arm)
-            .binary
-            .install
-            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE}"))
-    );
-    assert!(
-        render(&arm)
-            .compose
-            .unwrap()
-            .install
-            .contains(&format!("docker load -i {IMAGES_ARCHIVE}"))
-    );
-
-    for no_packages in [
-        ServerInstallSettings {
-            external_database: Some(existing_database()),
-            ..arm.clone()
-        },
-        ServerInstallSettings {
-            distro: ServerDistro::Other,
-            ..arm.clone()
-        },
-        ServerInstallSettings {
-            os: ServerOs::Windows,
-            arch: ServerArch::Amd64,
-            ..arm.clone()
-        },
-    ] {
-        assert!(
-            no_packages
-                .air_gapped_assets(InstallMethod::Binary)
-                .is_empty(),
-            "{no_packages:?}"
-        );
+    for arch in ServerArch::iter() {
+        for settings in [&own_database, &existing] {
+            let compose = settings.air_gapped_assets(InstallMethod::Compose);
+            let binary = settings.air_gapped_assets(InstallMethod::Binary);
+            assert!(compose.contains(&arch.cli_asset()) && binary.contains(&arch.cli_asset()));
+            assert!(compose.contains(&arch.compose_images_asset()));
+            assert!(!compose.contains(&arch.server_asset()));
+            assert!(binary.contains(&arch.server_asset()));
+            for distro in ServerDistro::iter() {
+                let packages = distro.postgresql_asset(arch);
+                assert!(!compose.contains(&packages));
+                assert_eq!(
+                    binary.contains(&packages),
+                    settings.external_database.is_none()
+                );
+            }
+        }
     }
-}
-
-/// Before you start asks for the server's OS release only where the install checks it: an
-/// air-gapped binary install that brings PostgreSQL's packages for one release. It prints what
-/// the install compares.
-#[test]
-fn the_os_release_check_shows_only_where_the_install_checks_the_release() {
-    let os_check = |method: InstallMethod, settings: &ServerInstallSettings| {
-        build_server_install_artifacts_with_license_server(settings, DownloadSource::Scarf, None)
-            .command(method)
-            .and_then(|command| command.os_check.clone())
-    };
-    let air_gapped = ServerInstallSettings {
-        air_gapped: true,
-        distro: ServerDistro::Debian12,
-        ..settings()
-    };
-    assert_eq!(
-        os_check(InstallMethod::Binary, &air_gapped).map(|check| check.expected),
-        Some("debian 12".to_string())
+    let on_windows = windows(own_database);
+    assert!(
+        on_windows
+            .air_gapped_assets(InstallMethod::Binary)
+            .is_empty()
     );
-    assert_eq!(os_check(InstallMethod::Compose, &air_gapped), None);
-    for other in [
-        ServerInstallSettings {
-            air_gapped: false,
-            ..air_gapped.clone()
-        },
-        ServerInstallSettings {
-            distro: ServerDistro::Other,
-            ..air_gapped.clone()
-        },
-        ServerInstallSettings {
-            external_database: Some(existing_database()),
-            ..air_gapped.clone()
-        },
-        ServerInstallSettings {
-            os: ServerOs::Windows,
-            ..air_gapped.clone()
-        },
-    ] {
-        assert_eq!(os_check(InstallMethod::Binary, &other), None);
-    }
 }

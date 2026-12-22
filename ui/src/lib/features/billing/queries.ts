@@ -254,8 +254,6 @@ export function useCurrentLicenseKeyQuery(enabled: () => boolean = () => true) {
 
 export type ServerInstallSettings = components['schemas']['ServerInstallSettings'];
 export type InstallMethod = components['schemas']['InstallMethod'];
-export type ServerArch = components['schemas']['ServerArch'];
-export type ServerDistro = components['schemas']['ServerDistro'];
 export type ServerOs = components['schemas']['ServerOs'];
 
 /**

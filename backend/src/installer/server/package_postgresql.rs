@@ -27,15 +27,10 @@ pub fn run_package_postgresql(args: PackagePostgresqlArgs) -> Result<()> {
     let out = std::fs::canonicalize(&args.out)?;
     for distro in ServerDistro::iter() {
         for arch in ServerArch::iter() {
-            let Some(asset) = distro.postgresql_asset(arch) else {
-                continue;
-            };
+            let asset = distro.postgresql_asset(arch);
             let packages = tempfile::tempdir()?;
-            let Some(script) =
-                postgresql_packages_script(distro, arch, &packages.path().to_string_lossy())
-            else {
-                continue;
-            };
+            let script =
+                postgresql_packages_script(distro, arch, &packages.path().to_string_lossy());
             println!("==> {asset}");
             run("bash", &["-c", &script])?;
             let archive = out.join(&asset);
@@ -63,24 +58,4 @@ fn run(program: &str, args: &[&str]) -> Result<()> {
         bail!("{program} exited with {status}");
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A release the setup installs PostgreSQL on has both a script to build its archive and an
-    /// asset name to fetch it by, so no air-gapped download asks for an archive no release has.
-    #[test]
-    fn every_packaged_release_has_an_archive_and_a_script() {
-        for distro in ServerDistro::iter() {
-            for arch in ServerArch::iter() {
-                assert_eq!(
-                    distro.postgresql_asset(arch).is_some(),
-                    postgresql_packages_script(distro, arch, "/out").is_some(),
-                    "{distro:?} {arch:?}"
-                );
-            }
-        }
-    }
 }

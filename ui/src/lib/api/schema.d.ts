@@ -12890,13 +12890,6 @@ export interface components {
             chassis_id?: string;
             chassis_id_source?: components["schemas"]["AttributeSource"];
         };
-        /** @description A command to run on the server, and what it prints when the server matches the setup. */
-        HostCheck: {
-            /** @description The command to run on the server. */
-            command: string;
-            /** @description What the command prints on a server that matches the setup. */
-            expected: string;
-        };
         /**
          * @description Which rung of [`Host::device_type`] decided a host's device type, and the evidence on it.
          *
@@ -13976,6 +13969,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "folder_mismatch";
+        } | {
+            /** @enum {string} */
+            type: "postgresql_missing";
         } | {
             /** @enum {string} */
             type: "database_install_failed";
@@ -18071,12 +18067,6 @@ export interface components {
             server_version: string;
         };
         /**
-         * @description The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
-         *     downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
-         * @enum {string}
-         */
-        ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404" | "other";
-        /**
          * @description A server's status, the most severe that applies, in that order. The Servers table sorts and
          *     filters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.
          * @enum {string}
@@ -18104,12 +18094,10 @@ export interface components {
         };
         /** @description One method's command. An air-gapped install has a download step to run first. */
         ServerInstallCommand: {
-            arch_check?: components["schemas"]["HostCheck"] | null;
             /** @description Run on the server. */
             install: string;
             /** @description What the server needs before `install` runs. */
             install_requires: components["schemas"]["InstallRequirement"][];
-            os_check?: components["schemas"]["HostCheck"] | null;
             /**
              * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
              *     it creates to the server.
@@ -18143,11 +18131,6 @@ export interface components {
              *     machine that has it and an install step on the server.
              */
             air_gapped?: boolean;
-            /**
-             * @description Air-gapped only: the server's CPU architecture. The download step runs on another machine,
-             *     so it fetches the binary and images for this one.
-             */
-            arch?: components["schemas"]["ServerArch"];
             /** @description The user chose to run daemons behind NAT, recorded like `invites`. */
             daemon_poll?: boolean | null;
             /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
@@ -18158,11 +18141,6 @@ export interface components {
             disable_registration?: boolean;
             /** @description No release check against GitHub. */
             disable_update_check?: boolean;
-            /**
-             * @description Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
-             *     are downloaded for.
-             */
-            distro?: components["schemas"]["ServerDistro"];
             external_database?: components["schemas"]["ExternalDatabase"] | null;
             /**
              * @description Run a daemon on the server's host, which the server provisions for the first site at

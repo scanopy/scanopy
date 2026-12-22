@@ -4,7 +4,7 @@ use super::{
     links,
 };
 use crate::server::license::install_artifacts::{
-    HostCheck, InstallMethod, InstallRequirement, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
+    InstallMethod, InstallRequirement, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
 };
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
@@ -27,10 +27,6 @@ pub enum InstallTarget {
 pub struct InstallSteps<'a> {
     /// What the host running `install` needs first.
     pub install_requires: &'a [InstallRequirement],
-    /// Run on the server before the download, to check it matches the setup's architecture.
-    pub arch_check: Option<&'a HostCheck>,
-    /// Run on the server before the download, to check it runs the setup's OS release.
-    pub os_check: Option<&'a HostCheck>,
     /// Run on a machine with internet access. Its folder is then copied to the host.
     pub download: Option<String>,
     /// Deletes the downloaded folder from the download machine, when the folder holds a key.
@@ -69,20 +65,9 @@ impl InstallCommand<'_> {
     }
 }
 
-/// The "Before you start" items, in the modal's order (`InstallPrerequisites.svelte`): the
-/// architecture check, the OS release check, then each requirement. Each is a label and its detail
-/// as HTML.
+/// The "Before you start" items, in the modal's order (`InstallPrerequisites.svelte`). Each is a
+/// label and its detail as HTML.
 fn before_you_start(steps: &InstallSteps<'_>, machine: &str) -> Vec<(String, String)> {
-    let check = |label: &str, check: &HostCheck, what: &str| {
-        (
-            label.to_string(),
-            format!(
-                "On the server, run <code>{}</code>. It should print <code>{}</code>. If it prints something else, pick that {what} in the Scanopy setup before you download.",
-                html_escape(&check.command),
-                html_escape(&check.expected)
-            ),
-        )
-    };
     let requirement = |r: &InstallRequirement| {
         let docs = r.prerequisite.metadata()["docs_url"]
             .as_str()
@@ -102,17 +87,7 @@ fn before_you_start(steps: &InstallSteps<'_>, machine: &str) -> Vec<(String, Str
             ),
         )
     };
-    steps
-        .arch_check
-        .map(|c| check("Check the server's architecture", c, "architecture"))
-        .into_iter()
-        .chain(
-            steps
-                .os_check
-                .map(|c| check("Check the server's OS release", c, "OS")),
-        )
-        .chain(steps.install_requires.iter().map(requirement))
-        .collect()
+    steps.install_requires.iter().map(requirement).collect()
 }
 
 impl Email for InstallCommand<'_> {

@@ -11,7 +11,6 @@
 	} from '#lib/paraglide/messages.js';
 
 	type InstallRequirement = components['schemas']['InstallRequirement'];
-	type HostCheck = components['schemas']['HostCheck'];
 	type InstallReport = components['schemas']['InstallReport'];
 	type InstallTarget = components['schemas']['InstallTarget'];
 
@@ -25,9 +24,6 @@
 		download: string;
 		windows: boolean;
 		installRequires: InstallRequirement[];
-		/** Run on the server before the download. */
-		archCheck?: HostCheck | null;
-		osCheck?: HostCheck | null;
 		/** Step 2: which folder goes to which host. */
 		copyStep: string;
 		/** Removes the downloaded folder from the machine that downloaded it, when the folder holds a key. */
@@ -47,8 +43,6 @@
 		download,
 		windows,
 		installRequires,
-		archCheck = null,
-		osCheck = null,
 		copyStep,
 		removeDownload,
 		installLabel,
@@ -65,7 +59,7 @@
 	// let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
-<InstallPrerequisites install={installRequires} {archCheck} {osCheck} />
+<InstallPrerequisites install={installRequires} />
 <p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedPrepareLabel()}</p>
 <CodeContainer
 	language={windows ? 'powershell' : 'bash'}
