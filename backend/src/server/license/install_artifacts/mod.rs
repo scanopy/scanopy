@@ -157,6 +157,14 @@ pub struct ServerInstallSettings {
     /// The install method last picked for this server, so its command can be shown again as it was.
     #[serde(default)]
     pub method: Option<InstallMethod>,
+    /// The user chose to invite teammates. Only the setup form reads it, to show the choice again:
+    /// a blank `public_url` doesn't say whether it was made. `None` on a setup saved before it was
+    /// recorded.
+    #[serde(default)]
+    pub invites: Option<bool>,
+    /// The user chose to run daemons behind NAT, recorded like `invites`.
+    #[serde(default)]
+    pub daemon_poll: Option<bool>,
 }
 
 /// An operating system the server is installed on.

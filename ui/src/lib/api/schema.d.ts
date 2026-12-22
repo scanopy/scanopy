@@ -18148,6 +18148,8 @@ export interface components {
              *     so it fetches the binary and images for this one.
              */
             arch?: components["schemas"]["ServerArch"];
+            /** @description The user chose to run daemons behind NAT, recorded like `invites`. */
+            daemon_poll?: boolean | null;
             /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
             disable_download_gateway?: boolean;
             /** @description No install progress reports to Scanopy Cloud. */
@@ -18168,6 +18170,12 @@ export interface components {
              *     installed as a systemd service.
              */
             integrated_daemon?: boolean;
+            /**
+             * @description The user chose to invite teammates. Only the setup form reads it, to show the choice again:
+             *     a blank `public_url` doesn't say whether it was made. `None` on a setup saved before it was
+             *     recorded.
+             */
+            invites?: boolean | null;
             method?: components["schemas"]["InstallMethod"] | null;
             /**
              * @description The server is for staging, testing or recovery. It takes a non-production slot on the
