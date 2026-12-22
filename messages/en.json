@@ -4314,7 +4314,6 @@
 	"userApiKeys_allSitesHelp": "This key reaches every site in the organization, including sites added later.",
 	"userApiKeys_createApiKey": "Create API Key",
 	"userApiKeys_enableHelp": "Manually enable or disable API Key. Will be auto-disabled if used after expiry date.",
-	"userApiKeys_mcpConsent": "The agent you connect reads your network data with this key and sends it to its AI provider.",
 	"userApiKeys_namePlaceholder": "e.g., CI/CD Pipeline, Terraform, Local Development",
 	"userApiKeys_noApiKeysSubtitle": "Create API keys to access the API programmatically",
 	"userApiKeys_noApiKeysYet": "No API Keys yet",
