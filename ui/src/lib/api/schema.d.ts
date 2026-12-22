@@ -27937,6 +27937,11 @@ export interface operations {
             query?: {
                 /** @description The non-production class, for staging and test servers. */
                 non_production?: boolean;
+                /**
+                 * @description The instance id of the server already on the installer's host. With no newer setup saved, a
+                 *     repeat install gets that server's own setup.
+                 */
+                instance_id?: string | null;
             };
             header?: never;
             path?: never;

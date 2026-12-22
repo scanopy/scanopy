@@ -396,13 +396,15 @@ impl ServerService {
 
     /// The setup an installer for `key_type` and its class downloads with: the class's installing
     /// server's, else, air-gapped, the confirmed server's, whose upgrade downloads with the setup
-    /// it was installed with. An online server checks in, so an online key gets no fallback: a new
-    /// install would adopt the running server's instance id.
+    /// it was installed with. An online key gets a checked-in server's setup only for the
+    /// `installed` instance id, which that server's own host sends when its install runs again. A
+    /// new host would otherwise adopt the running server's id.
     pub async fn setup_for_download(
         &self,
         organization_id: Uuid,
         key_type: LicenseKeyType,
         non_production: bool,
+        installed: Option<Uuid>,
     ) -> Result<Option<Server>> {
         let servers = self.list(organization_id).await?;
         let in_class = |server: &&Server| {
@@ -412,14 +414,15 @@ impl ServerService {
             .iter()
             .find(|server| server.awaits_install(key_type, non_production))
             .or_else(|| {
-                (key_type == LicenseKeyType::Offline)
-                    .then(|| {
-                        servers
-                            .iter()
-                            .filter(in_class)
-                            .find(|server| server.base.install_settings.is_some())
-                    })
-                    .flatten()
+                servers.iter().filter(in_class).find(|server| {
+                    server.base.install_settings.is_some()
+                        && match key_type {
+                            LicenseKeyType::Offline => true,
+                            LicenseKeyType::Online => {
+                                installed.is_some() && server.base.instance_id == installed
+                            }
+                        }
+                })
             })
             .cloned())
     }

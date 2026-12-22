@@ -114,7 +114,9 @@ Restart=on-failure
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now scanopy-server
+sudo systemctl enable scanopy-server
+## A server that already runs reads the settings and password above only when it restarts
+sudo systemctl restart scanopy-server
 # Wait up to 3 minutes for the server to start, then check it runs as "commercial"
 {WAIT_FOR_SERVER}
 {VERIFY_COMMAND}"#
@@ -171,8 +173,10 @@ pub(super) fn binary_install(
 {BINARY_USER_AND_DIRS}
 # Download the server binary for this machine's architecture
 {HOST_ARCH}
-sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
-sudo chmod +x /opt/scanopy/scanopy-server
+## To a new file first, since Linux refuses to write over a program that is running
+sudo curl -fsSL -o /opt/scanopy/scanopy-server.new "{binary_url}-$ARCH"
+sudo chmod +x /opt/scanopy/scanopy-server.new
+sudo mv -f /opt/scanopy/scanopy-server.new /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
 {}{daemon_step}"#,
         binary_configure(env, local_db)
