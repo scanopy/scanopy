@@ -155,35 +155,41 @@ impl BillingService {
         still_exists(event, fetched)
     }
 
-    /// Cancels a subscription that a newer one replaced. What a card already paid for the rest of
-    /// its period becomes credit on the customer, which Stripe takes off their next invoice.
+    /// Cancels a subscription that a newer one replaced. What was paid for the rest of its period
+    /// stays with us until a person refunds it, so that is logged as an error.
     async fn cancel_replaced(
         &self,
         organization_id: Uuid,
         sub: &Subscription,
     ) -> Result<(), Error> {
-        let paid_by_card = sub.status == SubscriptionStatus::Active
-            && sub.collection_method == SubscriptionCollectionMethod::ChargeAutomatically;
-        CancelSubscription::new(&sub.id)
-            .prorate(paid_by_card)
-            .invoice_now(paid_by_card)
-            .send(&self.stripe)
-            .await?;
-        if paid_by_card {
-            // The customer may still have the newer subscription's invoice to pay in full, which a
-            // person settles.
-            tracing::error!(
+        // Read first: once the subscription is canceled, a redelivered event has nothing to log.
+        let latest = sub.latest_invoice.as_ref().and_then(|i| i.id().clone());
+        let paid = match latest {
+            Some(id) if is_running_paid_plan(sub, organization_id) => Some(
+                RetrieveInvoice::new(id)
+                    .customize()
+                    .timeout(std::time::Duration::from_secs(10))
+                    .send(&self.stripe)
+                    .await?,
+            )
+            .filter(|i| i.status == Some(InvoiceStatus::Paid) && i.amount_paid > 0),
+            _ => None,
+        };
+        CancelSubscription::new(&sub.id).send(&self.stripe).await?;
+        match paid {
+            Some(invoice) => tracing::error!(
                 %organization_id,
                 subscription_id = %sub.id,
                 stripe_customer_id = %sub.customer.id(),
-                "Canceled a paid subscription that a newer one replaced, and credited the customer"
-            );
-        } else {
-            tracing::info!(
+                invoice_id = ?invoice.id,
+                amount_paid_cents = invoice.amount_paid,
+                "Canceled a paid subscription that a newer one replaced. Check whether to refund it"
+            ),
+            None => tracing::info!(
                 %organization_id,
                 subscription_id = %sub.id,
                 "Canceled a subscription that a newer one replaced"
-            );
+            ),
         }
         Ok(())
     }

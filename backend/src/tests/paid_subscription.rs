@@ -12,11 +12,15 @@ use axum::routing::{delete, get, post};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::plan_choice::quote;
 use super::self_hosted_licensing::{reload, test_state_with_email_dir};
 use super::stripe_webhooks::{STRIPE_OUTAGE, billing_with, checked_out_org, subscription_for};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::billing::plans::get_self_hosted_standard_plan;
+use crate::server::billing::plans::{get_purchasable_plans, get_self_hosted_standard_plan};
 use crate::server::billing::service::BillingService;
+use crate::server::billing::types::api::{
+    InvoiceBillingAddress, InvoiceBillingDetails, InvoiceBillingMode,
+};
 use crate::server::billing::types::base::PlanStatus;
 use crate::server::config::AppState;
 use crate::server::shared::events::types::UpdateReason;
@@ -43,6 +47,12 @@ struct Stripe {
     payments: HashMap<String, &'static str>,
     /// Creating a subscription fails, as while Stripe is down.
     is_down: bool,
+    /// How many of the next requests to list subscriptions fail.
+    failing_lists: usize,
+    /// Told when Stripe starts creating a subscription.
+    creating: Arc<tokio::sync::Notify>,
+    /// The quotes accepted.
+    accepted: usize,
     /// The bodies of the cancellations asked for.
     cancellations: Vec<String>,
 }
@@ -94,7 +104,22 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
         "url": "/v1/prices/search"
     })
     .to_string();
-    let (created, listed, read, voided) = (
+    let customer = json!({
+        "id": "cus_1", "object": "customer", "created": 1_790_000_000, "livemode": false
+    })
+    .to_string();
+    let updated_customer = customer.clone();
+    let quotes = json!({
+        "object": "list", "has_more": false, "url": "/v1/quotes",
+        "data": [quote("qt_open", get_self_hosted_standard_plan(), "open")]
+    })
+    .to_string();
+    let no_invoices =
+        json!({ "object": "list", "data": [], "has_more": false, "url": "/v1/invoices" })
+            .to_string();
+    let (created, listed, read, voided, updated, accepting) = (
+        stripe.clone(),
+        stripe.clone(),
         stripe.clone(),
         stripe.clone(),
         stripe.clone(),
@@ -102,30 +127,56 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
     );
     Router::new()
         .route("/v1/prices/search", get(move || async move { prices }))
+        .route("/v1/invoices", get(move || async move { no_invoices }))
+        .route(
+            "/v1/customers/{id}",
+            get(move || async move { customer }).post(move || async move { updated_customer }),
+        )
+        .route("/v1/quotes", get(move || async move { quotes }))
+        .route(
+            "/v1/quotes/{id}/accept",
+            post(move |Path(id): Path<String>| async move {
+                accepting.lock().unwrap().accepted += 1;
+                quote(&id, get_self_hosted_standard_plan(), "accepted").to_string()
+            }),
+        )
         .route(
             "/v1/subscriptions",
             post(move |headers: HeaderMap| async move {
                 let key = headers
                     .get("idempotency-key")
                     .map(|key| key.to_str().unwrap().to_string());
-                // Long enough for a second request to run beside this one.
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                let mut stripe = created.lock().unwrap();
-                // Stripe stores an error under its key and answers with it again.
-                let stored = key.as_ref().is_some_and(|key| stripe.failed_keys.contains(key));
-                if stripe.is_down || stored {
-                    stripe.failed_keys.extend(key);
-                    return (StatusCode::INTERNAL_SERVER_ERROR, STRIPE_OUTAGE.to_string());
-                }
-                (StatusCode::OK, stripe.create(&template, key).to_string())
+                created.lock().unwrap().creating.notify_one();
+                // In its own task: Stripe finishes what it was asked when the caller is gone.
+                tokio::spawn(async move {
+                    // Long enough for a second request to run beside this one.
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    let mut stripe = created.lock().unwrap();
+                    // Stripe stores an error under its key and answers with it again.
+                    let stored = key.as_ref().is_some_and(|key| stripe.failed_keys.contains(key));
+                    if stripe.is_down || stored {
+                        stripe.failed_keys.extend(key);
+                        return (StatusCode::INTERNAL_SERVER_ERROR, STRIPE_OUTAGE.to_string());
+                    }
+                    (StatusCode::OK, stripe.create(&template, key).to_string())
+                })
+                .await
+                .unwrap()
             })
             .get(move |Query(query): Query<HashMap<String, String>>| async move {
                 let all = query.get("status").is_some_and(|status| status == "all");
                 let over = |s: &Value| s["status"] == "canceled" || s["status"] == "incomplete_expired";
-                let mut data = listed.lock().unwrap().subscriptions.clone();
+                let mut stripe = listed.lock().unwrap();
+                if stripe.failing_lists > 0 {
+                    stripe.failing_lists -= 1;
+                    return (StatusCode::INTERNAL_SERVER_ERROR, STRIPE_OUTAGE.to_string());
+                }
+                let mut data = stripe.subscriptions.clone();
                 data.retain(|s| all || !over(s));
-                json!({ "object": "list", "data": data, "has_more": false, "url": "/v1/subscriptions" })
-                    .to_string()
+                let list = json!({
+                    "object": "list", "data": data, "has_more": false, "url": "/v1/subscriptions"
+                });
+                (StatusCode::OK, list.to_string())
             }),
         )
         .route(
@@ -137,6 +188,11 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
                 let subscription = all.find(|s| s["id"] == id.as_str()).unwrap();
                 subscription["status"] = "canceled".into();
                 subscription.to_string()
+            })
+            .post(move |Path(id): Path<String>| async move {
+                let stripe = updated.lock().unwrap();
+                let mut all = stripe.subscriptions.iter();
+                all.find(|s| s["id"] == id.as_str()).unwrap().to_string()
             }),
         )
         .route(
@@ -144,7 +200,7 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
             get(move |Path(id): Path<String>| async move {
                 let mut payment: Value = serde_json::from_str(INVOICE_PAYMENT).unwrap();
                 payment["payment"]["payment_intent"]["status"] =
-                    read.lock().unwrap().payments[&id].into();
+                    read.lock().unwrap().payments.get(&id).copied().unwrap_or("succeeded").into();
                 let mut invoice: Value = serde_json::from_str(INVOICE).unwrap();
                 invoice["status"] = {
                     let stripe = read.lock().unwrap();
@@ -378,7 +434,7 @@ async fn a_past_due_org_without_a_subscription_can_buy() {
 
 /// A card payment approved after the customer switched to paying by invoice.
 #[tokio::test]
-async fn a_replaced_purchase_that_is_paid_later_is_credited() {
+async fn a_replaced_plan_is_canceled_without_moving_the_license_date() {
     let (state, _db) = test_state_with_email_dir(None).await;
     let org_id = Uuid::new_v4();
     let mut by_card = standard_subscription(org_id);
@@ -399,7 +455,11 @@ async fn a_replaced_purchase_that_is_paid_later_is_credited() {
     returning_customer(&state, org_id).await;
     let mut org = reload(&state, org_id).await;
     org.base.plan_status = Some(PlanStatus::Active);
+    org.base.license_paid_through =
+        Some(crate::server::shared::clock::now() + chrono::Duration::days(60));
     save(&state, &mut org).await;
+    let paid_through = reload(&state, org_id).await.base.license_paid_through;
+    assert!(paid_through.is_some());
 
     let now = crate::server::shared::clock::now().timestamp();
     billing
@@ -410,12 +470,13 @@ async fn a_replaced_purchase_that_is_paid_later_is_credited() {
     let stripe = stripe.lock().unwrap();
     assert_eq!(stripe.subscriptions[0]["status"], "active");
     assert_eq!(stripe.subscriptions[1]["status"], "canceled");
-    assert!(
-        stripe.cancellations[0].contains("prorate=true"),
-        "{:?}",
-        stripe.cancellations
-    );
+    // Stripe reports a credit invoice as paid, and its period would become the license date.
+    for asked in ["prorate=true", "invoice_now=true"] {
+        assert!(!stripe.cancellations[0].contains(asked));
+    }
+    drop(stripe);
     let org = reload(&state, org_id).await;
+    assert_eq!(org.base.license_paid_through, paid_through);
     assert_eq!(org.base.plan_status, Some(PlanStatus::Active));
 }
 
@@ -567,5 +628,120 @@ async fn a_subscription_made_by_hand_in_stripe_is_left_alone() {
         assert_eq!(stripe.lock().unwrap().with_status("active"), 2);
         let org = reload(&state, org_id).await;
         assert_eq!(org.base.plan_status, Some(PlanStatus::Active));
+    }
+}
+
+async fn pay_by_invoice(billing: &BillingService, org_id: Uuid) -> anyhow::Result<String> {
+    let details = InvoiceBillingDetails {
+        entity_name: "Lone Oak Networks".to_string(),
+        billing_email: "billing@example.test".to_string(),
+        address: InvoiceBillingAddress {
+            line1: "1 Main St".to_string(),
+            line2: None,
+            city: "Austin".to_string(),
+            state: Some("TX".to_string()),
+            postal_code: "78701".to_string(),
+            country: "US".to_string(),
+        },
+        tax_id: None,
+        po_number: None,
+    };
+    billing.plans.get_or_init(get_purchasable_plans);
+    billing
+        .set_up_invoice_billing(
+            org_id,
+            details,
+            InvoiceBillingMode::SendInvoice,
+            Some(get_self_hosted_standard_plan()),
+            AuthenticatedEntity::System,
+        )
+        .await
+}
+
+#[tokio::test]
+async fn a_dropped_request_and_its_retry_make_one_subscription() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let stripe = Arc::new(Mutex::new(Stripe::default()));
+    let billing = billing_with(&state, router(org_id, stripe.clone())).await;
+    returning_customer(&state, org_id).await;
+
+    let creating = stripe.lock().unwrap().creating.clone();
+    tokio::select! {
+        _ = buy(&billing, org_id) => panic!("the purchase finished before the request was dropped"),
+        _ = creating.notified() => {}
+    }
+    buy(&billing, org_id).await.unwrap();
+    assert_eq!(stripe.lock().unwrap().subscriptions.len(), 1);
+}
+
+#[tokio::test]
+async fn paying_by_invoice_twice_at_once_makes_one_subscription() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let stripe = Arc::new(Mutex::new(Stripe::default()));
+    let billing = billing_with(&state, router(org_id, stripe.clone())).await;
+    returning_customer(&state, org_id).await;
+
+    let (first, second) = tokio::join!(
+        pay_by_invoice(&billing, org_id),
+        pay_by_invoice(&billing, org_id)
+    );
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(stripe.lock().unwrap().subscriptions.len(), 1);
+}
+
+#[tokio::test]
+async fn paying_by_invoice_buys_nothing_while_the_running_plan_is_unknown() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let stripe = Arc::new(Mutex::new(Stripe::default()));
+    let billing = billing_with(&state, router(org_id, stripe.clone())).await;
+    returning_customer(&state, org_id).await;
+
+    stripe.lock().unwrap().failing_lists = 1;
+    pay_by_invoice(&billing, org_id).await.unwrap_err();
+    assert!(stripe.lock().unwrap().subscriptions.is_empty());
+}
+
+/// A quote accepted, or an invoice asked for, beside an open card payment.
+#[tokio::test]
+async fn an_open_card_payment_ends_unless_it_is_going_through() {
+    for (payment, ends) in [
+        ("requires_action", true),
+        ("requires_payment_method", true),
+        ("processing", false),
+        ("succeeded", false),
+    ] {
+        for by_quote in [true, false] {
+            let (state, _db) = test_state_with_email_dir(None).await;
+            let org_id = Uuid::new_v4();
+            let stripe = Arc::new(Mutex::new(Stripe {
+                stops_at: Some(payment),
+                ..Default::default()
+            }));
+            let billing = billing_with(&state, router(org_id, stripe.clone())).await;
+            returning_customer(&state, org_id).await;
+            buy(&billing, org_id).await.unwrap_err();
+            stripe.lock().unwrap().stops_at = None;
+
+            let switched = if by_quote {
+                billing.accept_quote(org_id).await
+            } else {
+                pay_by_invoice(&billing, org_id).await
+            };
+
+            let stripe = stripe.lock().unwrap();
+            let case = format!("{payment}, by quote: {by_quote}");
+            assert_eq!(switched.is_ok(), ends, "{case}: {switched:?}");
+            assert_eq!(stripe.with_status("incomplete"), !ends as usize, "{case}");
+            assert_eq!(stripe.accepted, (ends && by_quote) as usize, "{case}");
+            assert_eq!(
+                stripe.with_status("active"),
+                (ends && !by_quote) as usize,
+                "{case}"
+            );
+        }
     }
 }

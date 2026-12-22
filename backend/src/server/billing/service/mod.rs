@@ -80,6 +80,7 @@ use stripe_product::product::{CreateProduct, RetrieveProduct};
 use stripe_shared::SetupIntentStatus;
 use uuid::Uuid;
 
+#[derive(Clone)]
 pub struct BillingService {
     pub stripe: RateLimitedStripe,
     pub webhook_secret: String,
