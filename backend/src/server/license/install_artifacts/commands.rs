@@ -240,11 +240,12 @@ pub struct ServerInstallValues {
 }
 
 /// What an earlier install left on a host.
+/// The settings file's line that says the install created its database, which `--purge` then drops. A
+/// database URL can't tell: a user's own database can have the same name, user and host.
+pub(crate) const CREATED_DATABASE: &str = "## This install created the scanopy database";
+
 #[derive(Debug, Clone, Default)]
 pub struct EarlierInstall {
-    /// Whether the server is still installed. After an uninstall, the new setup writes its own
-    /// settings file.
-    pub installed: bool,
     pub settings: SettingsFile,
     /// The ids the server was installed with, the latest first. The settings file keeps them,
     /// because Scanopy Cloud lists a server reinstalled on its own data by its first id.
@@ -337,43 +338,59 @@ pub(crate) fn local_database_password(url: &str) -> Option<String> {
     Some(urlencoding::decode(password).ok()?.into_owned())
 }
 
-/// `url` with `new`'s password, when both name the same database: the user may have added options,
-/// such as `sslmode`.
-fn same_database(url: &str, new: &str) -> Option<String> {
-    let (mut url, new) = (url::Url::parse(url).ok()?, url::Url::parse(new).ok()?);
-    let database = |url: &url::Url| {
-        (
-            url.host_str().map(str::to_string),
-            url.port().unwrap_or(5432),
-            url.username().to_string(),
-            url.path().to_string(),
-        )
+/// The settings a setup can turn on or off.
+fn setup_keys() -> Vec<String> {
+    let text = || Some("x".to_string());
+    let every = ServerCli {
+        license_server_url: text(),
+        ..ServerCli::from(&ServerInstallSettings {
+            public_url: text(),
+            use_secure_session_cookies: true,
+            smtp_relay: text(),
+            smtp_port: Some(1),
+            smtp_username: text(),
+            smtp_email: text(),
+            disable_registration: true,
+            server_admin_contact_email: text(),
+            snapshot_retention_days_override: Some(1),
+            disable_update_check: true,
+            disable_install_reports: true,
+            disable_download_gateway: true,
+            air_gapped: true,
+            integrated_daemon: true,
+            non_production: true,
+            external_database: None,
+            os: ServerOs::Linux,
+            method: None,
+            invites: None,
+            daemon_poll: None,
+        })
     };
-    if database(&url) != database(&new) {
-        return None;
-    }
-    url.set_password(None).ok()?;
-    let password = new.password()?;
-    // The password is encoded already, and `set_password` would encode it again.
-    let (scheme, rest) = url.as_str().split_once("://")?;
-    let (user, rest) = rest.split_once('@')?;
-    Some(format!("{scheme}://{user}:{password}@{rest}"))
+    every
+        .install_env_pairs()
+        .into_iter()
+        .map(|(key, _)| key)
+        .chain([COMPOSE_PROFILES_VAR.to_string()])
+        .collect()
 }
 
 /// What an install does with the host's settings file.
+#[derive(Default)]
 pub(crate) struct NewSettings {
     /// The file to write. None leaves the host's file as it is, because the user edited it.
     pub file: Option<SettingsFile>,
     /// The password of the local database the install creates, or repairs. None on a database it
-    /// doesn't manage.
+    /// doesn't manage, and when the host's file stays.
     pub local_password: Option<String>,
     /// Whether that password is an earlier install's.
     pub kept_password: bool,
     /// The name of the copy to save of the file this one replaces.
     pub backup_suffix: Option<String>,
-    /// In a file left as it is, the settings the setup or the command has another value for. In a
-    /// file it replaces, the settings the new one leaves out.
+    /// In a file left as it is, the settings the setup or the command has another value for.
     pub differs: Vec<String>,
+    /// The settings the server reads from a file of their own, such as a Docker secret, so the
+    /// install doesn't set them.
+    pub from_files: Vec<String>,
 }
 
 /// The settings file's line of `previous_instance_ids`, which only `scanopy server install` reads. Two
@@ -412,83 +429,32 @@ impl ServerInstallValues {
         }
     }
 
-    /// The database's lines, and the password when the install manages it: the setup's own
-    /// database, or the one an earlier install left. `local_url` is the URL a binary install writes. A
-    /// Compose install writes the password alone, which the compose file puts in the URL.
-    fn database_settings(
-        &self,
-        setup_url: Option<&str>,
-        local_url: Option<fn(&str) -> String>,
-    ) -> (Vec<(String, String)>, Option<String>) {
-        let url_key = crate::server::config::env_var("database_url");
-        let file_key = format!("{url_key}_FILE");
-        let old = |key: &str| {
-            let earlier = self.earlier.as_ref()?;
-            earlier.settings.get(key).filter(|value| !value.is_empty())
-        };
-        let pair = |key: &str, value: &str| (key.to_string(), value.to_string());
-        let old_password = old(&url_key)
-            .filter(|_| local_url.is_some())
-            .and_then(local_database_password);
-        let from_compose = self
-            .earlier
-            .as_ref()
-            .is_some_and(|e| e.read_from_files.contains(&url_key));
-
-        let url = if from_compose {
-            None
-        } else if let Some(new) = setup_url {
-            let own = old(&url_key).and_then(|url| same_database(url, new));
-            Some(pair(&url_key, &own.unwrap_or_else(|| new.to_string())))
-        } else if let Some(path) = old(&file_key) {
-            Some(pair(&file_key, path))
-        } else {
-            old(&url_key)
-                .filter(|_| old_password.is_none())
-                .map(|url| pair(&url_key, url))
-        };
-        let external = from_compose || url.is_some();
-        let mut lines: Vec<_> = url.into_iter().collect();
-        let Some(local_url) = local_url else {
-            if external {
-                lines.push(pair(POSTGRES_REPLICAS_VAR, "0"));
-            }
-            // Kept on an external database too, or the bundled one's password would be lost.
-            let password = old(POSTGRES_PASSWORD_VAR)
-                .or((!external).then_some(self.local_database_password.as_str()));
-            lines.extend(password.map(|password| pair(POSTGRES_PASSWORD_VAR, password)));
-            return (lines, None);
-        };
-        if external {
-            return (lines, None);
+    /// Whether the settings file an earlier install wrote runs the server on a database of its own.
+    fn had_own_database(earlier: &EarlierInstall, method: InstallMethod) -> bool {
+        match method {
+            InstallMethod::Compose => earlier
+                .settings
+                .get(&crate::server::config::env_var("database_url"))
+                .is_none(),
+            InstallMethod::Binary => earlier.settings.note(CREATED_DATABASE).is_some(),
         }
-        let password = old_password.unwrap_or_else(|| self.local_database_password.clone());
-        (vec![pair(&url_key, &local_url(&password))], Some(password))
     }
 
-    /// Whether the settings file an earlier install left names an external database.
-    fn had_external_database(earlier: &EarlierInstall, method: InstallMethod) -> bool {
-        let url = earlier
-            .settings
-            .get(&crate::server::config::env_var("database_url"));
-        url.is_some_and(|url| {
-            method == InstallMethod::Compose || local_database_password(url).is_none()
-        })
-    }
-
-    /// Whether a repeat install would move a server from its local database to an external one, or
-    /// back, which leaves its data behind. An edited file keeps its own database.
+    /// Whether the install would move a server from its own database to an existing one, or back,
+    /// which leaves its data behind. An edited file keeps its own database, and so does a compose
+    /// file that reads the database's URL from a secret.
     pub fn moves_database(&self, settings: &ServerInstallSettings, method: InstallMethod) -> bool {
+        let url = crate::server::config::env_var("database_url");
         self.earlier.as_ref().is_some_and(|earlier| {
-            earlier.installed
-                && earlier.settings.unedited()
-                && Self::had_external_database(earlier, method)
-                    != settings.external_database.is_some()
+            earlier.settings.unedited()
+                && !earlier.read_from_files.contains(&url)
+                && Self::had_own_database(earlier, method) == settings.external_database.is_some()
         })
     }
 
-    /// The settings file for `cli`. An installed server's file is written again only when nobody has
-    /// edited it. `local_url` is the database URL a binary install writes.
+    /// What the install does with the settings file: it writes one for `cli`, unless the host has one
+    /// the user edited. `local_url` is the database URL a binary install writes. A Compose install
+    /// writes the password alone, which the compose file puts in the URL.
     fn settings_file(
         &self,
         settings: &ServerInstallSettings,
@@ -496,88 +462,107 @@ impl ServerInstallValues {
         local_url: Option<fn(&str) -> String>,
     ) -> NewSettings {
         let cli = self.apply(cli);
-        let (mut lines, local_password) =
-            self.database_settings(cli.database_url.as_deref(), local_url);
-        let from_file = |key: &String| {
-            let earlier = self.earlier.as_ref();
-            earlier.is_some_and(|e| e.read_from_files.contains(key))
-        };
+        let earlier = self.earlier.as_ref();
         let url_key = crate::server::config::env_var("database_url");
-        lines.extend(
-            cli.install_env_pairs()
-                .into_iter()
-                .filter(|(key, _)| *key != url_key && !from_file(key)),
-        );
+        let from_file = |key: &String| {
+            earlier.is_some_and(|e| {
+                e.read_from_files.contains(key) || e.settings.get(&format!("{key}_FILE")).is_some()
+            })
+        };
+        let mut lines = cli.install_env_pairs();
         if local_url.is_none() && settings.integrated_daemon {
             lines.push((COMPOSE_PROFILES_VAR.to_string(), DAEMON_PROFILE.to_string()));
         }
-        let Some(earlier) = &self.earlier else {
-            return NewSettings {
-                file: Some(SettingsFile::write(&lines, &[])),
-                local_password,
-                kept_password: false,
-                backup_suffix: None,
-                differs: Vec::new(),
-            };
-        };
-        let old = &earlier.settings;
-        let kept_password = local_password
-            .as_ref()
-            .is_some_and(|password| *password != self.local_database_password);
-        if earlier.installed && !old.unedited() {
-            let generated = [POSTGRES_PASSWORD_VAR, POSTGRES_REPLICAS_VAR];
-            let method = match local_url {
-                Some(_) => InstallMethod::Binary,
-                None => InstallMethod::Compose,
-            };
-            // `lines` keeps the file's external database, so the comparison below can't see this.
-            let own_database = settings.external_database.is_none()
-                && Self::had_external_database(earlier, method);
-            let differs = lines
-                .iter()
-                .filter(|(key, value)| {
-                    !generated.contains(&key.as_str())
-                        && old.get(key) != Some(value)
-                        && old.get(&format!("{key}_FILE")).is_none()
-                })
-                .map(|(key, _)| key.clone())
-                .chain(own_database.then_some(url_key))
-                .collect();
-            return NewSettings {
-                file: None,
-                local_password: local_password.filter(|_| kept_password),
-                kept_password,
-                backup_suffix: None,
-                differs,
-            };
-        }
-        if let Some(stack) = &earlier.stack {
-            lines.extend(stack.to_settings(&SettingsFile::default()));
-        }
-        let ids: Vec<_> = earlier
-            .instance_ids
+        let from_files: Vec<_> = lines
             .iter()
-            .filter(|id| Some(**id) != self.instance_id)
-            .map(|id| id.to_string())
+            .map(|(key, _)| key.clone())
+            .filter(from_file)
             .collect();
-        let notes: Vec<_> = (!ids.is_empty())
-            .then(|| format!("{PREVIOUS_INSTANCE_IDS}{}", ids.join(" ")))
-            .into_iter()
-            .collect();
-        let file = SettingsFile::write(&lines, &notes);
-        // A file as an install wrote it holds nothing of the user's.
-        let replaces_edits = !old.text().is_empty() && !old.unedited();
+        lines.retain(|(key, _)| !from_files.contains(key));
+
+        if let Some(earlier) = earlier
+            && !earlier.settings.unedited()
+            && !earlier.settings.text().trim().is_empty()
+        {
+            let old = &earlier.settings;
+            let instance_id = crate::server::config::env_var("instance_id");
+            let changed = lines
+                .iter()
+                .filter(|(key, value)| *key != instance_id && old.get(key) != Some(value))
+                .map(|(key, _)| key.clone());
+            let turned_off = setup_keys().into_iter().filter(|key| {
+                old.get(key).is_some_and(|value| !value.is_empty())
+                    && !lines.iter().any(|(k, _)| k == key)
+            });
+            // The setup wants the server's own database, and the file names another.
+            let own_database = settings.external_database.is_none()
+                && old.note(CREATED_DATABASE).is_none()
+                && old
+                    .get(&url_key)
+                    .is_some_and(|url| local_database_password(url).is_none());
+            return NewSettings {
+                differs: changed
+                    .chain(turned_off)
+                    .chain(own_database.then_some(url_key))
+                    .collect(),
+                from_files,
+                ..Default::default()
+            };
+        }
+
+        // Lines that go in as they are: the database's, which are never read and rebuilt.
+        let mut raw = Vec::new();
+        let kept = |key: &str| earlier.and_then(|e| e.settings.line(key)).map(String::from);
+        let mut local_password = None;
+        let mut kept_password = false;
+        if settings.external_database.is_some() {
+            if local_url.is_none() {
+                lines.push((POSTGRES_REPLICAS_VAR.to_string(), "0".to_string()));
+            }
+        } else if let Some(local_url) = local_url {
+            let old = earlier
+                .filter(|e| Self::had_own_database(e, InstallMethod::Binary))
+                .and_then(|e| local_database_password(e.settings.get(&url_key)?));
+            kept_password = old.is_some();
+            match (&old, kept(&url_key)) {
+                (Some(_), Some(line)) => raw.push(line),
+                _ => lines.push((url_key, local_url(&self.local_database_password))),
+            }
+            raw.push(CREATED_DATABASE.to_string());
+            local_password = Some(old.unwrap_or_else(|| self.local_database_password.clone()));
+        } else if !from_file(&url_key) {
+            match kept(POSTGRES_PASSWORD_VAR) {
+                Some(line) => raw.push(line),
+                None => lines.push((
+                    POSTGRES_PASSWORD_VAR.to_string(),
+                    self.local_database_password.clone(),
+                )),
+            }
+        }
+        if let Some(earlier) = earlier {
+            if let Some(stack) = &earlier.stack {
+                lines.extend(stack.to_settings(&SettingsFile::default()));
+            }
+            let ids: Vec<_> = earlier
+                .instance_ids
+                .iter()
+                .filter(|id| Some(**id) != self.instance_id)
+                .map(|id| id.to_string())
+                .collect();
+            if !ids.is_empty() {
+                raw.push(format!("{PREVIOUS_INSTANCE_IDS}{}", ids.join(" ")));
+            }
+        }
+        let file = SettingsFile::write(&lines, &raw);
         NewSettings {
+            backup_suffix: earlier
+                .filter(|e| !e.settings.text().is_empty() && e.settings.text() != file.text())
+                .map(|e| e.backup_suffix.clone()),
+            file: Some(file),
             local_password,
             kept_password,
-            backup_suffix: replaces_edits.then(|| earlier.backup_suffix.clone()),
-            differs: old
-                .keys()
-                .into_iter()
-                .filter(|key| replaces_edits && file.get(key).is_none())
-                .map(str::to_string)
-                .collect(),
-            file: Some(file),
+            differs: Vec::new(),
+            from_files,
         }
     }
 
@@ -683,14 +668,9 @@ pub fn render_server_install(
 pub(super) const SCRIPT_END: &str = "SCANOPY_SCRIPT";
 
 impl ServerInstallCommand {
-    /// Each step, run by bash whatever shell it is pasted into. zsh, the macOS default and some
-    /// admins' login shell, runs a pasted `#` comment line as a command named `#`. The script is
-    /// written to a temporary file with a plain heredoc and bash runs the file, so a step that
-    /// prompts (sudo, apt, the daemon installer) reads the terminal. A heredoc inside `$(...)`
-    /// would do the same in one line, but bash 3.2, the one macOS ships, misparses an apostrophe
-    /// or parenthesis inside it.
+    /// Each step as a bash script that stops at the first command that fails.
     fn in_bash(self) -> Self {
-        let run = |script: &str| in_bash(&announce_steps_bash(script));
+        let run = |script: &str| format!("set -e\n{}", announce_steps_bash(script));
         Self {
             prepare: self.prepare.as_deref().map(run),
             install: run(&self.install),
@@ -750,10 +730,14 @@ fn announce_steps(script: &str, print: impl Fn(&str) -> String) -> String {
     lines.join("\n")
 }
 
-/// Ends with the script's own exit status, so whatever runs it sees a step that failed. `(exit N)` sets
-/// the status in a subshell, so a terminal the command is pasted into stays open.
+/// `script`, run by bash whatever shell it is pasted into. zsh, the macOS default and some admins'
+/// login shell, runs a pasted `#` comment line as a command named `#`. The script is written to a
+/// temporary file with a plain heredoc and bash runs the file, so a step that prompts (sudo, apt, the
+/// daemon installer) reads the terminal. A heredoc inside `$(...)` would do the same in one line, but
+/// bash 3.2, the one macOS ships, misparses an apostrophe in it. The subshell deletes the file however
+/// it ends, Ctrl-C included, and its exit status is the script's.
 pub(crate) fn in_bash(script: &str) -> String {
     format!(
-        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; SCANOPY_STATUS=$?; rm -f \"$SCANOPY_SCRIPT_FILE\"; (exit $SCANOPY_STATUS)"
+        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\n(trap 'rm -f \"$SCANOPY_SCRIPT_FILE\"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP; bash \"$SCANOPY_SCRIPT_FILE\")"
     )
 }

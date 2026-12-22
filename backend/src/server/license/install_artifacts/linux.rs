@@ -2,11 +2,12 @@
 
 use super::*;
 
-/// Writes `settings` to `file`, saving a copy of an edited file it replaces, or nothing when the
-/// host's file stays. The text travels as base64, since a value can hold anything a shell would
-/// expand. It goes to a private file that then takes `file`'s place, so an interrupted write
-/// leaves the old one whole. Every file here holds the license key and passwords, so only its owner
-/// can read it. `sudo` runs each command that touches them, or is empty.
+/// Writes `settings` to `file`, saving a copy of the file it replaces, or nothing when the host's file
+/// stays. The text travels as base64, since a value can hold anything a shell would expand. It goes
+/// to a private file that then takes `file`'s place, so an interrupted write leaves the old one
+/// whole. Every file here holds the license key and passwords, so only its owner can read it, unless
+/// the user gave the old one other permissions. `sudo` runs each command that touches them, or is
+/// empty.
 fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -> String {
     use base64ct::Encoding;
     let Some(new) = &settings.file else {
@@ -16,17 +17,24 @@ fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -
         format!("# Save a copy of the earlier settings as {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n")
     });
     format!(
-        "{backup}# Write your settings and license key to {file}\nNEW_SETTINGS=\"$({sudo}mktemp {file}.XXXXXX)\"\necho '{}' | base64 -d | {sudo}tee \"$NEW_SETTINGS\" >/dev/null\n{owner}{sudo}mv -f \"$NEW_SETTINGS\" {file}\n",
+        r#"{backup}# Write your settings and license key to {file}
+## Where a link points, so the link stays
+SETTINGS="$({sudo}readlink -f {file})"
+NEW_SETTINGS="$({sudo}mktemp "$SETTINGS.XXXXXX")"
+echo '{}' | base64 -d | {sudo}tee "$NEW_SETTINGS" >/dev/null
+{owner}if {sudo}test -f "$SETTINGS"; then {sudo}chmod --reference="$SETTINGS" "$NEW_SETTINGS"; fi
+{sudo}mv -f "$NEW_SETTINGS" "$SETTINGS"
+"#,
         base64ct::Base64::encode_string(new.text().as_bytes())
     )
 }
 
-/// Writes `.env` and starts the stack.
-fn compose_start(settings: &NewSettings, compose: &str, up_flags: &str) -> String {
+/// Writes `.env`, runs `place`, and starts the stack.
+fn compose_start(settings: &NewSettings, place: &str, compose: &str, up_flags: &str) -> String {
     // The CLI runs as root, and the folder can belong to the user who runs Compose in it.
-    let owner = "[ ! -f .env ] || chown --reference=.env \"$NEW_SETTINGS\"\n";
+    let owner = "[ ! -f \"$SETTINGS\" ] || chown --reference=\"$SETTINGS\" \"$NEW_SETTINGS\"\n";
     format!(
-        r#"{}# Start Scanopy
+        r#"{}{place}# Start Scanopy
 {compose} up -d{up_flags}
 # Wait up to 3 minutes for the server to start, then check it runs as "commercial"
 {WAIT_FOR_SERVER}
@@ -47,21 +55,27 @@ pub(super) fn compose_install(
     source: DownloadSource,
     stack: Option<&ComposeStack>,
 ) -> String {
+    let url = source.server_compose_url();
     let Some(stack) = stack else {
+        // The compose file takes its name once `.env` is there. One without the other then means a
+        // server someone else set up, which the install stops for.
         return format!(
-            "{}\n{}",
-            compose_prepare(source),
-            compose_start(settings, &new_compose(), "")
+            "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSL -o {COMPOSE_FILE}.new {url}\n{}",
+            compose_start(
+                settings,
+                &format!("mv {COMPOSE_FILE}.new {COMPOSE_FILE}\n"),
+                &new_compose(),
+                ""
+            )
         );
     };
-    let url = source.server_compose_url();
     let restore = stack.server_file().map_or_else(String::new, |file| {
         format!("[ -f {file} ] || curl -fsSL -o {file} {url}\n")
     });
     format!(
         "# Use the compose files in the installed server's folder\ncd {}\n{restore}{}",
         quote_bash(&stack.folder),
-        compose_start(settings, &stack.command(), "")
+        compose_start(settings, "", &stack.command(), "")
     )
 }
 
@@ -104,7 +118,7 @@ pub(super) fn compose_offline_install(
 {HOST_ARCH}
 docker load -i "scanopy-compose-images-$ARCH.tar"
 {to_folder}{}"#,
-        compose_start(settings, &compose, " --pull never")
+        compose_start(settings, "", &compose, " --pull never")
     )
 }
 
@@ -120,10 +134,12 @@ fn binary_configure(settings: &NewSettings) -> String {
     let write = write_settings(settings, NATIVE_ENV_FILE, owner, "sudo ");
     format!(
         r#"{database}{write}# Run the server as a systemd service
-sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<'EOF'
+## PostgreSQL from postgresql.org names its service after the version
+UNITS="$({POSTGRESQL_UNITS})"
+sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<EOF
 [Unit]
 Description=Scanopy Server
-After=network.target postgresql.service
+After=network.target $UNITS
 
 [Service]
 Type=simple
@@ -146,8 +162,12 @@ sudo systemctl restart scanopy-server
     )
 }
 
-/// Starts each line the install adds to PostgreSQL's `pg_hba.conf`, which a purge removes.
-pub(crate) const PG_HBA_RULE: &str = "host scanopy scanopy ";
+/// Prints the names of this host's PostgreSQL services. postgresql.org's packages put the version in
+/// the name.
+const POSTGRESQL_UNITS: &str = r#"systemctl list-unit-files --no-legend 'postgresql*.service' | awk '$1 !~ /@/ {print $1}' | xargs"#;
+
+/// Ends each line the install adds to PostgreSQL's `pg_hba.conf`, which a purge removes.
+pub(crate) const PG_HBA_MARK: &str = "# Added by scanopy server install";
 
 /// Starts PostgreSQL and creates the scanopy database and its user, with `password`. The password
 /// goes to psql on its input, since other users can read a running command's arguments.
@@ -156,7 +176,8 @@ fn local_database(password: &str) -> String {
     let password = quote_bash(password);
     format!(
         r#"# Start PostgreSQL, then create the scanopy database and its user
-sudo systemctl enable --now postgresql
+## The user started one with another service name, such as postgresql.org's postgresql-17
+if systemctl cat postgresql >/dev/null 2>&1; then sudo systemctl enable --now postgresql; fi
 SQL_PASSWORD={sql_password}
 ## From /, since the postgres user can't open a folder in /root
 (cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
@@ -166,13 +187,16 @@ EOF
 )
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
 HBA="$(cd / && sudo -u postgres psql -Atc 'SHOW hba_file')"
-if ! PGPASSWORD={password} psql -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1 && ! sudo grep -q '^{PG_HBA_RULE}' "$HBA"; then
+if ! PGPASSWORD={password} psql -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1; then
 # Let the scanopy user log in to PostgreSQL with its password, from this server only
 ## Rocky, RHEL and Fedora set PostgreSQL up to refuse every password. PostgreSQL uses the first line that matches
+if ! sudo grep -qF '{PG_HBA_MARK}' "$HBA"; then
 sudo cp -p "$HBA" "$HBA.before-scanopy"
-sudo sed -i '1i {PG_HBA_RULE}127.0.0.1/32 md5\n{PG_HBA_RULE}::1/128 md5' "$HBA"
-(cd / && sudo -u postgres psql -Atc 'SELECT pg_reload_conf()' >/dev/null)
+sudo sed -i --follow-symlinks '1i host scanopy scanopy 127.0.0.1/32 md5 {PG_HBA_MARK}\nhost scanopy scanopy ::1/128 md5 {PG_HBA_MARK}' "$HBA"
 echo "    Changed $HBA. The file as it was is $HBA.before-scanopy"
+fi
+## Also when an earlier run stopped before it
+(cd / && sudo -u postgres psql -Atc 'SELECT pg_reload_conf()' >/dev/null)
 fi
 "#
     )
@@ -301,6 +325,6 @@ KEEP=(-o Dir::Etc::Preferences="$PACKAGES/keep-installed")
 sudo apt-get "${{APT[@]}}" "${{KEEP[@]}}" --simulate install postgresql >/dev/null 2>&1 || KEEP=()
 sudo DEBIAN_FRONTEND=noninteractive apt-get "${{APT[@]}}" ${{KEEP[@]+"${{KEEP[@]}}"}} install postgresql
 rm -rf "$PACKAGES"
-elif ! systemctl cat postgresql >/dev/null 2>&1; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#
+elif [ -z "$({POSTGRESQL_UNITS})" ]; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#
     )
 }

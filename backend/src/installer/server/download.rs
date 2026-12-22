@@ -4,7 +4,6 @@
 //! folder with `scanopy server install --release-dir .`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -412,25 +411,12 @@ fn run_script(script: &str, dir: &Path) -> Result<(), StepError> {
             detail,
         )
     };
-    let mut command = if cfg!(windows) {
-        let mut command = Command::new("powershell");
-        command.args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ]);
-        command
-    } else {
-        let mut command = Command::new("bash");
-        command.args(["-c", script]);
-        command
+    let run = || {
+        let mut child = super::script_command().current_dir(dir).spawn()?;
+        super::send_script(&mut child, script)?;
+        child.wait()
     };
-    let status = command
-        .current_dir(dir)
-        .status()
-        .map_err(|e| failed(format!("couldn't run the download script: {e}")))?;
+    let status = run().map_err(|e| failed(format!("couldn't run the download script: {e}")))?;
     if !status.success() {
         return Err(failed(format!(
             "the download stopped ({status}); its output is above"

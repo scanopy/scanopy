@@ -18,8 +18,8 @@ use crate::installer::daemon::uninstall::{
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, PG_HBA_RULE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password,
-    quote_bash, setting_lines,
+    COMPOSE_FILE, CREATED_DATABASE, PG_HBA_MARK, SettingsFile, WINDOWS_POSTGRES_SERVICE,
+    local_database_password, quote_bash,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -182,15 +182,18 @@ fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Resul
     let Ok(text) = std::fs::read_to_string(env_file) else {
         return Ok(());
     };
-    let own = super::compose_stack(project, config_files).to_settings(&SettingsFile::parse(&text));
+    let file = SettingsFile::parse(&text);
+    let own = super::compose_stack(project, config_files).to_settings(&file);
     if own.is_empty() {
         return Ok(());
     }
-    // The file's last line can lack its line break.
-    let text = format!("{}\n{}", text.trim_end(), setting_lines(&own));
     let permissions = std::fs::metadata(env_file)?.permissions();
-    super::download::replace_private(env_file, text.as_bytes(), Some(permissions))
-        .with_context(|| format!("Failed to write {}", env_file.display()))
+    super::download::replace_private(
+        env_file,
+        file.with(&own).text().as_bytes(),
+        Some(permissions),
+    )
+    .with_context(|| format!("Failed to write {}", env_file.display()))
 }
 
 /// The command that deletes what a plain uninstall kept of a Compose install: its volumes, then the
@@ -262,8 +265,25 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
     let settings = Path::new(LINUX_SETTINGS_DIR);
     let env_file = settings.join("server.env");
     if env_file.exists() {
-        // Read before the file goes: it says which database the server used.
-        let created = std::fs::read_to_string(&env_file).is_ok_and(|env| created_by_install(&env));
+        // Before the settings: a database that stays, because PostgreSQL is stopped, still needs them.
+        let env = std::fs::read_to_string(&env_file)
+            .with_context(|| format!("Failed to read {}", env_file.display()))?;
+        if created_by_install(&env) {
+            if purge {
+                drop_linux_database().context(
+                    "The settings were kept. Check that PostgreSQL runs, then run this again",
+                )?;
+            }
+            tally.item(
+                &format!("Database '{DATABASE}' in the local PostgreSQL"),
+                purge,
+            );
+        } else {
+            print_kept_database(
+                &env,
+                "cd / && sudo -u postgres dropdb scanopy && sudo -u postgres dropuser scanopy",
+            );
+        }
         if purge {
             std::fs::remove_dir_all(settings)
                 .with_context(|| format!("Failed to delete {}", settings.display()))?;
@@ -275,19 +295,6 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
             ),
             purge,
         );
-        if created {
-            if purge {
-                drop_linux_database()?;
-            }
-            tally.item(
-                &format!("Database '{DATABASE}' in the local PostgreSQL"),
-                purge,
-            );
-        } else {
-            println!(
-                "Database: Kept (the server used a database this install didn't create; remove it there)"
-            );
-        }
     }
     if purge
         && Command::new("id")
@@ -306,16 +313,33 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
     Ok(())
 }
 
-/// Whether the env file's database is the local `scanopy` database a local install creates,
-/// which `--purge` may drop. A database the user named stays theirs.
+/// Whether the install created the env file's database, which `--purge` may drop. The file says so. A
+/// database the user named stays theirs, even one called scanopy on this host.
 fn created_by_install(env: &str) -> bool {
-    SettingsFile::parse(env)
-        .get(&crate::server::config::env_var("database_url"))
-        .is_some_and(|url| local_database_password(url).is_some())
+    let file = SettingsFile::parse(env);
+    file.note(CREATED_DATABASE).is_some()
+        && file
+            .get(&crate::server::config::env_var("database_url"))
+            .is_some_and(|url| local_database_password(url).is_some())
 }
 
-/// Drop the database and its role as the postgres superuser, from `/` since postgres can't open
-/// root's home, with the lines the install added to `pg_hba.conf` for them.
+/// Says the database stays, and how to delete one that looks like an earlier release's install made
+/// it.
+fn print_kept_database(env: &str, delete: &str) {
+    let local = SettingsFile::parse(env)
+        .get(&crate::server::config::env_var("database_url"))
+        .is_some_and(|url| local_database_password(url).is_some());
+    if local {
+        println!(
+            "Database '{DATABASE}' in the local PostgreSQL: Kept. The settings don't say that the install created it. If nothing else uses it, delete it with:\n  {delete}"
+        );
+    } else {
+        println!(
+            "Database: Kept (the server used a database this install didn't create; remove it there)"
+        );
+    }
+}
+
 fn drop_linux_database() -> Result<()> {
     let hba = Command::new("sudo")
         .args(["-u", "postgres", "psql", "-Atc", "SHOW hba_file"])
@@ -324,11 +348,11 @@ fn drop_linux_database() -> Result<()> {
         .context("Failed to run psql")?;
     let hba = PathBuf::from(String::from_utf8_lossy(&hba.stdout).trim());
     if let Ok(text) = std::fs::read_to_string(&hba)
-        && text.lines().any(|line| line.starts_with(PG_HBA_RULE))
+        && text.lines().any(|line| line.ends_with(PG_HBA_MARK))
     {
         let kept: String = text
             .split_inclusive('\n')
-            .filter(|line| !line.starts_with(PG_HBA_RULE))
+            .filter(|line| !line.trim_end().ends_with(PG_HBA_MARK))
             .collect();
         std::fs::write(&hba, kept).with_context(|| format!("Failed to write {}", hba.display()))?;
         println!("Login lines for 'scanopy' in {}: Removed", hba.display());
@@ -389,9 +413,8 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
     }
     let env = std::fs::read_to_string(&env_file).unwrap_or_default();
     if created_by_install(&env) {
-        // The install adds PostgreSQL only where none is installed, and otherwise stops unless
-        // an earlier run's password is in the env file, so a local scanopy database means the
-        // install put PostgreSQL here. Purge removes it unless it has gained other databases.
+        // The install adds PostgreSQL only where none is installed, so a database it created means it
+        // put PostgreSQL here. Purge removes it unless it has gained other databases.
         let others = if purge {
             other_windows_databases(&env)?
         } else {
@@ -420,6 +443,11 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
                 );
             }
         }
+    } else {
+        print_kept_database(
+            &env,
+            "Windows Settings > Apps, by uninstalling PostgreSQL 17",
+        );
     }
     if purge {
         std::fs::remove_dir_all(&data)
@@ -499,6 +527,16 @@ fn windows_postgres_dir() -> PathBuf {
     Path::new(&std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"PostgreSQL\17")
 }
 
+/// Whether Windows has a service called `name`.
+pub(super) fn windows_service_exists(name: &str) -> bool {
+    Command::new("sc")
+        .args(["query", name])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// Run PostgreSQL's own uninstaller, then delete the folder it keeps. The uninstaller leaves the
 /// data folder, whose superuser password the install never kept, and a later install would find
 /// that cluster and fail to create its role in it.
@@ -517,16 +555,8 @@ fn remove_windows_postgres(dir: &Path) -> Result<()> {
         );
     }
     // It can return before its service is gone, and the folder stays locked until then.
-    let service_registered = || {
-        Command::new("sc")
-            .args(["query", WINDOWS_POSTGRES_SERVICE])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    };
     for _ in 0..60 {
-        if !service_registered() {
+        if !windows_service_exists(WINDOWS_POSTGRES_SERVICE) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -562,15 +592,15 @@ mod tests {
         assert_eq!(found[0].0, "scanopy");
     }
 
-    /// `--purge` drops only the database a local install created. A database the setup named on
-    /// another host, or under another name, belongs to the user.
+    /// `--purge` drops only the database the install says it created. A database the user named is
+    /// theirs, even one that looks the same.
     #[test]
     fn purge_drops_only_the_database_the_install_created() {
-        let created = "SCANOPY_DATABASE_URL=postgresql://scanopy:abc123@localhost:5432/scanopy\n";
-        let named = "SCANOPY_DATABASE_URL=postgresql://scanopy:abc123@db.internal:5432/scanopy\n";
-        let other_name = "SCANOPY_DATABASE_URL=postgresql://app:abc123@localhost:5432/inventory\n";
-        assert!(created_by_install(created));
-        assert!(!created_by_install(named));
-        assert!(!created_by_install(other_name));
+        let own = "SCANOPY_DATABASE_URL=postgresql://scanopy:abc123@localhost:5432/scanopy\n";
+        let moved = "SCANOPY_DATABASE_URL=postgresql://scanopy:abc123@db.internal:5432/scanopy\n";
+        assert!(created_by_install(&format!("{own}{CREATED_DATABASE}\n")));
+        assert!(!created_by_install(own));
+        // Edited to another database since.
+        assert!(!created_by_install(&format!("{moved}{CREATED_DATABASE}\n")));
     }
 }

@@ -156,7 +156,7 @@ impl Email for InstallCommand<'_> {
                     "Here are the daemon install steps you requested."
                 }
                 InstallTarget::Server { .. } => {
-                    "Here are the Scanopy server install steps you requested, with your license key in them. The install generates the database password on the host, so no password is in this email."
+                    "Here are the Scanopy server install steps you requested, with your license key in them. No password is in this email."
                 }
             });
 

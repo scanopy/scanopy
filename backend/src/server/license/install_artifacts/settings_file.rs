@@ -107,15 +107,38 @@ impl SettingsFile {
         }
     }
 
-    /// The file an install writes: `settings`, the comment lines `notes`, and the hash that tells a
-    /// later install nobody edited it.
-    pub fn write(settings: &[(String, String)], notes: &[String]) -> Self {
-        let lines: String = settings
+    /// The file an install writes: `settings`, `lines` as they are, and the hash that tells a later
+    /// install nobody edited it.
+    pub fn write(settings: &[(String, String)], lines: &[String]) -> Self {
+        let text: String = settings
             .iter()
             .map(|(key, value)| format!("{key}={}\n", quote(value)))
-            .chain(notes.iter().map(|note| format!("{note}\n")))
+            .chain(lines.iter().map(|line| format!("{line}\n")))
             .collect();
-        Self::parse(&format!("{HASH_NOTE}{}\n{lines}", hash(&lines)))
+        Self::hashed(&text)
+    }
+
+    fn hashed(text: &str) -> Self {
+        Self::parse(&format!("{HASH_NOTE}{}\n{text}", hash(text)))
+    }
+
+    /// The file with `settings` added at its end. A file nobody edited still counts as that.
+    pub fn with(&self, settings: &[(String, String)]) -> Self {
+        let added: String = settings
+            .iter()
+            .map(|(key, value)| format!("{key}={}\n", quote(value)))
+            .collect();
+        // The file's last line can lack its line break.
+        let text = format!("{}\n{added}", self.text.trim_end());
+        if !self.unedited() {
+            return Self::parse(&text);
+        }
+        let own: String = text
+            .lines()
+            .filter(|line| !line.starts_with(HASH_NOTE))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        Self::hashed(&own)
     }
 
     pub fn text(&self) -> &str {
@@ -140,6 +163,33 @@ impl SettingsFile {
         found.map(|(_, value)| value.as_str())
     }
 
+    /// The line that gives the server its value for `key`, as it is in the file.
+    pub fn line(&self, key: &str) -> Option<&str> {
+        let mut lines = self
+            .text
+            .lines()
+            .filter(|line| setting(line).is_some_and(|(k, _)| k == key));
+        if cfg!(windows) {
+            lines.next()
+        } else {
+            lines.next_back()
+        }
+    }
+
+    /// Every value the file has for `key`, the one the server gets first.
+    pub fn all(&self, key: &str) -> Vec<&str> {
+        let mut values: Vec<_> = self
+            .settings
+            .iter()
+            .filter(|(k, _)| k == key)
+            .map(|(_, value)| value.as_str())
+            .collect();
+        if !cfg!(windows) {
+            values.reverse();
+        }
+        values
+    }
+
     /// The settings the file holds, each key once.
     pub fn keys(&self) -> Vec<&str> {
         let mut keys: Vec<&str> = Vec::new();
@@ -155,12 +205,4 @@ impl SettingsFile {
     pub fn note(&self, prefix: &str) -> Option<&str> {
         self.text.lines().find_map(|line| line.strip_prefix(prefix))
     }
-}
-
-/// `KEY=value` lines for `settings`, to add to a file someone else wrote.
-pub fn setting_lines(settings: &[(String, String)]) -> String {
-    settings
-        .iter()
-        .map(|(key, value)| format!("{key}={}\n", quote(value)))
-        .collect()
 }
