@@ -30,10 +30,10 @@ function addToast(toast: Omit<Toast, 'id'>): string {
 	let existingId: string | undefined;
 	toastStore.update((toasts) => {
 		const duplicate = toasts.find((t) => t.type === toast.type && t.message === toast.message);
-		if (duplicate) {
-			existingId = duplicate.id;
-		}
-		return toasts;
+		if (!duplicate) return toasts;
+		existingId = duplicate.id;
+		// The same message can lead somewhere new, such as the payment page of a second attempt.
+		return toasts.map((t) => (t === duplicate ? { ...t, actions: toast.actions } : t));
 	});
 	if (existingId) {
 		return existingId;

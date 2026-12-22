@@ -99,21 +99,27 @@ impl BillingService {
                         update.send(&self.stripe).await?
                     }
                     None => {
-                        CreateSubscription::new()
-                            .customer(customer_id.clone())
-                            .items(vec![CreateSubscriptionItems {
-                                price: Some(base_price.id.to_string()),
-                                quantity: Some(1),
-                                ..Default::default()
-                            }])
-                            .collection_method(SubscriptionCollectionMethod::SendInvoice)
-                            .days_until_due(INVOICE_DAYS_UNTIL_DUE)
-                            .metadata(
-                                StripeSubscriptionMetadata::identity(organization_id, plan)
-                                    .to_stripe(),
-                            )
-                            .send(&self.stripe)
-                            .await?
+                        // Not beside a card purchase of the same plan.
+                        self.one_purchase_at_a_time(organization_id, async {
+                            self.drop_unpaid_purchases(organization_id, &customer_id)
+                                .await?;
+                            Ok(CreateSubscription::new()
+                                .customer(customer_id.clone())
+                                .items(vec![CreateSubscriptionItems {
+                                    price: Some(base_price.id.to_string()),
+                                    quantity: Some(1),
+                                    ..Default::default()
+                                }])
+                                .collection_method(SubscriptionCollectionMethod::SendInvoice)
+                                .days_until_due(INVOICE_DAYS_UNTIL_DUE)
+                                .metadata(
+                                    StripeSubscriptionMetadata::identity(organization_id, plan)
+                                        .to_stripe(),
+                                )
+                                .send(&self.stripe)
+                                .await?)
+                        })
+                        .await?
                     }
                 };
 

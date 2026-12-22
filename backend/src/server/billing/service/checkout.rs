@@ -1,10 +1,9 @@
 //! Plan choice, trial creation, paid subscriptions, addon pricing, and customer teardown.
 use super::*;
+use crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT;
 use crate::server::shared::types::api::ValidationError;
-use crate::server::shared::types::metadata::HasId;
 use stripe_billing::Invoice;
 use stripe_billing::invoice::{RetrieveInvoice, VoidInvoiceInvoice};
-use stripe_billing::subscription::ListSubscriptionStatus;
 use stripe_shared::PaymentIntentStatus;
 
 impl BillingService {
@@ -50,7 +49,9 @@ impl BillingService {
             return Err(ValidationError::new("Add a payment method to choose this plan.").into());
         }
 
-        if live {
+        // The org can say past due after Stripe has ended the subscription, and then there is nothing
+        // to change.
+        if live && self.current_subscription(&organization).await?.is_some() {
             self.change_plan(organization_id, plan, authentication)
                 .await
         } else {
@@ -203,9 +204,10 @@ impl BillingService {
     /// the page where they finish it. One purchase never leaves two invoices
     /// to pay.
     ///
-    /// A repeat is safe. One that finds the subscription in Stripe records it
-    /// instead of buying another. One that runs beside the first sends the same
-    /// idempotency key and gets the first's subscription back.
+    /// A repeat is safe. It finds the subscription in Stripe and records it
+    /// instead of buying another. Purchases for one org take turns under the
+    /// org's lock, so that holds for two that start together. They carry no
+    /// idempotency key: Stripe repeats a stored error under one for a day.
     pub async fn create_paid_subscription(
         &self,
         organization_id: Uuid,
@@ -218,62 +220,58 @@ impl BillingService {
             .get_or_create_customer(organization_id, authentication.clone())
             .await?;
 
-        // Every status, newest first, so an ended subscription counts for the key below.
-        let earlier = ListSubscription::new()
-            .customer(customer_id.clone())
-            .status(ListSubscriptionStatus::All)
-            .limit(100)
-            .send(&self.stripe)
-            .await?
-            .data;
-        if let Some(bought) = earlier.iter().find(|sub| is_running_paid_plan(sub)) {
-            let bought_plan = StripeSubscriptionMetadata::from_stripe(&bought.metadata).plan;
-            self.record_subscription(bought.clone()).await?;
-            if bought_plan.is_some_and(|bought| bought.id() != plan.id()) {
-                return self
-                    .change_plan(organization_id, plan, authentication)
-                    .await;
-            }
-            return Ok(format!("You're on the {} plan.", plan.name()));
-        }
-        for unpaid in earlier.iter().filter(|sub| {
-            sub.status == SubscriptionStatus::Incomplete
-                && StripeSubscriptionMetadata::from_stripe(&sub.metadata).organization_id
-                    == Some(organization_id)
-        }) {
-            let invoice = self.first_invoice(unpaid).await?;
-            if !was_declined(&invoice) {
-                return Err(unfinished_payment(&invoice));
-            }
-            // Stripe refuses to void a paid invoice, so a payment that went through since the read
-            // above stops this instead of being lost.
-            if let Some(id) = invoice.id {
-                VoidInvoiceInvoice::new(id).send(&self.stripe).await?;
-            }
-        }
-
         let base_price = self
             .get_price_from_lookup_key(plan.stripe_base_price_lookup_key())
             .await?
             .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
 
-        // Names the purchase by the subscription before it: requests that run together share it,
-        // and buying again after a cancellation or a failed payment doesn't.
-        let previous = earlier.first().map_or("none", |sub| sub.id.as_str());
-        let request = CreateSubscription::new()
-            .customer(customer_id)
-            .items(vec![CreateSubscriptionItems {
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }])
-            .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe());
-        let subscription = self
-            .create_subscription_once(
-                request,
-                format!("paid-subscription-{organization_id}-{previous}"),
-            )
+        let purchase = self
+            .one_purchase_at_a_time(organization_id, async {
+                let earlier = self.unended_subscriptions(&customer_id).await?;
+                if let Some(bought) = earlier
+                    .iter()
+                    .find(|sub| is_running_paid_plan(sub, organization_id))
+                {
+                    return Ok(Purchase::Found(bought.clone()));
+                }
+                for unpaid in earlier
+                    .iter()
+                    .filter(|sub| is_unpaid_purchase(sub, organization_id))
+                {
+                    let invoice = self.first_invoice(unpaid).await?;
+                    if !was_declined(&invoice) {
+                        return Err(unfinished_payment(&invoice));
+                    }
+                    self.void_first_invoice(invoice).await?;
+                }
+                let made = CreateSubscription::new()
+                    .customer(customer_id.clone())
+                    .items(vec![CreateSubscriptionItems {
+                        price: Some(base_price.id.to_string()),
+                        quantity: Some(1),
+                        ..Default::default()
+                    }])
+                    .metadata(
+                        StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe(),
+                    )
+                    .send(&self.stripe)
+                    .await?;
+                Ok(Purchase::Made(made))
+            })
             .await?;
+        let subscription = match purchase {
+            Purchase::Made(subscription) => subscription,
+            Purchase::Found(bought) => {
+                let bought_plan = StripeSubscriptionMetadata::from_stripe(&bought.metadata).plan;
+                self.record_subscription(bought).await?;
+                if bought_plan != Some(plan) {
+                    return self
+                        .change_plan(organization_id, plan, authentication)
+                        .await;
+                }
+                return Ok(format!("You're on the {} plan.", plan.name()));
+            }
+        };
 
         self.event_bus
             .publish(Event::new(
@@ -297,6 +295,68 @@ impl BillingService {
         self.record_subscription(subscription).await?;
 
         Ok(format!("You're on the {} plan.", plan.name()))
+    }
+
+    /// Runs `work`, which looks for the org's subscription in Stripe and creates one, under the
+    /// org's lock. It stops before others give up waiting for the lock. Stripe may still finish what
+    /// it was asked, and the next attempt then finds the subscription in the list. `work` must not
+    /// write the org: that takes the same lock.
+    pub(super) async fn one_purchase_at_a_time<T>(
+        &self,
+        organization_id: Uuid,
+        work: impl Future<Output = Result<T, Error>>,
+    ) -> Result<T, Error> {
+        let lock = self
+            .organization_service
+            .lock_organization(organization_id)
+            .await?;
+        let result = tokio::time::timeout(PURCHASE_TIMEOUT, work)
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("Stripe took too long to answer")));
+        lock.release().await?;
+        result
+    }
+
+    /// The customer's subscriptions that haven't ended, newest first. Stripe names its list
+    /// endpoints as the ones to read right after a write, unlike its search.
+    async fn unended_subscriptions(
+        &self,
+        customer_id: &CustomerId,
+    ) -> Result<Vec<Subscription>, Error> {
+        Ok(ListSubscription::new()
+            .customer(customer_id.clone())
+            .limit(100)
+            .send(&self.stripe)
+            .await?
+            .data)
+    }
+
+    /// Ends the purchases of an org whose first payment is still open, for a customer who now pays
+    /// another way. Approving one later would pay for the plan twice.
+    pub(super) async fn drop_unpaid_purchases(
+        &self,
+        organization_id: Uuid,
+        customer_id: &CustomerId,
+    ) -> Result<(), Error> {
+        for unpaid in self
+            .unended_subscriptions(customer_id)
+            .await?
+            .iter()
+            .filter(|sub| is_unpaid_purchase(sub, organization_id))
+        {
+            let invoice = self.first_invoice(unpaid).await?;
+            self.void_first_invoice(invoice).await?;
+        }
+        Ok(())
+    }
+
+    /// Stripe refuses to void a paid invoice, so a payment that went through since the invoice was
+    /// read stops the caller instead of being lost.
+    async fn void_first_invoice(&self, invoice: Invoice) -> Result<(), Error> {
+        if let Some(id) = invoice.id {
+            VoidInvoiceInvoice::new(id).send(&self.stripe).await?;
+        }
+        Ok(())
     }
 
     /// The invoice of a subscription that was never paid, with its payment.
@@ -628,14 +688,32 @@ impl BillingService {
     }
 }
 
+/// How long a purchase holds the org's lock. Shorter than [`DEFAULT_LOCK_TIMEOUT`], which a webhook
+/// for the same org waits.
+const PURCHASE_TIMEOUT: std::time::Duration =
+    DEFAULT_LOCK_TIMEOUT.saturating_sub(std::time::Duration::from_secs(5));
+
+enum Purchase {
+    /// The org had bought a plan already.
+    Found(Subscription),
+    Made(Subscription),
+}
+
 /// Whether Stripe is collecting on a paid plan here. A Free org can hold an old $0 subscription.
-fn is_running_paid_plan(sub: &Subscription) -> bool {
+pub(super) fn is_running_paid_plan(sub: &Subscription, organization_id: Uuid) -> bool {
+    let identity = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
     matches!(
         sub.status,
         SubscriptionStatus::Active | SubscriptionStatus::Trialing
-    ) && StripeSubscriptionMetadata::from_stripe(&sub.metadata)
-        .plan
-        .is_some_and(|plan| !plan.is_free())
+    ) && identity.organization_id == Some(organization_id)
+        && identity.plan.is_some_and(|plan| !plan.is_free())
+}
+
+/// Whether `sub` is a purchase of this org whose first payment is still open.
+fn is_unpaid_purchase(sub: &Subscription, organization_id: Uuid) -> bool {
+    sub.status == SubscriptionStatus::Incomplete
+        && StripeSubscriptionMetadata::from_stripe(&sub.metadata).organization_id
+            == Some(organization_id)
 }
 
 /// Whether the invoice's payment failed and nothing about it is left to finish. A payment that is
