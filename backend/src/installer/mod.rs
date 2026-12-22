@@ -9,6 +9,7 @@ pub mod cli;
 pub mod daemon;
 pub mod diagnostics;
 pub mod download;
+pub mod key_file;
 pub mod mcp;
 pub mod network;
 pub mod preflight;

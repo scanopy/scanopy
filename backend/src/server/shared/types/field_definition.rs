@@ -34,6 +34,22 @@ pub enum FieldType {
     ScriptSource,
 }
 
+impl FieldType {
+    /// Whether the value can be a file the daemon reads.
+    pub fn takes_file(&self) -> bool {
+        match self {
+            Self::SecretPathOrInline | Self::PathOrInline | Self::ScriptSource => true,
+            Self::String
+            | Self::Text
+            | Self::Number
+            | Self::Boolean
+            | Self::Select
+            | Self::Radio
+            | Self::Port => false,
+        }
+    }
+}
+
 /// Definition of a form field for dynamic UI rendering.
 ///
 /// One definition serves every dynamic form: credential types and discovery scan settings both

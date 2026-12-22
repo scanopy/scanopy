@@ -5,6 +5,7 @@
 mod connection;
 mod install;
 mod proxy;
+mod setup;
 
 use clap::{Args, Subcommand};
 

@@ -68,11 +68,11 @@ fn record_type_schema(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "string", "enum": names })
 }
 
-fn id_schema(_: &mut SchemaGenerator) -> Schema {
+pub(crate) fn id_schema(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "string", "format": "uuid" })
 }
 
-fn ids_schema(generator: &mut SchemaGenerator) -> Schema {
+pub(crate) fn ids_schema(generator: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "array", "items": id_schema(generator) })
 }
 
