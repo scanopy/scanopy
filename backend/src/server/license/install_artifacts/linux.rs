@@ -168,13 +168,14 @@ sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 pub(super) fn binary_install(
     env: &str,
     source: DownloadSource,
+    cli: &str,
     daemon: bool,
     local_db: bool,
 ) -> String {
     let binary_url = source.server_binary_url();
     let daemon_step = if daemon {
         format!(
-            "\n# Install the daemon that scans this host's networks, as a systemd service\nsudo scanopy daemon install {NATIVE_DAEMON_INSTALL}"
+            "\n# Install the daemon that scans this host's networks, as a systemd service\nsudo {cli} daemon install {NATIVE_DAEMON_INSTALL}"
         )
     } else {
         String::new()

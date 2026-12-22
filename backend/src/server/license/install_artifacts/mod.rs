@@ -937,7 +937,7 @@ fn install_args(
     }
 }
 
-fn quote_bash(value: &str) -> String {
+pub(crate) fn quote_bash(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
@@ -1051,6 +1051,9 @@ pub struct ServerInstallValues {
     pub smtp_password: Option<String>,
     pub database_password: Option<String>,
     pub instance_id: Option<uuid::Uuid>,
+    /// The `scanopy` CLI the script runs for the integrated daemon. sudo searches its own path, not
+    /// the user's, so an install names the running CLI by its full path.
+    pub cli: String,
 }
 
 impl ServerInstallValues {
@@ -1060,6 +1063,7 @@ impl ServerInstallValues {
             smtp_password: None,
             database_password: None,
             instance_id: None,
+            cli: "scanopy".to_string(),
         }
     }
 
@@ -1173,7 +1177,7 @@ pub fn render_server_install(
                 settings,
                 InstallMethod::Binary,
                 None,
-                binary_install(&binary_env, source, daemon, local_db),
+                binary_install(&binary_env, source, &values.cli, daemon, local_db),
             ),
         )
     };
