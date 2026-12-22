@@ -25,6 +25,8 @@ fn settings() -> ServerInstallSettings {
         external_database: None,
         os: ServerOs::Linux,
         method: None,
+        invites: Some(true),
+        daemon_poll: Some(true),
     }
 }
 
