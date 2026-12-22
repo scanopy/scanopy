@@ -18,6 +18,7 @@ use crate::server::license::service::CLOUD_BASE_URL;
 const ENTRY: &str = "scanopy";
 
 #[derive(Args)]
+#[command(group(clap::ArgGroup::new("key_source").required(true).args(["key_file", "key"])))]
 pub struct McpInstallArgs {
     /// The MCP key, created under API Keys in Scanopy. Saved in a file only you can read. Your
     /// shell's history keeps this command: --key-file avoids that.
