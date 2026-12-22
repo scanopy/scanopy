@@ -303,6 +303,23 @@ pub(crate) fn settings_route(method: &Method, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::billing::types::base::PlanConfig;
+
+    /// The tab and its routes open together, when the MCP server does.
+    #[test]
+    fn a_license_org_manages_keys_once_the_mcp_server_opens() {
+        let opens = |tabs: &[LicenseHomeTab]| {
+            license_plan_route(tabs, &Method::GET, "/api/v1/user-api-keys")
+        };
+        assert!(opens(&[LicenseHomeTab::ApiKeys]));
+        for plan in [
+            BillingPlan::SelfHostedStandard(PlanConfig::default()),
+            BillingPlan::SelfHostedPlus(PlanConfig::default()),
+        ] {
+            let tabs = plan.license_home_tabs().unwrap();
+            assert_eq!(opens(&tabs), !Feature::McpServer.is_coming_soon(), "{plan}");
+        }
+    }
 
     #[test]
     fn a_license_org_reads_the_live_update_stream_with_its_servers_tab() {

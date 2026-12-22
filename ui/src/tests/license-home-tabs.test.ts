@@ -6,6 +6,7 @@ import {
 	sidebarEntryOpens,
 	type Organization
 } from '#lib/features/organizations/types.ts';
+import { mcpShipped } from '#lib/features/user_api_keys/queries.ts';
 import { modalTabId } from '#lib/shared/entity-ui-config.ts';
 
 type Plan = NonNullable<Organization['plan']>;
@@ -63,9 +64,15 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 	};
 
 	it.each(Object.entries(lifecycle))(
-		'shows only Setup, Issues, Users, API Keys and Settings (%s)',
+		'shows only Setup, Issues, Users and Settings, and API Keys once MCP opens (%s)',
 		(_, o) => {
-			expect(visibleEntries(o, true)).toEqual(['setup', 'issues', 'users', 'api-keys', 'settings']);
+			expect(visibleEntries(o, true)).toEqual([
+				'setup',
+				'issues',
+				'users',
+				...(mcpShipped() ? ['api-keys'] : []),
+				'settings'
+			]);
 		}
 	);
 
