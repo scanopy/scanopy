@@ -305,7 +305,10 @@ impl InstallStep<ServerUpgrade> for Replace {
                 crate::installer::daemon::place_binary_from(staged, binary)
                     .or_fail(InstallFailure::WriteFailed)?;
                 service_manager::restart_service(&server_service())
-                    .or_fail(InstallFailure::ServiceRegisterFailed)
+                    .or_fail(InstallFailure::ServiceRegisterFailed)?;
+                // The program this upgrade replaced, and any an earlier one left.
+                crate::installer::daemon::remove_retired_binaries(binary);
+                Ok(())
             }
         }
     }

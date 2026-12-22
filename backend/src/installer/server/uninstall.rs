@@ -318,6 +318,13 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
                 .with_context(|| format!("Failed to delete {}", exe.display()))?;
             tally.removed(&format!("Program at {}", exe.display()));
         }
+        // Upgrades leave the program they replaced beside the new one.
+        for retired in crate::installer::daemon::remove_retired_binaries(&exe) {
+            println!(
+                "Old program at {}: still in use. Delete it once that process exits.",
+                retired.display()
+            );
+        }
     }
     let Some(program_data) = std::env::var_os("ProgramData") else {
         return Ok(());
