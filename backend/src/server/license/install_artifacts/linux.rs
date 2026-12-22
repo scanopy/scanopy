@@ -44,9 +44,9 @@ pub(super) fn compose_install(
     daemon: bool,
     local_db: bool,
 ) -> String {
-    let compose_url = source.server_compose_url();
     format!(
-        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
+        "{}\n{}",
+        compose_prepare(source),
         compose_start(env, "", daemon, local_db)
     )
 }

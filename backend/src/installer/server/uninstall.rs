@@ -17,10 +17,10 @@ use crate::installer::daemon::uninstall::{
 };
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
-use crate::server::license::install_artifacts::{WINDOWS_POSTGRES_SERVICE, quote_bash};
+use crate::server::license::install_artifacts::{
+    COMPOSE_FILE, WINDOWS_POSTGRES_SERVICE, quote_bash,
+};
 
-/// The compose file every Compose install starts the stack from.
-const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
 /// The binary install's program folder and settings folder on Linux.
 pub(super) const LINUX_PROGRAM_DIR: &str = "/opt/scanopy";
 pub(super) const LINUX_SETTINGS_DIR: &str = "/etc/scanopy";

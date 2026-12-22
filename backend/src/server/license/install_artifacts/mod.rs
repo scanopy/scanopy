@@ -200,24 +200,9 @@ impl ExternalDatabase {
 }
 
 /// A CPU architecture the server is published for.
-#[derive(
-    crate::server::shared::telemetry::TelemetrySafe,
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    ToSchema,
-    strum::VariantNames,
-    strum::EnumIter,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema, strum::EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerArch {
-    #[default]
     Amd64,
     Arm64,
 }

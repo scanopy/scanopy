@@ -662,12 +662,12 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
             return Ok(());
         };
         let method = install.method();
-        folder_file(&folder, &server_file(method)?)?;
+        require_file(&folder, &server_file(method)?)?;
         if cfg!(windows) || method == InstallMethod::Compose {
             return Ok(());
         }
         if fetched.settings.integrated_daemon {
-            folder_file(
+            require_file(
                 &folder,
                 &format!("{DAEMON_BUNDLE_FOLDER}/{}", daemon_asset()?),
             )?;
@@ -678,7 +678,7 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
         let release = std::fs::read_to_string("/etc/os-release")
             .ok()
             .and_then(|text| os_release_id(&text));
-        folder_file(&folder, &postgresql_file(release.as_deref())?).map(|_| ())
+        require_file(&folder, &postgresql_file(release.as_deref())?)
     }
 }
 
@@ -723,11 +723,10 @@ fn postgresql_installed() -> bool {
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("psql").is_file()))
 }
 
-/// `name` in the copied folder, or why the install stops without it.
-fn folder_file(folder: &std::path::Path, name: &str) -> Result<std::path::PathBuf, StepError> {
-    let path = folder.join(name);
-    if path.is_file() {
-        return Ok(path);
+/// Stops the install when the copied folder has no `name`.
+fn require_file(folder: &std::path::Path, name: &str) -> Result<(), StepError> {
+    if folder.join(name).is_file() {
+        return Ok(());
     }
     Err(StepError::new(
         InstallFailure::FolderMismatch,
