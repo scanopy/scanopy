@@ -10,20 +10,23 @@ use uuid::Uuid;
 
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org};
-use super::{access_on, host, site, subnet, user};
+use super::{access_on, daemon, host, site, subnet, user};
 use crate::server::auth::access::Assignment;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::config::AppState;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
-use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
+use crate::server::daemon_api_keys::{
+    r#impl::base::{DaemonApiKey, DaemonApiKeyBase},
+    service::ResolvedDaemonKey,
+};
 use crate::server::shared::api_key_common::{
     ApiKeyCommon, ApiKeyService, ApiKeyType, generate_api_key_for_storage, hash_api_key,
 };
-use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::handlers::factory::create_router;
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::traits::{Storable, Storage};
+use crate::server::shared::storage::traits::{Entity, Storable, Storage};
 use crate::server::site_assignments::r#impl::base::Principal;
 use crate::server::user_api_keys::r#impl::base::{UserApiKey, UserApiKeyBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -664,11 +667,13 @@ async fn lost_changes<S: ApiKeyService + Sync>(
     let read = edit(expired.clone()).await;
     set_expiry(&mut expired, Some(Utc::now() + TimeDelta::hours(1)));
     edit(expired).await;
+    let extended = stored().await;
     keys.disable_expired(&read).await.unwrap();
     let after = stored().await;
     if !after.is_valid() {
         lost.push("a later expiry, when an expired key is disabled");
     }
+    assert_eq!(after.updated_at(), extended.updated_at(), "nothing to save");
 
     let read = edit({
         let mut expired = after;
@@ -791,4 +796,133 @@ async fn a_key_write_keeps_changes_made_since_the_key_was_read() {
         .unwrap();
     let plaintext = stored.base.plaintext.as_ref().unwrap().expose_secret();
     assert_eq!(hash_api_key(plaintext), stored.base.key);
+}
+
+/// Adding a site to a key's access while a role change holds the key's row. The added row's
+/// foreign key names that row, and the role change then needs the lock the add takes.
+#[tokio::test]
+async fn a_key_gains_a_site_while_its_role_changes() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let services = &state.services;
+    let site = services
+        .site_service
+        .create(site(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let (id, _) = user_key(&state, org.id, UserOrgPermissions::Member, vec![]).await;
+    let keys = &services.user_api_key_service;
+    let key = Principal::ApiKey(id);
+    let assignment = Assignment::for_api_key(UserOrgPermissions::Member, Some(&[site.id]))[0];
+
+    let mut tx = keys
+        .storage()
+        .begin_multi_table_transaction()
+        .await
+        .unwrap();
+    keys.lock_key_in_tx(&id, &mut tx).await.unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        services
+            .site_assignment_service
+            .add(org.id, key, assignment),
+    )
+    .await
+    .expect("adding a site waits for the role change")
+    .unwrap();
+    services
+        .site_assignment_service
+        .replace_in_tx(org.id, key, &[assignment], &mut tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(keys.get_site_ids(&id).await.unwrap(), Some(vec![site.id]));
+}
+
+/// A daemon key's edit keeps the daemon it is bound to, and every change to the key but a use drops
+/// what authentication cached for it.
+#[tokio::test]
+async fn a_daemon_key_keeps_its_daemon_and_leaves_the_cache() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let services = &state.services;
+    let system = AuthenticatedEntity::System;
+    let site = services
+        .site_service
+        .create(site(&org.id), system.clone())
+        .await
+        .unwrap();
+    let host = host(&site.id);
+    services.host_service.storage().create(&host).await.unwrap();
+    let (key_id, _) = user_key(&state, org.id, UserOrgPermissions::Owner, vec![]).await;
+    let mut daemon = daemon(&site.id, &host.id);
+    let owned = services.user_api_key_service.get_by_id(&key_id).await;
+    daemon.base.user_id = owned.unwrap().unwrap().base.user_id;
+    services
+        .daemon_service
+        .storage()
+        .create(&daemon)
+        .await
+        .unwrap();
+    let keys = &services.daemon_api_key_service;
+    let (_, hashed) = generate_api_key_for_storage(ApiKeyType::Daemon);
+    let created = keys
+        .create(
+            DaemonApiKey::new(DaemonApiKeyBase {
+                key: hashed.clone(),
+                name: "daemon".to_string(),
+                last_used: None,
+                expires_at: None,
+                site_id: site.id,
+                is_enabled: true,
+                tags: Vec::new(),
+                daemon_id: None,
+                plaintext: None,
+            }),
+            system.clone(),
+        )
+        .await
+        .unwrap();
+    let id = created.id;
+    let cache = || {
+        keys.cache_resolution(
+            &hashed,
+            ResolvedDaemonKey {
+                api_key_id: id,
+                site_id: site.id,
+                daemon_id: None,
+                is_enabled: true,
+                expires_at: None,
+            },
+        )
+    };
+
+    let mut disabled = created.clone();
+    disabled.base.is_enabled = false;
+    cache().await;
+    keys.update(&mut disabled, system.clone(), UpdateReason::EntityRequested)
+        .await
+        .unwrap();
+    assert!(keys.cached_resolution(&hashed).await.is_none(), "an edit");
+
+    let bound = keys
+        .bind_to_daemon(&id, daemon.id, system.clone())
+        .await
+        .unwrap();
+    assert!(!bound.base.is_enabled, "binding keeps the disable");
+
+    let mut stale = created;
+    keys.update(&mut stale, system.clone(), UpdateReason::EntityRequested)
+        .await
+        .unwrap();
+    let stored = keys.get_by_id(&id).await.unwrap().unwrap();
+    assert_eq!(stored.base.daemon_id, Some(daemon.id));
+
+    cache().await;
+    keys.record_use(&stored).await.unwrap();
+    assert!(keys.cached_resolution(&hashed).await.is_some(), "a use");
+    keys.delete_many(&[id], system, DeletionReason::EntityRequested)
+        .await
+        .unwrap();
+    assert!(keys.cached_resolution(&hashed).await.is_none(), "a delete");
 }

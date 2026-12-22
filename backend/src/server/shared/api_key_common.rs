@@ -170,9 +170,8 @@ pub trait ApiKeyCommon {
     /// Default: no-op — user and DaemonPoll keys never store plaintext.
     fn refresh_stored_plaintext(&mut self, _plaintext: &str) {}
 
-    /// Take the key value and last use from `stored`, the row as it is now. A key type that
-    /// keeps a plaintext copy takes that too.
-    fn keep_key_value(&mut self, stored: &Self) {
+    /// Take what an edit can't change from `stored`, the row as it is now.
+    fn keep_stored_fields(&mut self, stored: &Self) {
         self.set_key(stored.key().to_string());
         self.set_last_used(stored.last_used());
     }
@@ -278,6 +277,9 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
     /// - For user keys: user must own the key
     fn validate_access(&self, key: &Self::Key, entity: &AuthenticatedEntity) -> Result<()>;
 
+    /// Drop what the service remembers about a stored key value, after its row changes.
+    async fn forget_key(&self, _hashed_key: &str) {}
+
     /// Read a key's row in `tx` and lock it, so a change made from it can't overwrite another one.
     async fn lock_key_in_tx(
         &self,
@@ -289,15 +291,15 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
             .ok_or_else(|| anyhow!("API key '{id}' not found"))
     }
 
-    /// Write `key` in `tx`, keeping the key value and last use its row has now. Only a rotation
-    /// and a use change those. Returns the row as it was.
+    /// Write `key` in `tx`, keeping what an edit can't change as its row has it now. Returns the
+    /// row as it was.
     async fn update_key_in_tx(
         &self,
         key: &mut Self::Key,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     ) -> Result<Self::Key> {
         let before = self.lock_key_in_tx(&key.id(), tx).await?;
-        key.keep_key_value(&before);
+        key.keep_stored_fields(&before);
         key.set_updated_at(crate::server::shared::clock::now());
         GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(key), tx).await?;
         Ok(before)
@@ -313,6 +315,7 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
         let mut tx = self.storage().begin_multi_table_transaction().await?;
         let mut before = self.update_key_in_tx(key, &mut tx).await?;
         tx.commit().await?;
+        self.forget_key(before.key()).await;
 
         self.hydrate_tags(&mut before).await?;
         if let Some(entity_tag_service) = self.entity_tag_service()
@@ -328,8 +331,33 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
         Ok(key.clone())
     }
 
-    /// Apply `change` to the row of `read`, the key a request authenticated with. Does nothing
-    /// when the key has been rotated since, or when another change holds the row.
+    /// Apply `change` to a key's row under its lock. Returns the key as saved.
+    async fn change_key<F>(
+        &self,
+        id: &Uuid,
+        authentication: AuthenticatedEntity,
+        reason: UpdateReason,
+        change: F,
+    ) -> Result<Self::Key>
+    where
+        F: FnOnce(&mut Self::Key) -> Result<()> + Send,
+    {
+        let mut tx = self.storage().begin_multi_table_transaction().await?;
+        let before = self.lock_key_in_tx(id, &mut tx).await?;
+        let mut after = before.clone();
+        change(&mut after)?;
+        after.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(&after), &mut tx).await?;
+        tx.commit().await?;
+        self.forget_key(before.key()).await;
+        self.publish_updated(&before, &after, authentication, reason)
+            .await;
+        Ok(after)
+    }
+
+    /// Apply `change` to the row of `read`, the key a request authenticated with. Writes nothing
+    /// when the key has been rotated since, when another change holds the row, or when `change`
+    /// returns false.
     async fn change_key_in_use<F>(
         &self,
         read: &Self::Key,
@@ -337,7 +365,7 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
         change: F,
     ) -> Result<()>
     where
-        F: FnOnce(&mut Self::Key) + Send,
+        F: FnOnce(&mut Self::Key) -> bool + Send,
     {
         let mut tx = self.storage().begin_multi_table_transaction().await?;
         let row =
@@ -347,7 +375,9 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
             return Ok(());
         };
         let mut after = before.clone();
-        change(&mut after);
+        if !change(&mut after) {
+            return Ok(());
+        }
         after.set_updated_at(crate::server::shared::clock::now());
         GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(&after), &mut tx).await?;
         tx.commit().await?;
@@ -359,7 +389,8 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
     /// Record that a request authenticated with `read`.
     async fn record_use(&self, read: &Self::Key) -> Result<()> {
         self.change_key_in_use(read, UpdateReason::EntityKeyUsed, |key| {
-            key.set_last_used(Some(crate::server::shared::clock::now()))
+            key.set_last_used(Some(crate::server::shared::clock::now()));
+            true
         })
         .await
     }
@@ -367,9 +398,11 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
     /// Disable `read` if its row is still past its expiry.
     async fn disable_expired(&self, read: &Self::Key) -> Result<()> {
         self.change_key_in_use(read, UpdateReason::EntityKeyExpired, |key| {
-            if key.is_expired() {
+            let expired = key.is_expired() && key.is_enabled();
+            if expired {
                 key.set_is_enabled(false);
             }
+            expired
         })
         .await
     }
@@ -391,32 +424,26 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
             .session_lock(LockKey::ApiKey(api_key_id), DEFAULT_LOCK_TIMEOUT)
             .await?;
 
-        let mut tx = self.storage().begin_multi_table_transaction().await?;
-        let before = self.lock_key_in_tx(&api_key_id, &mut tx).await?;
-        let mut api_key = before.clone();
-
-        // Validate access before rotating
-        self.validate_access(&api_key, &entity)?;
-
-        // The new key keeps the old one's type, and so its prefix
+        let mut plaintext = String::new();
+        let api_key = self
+            .change_key(
+                &api_key_id,
+                entity.clone(),
+                UpdateReason::EntityKeyRotated,
+                |api_key| {
+                    self.validate_access(api_key, &entity)?;
+                    // The new key keeps the old one's type, and so its prefix
+                    let (new, hashed) = generate_api_key_for_storage(api_key.key_type());
+                    api_key.set_key(hashed);
+                    // Keep the server-held plaintext in sync for ServerPoll keys, or the poller
+                    // would present the old (now invalid) key after a rotation.
+                    api_key.refresh_stored_plaintext(&new);
+                    plaintext = new;
+                    Ok(())
+                },
+            )
+            .await?;
         let key_type = api_key.key_type();
-        let (plaintext, hashed) = generate_api_key_for_storage(key_type);
-        api_key.set_key(hashed);
-        // Keep the server-held plaintext in sync for ServerPoll keys, or the poller
-        // would present the old (now invalid) key after a rotation.
-        api_key.refresh_stored_plaintext(&plaintext);
-
-        // Update the key in storage
-        api_key.set_updated_at(crate::server::shared::clock::now());
-        GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(&api_key), &mut tx).await?;
-        tx.commit().await?;
-        self.publish_updated(
-            &before,
-            &api_key,
-            entity.clone(),
-            UpdateReason::EntityKeyRotated,
-        )
-        .await;
 
         // Publish auth event for audit trail, once the new key is what authenticates
         self.api_key_event_bus()
