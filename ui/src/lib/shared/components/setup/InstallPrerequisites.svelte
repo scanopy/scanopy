@@ -6,7 +6,6 @@
 	import InlineCallout from '#lib/shared/components/feedback/InlineCallout.svelte';
 	import {
 		settings_serverSetup_beforeYouStart,
-		settings_serverSetup_dockerInstallGuide,
 		settings_serverSetup_prerequisiteOnServer
 	} from '#lib/paraglide/messages.js';
 
@@ -56,7 +55,7 @@
 								target="_blank"
 								rel="external noopener noreferrer"
 								class="text-link hover:underline"
-								>{settings_serverSetup_dockerInstallGuide()}<ExternalLink
+								>{installPrerequisites.getMetadata(prerequisite)?.docs_label}<ExternalLink
 									class="ml-0.5 inline h-3 w-3"
 								/></a
 							>

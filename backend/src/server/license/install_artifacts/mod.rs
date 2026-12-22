@@ -444,6 +444,17 @@ impl ServerInstallSettings {
                 prerequisite: InstallPrerequisite::DockerCompose,
                 purpose: InstallPurpose::ServerContainers,
             }],
+            // An online install gets PostgreSQL from apt, and Windows from its installer.
+            InstallMethod::Binary
+                if self.air_gapped
+                    && self.os == ServerOs::Linux
+                    && self.external_database.is_none() =>
+            {
+                vec![InstallRequirement {
+                    prerequisite: InstallPrerequisite::Postgresql,
+                    purpose: InstallPurpose::ServerDatabase,
+                }]
+            }
             InstallMethod::Binary => Vec::new(),
         }
     }
@@ -637,7 +648,7 @@ pub use commands::*;
 pub(crate) use commands::{
     PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, local_database_password, quote_bash,
 };
-pub(crate) use linux::postgresql_packages_script;
+pub(crate) use linux::{PG_HBA_RULE, postgresql_packages_script};
 use linux::*;
 pub use requirements::*;
 pub use settings_file::SettingsFile;

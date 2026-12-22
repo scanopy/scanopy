@@ -12,8 +12,6 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { joinList } from '#lib/i18n/list.ts';
-	import { serverDistros } from '#lib/shared/stores/metadata.ts';
 	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import { SERVER_OSES } from '../server-os.ts';
 	import {
@@ -139,12 +137,7 @@
 					? airGapped
 						? existingDatabase
 							? settings_serverSetup_airGappedBinaryExistingDbDescription()
-							: settings_serverSetup_airGappedBinaryDescription({
-									releases: joinList(
-										serverDistros.getItems().map((d) => d.name ?? d.id),
-										'conjunction'
-									)
-								})
+							: settings_serverSetup_airGappedBinaryDescription()
 						: existingDatabase
 							? settings_serverSetup_binaryExistingDbDescription()
 							: settings_serverSetup_binaryDescription()

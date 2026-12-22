@@ -1170,6 +1170,47 @@ fn only_a_compose_install_needs_docker() {
     }
 }
 
+/// The setup asks for PostgreSQL on exactly the installs whose script stops without it: an upgrade
+/// finds it installed, and every other install brings it or uses the user's own database.
+#[test]
+fn only_an_install_that_can_stop_for_postgresql_asks_for_it_first() {
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            for external_database in [None, Some(existing_database())] {
+                let case = format!(
+                    "{os:?} air_gapped={air_gapped} own_database={}",
+                    external_database.is_some()
+                );
+                let settings = ServerInstallSettings {
+                    os,
+                    air_gapped,
+                    external_database,
+                    ..settings()
+                };
+                let scripts = render_server_install(
+                    &settings,
+                    DownloadSource::Scarf,
+                    None,
+                    &ServerInstallValues::placeholders(),
+                );
+                for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                    let Some(command) = scripts.command(method) else {
+                        continue;
+                    };
+                    assert_eq!(
+                        command
+                            .install_requires
+                            .iter()
+                            .any(|r| r.prerequisite == InstallPrerequisite::Postgresql),
+                        command.install.contains("systemctl cat postgresql"),
+                        "{case} {method:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The copied folder decides an air-gapped install: the command the setup shows parses back into
 /// an install with no key and no `--docker`, which the CLI reads from the folder it runs from: the
 /// key file, and the images archive a Compose download saves.
@@ -1247,11 +1288,10 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                     has_items,
                     "{case}"
                 );
-                assert_eq!(
-                    html.contains("https://docs.docker.com/engine/install/"),
-                    !command.install_requires.is_empty(),
-                    "{case}"
-                );
+                for requirement in &command.install_requires {
+                    let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
+                    assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
+                }
                 assert_eq!(
                     command.prepare.is_some(),
                     steps.download.is_some(),

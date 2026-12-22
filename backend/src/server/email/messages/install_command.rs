@@ -69,12 +69,15 @@ impl InstallCommand<'_> {
 /// label and its detail as HTML.
 fn before_you_start(steps: &InstallSteps<'_>, machine: &str) -> Vec<(String, String)> {
     let requirement = |r: &InstallRequirement| {
-        let docs = r.prerequisite.metadata()["docs_url"]
+        let metadata = r.prerequisite.metadata();
+        let docs = metadata["docs_url"]
             .as_str()
-            .map(|url| {
+            .zip(metadata["docs_label"].as_str())
+            .map(|(url, label)| {
                 format!(
-                    r#" <a href="{}">Docker's install guide</a>"#,
-                    html_escape(url)
+                    r#" <a href="{}">{}</a>"#,
+                    html_escape(url),
+                    html_escape(label)
                 )
             })
             .unwrap_or_default();
