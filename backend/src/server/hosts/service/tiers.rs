@@ -90,6 +90,7 @@ impl HostService {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        // A dismissed host leaves the lists and the map. `host_tiers` skips the links to it.
         let mut hosts = self
             .storage()
             .get_all(StorableFilter::<Host>::new_from_entity_ids(&host_ids).live())

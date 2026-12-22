@@ -30,6 +30,7 @@ use crate::server::{
         services::{
             entity_fields::{RelatedSource, ServiceSource},
             factory::ServiceFactory,
+            traits::CrudService,
         },
         storage::{
             factory::StorageFactory,
@@ -42,6 +43,7 @@ use crate::server::{
         groups::base::TagGroupType,
         r#impl::base::{Tag, TagBase},
     },
+    topology::types::views::{TopologyView, ViewLayoutAlgorithm},
     users::r#impl::permissions::UserOrgPermissions,
 };
 
@@ -102,13 +104,7 @@ async fn tag_host(storage: &StorageFactory, host_id: Uuid, tag_id: Uuid) {
 }
 
 /// Link `a` to `b` with one interface each.
-async fn link(
-    storage: &StorageFactory,
-    services: &ServiceFactory,
-    site_id: Uuid,
-    a: Uuid,
-    b: Uuid,
-) {
+pub(super) async fn link(services: &ServiceFactory, site_id: Uuid, a: Uuid, b: Uuid) {
     let mut ports = Vec::new();
     for host_id in [a, b] {
         let i = Interface::new(InterfaceBase {
@@ -117,7 +113,12 @@ async fn link(
             if_index: Some(1),
             ..Default::default()
         });
-        storage.interfaces.create(&i).await.unwrap();
+        services
+            .interface_service
+            .storage()
+            .create(&i)
+            .await
+            .unwrap();
         ports.push(i.id);
     }
     services
@@ -162,7 +163,7 @@ async fn estate(storage: &StorageFactory, services: &ServiceFactory) -> Estate {
     let core = named_host(storage, visible.id, "core-sw").await;
     tag_host(storage, core.id, tiers.core).await;
     let linked = named_host(storage, visible.id, "floor-sw").await;
-    link(storage, services, visible.id, core.id, linked.id).await;
+    link(services, visible.id, core.id, linked.id).await;
     let tagged = named_host(storage, visible.id, "lab-sw").await;
     tag_host(storage, tagged.id, tiers.distribution).await;
     named_host(storage, visible.id, "printer").await;
@@ -170,14 +171,7 @@ async fn estate(storage: &StorageFactory, services: &ServiceFactory) -> Estate {
     let hidden_core = named_host(storage, hidden.id, "other-core").await;
     tag_host(storage, hidden_core.id, tiers.core).await;
     let hidden_linked = named_host(storage, hidden.id, "other-floor").await;
-    link(
-        storage,
-        services,
-        hidden.id,
-        hidden_core.id,
-        hidden_linked.id,
-    )
-    .await;
+    link(services, hidden.id, hidden_core.id, hidden_linked.id).await;
 
     Estate {
         tiers,
@@ -335,6 +329,11 @@ async fn the_host_list_filters_and_searches_by_tier() {
 async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
     let (storage, state, _container) = test_state().await;
     let e = estate(&storage, &state.services).await;
+    // A dismissed host has no row in the export, so nothing names it either.
+    let mut dismissed = named_host(&storage, e.visible, "dismissed-sw").await;
+    link(&state.services, e.visible, e.core, dismissed.id).await;
+    dismissed.dismissed_at = Some(crate::server::shared::clock::now());
+    storage.hosts.update(&mut dismissed).await.unwrap();
     let addr = serve_as(&Arc::new(state), caller(&e).reader).await;
     let get = |path: &str| {
         let url = format!("http://{addr}/api/v1/hosts{path}");
@@ -362,6 +361,59 @@ async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
     assert_eq!(rows[&core]["downstream_hosts"], floor);
     assert_eq!(rows[&floor]["upstream_host_id"], core);
     assert_eq!(rows[&floor]["downstream_hosts"], "");
+}
+
+/// The map and the host list place the same hosts under the same parents, and neither links
+/// through a dismissed host.
+#[tokio::test]
+async fn the_map_and_the_host_list_place_hosts_alike() {
+    let (storage, state, _container) = test_state().await;
+    let services = &state.services;
+    let e = estate(&storage, services).await;
+    let mut dismissed = named_host(&storage, e.visible, "dismissed-sw").await;
+    link(services, e.visible, e.core, dismissed.id).await;
+    // This switch names the dismissed one as a device, with no port on the far end.
+    let behind = named_host(&storage, e.visible, "behind-sw").await;
+    let port = Interface::new(InterfaceBase {
+        host_id: behind.id,
+        site_id: e.visible,
+        if_index: Some(2),
+        ..Default::default()
+    });
+    storage.interfaces.create(&port).await.unwrap();
+    services
+        .interface_neighbor_service
+        .reconcile_interface_neighbors(
+            e.visible,
+            port.id,
+            &[DesiredNeighbor {
+                neighbor: Neighbor::Host(dismissed.id),
+                seen_at: None,
+                source: AttributeSource::Unspecified,
+            }],
+            crate::server::shared::clock::now(),
+            None,
+        )
+        .await
+        .unwrap();
+    dismissed.dismissed_at = Some(crate::server::shared::clock::now());
+    storage.hosts.update(&mut dismissed).await.unwrap();
+
+    let views: Vec<TopologyView> = TopologyView::iter()
+        .filter(|v| v.layout_config().algorithm == ViewLayoutAlgorithm::Tiered)
+        .collect();
+    let map = services
+        .topology_service
+        .get_topology_render_data(e.visible, None, &views)
+        .await
+        .unwrap()
+        .host_tiers;
+    let list = services.host_service.site_tiers([e.visible]).await.unwrap();
+    assert_eq!(map, list);
+    assert_eq!(
+        list.keys().copied().collect::<HashSet<_>>(),
+        HashSet::from([e.core, e.linked_distribution])
+    );
 }
 
 /// Every relation the registry reads child rows through names a column those rows have, unless the
