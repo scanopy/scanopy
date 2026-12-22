@@ -9,10 +9,12 @@ use crate::server::{
     config::AppState,
     daemon_api_keys::{r#impl::base::DaemonApiKey, service::ResolvedDaemonKey},
     shared::{
-        api_key_common::{ApiKeyCommon, ApiKeyType, check_key_validity, hash_api_key},
+        api_key_common::{
+            ApiKeyCommon, ApiKeyService, ApiKeyType, check_key_validity, hash_api_key,
+        },
         events::{
             traits::{AuthScope, Event},
-            types::{ApiKeyAuthFailureReason, AuthOperation, UpdateReason},
+            types::{ApiKeyAuthFailureReason, AuthOperation},
         },
         services::{factory::ServiceFactory, traits::CrudService},
         storage::{filter::StorableFilter, traits::Unique},
@@ -559,7 +561,7 @@ impl AuthenticatedEntity {
             match key_type {
                 ApiKeyType::User => {
                     // User API key authentication
-                    if let Ok(Some(mut user_api_key)) = app_state
+                    if let Ok(Some(user_api_key)) = app_state
                         .services
                         .user_api_key_service
                         .get_by_key(&hashed_key)
@@ -590,15 +592,8 @@ impl AuthenticatedEntity {
 
                             // Auto-disable expired keys
                             if user_api_key.is_expired() {
-                                user_api_key.set_is_enabled(false);
                                 tokio::spawn(async move {
-                                    let _ = service
-                                        .update(
-                                            &mut user_api_key,
-                                            AuthenticatedEntity::System,
-                                            UpdateReason::EntityKeyExpired,
-                                        )
-                                        .await;
+                                    let _ = service.disable_expired(&user_api_key).await;
                                 });
                             }
                             return Err(AuthError(e));
@@ -630,15 +625,8 @@ impl AuthenticatedEntity {
                             .ok_or_else(|| AuthError(ApiError::not_authenticated()))?;
 
                         // Update last used asynchronously (don't block auth)
-                        user_api_key.set_last_used(Some(crate::server::shared::clock::now()));
                         tokio::spawn(async move {
-                            let _ = service
-                                .update(
-                                    &mut user_api_key,
-                                    AuthenticatedEntity::System,
-                                    UpdateReason::EntityKeyUsed,
-                                )
-                                .await;
+                            let _ = service.record_use(&user_api_key).await;
                         });
 
                         return Ok(AuthenticatedEntity::ApiKey {
@@ -765,7 +753,7 @@ impl AuthenticatedEntity {
                             )));
                         }
                     };
-                    if let Some(mut api_key) = found_key {
+                    if let Some(api_key) = found_key {
                         let site_id = api_key.base.site_id;
                         let service = app_state.services.daemon_api_key_service.clone();
                         let api_key_id = api_key.id;
@@ -808,32 +796,17 @@ impl AuthenticatedEntity {
 
                             // Auto-disable expired keys
                             if api_key.is_expired() {
-                                api_key.set_is_enabled(false);
                                 tokio::spawn(async move {
-                                    let _ = service
-                                        .update(
-                                            &mut api_key,
-                                            AuthenticatedEntity::System,
-                                            UpdateReason::EntityKeyExpired,
-                                        )
-                                        .await;
+                                    let _ = service.disable_expired(&api_key).await;
                                 });
                             }
                             return Err(AuthError(e));
                         }
 
-                        // Update last used asynchronously (don't block auth). This goes
-                        // through the generic update, which does NOT evict the resolution
-                        // cache, so a hot poll loop stays cached between last-used writes.
-                        api_key.set_last_used(Some(crate::server::shared::clock::now()));
+                        // Update last used asynchronously (don't block auth). This does not
+                        // evict the resolution cache, so a hot poll loop stays cached between writes.
                         tokio::spawn(async move {
-                            let _ = service
-                                .update(
-                                    &mut api_key,
-                                    AuthenticatedEntity::System,
-                                    UpdateReason::EntityKeyUsed,
-                                )
-                                .await;
+                            let _ = service.record_use(&api_key).await;
                         });
 
                         // Populate the resolution cache so the next poll skips the DB.

@@ -14,7 +14,7 @@ use crate::server::{
     },
     invites::{r#impl::base::Invite, service::InviteService},
     shared::{
-        events::types::UpdateReason, services::traits::CrudService,
+        api_key_common::ApiKeyService, events::types::UpdateReason, services::traits::CrudService,
         storage::filter::StorableFilter, types::api::ApiError,
     },
     site_assignments::{r#impl::base::Principal, service::SiteAssignmentService},
@@ -209,15 +209,14 @@ impl AccessService {
                 }
             }
             Principal::ApiKey(id) => {
+                let mut tx = self.site_assignments.begin().await?;
                 let before = self
                     .user_api_key_service
-                    .get_by_id(&id)
-                    .await?
-                    .ok_or_else(|| anyhow!("API key {id} does not exist"))?;
+                    .lock_key_in_tx(&id, &mut tx)
+                    .await?;
                 let mut after = before.clone();
                 after.base.permissions = role;
                 let role_changed = before.base.permissions != role;
-                let mut tx = self.site_assignments.begin().await?;
                 if role_changed {
                     self.user_api_key_service
                         .update_in_tx(&mut after, &mut tx)

@@ -166,6 +166,12 @@ impl ApiKeyCommon for DaemonApiKey {
         self.base.last_used = time;
     }
 
+    fn keep_key_value(&mut self, stored: &Self) {
+        self.base.key = stored.base.key.clone();
+        self.base.last_used = stored.base.last_used;
+        self.base.plaintext = stored.base.plaintext.clone();
+    }
+
     fn refresh_stored_plaintext(&mut self, plaintext: &str) {
         // Only ServerPoll keys hold a plaintext copy; leave DaemonPoll keys (None) alone.
         if self.base.plaintext.is_some() {
