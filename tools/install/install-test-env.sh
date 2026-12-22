@@ -51,11 +51,13 @@ EOF
 
 # The Mac's LAN address, which its browser and the stand-in both reach, so a command the dev server
 # builds works pasted into either. Off a network, what host.docker.internal resolves to inside a
-# container, which only containers reach.
+# container, which only containers reach. SCANOPY_DEV_SERVER_IP overrides it, such as with the VM network's
+# address of this Mac, which containers and the VM both reach.
 dev_server_url() {
-	local ip
-	ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent hosts host.docker.internal | awk '{print $1}')
+	local ip=${SCANOPY_DEV_SERVER_IP:-}
+	[ -n "$ip" ] || ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+	# IPv4 only: an IPv6 address would need brackets in the URL.
+	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent ahostsv4 host.docker.internal | awk 'NR == 1 {print $1}')
 	echo "http://${ip}:60072"
 }
 
