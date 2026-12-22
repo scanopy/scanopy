@@ -494,7 +494,15 @@ const errorMiddleware: Middleware = {
 					pushError(translateError(errorData), -1, [
 						{
 							label: billing_finishPayment(),
-							action: () => window.open(url, '_blank', 'noopener'),
+							action: async () => {
+								window.open(url, '_blank', 'noopener');
+								// Stale, so the app reads the plan again when the customer comes back.
+								const { queryClient, queryKeys } = await import('./query-client');
+								await queryClient.invalidateQueries({
+									queryKey: queryKeys.organizations.current(),
+									refetchType: 'none'
+								});
+							},
 							style: 'primary'
 						}
 					]);

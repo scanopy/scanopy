@@ -1,5 +1,6 @@
 //! Stripe webhook ingestion and subscription/payment-method event handlers.
 use super::*;
+use crate::server::billing::service::checkout::is_running_paid_plan;
 use crate::server::billing::service::invoicing::write_off_unpaid_license_invoices;
 use crate::server::billing::service::webhook_envelope::{StripeEnvelope, authenticate};
 use crate::server::shared::events::types::TrialExtensionSource;
@@ -154,6 +155,39 @@ impl BillingService {
         still_exists(event, fetched)
     }
 
+    /// Cancels a subscription that a newer one replaced. What a card already paid for the rest of
+    /// its period becomes credit on the customer, which Stripe takes off their next invoice.
+    async fn cancel_replaced(
+        &self,
+        organization_id: Uuid,
+        sub: &Subscription,
+    ) -> Result<(), Error> {
+        let paid_by_card = sub.status == SubscriptionStatus::Active
+            && sub.collection_method == SubscriptionCollectionMethod::ChargeAutomatically;
+        CancelSubscription::new(&sub.id)
+            .prorate(paid_by_card)
+            .invoice_now(paid_by_card)
+            .send(&self.stripe)
+            .await?;
+        if paid_by_card {
+            // The customer may still have the newer subscription's invoice to pay in full, which a
+            // person settles.
+            tracing::error!(
+                %organization_id,
+                subscription_id = %sub.id,
+                stripe_customer_id = %sub.customer.id(),
+                "Canceled a paid subscription that a newer one replaced, and credited the customer"
+            );
+        } else {
+            tracing::info!(
+                %organization_id,
+                subscription_id = %sub.id,
+                "Canceled a subscription that a newer one replaced"
+            );
+        }
+        Ok(())
+    }
+
     /// `feedback_in_event` is whether this event, rather than the
     /// subscription as fetched, carried the customer's cancellation feedback.
     /// See `StripeEnvelope::carries_cancellation_feedback`. `event_created` is
@@ -202,6 +236,48 @@ impl BillingService {
             return Ok(());
         };
         let organization = locked.org.clone();
+
+        // An accepted quote or a switch to invoice billing creates a subscription beside an earlier
+        // one. The newest running subscription is the one the org is on: the others are canceled,
+        // whichever update arrives first, and say nothing about the org. Subscriptions made by hand
+        // in Stripe name no org or plan and are left alone.
+        if let Some(customer_id) = &organization.base.stripe_customer_id {
+            let all_subs = ListSubscription::new()
+                .customer(CustomerId::from(customer_id.clone()))
+                .send(&self.stripe)
+                .await?;
+            // Stripe times creation to the second, so the id settles a tie.
+            let age = |s: &Subscription| (s.created, s.id.to_string());
+            let replaced = all_subs
+                .data
+                .iter()
+                .any(|s| is_running_paid_plan(s, org_id) && age(s) > age(&sub));
+            if replaced {
+                // As Stripe lists it now: the newer one's update may have canceled it already.
+                if let Some(sub) = all_subs
+                    .data
+                    .iter()
+                    .find(|s| s.id == sub.id && is_running(&s.status))
+                {
+                    self.cancel_replaced(org_id, sub).await?;
+                }
+                return self
+                    .organization_service
+                    .commit_billing(locked, Vec::new())
+                    .await;
+            }
+            if is_running(&sub.status) {
+                for old_sub in all_subs.data.iter().filter(|s| {
+                    let identity = StripeSubscriptionMetadata::from_stripe(&s.metadata);
+                    s.id != sub.id
+                        && is_running(&s.status)
+                        && identity.organization_id == Some(org_id)
+                        && identity.plan.is_some()
+                }) {
+                    self.cancel_replaced(org_id, old_sub).await?;
+                }
+            }
+        }
 
         let owners = self
             .user_service
@@ -421,46 +497,6 @@ impl BillingService {
 
         // Detect plan changes — emit PlanChanged so the ledger reflects the
         // new plan as derived state. Skip if plan hasn't changed.
-
-        // An accepted quote creates a new subscription beside a running trial, and the trial must
-        // not stay live beside it. The newest live subscription is the one the org is on: its
-        // update cancels the older ones, and an older one's update changes nothing.
-        if let Some(customer_id) = &organization.base.stripe_customer_id {
-            let all_subs = ListSubscription::new()
-                .customer(CustomerId::from(customer_id.clone()))
-                .send(&self.stripe)
-                .await?;
-
-            let others: Vec<_> = all_subs
-                .data
-                .iter()
-                .filter(|s| s.id != sub.id && is_running(&s.status))
-                .collect();
-            // Stripe times creation to the second, so the id settles a tie.
-            let age = |s: &Subscription| (s.created, s.id.to_string());
-            if others.iter().any(|s| age(s) > age(&sub)) {
-                tracing::info!(
-                    organization_id = %org_id,
-                    subscription_id = %sub.id,
-                    "A newer subscription is running, ignoring this one's update"
-                );
-                return self
-                    .organization_service
-                    .commit_billing(locked, Vec::new())
-                    .await;
-            }
-
-            for old_sub in others.into_iter().filter(|_| is_running(&sub.status)) {
-                CancelSubscription::new(&old_sub.id)
-                    .send(&self.stripe)
-                    .await?;
-                tracing::info!(
-                    old_subscription = %old_sub.id,
-                    new_subscription = %sub.id,
-                    "Cancelled duplicate subscription during upgrade"
-                );
-            }
-        }
 
         // Publish PlanChanged event if plan type actually changed (covers upgrades, downgrades, tier switches).
         // Only emit if the prior state had a real subscription history (not the
@@ -972,13 +1008,11 @@ impl BillingService {
                 .customer(CustomerId::from(customer_id.clone()))
                 .send(&stripe)
                 .await?;
-            if all_subs.data.iter().any(|s| {
-                s.id.as_str() != sub_id
-                    && matches!(
-                        s.status,
-                        SubscriptionStatus::Active | SubscriptionStatus::Trialing
-                    )
-            }) {
+            if all_subs
+                .data
+                .iter()
+                .any(|s| s.id.as_str() != sub_id && is_running_paid_plan(s, org_id))
+            {
                 // Another active subscription exists, so the cancel was an
                 // upgrade-side-effect. Suppress SubscriptionCancelled here;
                 // nothing is written for this deletion, so has_payment_method
