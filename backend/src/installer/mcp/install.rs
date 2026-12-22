@@ -13,7 +13,8 @@ use strum::IntoEnumIterator;
 
 use super::connection::Connection;
 use crate::installer::runner::Platform;
-use crate::installer::server::download::write_private;
+use crate::installer::server::download::replace_private;
+use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
 use crate::server::license::service::CLOUD_BASE_URL;
 
 /// The name the AI clients list Scanopy under.
@@ -212,7 +213,10 @@ impl AiClient {
             return claude(&args).with_context(|| {
                 format!(
                     "the earlier Scanopy entry was removed and the new one wasn't added. Run: claude {}",
-                    args.join(" ")
+                    args.iter()
+                        .map(|arg| quote_for_shell(arg))
+                        .collect::<Vec<_>>()
+                        .join(" ")
                 )
             });
         };
@@ -230,24 +234,11 @@ impl AiClient {
     }
 }
 
-/// Replaces a settings file in one step, so an interrupted write can't leave half of it. Follows a
-/// link to the file it names, and keeps that file's permissions.
+/// Replaces a settings file. Follows a link to the file it names, and keeps that file's permissions.
 fn replace(file: &Path, text: &str) -> anyhow::Result<()> {
     let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
-    let mut name = file.file_name().unwrap_or_default().to_os_string();
-    name.push(".scanopy-new");
-    let new = file.with_file_name(name);
-    let written = write_private(&new, text.as_bytes())
-        .map_err(|(_, e)| e)
-        .and_then(|()| match std::fs::metadata(&file) {
-            Ok(old) => std::fs::set_permissions(&new, old.permissions()),
-            Err(_) => Ok(()),
-        })
-        .and_then(|()| std::fs::rename(&new, &file));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&new);
-    }
-    Ok(written?)
+    let permissions = std::fs::metadata(&file).ok().map(|old| old.permissions());
+    Ok(replace_private(&file, text.as_bytes(), permissions)?)
 }
 
 /// The settings with Scanopy's entry added or replaced, and everything else as it was.

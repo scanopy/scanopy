@@ -418,9 +418,15 @@ impl ScanopyTools {
         profile.insert("credential_ids".to_string(), json!(assignments));
 
         let links = links_of(&api, id).await?;
+        let linked = links
+            .iter()
+            .flat_map(|link| link.host_ids.iter().copied())
+            .collect();
+        let mut hosts = records(&api, E::Host, linked).await?;
+        hosts.insert(id, host.clone());
         profile.insert(
             "connected".to_string(),
-            json!(name_links(&api, links).await?),
+            json!(name_links(&api, &hosts, links).await?),
         );
         Ok(profile)
     }
@@ -438,21 +444,27 @@ impl ScanopyTools {
         let mut frontier = vec![id];
         let mut links = Vec::new();
         let mut skipped = 0;
+        let mut hosts = BTreeMap::from([(id, host.clone())]);
         for _ in 0..steps {
-            let mut next = Vec::new();
+            let mut found = Vec::new();
             skipped += frontier.len().saturating_sub(MAX_NEIGHBOR_HOSTS);
             for host_id in frontier.iter().take(MAX_NEIGHBOR_HOSTS) {
-                for link in links_of(&api, *host_id).await? {
-                    next.extend(link.host_ids.iter().filter(|id| seen.insert(**id)));
-                    links.push(link);
-                }
+                found.extend(links_of(&api, *host_id).await?);
             }
-            frontier = next;
+            let new: BTreeSet<Uuid> = found
+                .iter()
+                .flat_map(|link| link.host_ids.iter().copied())
+                .filter(|id| seen.insert(*id))
+                .collect();
+            let new = records(&api, E::Host, new).await?;
+            frontier = new.keys().copied().collect();
+            hosts.extend(new);
+            links.extend(found);
         }
 
         let mut answer = object([
             ("host", json!(shape::summarize(E::Host, &host, &[]))),
-            ("links", json!(name_links(&api, links).await?)),
+            ("links", json!(name_links(&api, &hosts, links).await?)),
             ("dependencies", json!(dependencies_of(&api, &host).await?)),
         ]);
         if skipped > 0 {
@@ -553,6 +565,8 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
             param("limit", MAX_LIMIT),
             param("offset", page * MAX_LIMIT),
             param("include_children", false),
+            // A named sort ends with the row's id, so no host repeats or goes missing between pages.
+            param("order_by", "created_at"),
         ];
         let Page { records, total } = api.list(&hosts.list_path, &query).await?;
         found = total;
@@ -572,6 +586,14 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
                 .collect::<Vec<_>>()
         )
     };
+    let searched = u64::from(MAX_HOST_PAGES * MAX_LIMIT);
+    if found > searched {
+        exact.extend(near);
+        return Err(format!(
+            "{found} hosts match '{text}', and only the first {searched} were read. Search for more of the name or address, or call again with the host's id. Some of them: {}",
+            candidates(&exact)
+        ));
+    }
     match exact.as_slice() {
         [] if near.is_empty() => Err(format!("No host matches '{text}'")),
         [] => Err(format!(
@@ -622,39 +644,50 @@ async fn links_of(api: &Api, host_id: Uuid) -> Result<Vec<Link>, String> {
         .collect())
 }
 
-/// `links` with every host and far port named.
-async fn name_links(api: &Api, links: Vec<Link>) -> Result<Vec<Value>, String> {
-    let hosts = links
-        .iter()
-        .flat_map(|link| link.host_ids.iter().chain([&link.host_id]))
-        .copied()
-        .collect();
+/// `links` with every host and far port named. `hosts` holds the ones the caller can see: a host
+/// it lacks, such as a dismissed one, is left out with its ports.
+async fn name_links(
+    api: &Api,
+    hosts: &BTreeMap<Uuid, Value>,
+    links: Vec<Link>,
+) -> Result<Vec<Value>, String> {
     let ports = links
         .iter()
         .flat_map(|link| link.interface_ids.iter())
         .copied()
         .collect();
-    let (hosts, ports) =
-        tokio::try_join!(names(api, E::Host, hosts), names(api, E::Interface, ports))?;
-    let named =
-        |names: &BTreeMap<Uuid, Value>, id: &Uuid| json!({ "id": id, "name": names.get(id) });
+    let mut ports = records(api, E::Interface, ports).await?;
+    ports.retain(|_, port| id_of(&port["host_id"]).is_some_and(|id| hosts.contains_key(&id)));
+    let named = |entity: E, records: &BTreeMap<Uuid, Value>, ids: &[Uuid]| -> Vec<Value> {
+        ids.iter()
+            .filter_map(|id| records.get(id).map(|record| (id, record)))
+            .map(|(id, record)| json!({ "id": id, "name": shape::name(entity, record) }))
+            .collect()
+    };
     Ok(links
         .iter()
-        .map(|link| {
-            json!({
-                "host": named(&hosts, &link.host_id),
-                "port": link.interface,
-                "connected_to": link.host_ids.iter().map(|id| named(&hosts, id)).collect::<Vec<_>>(),
-                "far_ports": link.interface_ids.iter().map(|id| named(&ports, id)).collect::<Vec<_>>(),
+        .filter_map(|link| {
+            let connected = named(E::Host, hosts, &link.host_ids);
+            (!connected.is_empty()).then(|| {
+                json!({
+                    "host": named(E::Host, hosts, &[link.host_id]).pop(),
+                    "port": link.interface,
+                    "connected_to": connected,
+                    "far_ports": named(E::Interface, &ports, &link.interface_ids),
+                })
             })
         })
         .collect())
 }
 
-/// The names of the records with these ids. A record the caller can't see is left out.
-async fn names(api: &Api, entity: E, ids: BTreeSet<Uuid>) -> Result<BTreeMap<Uuid, Value>, String> {
+/// The records with these ids. One the caller can't see is left out.
+async fn records(
+    api: &Api,
+    entity: E,
+    ids: BTreeSet<Uuid>,
+) -> Result<BTreeMap<Uuid, Value>, String> {
     let record = catalog::of(entity)?;
-    let mut names = BTreeMap::new();
+    let mut records = BTreeMap::new();
     let ids: Vec<Uuid> = ids.into_iter().collect();
     for chunk in ids.chunks(MAX_LIMIT as usize) {
         let mut query = id_params("ids", chunk);
@@ -663,12 +696,21 @@ async fn names(api: &Api, entity: E, ids: BTreeSet<Uuid>) -> Result<BTreeMap<Uui
             query.push(param("include_children", false));
         }
         for row in api.list(&record.list_path, &query).await?.records {
-            if let (Some(id), Some(name)) = (id_of(&row["id"]), shape::name(entity, &row)) {
-                names.insert(id, name.clone());
+            if let Some(id) = id_of(&row["id"]) {
+                records.insert(id, row);
             }
         }
     }
-    Ok(names)
+    Ok(records)
+}
+
+/// The names of the records with these ids. A record the caller can't see is left out.
+async fn names(api: &Api, entity: E, ids: BTreeSet<Uuid>) -> Result<BTreeMap<Uuid, Value>, String> {
+    let records = records(api, entity, ids).await?;
+    Ok(records
+        .into_iter()
+        .filter_map(|(id, record)| Some((id, shape::name(entity, &record)?.clone())))
+        .collect())
 }
 
 /// The dependencies any of the host's services is part of, with each chain's services in order.

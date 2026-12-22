@@ -8,7 +8,7 @@ use directories_next::ProjectDirs;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::installer::server::download::write_private;
+use crate::installer::server::download::replace_private;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::local_client;
 
@@ -52,8 +52,8 @@ impl Connection {
             std::fs::create_dir_all(folder)
                 .with_context(|| format!("Can't create {}", folder.display()))?;
         }
-        write_private(&path, &serde_json::to_vec_pretty(self)?)
-            .map_err(|(path, e)| anyhow!("Can't write {}: {e}", path.display()))?;
+        replace_private(&path, &serde_json::to_vec_pretty(self)?, None)
+            .with_context(|| format!("Can't write {}", path.display()))?;
         Ok(path)
     }
 
