@@ -1,8 +1,12 @@
 //! Global search and the host list find a host by its network tier, the one the host list shows:
 //! worked out from the site's links, a tier tag on the host overriding them.
 
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
+use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use crate::server::{
@@ -23,11 +27,15 @@ use crate::server::{
         attribution::AttributeSource,
         entities::{Entity, EntityDiscriminants},
         handlers::list::list_page,
-        services::factory::ServiceFactory,
+        services::{
+            entity_fields::{RelatedSource, ServiceSource},
+            factory::ServiceFactory,
+        },
         storage::{
             factory::StorageFactory,
             traits::{Storable, Storage},
         },
+        types::entity_field::Hop,
     },
     tags::{
         entity_tags::{EntityTag, EntityTagBase},
@@ -37,6 +45,7 @@ use crate::server::{
     users::r#impl::permissions::UserOrgPermissions,
 };
 
+use super::cross_tenant_probe::serve_as;
 use super::{access_on, host, list_scope, organization, site, test_state};
 
 /// The organization's Network Tier tags, in row order.
@@ -318,4 +327,71 @@ async fn the_host_list_filters_and_searches_by_tier() {
     })
     .await;
     assert_eq!(ids, HashSet::from([e.linked_distribution]));
+}
+
+/// The hosts CSV carries both directions of the uplink, and the ZIP builds from the same rows. The
+/// list loads alongside them, as the Hosts tab does.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
+    let (storage, state, _container) = test_state().await;
+    let e = estate(&storage, &state.services).await;
+    let addr = serve_as(&Arc::new(state), caller(&e).reader).await;
+    let get = |path: &str| {
+        let url = format!("http://{addr}/api/v1/hosts{path}");
+        async move {
+            let client = crate::server::shared::outbound::local_client();
+            let response = client.build().unwrap().get(url).send().await.unwrap();
+            let status = response.status();
+            let body = response.bytes().await.unwrap();
+            assert!(
+                status.is_success(),
+                "{status}: {}",
+                String::from_utf8_lossy(&body)
+            );
+            body
+        }
+    };
+
+    let (csv, _, _) = tokio::join!(get("/export/csv"), get("/export/zip"), get(""));
+    let rows: HashMap<String, HashMap<String, String>> = csv::Reader::from_reader(csv.as_ref())
+        .deserialize::<HashMap<String, String>>()
+        .map(|row| row.unwrap())
+        .map(|row| (row["id"].clone(), row))
+        .collect();
+    let (core, floor) = (e.core.to_string(), e.linked_distribution.to_string());
+    assert_eq!(rows[&core]["downstream_hosts"], floor);
+    assert_eq!(rows[&floor]["upstream_host_id"], core);
+    assert_eq!(rows[&floor]["downstream_hosts"], "");
+}
+
+/// Every relation the registry reads child rows through names a column those rows have, unless the
+/// rows are supplied with the root. An export runs this same query.
+#[tokio::test]
+async fn every_child_relation_reads_a_real_column() {
+    let (storage, state, _container) = test_state().await;
+    let e = estate(&storage, &state.services).await;
+    let reader = caller(&e).reader;
+    let source = ServiceSource {
+        services: &state.services,
+        reader: &reader,
+        organization_id: e.org_id,
+    };
+    let mut broken = Vec::new();
+    for entity in EntityDiscriminants::iter() {
+        for field in entity
+            .fields()
+            .iter()
+            .filter(|f| !f.has_computed_children())
+        {
+            for hop in field.path {
+                let Hop::Children { entity: child, key } = *hop else {
+                    continue;
+                };
+                if let Err(error) = source.by_column(child, key, &[e.core]).await {
+                    broken.push(format!("{entity}.{}: {error}", field.id));
+                }
+            }
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
