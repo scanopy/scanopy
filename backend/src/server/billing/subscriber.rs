@@ -19,10 +19,7 @@ use crate::server::{
             types::{EntityOperation, EntityOperationDiscriminants},
         },
         services::traits::CrudService,
-        storage::filter::StorableFilter,
     },
-    sites::r#impl::Site,
-    users::r#impl::base::User,
 };
 
 #[async_trait]
@@ -61,12 +58,6 @@ impl Subscriber<EntityOperation> for BillingService {
                 continue;
             };
 
-            let site_filter = StorableFilter::<Site>::new_from_org_id(&org_id);
-            let user_filter = StorableFilter::<User>::new_from_org_id(&org_id);
-
-            let site_count = self.site_service.get_all(site_filter).await?.len();
-            let seat_count = self.user_service.get_all(user_filter).await?.len();
-
             let plan = org.base.plan;
             if plan.config().seat_cents.is_none() && plan.config().site_cents.is_none() {
                 continue;
@@ -78,7 +69,8 @@ impl Subscriber<EntityOperation> for BillingService {
                 continue;
             }
 
-            self.update_addon_prices(org, site_count as u64, seat_count as u64)
+            let (site_count, seat_count) = self.site_and_seat_counts(org_id).await?;
+            self.update_addon_prices(org, site_count, seat_count)
                 .await?;
         }
 

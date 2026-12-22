@@ -511,11 +511,12 @@ impl BillingService {
         // Detect plan changes — emit PlanChanged so the ledger reflects the
         // new plan as derived state. Skip if plan hasn't changed.
 
-        // Publish PlanChanged event if plan type actually changed (covers upgrades, downgrades, tier switches).
+        // Publish PlanChanged when the plan or its billing period changed (covers upgrades, downgrades,
+        // tier switches, monthly to yearly). A new price for the same plan and period is no change.
         // Only emit if the prior state had a real subscription history (not the
         // synthetic Free default returned when no events exist).
         if prior_status.is_some()
-            && prior_plan.name() != plan.name()
+            && (prior_plan.name() != plan.name() || prior_plan.config().rate != plan.config().rate)
             && let Some(owner) = owners.first()
         {
             events.push(Event::new(
