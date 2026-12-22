@@ -15,6 +15,9 @@ pub const MAX_ANSWER_BYTES: usize = 32 * 1024;
 /// behind most questions.
 const LAST_SEEN: &str = "last_seen_at";
 
+/// When someone dismissed the record. Only a dismissed one carries it, and lists leave those out.
+const DISMISSED: &str = "dismissed_at";
+
 /// `record` as its id, its registry `summary` fields and the `extra` fields.
 pub fn summarize(
     entity: EntityDiscriminants,
@@ -32,8 +35,10 @@ pub fn summarize(
             out.insert(field.id.to_string(), value);
         }
     }
-    if let seen @ Value::String(_) = &record[LAST_SEEN] {
-        out.insert(LAST_SEEN.to_string(), seen.clone());
+    for key in [LAST_SEEN, DISMISSED] {
+        if let at @ Value::String(_) = &record[key] {
+            out.insert(key.to_string(), at.clone());
+        }
     }
     out
 }
@@ -50,10 +55,14 @@ pub fn full(entity: EntityDiscriminants, record: &Value) -> Value {
     }
 }
 
-/// Refuses a field name the record type doesn't have.
+/// Refuses a field name the record type doesn't have. Every record carries its id, asked for or
+/// not.
 pub fn check_fields(entity: EntityDiscriminants, names: &[String]) -> Result<(), String> {
     let known: Vec<&str> = catalog::fields(entity).map(|f| f.id).collect();
-    match names.iter().find(|name| !known.contains(&name.as_str())) {
+    match names
+        .iter()
+        .find(|name| *name != "id" && !known.contains(&name.as_str()))
+    {
         None => Ok(()),
         Some(name) => Err(format!(
             "{} has no field '{name}'. Fields: {}",
@@ -113,7 +122,8 @@ fn without_nulls(value: Value) -> Value {
 }
 
 /// `answer` as text within [`MAX_ANSWER_BYTES`]. Over it, the largest list is halved until the
-/// answer fits, and `cut` says how much of each list is left.
+/// answer fits, and `cut` says how much of each list is left. For a paged answer, which has an
+/// `offset`, it also gives the offset to read on from. The next page would skip what was cut.
 pub fn fit(mut answer: Map<String, Value>) -> String {
     let mut originals: Map<String, Value> = Map::new();
     loop {
@@ -138,10 +148,12 @@ pub fn fit(mut answer: Map<String, Value>) -> String {
             items.truncate(kept);
         }
         let original = originals.entry(key.clone()).or_insert(json!(len)).clone();
+        let rest = match answer.get("offset").and_then(Value::as_u64) {
+            Some(offset) => format!("Read on with offset {}.", offset + kept as u64),
+            None => "Ask about a smaller part for the rest.".to_string(),
+        };
         let cut = answer.entry("cut").or_insert_with(|| json!({}));
-        cut[key.as_str()] = json!(format!(
-            "Showing {kept} of {original}. Narrow the search or read the next page."
-        ));
+        cut[key.as_str()] = json!(format!("Showing {kept} of {original}. {rest}"));
     }
 }
 
@@ -156,7 +168,10 @@ mod tests {
         let rows: Vec<Value> = (0..2_000)
             .map(|n| json!({ "name": format!("port {n}") }))
             .collect();
-        let answer = Map::from_iter([("ports".to_string(), json!(rows))]);
+        let answer = Map::from_iter([
+            ("offset".to_string(), json!(100)),
+            ("ports".to_string(), json!(rows)),
+        ]);
         let text = fit(answer);
         assert!(text.len() <= MAX_ANSWER_BYTES);
         let value: Value = serde_json::from_str(&text).unwrap();
@@ -164,6 +179,7 @@ mod tests {
         assert!(left > 0);
         let note = value["cut"]["ports"].as_str().unwrap();
         assert!(note.contains(&format!("{left} of 2000")), "{note}");
+        assert!(note.ends_with(&format!("offset {}.", 100 + left)), "{note}");
 
         let blob = Map::from_iter([("text".to_string(), json!("x".repeat(MAX_ANSWER_BYTES)))]);
         assert!(fit(blob).len() <= MAX_ANSWER_BYTES);

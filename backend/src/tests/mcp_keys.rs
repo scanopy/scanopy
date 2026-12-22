@@ -423,5 +423,8 @@ async fn mcp_lookups_say_when_they_stop_and_leave_out_dismissed_hosts() {
         let (ok, text) = call(addr, &key, tool, json!({ "host": "edge-switch" })).await;
         assert!(ok && text.contains("shown-nas"), "{tool}: {text}");
         assert!(!text.contains(&dismissed.id.to_string()), "{tool}: {text}");
+
+        let (ok, text) = call(addr, &key, tool, json!({ "host": dismissed.id })).await;
+        assert!(ok && text.contains("dismissed_at"), "{tool}: {text}");
     }
 }

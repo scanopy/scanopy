@@ -532,7 +532,11 @@ impl ScanopyTools {
                 }))
             })
             .collect::<Result<Vec<Value>, String>>()?;
-        Ok(object([("total", json!(total)), ("issues", json!(issues))]))
+        Ok(object([
+            ("total", json!(total)),
+            ("offset", json!(args.offset)),
+            ("issues", json!(issues)),
+        ]))
     }
 
     fn api(&self, parts: &Parts) -> Result<Api, String> {
@@ -615,9 +619,24 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
 /// One port with something connected to it.
 struct Link {
     host_id: Uuid,
-    interface: Value,
+    /// As [`port`] names it.
+    interface: Map<String, Value>,
     host_ids: Vec<Uuid>,
     interface_ids: Vec<Uuid>,
+}
+
+/// How to call a port: its display name, and the name the device gives it (Gi1/0/7) when a label
+/// stands in for that.
+fn port(interface: &Value) -> Map<String, Value> {
+    let name = shape::name(E::Interface, interface).unwrap_or(&interface["id"]);
+    let mut port = object([("id", interface["id"].clone()), ("name", name.clone())]);
+    if let if_name @ Value::String(text) = &interface["if_name"]
+        && !text.is_empty()
+        && if_name != name
+    {
+        port.insert("if_name".to_string(), if_name.clone());
+    }
+    port
 }
 
 /// The host's connected ports. Read from the CSV export, the one read that resolves every port's
@@ -631,9 +650,7 @@ async fn links_of(api: &Api, host_id: Uuid) -> Result<Vec<Link>, String> {
         .into_iter()
         .filter_map(|row| {
             let host_ids = cell_ids(&row, "neighbor_host_ids");
-            let interface = shape::name(E::Interface, &row)
-                .unwrap_or(&row["id"])
-                .clone();
+            let interface = port(&row);
             (!host_ids.is_empty()).then(|| Link {
                 host_id,
                 interface,
@@ -673,7 +690,12 @@ async fn name_links(
                     "host": named(E::Host, hosts, &[link.host_id]).pop(),
                     "port": link.interface,
                     "connected_to": connected,
-                    "far_ports": named(E::Interface, &ports, &link.interface_ids),
+                    "far_ports": link
+                        .interface_ids
+                        .iter()
+                        .filter_map(|id| ports.get(id))
+                        .map(port)
+                        .collect::<Vec<_>>(),
                 })
             })
         })
