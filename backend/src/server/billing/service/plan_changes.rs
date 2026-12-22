@@ -636,14 +636,17 @@ impl BillingService {
             .send(&self.stripe)
             .await?;
 
+        // One made by hand in Stripe names no org, and a plan change must not take it over.
         Ok(subs.data.into_iter().find(|s| {
-            matches!(
-                s.status,
-                SubscriptionStatus::Active
-                    | SubscriptionStatus::Trialing
-                    | SubscriptionStatus::Paused
-                    | SubscriptionStatus::PastDue
-            )
+            StripeSubscriptionMetadata::from_stripe(&s.metadata).organization_id
+                == Some(organization.id)
+                && matches!(
+                    s.status,
+                    SubscriptionStatus::Active
+                        | SubscriptionStatus::Trialing
+                        | SubscriptionStatus::Paused
+                        | SubscriptionStatus::PastDue
+                )
         }))
     }
 }
