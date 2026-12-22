@@ -29,9 +29,6 @@ pub(super) const POSTGRES_SERVICE: &str = "postgresql-x64-17";
 /// holds `server.log` and the daemon bundle.
 pub(super) const WINDOWS_ENV_FILE: &str = r"$env:ProgramData\Scanopy\server.env";
 const WINDOWS_DATA_DIR: &str = r"$env:ProgramData\Scanopy";
-/// The Windows install's database URL. `${DbPassword}` expands in the env file's here-string.
-pub(super) const WINDOWS_DATABASE_URL: &str =
-    "postgresql://scanopy:${DbPassword}@localhost:5432/scanopy";
 /// The port other machines reach the server on, which the firewall rule opens.
 const SERVER_PORT: u16 = 60072;
 
@@ -77,7 +74,9 @@ pub(super) enum Files {
 /// unless an earlier run did, in which case the password it wrote to the env file is kept. A
 /// PostgreSQL 17 this command didn't install leaves no password to keep, so the command stops and
 /// asks for the existing-database setup instead.
-fn local_database(files: Files) -> String {
+fn local_database(files: Files, password: &str, kept: bool) -> String {
+    let password = quote_powershell(password);
+    let kept = if kept { "$true" } else { "$false" };
     let download = match files {
         Files::Online(_) => format!(
             "\n  Invoke-WebRequest -UseBasicParsing -Uri \"{POSTGRES_INSTALLER_URL}\" -OutFile {POSTGRES_INSTALLER}"
@@ -85,14 +84,12 @@ fn local_database(files: Files) -> String {
         Files::Copied => String::new(),
     };
     format!(
-        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a generated password
-## A later run keeps the password the first one wrote.
+        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user 
 {NEW_SECRET}
-$DbPassword = $null
-$Written = if (Test-Path "{WINDOWS_ENV_FILE}") {{ Select-String -Path "{WINDOWS_ENV_FILE}" -Pattern '^SCANOPY_DATABASE_URL=postgresql://scanopy:([0-9a-f]+)@' }}
-if ($Written) {{ $DbPassword = $Written.Matches[0].Groups[1].Value }}
+## An earlier run's password, or a new one
+$DbPassword = {password}
+$Kept = {kept}
 if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
-  $DbPassword = New-Secret
   $Superuser = New-Secret
   $Setup = New-Object System.Diagnostics.ProcessStartInfo
   $Setup.FileName = (Resolve-Path .\{POSTGRES_INSTALLER}).Path
@@ -104,20 +101,73 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
   $Installer.WaitForExit()
   if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
-  & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword'" -c "CREATE DATABASE scanopy OWNER scanopy"
+  ## On its input, since other users can read a running command's arguments
+  "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword';", "CREATE DATABASE scanopy OWNER scanopy;" | & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
-}} elseif (-not $DbPassword) {{
+}} elseif (-not $Kept) {{
   throw "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
 }}"#
     )
 }
 
-/// Writes the env file, installs the server as a service that starts at boot (after PostgreSQL,
-/// when it is local), opens its port, waits for the server, and then installs the integrated
-/// daemon when chosen, so the daemon finds the server running.
-fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
-    let depends_on = if local_db {
+/// [`local_database`], or nothing on a database the install doesn't manage.
+fn database_step(settings: &NewSettings, files: Files) -> String {
+    settings
+        .local_password
+        .as_deref()
+        .map_or_else(String::new, |password| {
+            format!(
+                "\n{}",
+                local_database(files, password, settings.kept_password)
+            )
+        })
+}
+
+/// Writes `file`, saving a copy of an edited file it replaces. It goes to a new file only
+/// administrators can read, which then takes the env file's place, so an interrupted write leaves the
+/// old one whole.
+fn write_settings(settings: &NewSettings, file: &SettingsFile) -> String {
+    use base64ct::Encoding;
+    let private = |path: &str| {
+        format!(
+            r#"New-Item -ItemType File -Force "{path}" | Out-Null
+icacls "{path}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" }}"#
+        )
+    };
+    let backup = settings
+        .backup_suffix
+        .as_ref()
+        .map_or_else(String::new, |suffix| {
+            let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
+            format!(
+                "# Save a copy of the earlier settings as {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+                private(&copy)
+            )
+        });
+    let new = format!("{WINDOWS_ENV_FILE}.new");
+    format!(
+        r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
+New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
+{}
+[IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
+Move-Item -Force "{new}" "{WINDOWS_ENV_FILE}"
+"#,
+        private(&new),
+        base64ct::Base64::encode_string(file.text().as_bytes())
+    )
+}
+
+/// Writes the env file unless the host's stays, installs the server as a service that starts at boot
+/// (after PostgreSQL, when it is local), opens its port, waits for the server, and then installs
+/// the integrated daemon when chosen, so the daemon finds the server running.
+fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
+    let write = settings
+        .file
+        .as_ref()
+        .map_or_else(String::new, |file| write_settings(settings, file));
+    let depends_on = if settings.local_password.is_some() {
         format!(" --depends-on {POSTGRES_SERVICE}")
     } else {
         String::new()
@@ -136,14 +186,7 @@ fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
         ),
     };
     format!(
-        r#"# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
-New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
-@"
-{env}
-"@ | Set-Content -Path "{WINDOWS_ENV_FILE}" -Encoding ASCII
-icacls "{WINDOWS_ENV_FILE}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators failed" }}
-# Install the server as a Windows service that starts at boot
+        r#"{write}# Install the server as a Windows service that starts at boot
 .\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # Let other machines reach the server on port {SERVER_PORT}
@@ -163,16 +206,11 @@ fn daemon_install(daemon_exe: &str) -> String {
 /// Downloads the server and installs it with its database, from a folder under TEMP. Running it
 /// again reuses the folder.
 pub(super) fn windows_install(
-    env: &str,
+    settings: &NewSettings,
     source: DownloadSource,
     daemon: bool,
-    local_db: bool,
 ) -> String {
-    let database = if local_db {
-        format!("\n{}", local_database(Files::Online(source)))
-    } else {
-        String::new()
-    };
+    let database = database_step(settings, Files::Online(source));
     format!(
         r#"{REQUIRE_ADMIN}
 # Download the server into a scanopy folder under TEMP
@@ -182,7 +220,7 @@ Set-Location "$env:TEMP\scanopy"
 {}{database}
 {}"#,
         source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
-        configure(env, Files::Online(source), daemon, local_db)
+        configure(settings, Files::Online(source), daemon)
     )
 }
 
@@ -219,12 +257,8 @@ Set-Location scanopy
 
 /// Installs from the copied folder with no network access: PostgreSQL from its installer, the
 /// daemon bundle into the server's folder, then the server and the integrated daemon.
-pub(super) fn windows_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
-    let database = if local_db {
-        format!("\n{}", local_database(Files::Copied))
-    } else {
-        String::new()
-    };
+pub(super) fn windows_offline_install(settings: &NewSettings, daemon: bool) -> String {
+    let database = database_step(settings, Files::Copied);
     format!(
         r#"{REQUIRE_ADMIN}
 # Check this runs inside the scanopy folder you copied over
@@ -234,6 +268,6 @@ New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
-        configure(env, Files::Copied, daemon, local_db)
+        configure(settings, Files::Copied, daemon)
     )
 }

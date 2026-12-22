@@ -2,62 +2,75 @@
 
 use super::*;
 
-/// Writes `.env` and starts the stack. A second run keeps the database password the volume was
-/// created with, because PostgreSQL reads it only on the first start. With the integrated daemon,
-/// `.env` turns on its profile. On an existing database, `.env` turns the file's PostgreSQL off
-/// and the server's database URL points at that database.
-pub(super) fn compose_start(env: &str, up_flags: &str, daemon: bool, local_db: bool) -> String {
-    let profile = if daemon {
-        format!("\n{DAEMON_PROFILE}")
-    } else {
-        String::new()
+/// Writes `settings` to `file`, saving a copy of an edited file it replaces, or nothing when the
+/// host's file stays. The text travels as base64, since a value can hold anything a shell would
+/// expand. It goes to a private file that then takes `file`'s place, so an interrupted write
+/// leaves the old one whole. Every file here holds the license key and passwords, so only its owner
+/// can read it. `sudo` runs each command that touches them, or is empty.
+fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -> String {
+    use base64ct::Encoding;
+    let Some(new) = &settings.file else {
+        return String::new();
     };
-    let (password, database) = if local_db {
-        (
-            format!(
-                "# Generate a database password, or keep the one from an earlier run\nDB_PASSWORD=\"$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null || true)\"\n[ -n \"$DB_PASSWORD\" ] || DB_PASSWORD=\"$({GENERATE_PASSWORD})\"\n"
-            ),
-            format!("{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD"),
-        )
-    } else {
-        (String::new(), format!("{POSTGRES_REPLICAS_VAR}=0"))
-    };
+    let backup = settings.backup_suffix.as_ref().map_or_else(String::new, |suffix| {
+        format!("# Save a copy of the earlier settings as {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n")
+    });
     format!(
-        r#"{password}# Write your settings and license key to .env
-cat > .env <<EOF
-{env}
-{database}{profile}
-EOF
-chmod 600 .env
-# Start Scanopy
-docker compose -f {COMPOSE_FILE} up -d{up_flags}
+        "{backup}# Write your settings and license key to {file}\nNEW_SETTINGS=\"$({sudo}mktemp {file}.XXXXXX)\"\necho '{}' | base64 -d | {sudo}tee \"$NEW_SETTINGS\" >/dev/null\n{owner}{sudo}mv -f \"$NEW_SETTINGS\" {file}\n",
+        base64ct::Base64::encode_string(new.text().as_bytes())
+    )
+}
+
+/// Writes `.env` and starts the stack.
+fn compose_start(settings: &NewSettings, compose: &str, up_flags: &str) -> String {
+    // The CLI runs as root, and the folder can belong to the user who runs Compose in it.
+    let owner = "[ ! -f .env ] || chown --reference=.env \"$NEW_SETTINGS\"\n";
+    format!(
+        r#"{}# Start Scanopy
+{compose} up -d{up_flags}
 # Wait up to 3 minutes for the server to start, then check it runs as "commercial"
 {WAIT_FOR_SERVER}
-{VERIFY_COMMAND}"#
+{VERIFY_COMMAND}"#,
+        write_settings(settings, ".env", owner, "")
     )
 }
 
-/// Run in an empty directory, or again in the same one.
+/// `docker compose` for a new install, run in its folder.
+fn new_compose() -> String {
+    format!("docker compose -f {COMPOSE_FILE}")
+}
+
+/// Installs into a new `scanopy` folder, or repairs `stack` where it is, with its own compose
+/// files. A compose file that is gone is downloaded again.
 pub(super) fn compose_install(
-    env: &str,
+    settings: &NewSettings,
     source: DownloadSource,
-    folder: &str,
-    daemon: bool,
-    local_db: bool,
+    stack: Option<&ComposeStack>,
 ) -> String {
+    let Some(stack) = stack else {
+        return format!(
+            "{}\n{}",
+            compose_prepare(source),
+            compose_start(settings, &new_compose(), "")
+        );
+    };
+    let url = source.server_compose_url();
+    let restore = stack.server_file().map_or_else(String::new, |file| {
+        format!("[ -f {file} ] || curl -fsSL -o {file} {url}\n")
+    });
     format!(
-        "{}\n{}",
-        compose_prepare(source, folder),
-        compose_start(env, "", daemon, local_db)
+        "# Use the compose files in the installed server's folder\ncd {}\n{restore}{}",
+        quote_bash(&stack.folder),
+        compose_start(settings, &stack.command(), "")
     )
 }
 
-/// Downloads the compose file into `folder`. `scanopy server download` then fetches the
+/// Downloads the compose file into a `scanopy` folder. `scanopy server download` then fetches the
 /// images and the CLI for every architecture into it, so this machine needs no Docker.
-pub(super) fn compose_prepare(source: DownloadSource, folder: &str) -> String {
+pub(super) fn compose_prepare(source: DownloadSource) -> String {
     let compose_url = source.server_compose_url();
     format!(
-        "# Download the compose file into a scanopy folder\nmkdir -p {folder} && cd {folder}\ncurl -fsSLO {compose_url}"
+        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}"
     )
 }
 
@@ -70,45 +83,43 @@ pub(super) const BINARY_PREPARE: &str =
 const HOST_ARCH: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')""#;
 
 /// Loads the images the download step saved for the host's architecture and starts the stack
-/// without pulling. A server installed from another `folder` takes the new files there, where its
-/// `.env` and data are.
+/// without pulling. A server installed from another folder stays there and takes the new daemon
+/// files.
 pub(super) fn compose_offline_install(
-    env: &str,
-    folder: Option<&str>,
-    daemon: bool,
-    local_db: bool,
+    settings: &NewSettings,
+    stack: Option<&ComposeStack>,
 ) -> String {
-    let to_folder = folder.map_or_else(String::new, |folder| {
+    let to_folder = stack.map_or_else(String::new, |stack| {
+        let folder = quote_bash(&stack.folder);
+        let restore = stack.server_file().map_or_else(String::new, |file| {
+            format!("[ -f {file} ] || cp \"$COPIED/{COMPOSE_FILE}\" {file}\n")
+        });
         format!(
-            "# Copy the new files to the installed server's folder\ncp {COMPOSE_FILE} {folder}/\nif [ -d {DAEMON_BUNDLE_FOLDER} ]; then rm -rf {folder}/{DAEMON_BUNDLE_FOLDER} && cp -r {DAEMON_BUNDLE_FOLDER} {folder}/; fi\ncd {folder}\n"
+            "# Use the installed server's folder, with the new daemon files\nCOPIED=\"$PWD\"\ncd {folder}\n{restore}if [ -d \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" ] && [ ! \"$COPIED\" -ef . ]; then rm -rf {DAEMON_BUNDLE_FOLDER} && cp -r \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" .; fi\n"
         )
     });
+    let compose = stack.map_or_else(new_compose, ComposeStack::command);
     format!(
         r#"# Load the saved images for this server's architecture
 {HOST_ARCH}
 docker load -i "scanopy-compose-images-$ARCH.tar"
 {to_folder}{}"#,
-        compose_start(env, " --pull never", daemon, local_db)
+        compose_start(settings, &compose, " --pull never")
     )
 }
 
 /// Creates the database, writes the env file and a systemd unit, and starts the server. Safe to
-/// run again: the role's password is reset to the one written. On an existing database, only the
+/// run again: the role's password is set to the one written. On an existing database, only the
 /// env file and the unit.
-pub(super) fn binary_configure(env: &str, local_db: bool) -> String {
-    let database = if local_db {
-        local_database()
-    } else {
-        String::new()
-    };
+fn binary_configure(settings: &NewSettings) -> String {
+    let database = settings
+        .local_password
+        .as_deref()
+        .map_or_else(String::new, local_database);
+    let owner = "sudo chown scanopy:scanopy \"$NEW_SETTINGS\"\n";
+    let write = write_settings(settings, NATIVE_ENV_FILE, owner, "sudo ");
     format!(
-        r#"{database}# Write your settings and license key to {NATIVE_ENV_FILE}
-sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
-{env}
-EOF
-sudo chown scanopy:scanopy {NATIVE_ENV_FILE}
-sudo chmod 600 {NATIVE_ENV_FILE}
-# Run the server as a systemd service
+        r#"{database}{write}# Run the server as a systemd service
 sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<'EOF'
 [Unit]
 Description=Scanopy Server
@@ -135,15 +146,34 @@ sudo systemctl restart scanopy-server
     )
 }
 
-/// Starts PostgreSQL and creates the scanopy database and its user, with a generated password.
-pub(super) fn local_database() -> String {
+/// Starts each line the install adds to PostgreSQL's `pg_hba.conf`, which a purge removes.
+pub(crate) const PG_HBA_RULE: &str = "host scanopy scanopy ";
+
+/// Starts PostgreSQL and creates the scanopy database and its user, with `password`. The password
+/// goes to psql on its input, since other users can read a running command's arguments.
+fn local_database(password: &str) -> String {
+    let sql_password = quote_bash(&password.replace('\'', "''"));
+    let password = quote_bash(password);
     format!(
-        r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
+        r#"# Start PostgreSQL, then create the scanopy database and its user
 sudo systemctl enable --now postgresql
-DB_PASSWORD="$({GENERATE_PASSWORD})"
+SQL_PASSWORD={sql_password}
 ## From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
+(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
+DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$;
+ALTER ROLE scanopy PASSWORD '$SQL_PASSWORD';
+EOF
+)
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
+HBA="$(cd / && sudo -u postgres psql -Atc 'SHOW hba_file')"
+if ! PGPASSWORD={password} psql -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1 && ! sudo grep -q '^{PG_HBA_RULE}' "$HBA"; then
+# Let the scanopy user log in to PostgreSQL with its password, from this server only
+## Rocky, RHEL and Fedora set PostgreSQL up to refuse every password. PostgreSQL uses the first line that matches
+sudo cp -p "$HBA" "$HBA.before-scanopy"
+sudo sed -i '1i {PG_HBA_RULE}127.0.0.1/32 md5\n{PG_HBA_RULE}::1/128 md5' "$HBA"
+(cd / && sudo -u postgres psql -Atc 'SELECT pg_reload_conf()' >/dev/null)
+echo "    Changed $HBA. The file as it was is $HBA.before-scanopy"
+fi
 "#
     )
 }
@@ -155,11 +185,10 @@ sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 /// Debian and Ubuntu: installs PostgreSQL from apt. On an existing database, any Linux with
 /// systemd.
 pub(super) fn binary_install(
-    env: &str,
+    settings: &NewSettings,
     source: DownloadSource,
     cli: &str,
     daemon: bool,
-    local_db: bool,
 ) -> String {
     let binary_url = source.server_binary_url();
     let daemon_step = if daemon {
@@ -169,7 +198,7 @@ pub(super) fn binary_install(
     } else {
         String::new()
     };
-    let (platform, postgres) = if local_db {
+    let (platform, postgres) = if settings.local_password.is_some() {
         (
             format!("## Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
             "\n# Install PostgreSQL\nsudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql",
@@ -191,7 +220,7 @@ sudo chmod +x /opt/scanopy/scanopy-server.new
 sudo mv -f /opt/scanopy/scanopy-server.new /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
 {}{daemon_step}"#,
-        binary_configure(env, local_db)
+        binary_configure(settings)
     )
 }
 
@@ -220,7 +249,7 @@ pub(crate) fn postgresql_packages_script(
 /// Installs PostgreSQL from the copied packages for the host's release, or checks the user installed
 /// it, then the copied binary for the host's architecture. On an existing database, the binary
 /// alone.
-pub(super) fn binary_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
+pub(super) fn binary_offline_install(settings: &NewSettings, daemon: bool) -> String {
     let daemon_step = if daemon {
         format!(
             "\n# Install the copied daemon, which scans this host's networks, as a systemd service\nchmod +x \"{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\"\nsudo \"./{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\" install {NATIVE_DAEMON_INSTALL}"
@@ -228,7 +257,7 @@ pub(super) fn binary_offline_install(env: &str, daemon: bool, local_db: bool) ->
     } else {
         String::new()
     };
-    let postgresql = if local_db {
+    let postgresql = if settings.local_password.is_some() {
         format!("{}\n", install_copied_postgresql())
     } else {
         String::new()
@@ -241,7 +270,7 @@ sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
 if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
 sudo chown -R scanopy:scanopy /opt/scanopy
 {}{daemon_step}"#,
-        binary_configure(env, local_db)
+        binary_configure(settings)
     )
 }
 

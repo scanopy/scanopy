@@ -1,5 +1,7 @@
 //! What a server install needs on its host before it runs, and why.
 
+use std::sync::LazyLock;
+
 use super::*;
 
 /// Something the user installs before running a command, which the setup shows as its own step.
@@ -21,6 +23,8 @@ pub enum InstallPrerequisite {
     /// Docker with the Compose v2 plugin, to run the server's containers. Compose servers run
     /// Linux, so the name, description and guide are Linux's.
     DockerCompose,
+    /// PostgreSQL running on the server, for a Linux the air-gapped download has no packages for.
+    Postgresql,
 }
 
 impl HasId for InstallPrerequisite {
@@ -35,7 +39,10 @@ impl EntityMetadataProvider for InstallPrerequisite {
     }
 
     fn icon(&self) -> Icon {
-        Icon::Container
+        match self {
+            Self::DockerCompose => Icon::Container,
+            Self::Postgresql => Icon::Database,
+        }
     }
 }
 
@@ -43,19 +50,41 @@ impl TypeMetadataProvider for InstallPrerequisite {
     fn name(&self) -> &'static str {
         match self {
             Self::DockerCompose => "Docker Engine with the Compose plugin",
+            Self::Postgresql => "PostgreSQL",
         }
     }
 
     fn description(&self) -> &'static str {
+        /// Names the releases the download has packages for, so it changes with them.
+        static POSTGRESQL: LazyLock<String> = LazyLock::new(|| {
+            use strum::IntoEnumIterator;
+            let packaged: Vec<_> = ServerDistro::iter().map(|d| d.name()).collect();
+            let (last, others) = packaged.split_last().expect("packaged releases");
+            format!(
+                "The download includes it for {} and {last}, so skip this step on those. On any other Linux, install PostgreSQL's server and contrib packages from your distribution, then start it.",
+                others.join(", ")
+            )
+        });
         match self {
             Self::DockerCompose => {
                 "Docker's packages for your Linux distribution include the docker compose command."
             }
+            Self::Postgresql => POSTGRESQL.as_str(),
         }
     }
 
     fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({ "docs_url": "https://docs.docker.com/engine/install/" })
+        let (docs_url, docs_label) = match self {
+            Self::DockerCompose => (
+                "https://docs.docker.com/engine/install/",
+                "Docker's install guide",
+            ),
+            Self::Postgresql => (
+                "https://www.postgresql.org/download/linux/",
+                "PostgreSQL's install guide",
+            ),
+        };
+        serde_json::json!({ "docs_url": docs_url, "docs_label": docs_label })
     }
 }
 
@@ -78,6 +107,8 @@ impl TypeMetadataProvider for InstallPrerequisite {
 pub enum InstallPurpose {
     /// A Compose install runs the server and its database as containers.
     ServerContainers,
+    /// A binary install keeps its data in PostgreSQL on the same host.
+    ServerDatabase,
 }
 
 impl HasId for InstallPurpose {
@@ -92,7 +123,10 @@ impl EntityMetadataProvider for InstallPurpose {
     }
 
     fn icon(&self) -> Icon {
-        Icon::Container
+        match self {
+            Self::ServerContainers => Icon::Container,
+            Self::ServerDatabase => Icon::Database,
+        }
     }
 }
 
@@ -100,12 +134,14 @@ impl TypeMetadataProvider for InstallPurpose {
     fn name(&self) -> &'static str {
         match self {
             Self::ServerContainers => "Server containers",
+            Self::ServerDatabase => "Server database",
         }
     }
 
     fn description(&self) -> &'static str {
         match self {
             Self::ServerContainers => "The server and its database run as Compose containers.",
+            Self::ServerDatabase => "The server keeps its data in PostgreSQL.",
         }
     }
 }

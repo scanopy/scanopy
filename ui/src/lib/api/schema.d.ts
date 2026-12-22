@@ -14097,13 +14097,13 @@ export interface components {
          * @description Something the user installs before running a command, which the setup shows as its own step.
          * @enum {string}
          */
-        InstallPrerequisite: "docker_compose";
+        InstallPrerequisite: "docker_compose" | "postgresql";
         /**
          * @description What a prerequisite is for in one install, which the setup says before how to get it. The same
          *     prerequisite serves different ends in different installs, so the reason goes with the use.
          * @enum {string}
          */
-        InstallPurpose: "server_containers";
+        InstallPurpose: "server_containers" | "server_database";
         /** @description The latest stage an install reported, and how it went. */
         InstallReport: {
             /**

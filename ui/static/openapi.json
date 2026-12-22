@@ -47218,14 +47218,16 @@
         "type": "string",
         "description": "Something the user installs before running a command, which the setup shows as its own step.",
         "enum": [
-          "docker_compose"
+          "docker_compose",
+          "postgresql"
         ]
       },
       "InstallPurpose": {
         "type": "string",
         "description": "What a prerequisite is for in one install, which the setup says before how to get it. The same\nprerequisite serves different ends in different installs, so the reason goes with the use.",
         "enum": [
-          "server_containers"
+          "server_containers",
+          "server_database"
         ]
       },
       "InstallReport": {
