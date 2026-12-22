@@ -47157,6 +47157,13 @@
             "$ref": "#/components/schemas/ServerArch",
             "description": "Air-gapped only: the server's CPU architecture. The download step runs on another machine,\nso it fetches the binary and images for this one."
           },
+          "daemon_poll": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The user chose to run daemons behind NAT, recorded like `invites`."
+          },
           "disable_download_gateway": {
             "type": "boolean",
             "description": "Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net."
@@ -47191,6 +47198,13 @@
           "integrated_daemon": {
             "type": "boolean",
             "description": "Run a daemon on the server's host, which the server provisions for the first site at\nsignup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon\ninstalled as a systemd service."
+          },
+          "invites": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The user chose to invite teammates. Only the setup form reads it, to show the choice again:\na blank `public_url` doesn't say whether it was made. `None` on a setup saved before it was\nrecorded."
           },
           "method": {
             "oneOf": [
