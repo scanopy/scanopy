@@ -256,17 +256,8 @@ pub async fn update_daemon_api_key(
     // Preserve the key hash - don't allow it to be changed via update
     request.preserve_immutable_fields(&existing);
 
-    // Evict the auth resolution cache so a disable / expiry change on this key
-    // takes effect immediately rather than waiting out the TTL. The key hash is
-    // immutable, so `existing.base.key` is the cache key both before and after.
-    let service = state.services.daemon_api_key_service.clone();
-    let hashed_key = existing.base.key.clone();
-
     // Delegate to generic handler
-    let result =
-        update_handler::<DaemonApiKey>(State(state), auth, Path(id), ApiJson(request)).await;
-    service.invalidate_resolution(&hashed_key).await;
-    result
+    update_handler::<DaemonApiKey>(State(state), auth, Path(id), ApiJson(request)).await
 }
 
 /// Rotate daemon API key
@@ -294,15 +285,11 @@ pub async fn rotate_key_handler(
 
     let service = DaemonApiKey::get_service(&state);
 
-    // Capture the pre-rotation hash so we can evict it: after rotation the old
-    // plaintext must stop authenticating immediately, not linger in the cache
-    // until the TTL. The new hash is uncached (populated on its next auth).
     let existing = service
         .get_by_id(&api_key_id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<DaemonApiKey>(api_key_id))?;
     validate_site_access(Some(existing.base.site_id), &auth.site_ids(), "rotate")?;
-    let old_hashed_key = existing.base.key;
 
     let key = service
         .rotate_key(api_key_id, ip, user_agent, auth.into_entity())
@@ -316,8 +303,6 @@ pub async fn rotate_key_handler(
             );
             ApiError::internal_error(&e.to_string())
         })?;
-
-    service.invalidate_resolution(&old_hashed_key).await;
 
     Ok(Json(ApiResponse::success(key)))
 }
@@ -360,20 +345,7 @@ pub async fn delete_daemon_api_key(
         )));
     }
 
-    // Evict the deleted key's resolution so it can't authenticate from cache.
-    let service = state.services.daemon_api_key_service.clone();
-    let hashed_key = service
-        .get_by_id(&id)
-        .await
-        .ok()
-        .flatten()
-        .map(|k| k.base.key);
-
-    let result = delete_handler::<DaemonApiKey>(state, auth, Path(id)).await;
-    if let Some(hashed_key) = hashed_key {
-        service.invalidate_resolution(&hashed_key).await;
-    }
-    result
+    delete_handler::<DaemonApiKey>(state, auth, Path(id)).await
 }
 
 /// Bulk delete daemon API keys

@@ -466,7 +466,7 @@ where
         id: &Uuid,
         tx: &mut sqlx::Transaction<'_, Postgres>,
     ) -> Result<Option<T>, anyhow::Error> {
-        Self::lock_row(id, "FOR UPDATE", tx).await
+        Self::lock_row(id, "FOR NO KEY UPDATE", tx).await
     }
 
     /// [`Self::get_by_id_for_update_in_tx`] without the wait: `None` when another transaction
@@ -475,9 +475,11 @@ where
         id: &Uuid,
         tx: &mut sqlx::Transaction<'_, Postgres>,
     ) -> Result<Option<T>, anyhow::Error> {
-        Self::lock_row(id, "FOR UPDATE SKIP LOCKED", tx).await
+        Self::lock_row(id, "FOR NO KEY UPDATE SKIP LOCKED", tx).await
     }
 
+    /// `NO KEY`: writers of the row wait for each other, and another transaction can still insert a
+    /// row whose foreign key names this one.
     async fn lock_row(
         id: &Uuid,
         lock: &str,
@@ -667,7 +669,7 @@ where
     }
 
     /// Get entity by ID within the transaction, taking a row-level
-    /// `FOR UPDATE` lock: concurrent readers of the same row block until
+    /// `FOR NO KEY UPDATE` lock: concurrent readers of the same row block until
     /// this transaction commits/rolls back, then re-read the updated row.
     /// Use for single-row read-modify-writes (counter increments, SCD2
     /// close-and-clone).
