@@ -29,11 +29,13 @@ use crate::installer::daemon::install::daemon_asset;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::installer::server::upgrade::InstalledServer;
+use crate::server::config::env_var;
 use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, COMPOSE_PROJECT, InstallMethod, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS,
-    STEP_PREFIX, ServerArch, ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs,
-    WINDOWS_SERVER_ASSET, quote_bash, render_server_install,
+    COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, EarlierInstall, InstallMethod,
+    POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ServerArch, ServerDistro,
+    ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile, WINDOWS_SERVER_ASSET,
+    quote_bash, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 // Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
@@ -174,6 +176,10 @@ pub struct ServerInstall {
     args: ServerInstallArgs,
     /// The key from the command, or from the copied folder.
     license_key: String,
+    /// Whether the command names the key, which then replaces the server's whatever its expiry.
+    key_from_command: bool,
+    /// The password of the database the install creates, when it creates one.
+    new_database_password: String,
     fetched: Option<FetchedInstall>,
     /// The server this host already has, or had.
     existing: ExistingServer,
@@ -201,6 +207,34 @@ impl ServerInstall {
         InstallMethod::from_docker(self.args.docker)
     }
 
+    /// The values the install writes for `fetched`.
+    fn values(&self, fetched: &FetchedInstall) -> ServerInstallValues {
+        ServerInstallValues {
+            license_key: self
+                .existing
+                .latest_key(&self.license_key, self.key_from_command),
+            smtp_password: self.args.smtp_password.clone(),
+            database_password: self.args.database_password.clone(),
+            instance_id: fetched.instance_id,
+            local_database_password: self.new_database_password.clone(),
+            earlier: self
+                .existing
+                .settings
+                .as_ref()
+                .map(|settings| EarlierInstall {
+                    installed: self.existing.installed.is_some(),
+                    settings: settings.clone(),
+                    instance_ids: self.existing.instance_ids.clone(),
+                    stack: self.existing.stack.clone(),
+                    backup_suffix: chrono::Local::now().format("%Y%m%d-%H%M%S").to_string(),
+                }),
+            cli: std::env::current_exe().map_or_else(
+                |_| "scanopy".to_string(),
+                |exe| quote_bash(&exe.to_string_lossy()),
+            ),
+        }
+    }
+
     /// The install script for the fetched setup and the chosen method, with the real values.
     /// `None` before the setup is fetched, or when the server's OS doesn't offer the method.
     fn script(&self) -> Option<String> {
@@ -210,33 +244,11 @@ impl ServerInstall {
         } else {
             DownloadSource::Scarf
         };
-        let values = ServerInstallValues {
-            license_key: self.license_key.clone(),
-            smtp_password: self.args.smtp_password.clone(),
-            database_password: self.args.database_password.clone(),
-            instance_id: fetched.instance_id,
-            previous_instance_ids: self
-                .existing
-                .instance_ids
-                .iter()
-                .copied()
-                .filter(|id| !fetched.settings.air_gapped && Some(*id) != fetched.instance_id)
-                .collect(),
-            compose_folder: self
-                .existing
-                .compose_folder()
-                .filter(|folder| self.offline_folder().as_ref() != Some(folder))
-                .map(|folder| folder.to_string_lossy().into_owned()),
-            cli: std::env::current_exe().map_or_else(
-                |_| "scanopy".to_string(),
-                |exe| quote_bash(&exe.to_string_lossy()),
-            ),
-        };
         let script = render_server_install(
             &fetched.settings,
             source,
             self.args.license_server_url.as_deref(),
-            &values,
+            &self.values(fetched),
         )
         .command(self.method())
         .map(|command| command.install.clone())?;
@@ -292,6 +304,7 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
     let folder = offline_folder(&args);
     // A copied folder holds the key and, for a Compose install, the compose file, so its install command
     // carries neither.
+    let key_from_command = args.license_key.is_some();
     let license_key = match (args.license_key.take(), &folder) {
         (Some(key), _) => key,
         (None, Some(folder)) => download::read_license_key(folder)?,
@@ -305,6 +318,8 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
     let settings = ServerInstall {
         args,
         license_key,
+        key_from_command,
+        new_database_password: hex::encode(rand::random::<[u8; 24]>()),
         fetched: None,
         existing: ExistingServer::default(),
         instance_id: InstanceId::default(),
@@ -520,6 +535,10 @@ pub(super) struct ExistingServer {
     /// The ids in the settings file, the latest first. Reinstalled on its own data, a server is
     /// listed in Scanopy Cloud by the id it was first installed with, not the latest.
     instance_ids: Vec<uuid::Uuid>,
+    /// The settings file. None when there is none.
+    settings: Option<SettingsFile>,
+    /// The Compose stack in the folder that holds the settings file.
+    stack: Option<ComposeStack>,
 }
 
 impl ExistingServer {
@@ -530,6 +549,63 @@ impl ExistingServer {
                 files.first()?.parent().map(std::path::Path::to_path_buf)
             }
             _ => None,
+        }
+    }
+
+    /// Reads the settings file and, for Compose, the stack it belongs to. An unreadable file stops
+    /// the install, which would otherwise replace it.
+    fn read_settings(
+        &mut self,
+        file: &std::path::Path,
+        method: InstallMethod,
+    ) -> Result<(), StepError> {
+        let text = match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(StepError::new(
+                    InstallFailure::WriteFailed,
+                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
+                ));
+            }
+        };
+        let settings = SettingsFile::parse(&text);
+        self.instance_ids = instance_ids(&settings);
+        if method == InstallMethod::Compose {
+            self.stack = Some(match &self.installed {
+                Some(InstalledServer::Compose { project, files }) => compose_stack(project, files),
+                _ => ComposeStack::from_settings(
+                    file.parent().unwrap_or(file).to_string_lossy().into_owned(),
+                    &settings,
+                ),
+            });
+        }
+        self.settings = Some(settings);
+        Ok(())
+    }
+
+    /// The key to install: `key`, unless it came from a copied folder and the server has one for
+    /// the same organization that expires later. An air-gapped server's key is renewed in its settings
+    /// file, and its folder keeps the first one.
+    fn latest_key(&self, key: &str, from_command: bool) -> String {
+        use crate::server::license::key::LicenseKey;
+        use crate::server::license::types::LicenseStatus;
+        let claims = |key: &str| match LicenseKey::normalized(key)?.validate() {
+            LicenseStatus::Valid(claims) | LicenseStatus::Expired(claims) => Some(claims),
+            _ => None,
+        };
+        let own = self
+            .settings
+            .as_ref()
+            .and_then(|file| file.get(&env_var("license_key")))
+            .filter(|_| !from_command);
+        match own.as_deref().and_then(claims).zip(claims(key)) {
+            Some((own_claims, new))
+                if own_claims.org_id == new.org_id && own_claims.exp > new.exp =>
+            {
+                own.unwrap_or_default()
+            }
+            _ => key.to_string(),
         }
     }
 
@@ -555,23 +631,34 @@ impl ExistingServer {
 }
 
 /// The instance ids in a settings file, the latest first.
-fn instance_ids(env_file: &std::path::Path) -> Vec<uuid::Uuid> {
-    let text = std::fs::read_to_string(env_file).unwrap_or_default();
-    let mut ids = Vec::new();
-    for line in text.lines() {
-        if let Some(id) = line.strip_prefix("SCANOPY_INSTANCE_ID=") {
-            if let Ok(id) = id.trim().trim_matches('"').parse() {
-                ids.insert(0, id);
-            }
-        } else if let Some(previous) = line.strip_prefix(PREVIOUS_INSTANCE_IDS) {
-            ids.extend(
-                previous
-                    .split_whitespace()
-                    .filter_map(|id| id.parse::<uuid::Uuid>().ok()),
-            );
-        }
+fn instance_ids(settings: &SettingsFile) -> Vec<uuid::Uuid> {
+    let current = settings.get(&env_var("instance_id"));
+    let previous = settings.note(PREVIOUS_INSTANCE_IDS).unwrap_or_default();
+    current
+        .iter()
+        .map(String::as_str)
+        .chain(previous.split_whitespace())
+        .filter_map(|id| id.trim().parse().ok())
+        .collect()
+}
+
+/// The stack Docker lists as `project`, its files named from its folder where they are in it.
+pub(super) fn compose_stack(project: &str, files: &[std::path::PathBuf]) -> ComposeStack {
+    let folder = files.first().and_then(|f| f.parent());
+    ComposeStack {
+        folder: folder.map_or_else(String::new, |f| f.to_string_lossy().into_owned()),
+        project: project.to_string(),
+        files: files
+            .iter()
+            .map(|file| {
+                folder
+                    .and_then(|folder| file.strip_prefix(folder).ok())
+                    .unwrap_or(file)
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect(),
     }
-    ids
 }
 
 impl ServerInstall {
@@ -588,8 +675,12 @@ impl ServerInstall {
     /// installed with, so a setup waiting for another host stays there. A host without one gets
     /// the setup waiting to be installed, else the one of the server whose data it kept.
     async fn fetch_for_host(&self) -> Result<FetchedInstall, StepError> {
+        let installed = self.existing.installed.is_some();
+        if installed && self.existing.instance_ids.is_empty() {
+            return Err(self.existing.refuse("the setup saved in Scanopy Cloud"));
+        }
         let ids = self.existing.instance_ids.iter().copied().map(Some);
-        let ask: Vec<_> = if self.existing.installed.is_some() && ids.len() > 0 {
+        let ask: Vec<_> = if installed {
             ids.collect()
         } else {
             std::iter::once(None).chain(ids).collect()
@@ -681,8 +772,10 @@ impl InstallStep<ServerInstall> for FindExistingServer {
             None if settings.args.docker => Some(settings.compose_folder().join(".env")),
             None => server_env_file(),
         };
-        settings.existing.instance_ids = env_file.map(|f| instance_ids(&f)).unwrap_or_default();
-        Ok(())
+        let method = settings.method();
+        env_file.map_or(Ok(()), |file| {
+            settings.existing.read_settings(&file, method)
+        })
     }
 }
 
@@ -700,38 +793,51 @@ impl InstallStep<ServerInstall> for DatabasePasswordKept {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &ctx.settings;
-        if settings
+        let has = |key: &str| {
+            let file = settings.existing.settings.as_ref();
+            file.is_some_and(|file| file.sets(key))
+        };
+        // A server on another database starts none of its own.
+        let external = settings
             .fetched
             .as_ref()
-            .is_none_or(|fetched| fetched.settings.external_database.is_some())
-        {
+            .is_none_or(|fetched| fetched.settings.external_database.is_some());
+        if external || has(&env_var("database_url")) || has(POSTGRES_PASSWORD_VAR) {
+            return Ok(());
+        }
+        let volume = database_volume(
+            settings
+                .existing
+                .stack
+                .as_ref()
+                .map_or(COMPOSE_PROJECT, |stack| &stack.project),
+        );
+        if !docker_volume_exists(&volume) {
             return Ok(());
         }
         let folder = settings.compose_folder();
-        let has_password = std::fs::read_to_string(folder.join(".env")).is_ok_and(|env| {
-            env.lines().any(|line| {
-                line.strip_prefix(POSTGRES_PASSWORD_VAR)
-                    .and_then(|rest| rest.strip_prefix('='))
-                    .is_some_and(|password| !password.trim().is_empty())
-            })
-        });
-        let project = match &settings.existing.installed {
-            Some(InstalledServer::Compose { project, .. }) => project,
-            _ => COMPOSE_PROJECT,
-        };
-        let volume = database_volume(project);
-        if has_password || !docker_volume_exists(&volume) {
-            return Ok(());
-        }
         let folder = std::path::absolute(&folder).unwrap_or(folder);
+        let env_file = folder.join(".env");
+        let add = format!(
+            "dd {POSTGRES_PASSWORD_VAR}=<the database's password> to {}. The compose file's \
+             default is `password`",
+            env_file.display()
+        );
+        let fix = if settings.existing.installed.is_some() {
+            format!("A{add}")
+        } else {
+            format!(
+                "Copy .env and the data folder from the earlier install's folder into {}. If that \
+                 .env has no {POSTGRES_PASSWORD_VAR} either, a{add}",
+                folder.display()
+            )
+        };
         Err(StepError::new(
             InstallFailure::ServerInstalled,
             format!(
-                "the database of an earlier install is still here (Docker volume {volume}), and {} \
-                 doesn't have its password. Nothing was changed. Copy .env and the data folder \
-                 from the earlier install's folder into {}, then run this again",
-                folder.join(".env").display(),
-                folder.display()
+                "the database of an earlier install is here (Docker volume {volume}), and {} \
+                 doesn't have its password. Nothing was changed. {fix}. Then run this again",
+                env_file.display(),
             ),
         ))
     }
@@ -742,7 +848,7 @@ fn database_volume(project: &str) -> String {
     format!("{project}_postgres_data")
 }
 
-/// Whether Docker doesn't answer and its default data folder holds a Compose server's database.
+/// Whether Docker is installed and doesn't answer, and its default data folder holds a Compose server's database.
 /// Compose lists its projects only through Docker, so the server would otherwise go unseen.
 fn compose_data_behind_stopped_docker() -> bool {
     let volume =
@@ -753,7 +859,7 @@ fn compose_data_behind_stopped_docker() -> bool {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|status| status.success())
+            .map_or(true, |status| status.success())
 }
 
 fn docker_volume_exists(name: &str) -> bool {
@@ -1109,8 +1215,15 @@ impl InstallStep<ServerInstall> for RunInstall {
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
         }
-        if let Some(InstalledServer::Compose { project, .. }) = &ctx.settings.existing.installed {
-            command.env("COMPOSE_PROJECT_NAME", project);
+        if let Some(fetched) = &ctx.settings.fetched {
+            let changed = ctx.settings.values(fetched).changed_settings(
+                &fetched.settings,
+                ctx.settings.args.license_server_url.as_deref(),
+                ctx.settings.method(),
+            );
+            if !changed.is_empty() {
+                println!("    Settings this changes: {}", changed.join(", "));
+            }
         }
         let script_runner =
             move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {

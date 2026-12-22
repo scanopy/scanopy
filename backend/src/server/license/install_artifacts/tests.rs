@@ -97,20 +97,26 @@ fn an_online_command_runs_the_cli_with_the_settings_flags() {
     }
 }
 
-/// The `KEY=value` lines inside the command's `<<EOF` heredoc, with `$DB_PASSWORD` as written.
-fn heredoc_env(command: &str) -> Vec<(String, String)> {
-    let start = command
-        .find("<<EOF\n")
-        .expect("the command writes an env file")
-        + "<<EOF\n".len();
-    let end = start + command[start..].find("\nEOF").unwrap();
-    command[start..end]
+/// The settings the command writes, decoded from the base64 after `marker`.
+fn written_settings(command: &str, marker: &str) -> SettingsFile {
+    use base64ct::Encoding;
+    let start = command.find(marker).expect("the command writes settings") + marker.len();
+    let end = start + command[start..].find('\'').unwrap();
+    let text = base64ct::Base64::decode_vec(&command[start..end]).unwrap();
+    SettingsFile::parse(&String::from_utf8(text).unwrap())
+}
+
+fn pairs(file: &SettingsFile) -> Vec<(String, String)> {
+    file.to_string()
         .lines()
-        .map(|line| {
-            let (key, value) = line.split_once('=').expect("KEY=value");
-            (key.to_string(), value.to_string())
-        })
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, _)| (key.to_string(), file.get(key).unwrap()))
         .collect()
+}
+
+/// The settings a Linux command writes, as the server reads them.
+fn linux_env(command: &str) -> Vec<(String, String)> {
+    pairs(&written_settings(command, "umask 077; echo '"))
 }
 
 /// Loads an env file the way the running server does: through `ServerConfig::load`, reading
@@ -139,7 +145,7 @@ fn the_server_loads_every_chosen_setting_from_the_env_file() {
         (InstallMethod::Compose, COMPOSE_DAEMON_URL),
         (InstallMethod::Binary, NATIVE_DAEMON_URL),
     ] {
-        let env: Vec<_> = heredoc_env(&artifacts.command(method).unwrap().install)
+        let env: Vec<_> = linux_env(&artifacts.command(method).unwrap().install)
             .into_iter()
             .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
             .collect();
@@ -184,7 +190,7 @@ fn an_air_gapped_server_always_skips_release_checks() {
         DownloadSource::Scarf,
     );
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let env: Vec<_> = heredoc_env(&artifacts.command(method).unwrap().install)
+        let env: Vec<_> = linux_env(&artifacts.command(method).unwrap().install)
             .into_iter()
             .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
             .collect();
@@ -224,7 +230,7 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
 fn a_server_with_nothing_chosen_keeps_its_defaults() {
     let artifacts =
         build_server_install_artifacts(&ServerInstallSettings::default(), DownloadSource::Scarf);
-    let env: Vec<_> = heredoc_env(&artifacts.compose.as_ref().unwrap().install)
+    let env: Vec<_> = linux_env(&artifacts.compose.as_ref().unwrap().install)
         .into_iter()
         .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
         .collect();
@@ -245,14 +251,15 @@ fn the_database_password_reaches_the_server_on_both_methods() {
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!("${{{POSTGRES_PASSWORD_VAR}:-")));
     let artifacts = build_server_install_artifacts(&settings(), DownloadSource::Scarf);
-    let compose_env: HashMap<_, _> = heredoc_env(&artifacts.compose.as_ref().unwrap().install)
+    let compose_env: HashMap<_, _> = linux_env(&artifacts.compose.as_ref().unwrap().install)
         .into_iter()
         .collect();
-    assert_eq!(compose_env[POSTGRES_PASSWORD_VAR], "$DB_PASSWORD");
-    let binary_env: HashMap<_, _> = heredoc_env(&artifacts.binary.install).into_iter().collect();
+    let password = ServerInstallValues::placeholders().local_database_password;
+    assert_eq!(compose_env[POSTGRES_PASSWORD_VAR], password);
+    let binary_env: HashMap<_, _> = linux_env(&artifacts.binary.install).into_iter().collect();
     assert_eq!(
         binary_env[&crate::server::config::env_var("database_url")],
-        NATIVE_DATABASE_URL
+        native_database_url(&password)
     );
 }
 
@@ -285,7 +292,7 @@ fn an_existing_database_replaces_the_local_one() {
         );
         for method in [InstallMethod::Compose, InstallMethod::Binary] {
             let command = artifacts.command(method).unwrap();
-            let env = heredoc_env(&command.install);
+            let env = linux_env(&command.install);
             assert!(env.iter().all(|(key, _)| key != POSTGRES_PASSWORD_VAR));
             let server_env: Vec<_> = env
                 .iter()
@@ -305,7 +312,7 @@ fn an_existing_database_replaces_the_local_one() {
                 );
             }
         }
-        let compose_env: HashMap<_, _> = heredoc_env(&artifacts.compose.as_ref().unwrap().install)
+        let compose_env: HashMap<_, _> = linux_env(&artifacts.compose.as_ref().unwrap().install)
             .into_iter()
             .collect();
         assert_eq!(compose_env[POSTGRES_REPLICAS_VAR], "0");
@@ -352,7 +359,7 @@ fn email_settings_need_a_relay() {
         smtp_port: Some(587),
         ..Default::default()
     };
-    let env = heredoc_env(
+    let env = linux_env(
         &build_server_install_artifacts(&no_relay, DownloadSource::Scarf)
             .compose
             .unwrap()
@@ -361,44 +368,160 @@ fn email_settings_need_a_relay() {
     assert!(!env.iter().any(|(key, _)| key.starts_with("SCANOPY_SMTP_")));
 }
 
-/// The password lines run under the paste wrapper's `set -e`. A first run has no `.env` to
-/// read, and a later run keeps the password the first one wrote.
+/// An install on a host an earlier one left settings on, with `file` as they are now.
+fn repeat(file: &str, installed: bool) -> ServerInstallValues {
+    ServerInstallValues {
+        license_key: "new-key".into(),
+        local_database_password: "generated".into(),
+        earlier: Some(EarlierInstall {
+            installed,
+            settings: SettingsFile::parse(file),
+            stack: Some(ComposeStack::from_settings(
+                "/srv/scanopy".into(),
+                &SettingsFile::parse(file),
+            )),
+            backup_suffix: "before".into(),
+            ..Default::default()
+        }),
+        ..ServerInstallValues::placeholders()
+    }
+}
+
+fn repeated(
+    file: &str,
+    installed: bool,
+    settings: &ServerInstallSettings,
+    method: InstallMethod,
+) -> (SettingsFile, NewSettings) {
+    let new = repeat(file, installed).new_settings(settings, None, method);
+    (SettingsFile::parse(&new.text), new)
+}
+
+/// A repeat install changes the settings the setup sets and keeps the rest of the file: comments,
+/// a value that spans lines, and what the user added.
 #[test]
-fn a_compose_install_generates_a_password_first_and_keeps_it_after() {
-    let install = build_server_install_artifacts(&settings(), DownloadSource::Scarf)
-        .compose
-        .unwrap()
-        .install;
-    // From the line after the step's announcement, so the script prints only the password.
-    let announced = install
-        .find("echo '==> Generate a database password")
-        .unwrap();
-    let start = announced + install[announced..].find('\n').unwrap() + 1;
-    let end = install.find("echo '==> Write your settings").unwrap();
-    let script = format!("set -e\n{}printf %s \"$DB_PASSWORD\"", &install[start..end]);
-    let run = |dir: &std::path::Path| {
-        let output = std::process::Command::new("/bin/bash")
-            .arg("-c")
-            .arg(&script)
-            .current_dir(dir)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
+fn a_repeat_install_keeps_what_the_user_added() {
+    let providers = "[{\"name\":\"Okta\",\n  \"secret\":\"a$b'c\"}]";
+    let own = format!(
+        "# our notes\nSCANOPY_LICENSE_KEY=old\nSCANOPY_OIDC_PROVIDERS=\"{}\"\nPOSTGRES_PASSWORD='kept #1'\n",
+        providers.replace('"', "\\\"").replace('$', "\\$")
+    );
+    let (file, new) = repeated(&own, true, &settings(), InstallMethod::Compose);
+    assert_eq!(
+        file.get("SCANOPY_OIDC_PROVIDERS").as_deref(),
+        Some(providers)
+    );
+    assert_eq!(file.get(POSTGRES_PASSWORD_VAR).as_deref(), Some("kept #1"));
+    assert_eq!(file.get("SCANOPY_LICENSE_KEY").as_deref(), Some("new-key"));
+    assert!(new.text.starts_with("# our notes\n"));
+    assert_eq!(new.backup_suffix.as_deref(), Some("before"));
+    // Again, with nothing left to change.
+    let (_, again) = repeated(&new.text, true, &settings(), InstallMethod::Compose);
+    assert_eq!(again.text, new.text);
+    assert_eq!(again.backup_suffix, None);
+}
+
+/// The database in the file holds the server's data, so an install never swaps it for an empty one.
+#[test]
+fn a_repeat_install_keeps_its_database() {
+    let url_key = crate::server::config::env_var("database_url");
+    let external = "postgresql://me:pw@db.internal:5433/scans";
+    let file = format!("{url_key}={external}\nPOSTGRES_REPLICAS=0\n");
+    for installed in [true, false] {
+        for method in [InstallMethod::Compose, InstallMethod::Binary] {
+            let (after, new) = repeated(&file, installed, &settings(), method);
+            assert_eq!(after.get(&url_key).as_deref(), Some(external));
+            assert_eq!(after.get(POSTGRES_PASSWORD_VAR), None);
+            assert_eq!(new.local_password, None);
+        }
+    }
+    // The local database keeps its password, which the script sets on the role again.
+    let local = format!("{url_key}={}\n", native_database_url("first"));
+    let (after, new) = repeated(&local, true, &settings(), InstallMethod::Binary);
+    assert_eq!(after.get(&url_key), Some(native_database_url("first")));
+    assert_eq!(new.local_password.as_deref(), Some("first"));
+    assert!(new.kept_password);
+
+    // A setup on an existing database: the command's password reaches the same database, and a
+    // database the user moved to by hand stays.
+    let on_external = ServerInstallSettings {
+        external_database: Some(existing_database()),
+        ..settings()
     };
-    let dir = tempfile::tempdir().unwrap();
-    let generated = run(dir.path());
-    assert!(!generated.is_empty());
-    std::fs::write(
-        dir.path().join(".env"),
-        format!("{POSTGRES_PASSWORD_VAR}=kept\n"),
-    )
-    .unwrap();
-    assert_eq!(run(dir.path()), "kept");
+    let same = existing_database()
+        .url()
+        .replace(DATABASE_PASSWORD_PLACEHOLDER, "old");
+    let (after, _) = repeated(
+        &format!("{url_key}={same}\n"),
+        true,
+        &on_external,
+        InstallMethod::Compose,
+    );
+    assert_ne!(after.get(&url_key), Some(same));
+    let (after, _) = repeated(&file, true, &on_external, InstallMethod::Compose);
+    assert_eq!(after.get(&url_key).as_deref(), Some(external));
+    // After an uninstall the new setup names its database.
+    let (after, _) = repeated(&file, false, &on_external, InstallMethod::Compose);
+    assert_ne!(after.get(&url_key).as_deref(), Some(external));
+}
+
+/// After an uninstall the new setup's choices apply, so one it leaves off goes off, and settings no
+/// setup has stay.
+#[test]
+fn a_reinstall_takes_the_new_setups_choices() {
+    let file = "SCANOPY_DISABLE_REGISTRATION=true\nSCANOPY_METRICS_TOKEN=t\nCOMPOSE_PROFILES=integrated-daemon,mine\n";
+    let plain = ServerInstallSettings::default();
+    let (after, _) = repeated(file, false, &plain, InstallMethod::Compose);
+    assert_eq!(after.get("SCANOPY_DISABLE_REGISTRATION"), None);
+    assert_eq!(after.get("SCANOPY_METRICS_TOKEN").as_deref(), Some("t"));
+    assert_eq!(after.get("COMPOSE_PROFILES").as_deref(), Some("mine"));
+    let (after, _) = repeated(file, true, &plain, InstallMethod::Compose);
+    assert_eq!(
+        after.get("SCANOPY_DISABLE_REGISTRATION").as_deref(),
+        Some("true")
+    );
+}
+
+/// The server refuses a setting given both ways, so one read from a file stays that way.
+#[test]
+fn a_setting_read_from_a_file_is_not_set_twice() {
+    let file =
+        "SCANOPY_LICENSE_KEY_FILE=/run/secrets/key\nSCANOPY_DATABASE_URL_FILE=/run/secrets/db\n";
+    let (after, new) = repeated(file, true, &settings(), InstallMethod::Compose);
+    assert_eq!(after.get("SCANOPY_LICENSE_KEY"), None);
+    assert_eq!(after.get(POSTGRES_PASSWORD_VAR), None);
+    assert_eq!(new.local_password, None);
+}
+
+/// A stack started under another name or with override files starts the same way again, and the
+/// settings file remembers both once Docker has forgotten them.
+#[test]
+fn a_custom_compose_stack_starts_the_same_way_again() {
+    let mut file = SettingsFile::parse("A=1\n");
+    let stack = ComposeStack {
+        folder: "/srv/scanopy".into(),
+        project: "mine".into(),
+        files: vec![COMPOSE_FILE.into(), "override.yml".into()],
+    };
+    stack.save_to(&mut file);
+    let read_back = ComposeStack::from_settings("/srv/scanopy".into(), &file);
+    assert_eq!(read_back, stack);
+    let command = read_back.command();
+    assert!(command.contains("-p 'mine'") && command.contains("-f 'override.yml'"));
+}
+
+/// Docker Compose uses the last of two lines for one key, and a change leaves one.
+#[test]
+fn a_repeated_setting_is_read_as_the_server_reads_it() {
+    let mut file = SettingsFile::parse("P=one\nexport P='two'\nQ=x # note\n");
+    let read = if cfg!(windows) { "one" } else { "two" };
+    assert_eq!(file.get("P").as_deref(), Some(read));
+    assert_eq!(file.get("Q").as_deref(), Some("x"));
+    for value in ["three", "it's $HOME \\ \" `id` #4", "$x`y\\z\" #"] {
+        file.set("P", value);
+        assert_eq!(file.get("P").as_deref(), Some(value));
+        assert_eq!(file.to_string().matches("P=").count(), 1);
+    }
 }
 
 /// The server side of an air-gapped install reaches no network, and finds the files the
@@ -553,11 +676,18 @@ fn the_integrated_daemon_is_opt_in() {
     }
 }
 
+/// Both steps and the settings they write.
 fn all_text(command: &ServerInstallCommand) -> String {
+    let marker = if command.install.starts_with("& {") {
+        "FromBase64String('"
+    } else {
+        "umask 077; echo '"
+    };
     format!(
-        "{}\n{}",
+        "{}\n{}\n{}",
         command.prepare.as_deref().unwrap_or(""),
-        command.install
+        command.install,
+        written_settings(&command.install, marker)
     )
 }
 
@@ -669,20 +799,9 @@ fn windows(settings: ServerInstallSettings) -> ServerInstallSettings {
     }
 }
 
-/// The `KEY=value` lines inside the command's `@"` here-string, with `${DbPassword}` as written.
-fn herestring_env(command: &str) -> Vec<(String, String)> {
-    let start = command
-        .find("@\"\n")
-        .expect("the command writes an env file")
-        + "@\"\n".len();
-    let end = start + command[start..].find("\n\"@").unwrap();
-    command[start..end]
-        .lines()
-        .map(|line| {
-            let (key, value) = line.split_once('=').expect("KEY=value");
-            (key.to_string(), value.to_string())
-        })
-        .collect()
+/// The settings a Windows command writes, as the server reads them.
+fn windows_env(command: &str) -> Vec<(String, String)> {
+    pairs(&written_settings(command, "FromBase64String('"))
 }
 
 /// The arguments of the line that runs `exe`, split as the program receives them.
@@ -707,7 +826,7 @@ fn a_windows_server_loads_every_chosen_setting_from_the_env_file() {
             }),
             DownloadSource::Scarf,
         );
-        let config = load_server_config(&herestring_env(&artifacts.binary.install));
+        let config = load_server_config(&windows_env(&artifacts.binary.install));
         assert_eq!(config.license_key.as_deref(), Some(LICENSE_KEY_PLACEHOLDER));
         assert_eq!(config.public_url, "https://scanopy.example.com");
         assert!(config.use_secure_session_cookies);
@@ -726,13 +845,10 @@ fn a_windows_server_loads_every_chosen_setting_from_the_env_file() {
             config.integrated_daemon_url.as_deref(),
             Some(NATIVE_DAEMON_URL)
         );
-        assert_eq!(config.database_url, windows::WINDOWS_DATABASE_URL);
-        // The password the here-string expands is the one generated or kept before it.
-        let install = &artifacts.binary.install;
-        let generated = install.find("$DbPassword = New-Secret").unwrap();
-        let kept = install.find("$DbPassword = $Written").unwrap();
-        let written = install.find("@\"\n").unwrap();
-        assert!(generated < written && kept < written);
+        assert_eq!(
+            config.database_url,
+            native_database_url(&ServerInstallValues::placeholders().local_database_password)
+        );
     }
 }
 
@@ -765,10 +881,7 @@ fn the_windows_install_lines_parse_back() {
         };
         assert_eq!(args.env_file.to_str(), Some(windows::WINDOWS_ENV_FILE));
         assert_eq!(args.depends_on.as_deref(), depends_on);
-        assert!(install.contains(&format!(
-            "Set-Content -Path \"{}\"",
-            windows::WINDOWS_ENV_FILE
-        )));
+        assert!(install.contains(&format!("WriteAllBytes(\"{}\"", windows::WINDOWS_ENV_FILE)));
 
         let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
         let cli = DaemonCli::try_parse_from(invocation(install, &daemon_exe)).unwrap();
@@ -829,7 +942,7 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
     assert!(prepare.contains(&format!("-OutFile \"{}\"", windows::CLI_EXE)));
     // The license URL and release check are off, as on Linux.
-    let config = load_server_config(&herestring_env(&command.install));
+    let config = load_server_config(&windows_env(&command.install));
     assert!(config.disable_update_check);
 }
 
@@ -852,7 +965,7 @@ fn a_windows_server_on_an_existing_database_installs_no_postgresql() {
             assert!(!text.contains(local), "air_gapped={air_gapped}: {local}");
         }
         assert_eq!(
-            load_server_config(&herestring_env(&command.install)).database_url,
+            load_server_config(&windows_env(&command.install)).database_url,
             "postgresql://scanopy_app:<DATABASE_PASSWORD>@db.example.com:5432/scanopy"
         );
     }

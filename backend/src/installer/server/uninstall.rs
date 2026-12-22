@@ -18,7 +18,7 @@ use crate::installer::daemon::uninstall::{
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, WINDOWS_POSTGRES_SERVICE, quote_bash,
+    COMPOSE_FILE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password, quote_bash,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -152,6 +152,9 @@ fn remove_compose(tally: &mut Tally, purge: bool) -> Result<()> {
         tally.removed(&format!("Compose stack '{project}'"));
         let folder = config_files.first().and_then(|f| f.parent());
         if !purge {
+            if let Some(folder) = folder {
+                save_stack(&project, &config_files, &folder.join(".env"))?;
+            }
             // --purge finds a stack by its containers, which are gone now, so a second run can't.
             println!(
                 "Its database volume and folder: Kept. To delete them, with every host, scan and user:"
@@ -170,6 +173,22 @@ fn remove_compose(tally: &mut Tally, purge: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Keeps a project name and compose files that aren't the default in `env_file`, so a reinstall
+/// starts the same stack on the same volumes.
+fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Result<()> {
+    let Ok(text) = std::fs::read_to_string(env_file) else {
+        return Ok(());
+    };
+    let mut settings = SettingsFile::parse(&text);
+    let before = settings.clone();
+    super::compose_stack(project, config_files).save_to(&mut settings);
+    if settings == before {
+        return Ok(());
+    }
+    std::fs::write(env_file, settings.to_string())
+        .with_context(|| format!("Failed to write {}", env_file.display()))
 }
 
 /// The command that deletes what a plain uninstall kept of a Compose install: its volumes, then the
@@ -288,15 +307,9 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
 /// Whether the env file's database is the local `scanopy` database a local install creates,
 /// which `--purge` may drop. A database the user named stays theirs.
 fn created_by_install(env: &str) -> bool {
-    let Some(url) = env
-        .lines()
-        .find_map(|l| l.strip_prefix("SCANOPY_DATABASE_URL="))
-        .and_then(|url| url::Url::parse(url.trim().trim_matches('"')).ok())
-    else {
-        return false;
-    };
-    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    local && url.username() == DATABASE && url.path() == format!("/{DATABASE}")
+    SettingsFile::parse(env)
+        .get(&crate::server::config::env_var("database_url"))
+        .is_some_and(|url| local_database_password(&url).is_some())
 }
 
 /// Drop the database and its role as the postgres superuser, from `/` since postgres can't open

@@ -118,7 +118,7 @@ pub(crate) fn quote_bash(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
-fn quote_powershell(value: &str) -> String {
+pub(super) fn quote_powershell(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
@@ -231,12 +231,164 @@ pub struct ServerInstallValues {
     /// The `scanopy` CLI the script runs for the integrated daemon. sudo searches its own path, not
     /// the user's, so an install names the running CLI by its full path.
     pub cli: String,
-    /// The folder an installed Compose server runs from, which a repeat install writes to. None
-    /// installs into a new `scanopy` folder, or into the copied folder of an air-gapped server.
-    pub compose_folder: Option<String>,
-    /// The ids this host's server was installed with before `instance_id`. The settings file keeps
-    /// them, because Scanopy Cloud lists a server reinstalled on its own data by its first id.
-    pub previous_instance_ids: Vec<uuid::Uuid>,
+    /// The password of a database this install creates.
+    pub local_database_password: String,
+    /// What an earlier install on this host left.
+    pub earlier: Option<EarlierInstall>,
+}
+
+/// What an earlier install left on a host, which this one keeps.
+#[derive(Debug, Clone, Default)]
+pub struct EarlierInstall {
+    /// Whether the server is still installed. After an uninstall, the new setup's settings replace
+    /// the earlier setup's.
+    pub installed: bool,
+    pub settings: SettingsFile,
+    /// The ids the server was installed with, the latest first. The settings file keeps them,
+    /// because Scanopy Cloud lists a server reinstalled on its own data by its first id.
+    pub instance_ids: Vec<uuid::Uuid>,
+    pub stack: Option<ComposeStack>,
+    /// Ends the name of the copy the install saves of the settings file before changing it.
+    pub backup_suffix: String,
+}
+
+/// A Compose server's folder, project name and compose files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposeStack {
+    pub folder: String,
+    pub project: String,
+    /// The server's compose file and any override files, absolute or from `folder`.
+    pub files: Vec<String>,
+}
+
+const COMPOSE_PROJECT_VAR: &str = "COMPOSE_PROJECT_NAME";
+const COMPOSE_FILE_VAR: &str = "COMPOSE_FILE";
+const COMPOSE_PROFILES_VAR: &str = "COMPOSE_PROFILES";
+
+impl ComposeStack {
+    /// The stack started from `folder`, whose settings file is `settings`.
+    pub fn from_settings(folder: String, settings: &SettingsFile) -> Self {
+        Self {
+            folder,
+            project: settings
+                .get(COMPOSE_PROJECT_VAR)
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| COMPOSE_PROJECT.to_string()),
+            files: settings
+                .get(COMPOSE_FILE_VAR)
+                .filter(|files| !files.is_empty())
+                .map_or_else(
+                    || vec![COMPOSE_FILE.to_string()],
+                    |files| files.split(':').map(str::to_string).collect(),
+                ),
+        }
+    }
+
+    /// Writes a project name and files that aren't the default to `settings`, where Compose and a
+    /// reinstall read them. Docker forgets both once the containers are gone.
+    pub fn save_to(&self, settings: &mut SettingsFile) {
+        let read_back = Self::from_settings(self.folder.clone(), settings);
+        if read_back.project != self.project {
+            settings.set(COMPOSE_PROJECT_VAR, &self.project);
+        }
+        if read_back.files != self.files {
+            settings.set(COMPOSE_FILE_VAR, &self.files.join(":"));
+        }
+    }
+
+    /// The server's own compose file among the stack's, quoted for bash.
+    pub(super) fn server_file(&self) -> Option<String> {
+        self.files
+            .iter()
+            .find(|file| {
+                std::path::Path::new(file)
+                    .file_name()
+                    .is_some_and(|n| n == COMPOSE_FILE)
+            })
+            .map(|file| quote_bash(file))
+    }
+
+    /// `docker compose` for this stack, run from its folder.
+    pub(super) fn command(&self) -> String {
+        let files: String = self
+            .files
+            .iter()
+            .map(|file| format!(" -f {}", quote_bash(file)))
+            .collect();
+        format!("docker compose -p {}{files}", quote_bash(&self.project))
+    }
+}
+
+/// The password in `url` when it names the database a local install creates.
+pub(crate) fn local_database_password(url: &str) -> Option<String> {
+    let url = url::Url::parse(url).ok()?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+        && url.username() == "scanopy"
+        && url.path() == "/scanopy";
+    let password = local.then(|| url.password())??;
+    Some(urlencoding::decode(password).ok()?.into_owned())
+}
+
+/// Whether two URLs differ at most in the password.
+fn same_database(a: &str, b: &str) -> bool {
+    let parts = |url: &str| {
+        let url = url::Url::parse(url).ok()?;
+        Some((
+            url.host_str()?.to_string(),
+            url.port().unwrap_or(5432),
+            url.username().to_string(),
+            url.path().to_string(),
+        ))
+    };
+    parts(a).is_some_and(|a| Some(a) == parts(b))
+}
+
+/// The settings a setup can turn on or off.
+fn setup_keys() -> Vec<String> {
+    let text = || Some("x".to_string());
+    let every = ServerCli {
+        license_server_url: text(),
+        instance_id: Some(uuid::Uuid::nil()),
+        ..ServerCli::from(&ServerInstallSettings {
+            public_url: text(),
+            use_secure_session_cookies: true,
+            smtp_relay: text(),
+            smtp_port: Some(1),
+            smtp_username: text(),
+            smtp_email: text(),
+            disable_registration: true,
+            server_admin_contact_email: text(),
+            snapshot_retention_days_override: Some(1),
+            disable_update_check: true,
+            disable_install_reports: true,
+            disable_download_gateway: true,
+            air_gapped: true,
+            integrated_daemon: true,
+            non_production: true,
+            external_database: None,
+            os: ServerOs::Linux,
+            method: None,
+            invites: None,
+            daemon_poll: None,
+        })
+    };
+    every
+        .install_env_pairs()
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// The settings file an install writes.
+pub(super) struct NewSettings {
+    pub text: String,
+    /// The password of the local database the install creates, or repairs. None on a database it
+    /// doesn't manage.
+    pub local_password: Option<String>,
+    /// Whether that password is an earlier install's.
+    pub kept_password: bool,
+    /// The name of the copy to save of the file this one replaces.
+    pub backup_suffix: Option<String>,
 }
 
 /// The settings file's line of `previous_instance_ids`, which only `scanopy server install` reads. Two
@@ -251,8 +403,8 @@ impl ServerInstallValues {
             database_password: None,
             instance_id: None,
             cli: "scanopy".to_string(),
-            compose_folder: None,
-            previous_instance_ids: Vec::new(),
+            local_database_password: "<LOCAL_DATABASE_PASSWORD>".to_string(),
+            earlier: None,
         }
     }
 
@@ -275,18 +427,135 @@ impl ServerInstallValues {
         }
     }
 
-    /// The settings file for `cli`: [`env_file`] with these values.
-    fn env_file(&self, cli: ServerCli) -> String {
-        let env = env_file(&self.apply(cli));
-        if self.previous_instance_ids.is_empty() {
-            return env;
+    /// The settings file for `cli`: what an earlier install's file holds, with the setup's settings
+    /// written over it. `local_url` is the database URL a binary install writes; a Compose install
+    /// writes the password alone, which the compose file puts in the URL.
+    fn settings_file(
+        &self,
+        settings: &ServerInstallSettings,
+        cli: ServerCli,
+        local_url: Option<fn(&str) -> String>,
+    ) -> NewSettings {
+        let mut file = self
+            .earlier
+            .as_ref()
+            .map(|earlier| earlier.settings.clone())
+            .unwrap_or_default();
+        let installed = self.earlier.as_ref().is_some_and(|e| e.installed);
+        if !installed {
+            setup_keys().iter().for_each(|key| file.remove(key));
         }
-        let ids: Vec<_> = self
-            .previous_instance_ids
-            .iter()
-            .map(|id| id.to_string())
-            .collect();
-        format!("{env}\n{PREVIOUS_INSTANCE_IDS}{}", ids.join(" "))
+        let cli = self.apply(cli);
+        let url_key = crate::server::config::env_var("database_url");
+        let url = file.get(&url_key);
+        // The file's own database holds this server's data. The setup's replaces it only on the
+        // same database, whose password the command carries, or after an uninstall.
+        let keeps_database = file.sets(&url_key)
+            && cli.database_url.as_deref().is_none_or(|new| {
+                installed && !url.as_deref().is_some_and(|url| same_database(url, new))
+            });
+        let mut local_password = None;
+        if keeps_database {
+            local_password = url
+                .as_deref()
+                .and_then(local_database_password)
+                .filter(|_| local_url.is_some());
+        } else if let Some(url) = &cli.database_url {
+            file.remove(&format!("{url_key}_FILE"));
+            file.set(&url_key, url);
+            if local_url.is_none() {
+                file.set(POSTGRES_REPLICAS_VAR, "0");
+            }
+        } else if let Some(local_url) = local_url {
+            file.set(&url_key, &local_url(&self.local_database_password));
+            local_password = Some(self.local_database_password.clone());
+        } else if !file.sets(POSTGRES_PASSWORD_VAR) {
+            file.set(POSTGRES_PASSWORD_VAR, &self.local_database_password);
+        }
+        for (key, value) in cli.install_env_pairs() {
+            if key != url_key && !file.reads_from_file(&key) {
+                file.set(&key, &value);
+            }
+        }
+        if local_url.is_none() {
+            let mut profiles: Vec<String> = file
+                .get(COMPOSE_PROFILES_VAR)
+                .unwrap_or_default()
+                .split(',')
+                .filter(|p| !p.is_empty() && (installed || *p != DAEMON_PROFILE))
+                .map(str::to_string)
+                .collect();
+            if settings.integrated_daemon && !profiles.iter().any(|p| p == DAEMON_PROFILE) {
+                profiles.push(DAEMON_PROFILE.to_string());
+            }
+            if profiles.is_empty() {
+                file.remove(COMPOSE_PROFILES_VAR);
+            } else {
+                file.set(COMPOSE_PROFILES_VAR, &profiles.join(","));
+            }
+        }
+        if let Some(earlier) = &self.earlier {
+            if let Some(stack) = &earlier.stack {
+                stack.save_to(&mut file);
+            }
+            let ids: Vec<_> = earlier
+                .instance_ids
+                .iter()
+                .filter(|id| Some(**id) != self.instance_id)
+                .map(|id| id.to_string())
+                .collect();
+            file.set_note(PREVIOUS_INSTANCE_IDS, &ids.join(" "));
+        }
+        NewSettings {
+            backup_suffix: self
+                .earlier
+                .as_ref()
+                .filter(|e| e.settings != SettingsFile::default() && e.settings != file)
+                .map(|e| e.backup_suffix.clone()),
+            text: file.to_string(),
+            kept_password: keeps_database,
+            local_password,
+        }
+    }
+
+    /// The settings an earlier install's file has that this install changes or removes.
+    pub fn changed_settings(
+        &self,
+        settings: &ServerInstallSettings,
+        license_server_url: Option<&str>,
+        method: InstallMethod,
+    ) -> Vec<String> {
+        let Some(earlier) = &self.earlier else {
+            return Vec::new();
+        };
+        let new = self.new_settings(settings, license_server_url, method);
+        earlier.settings.changed_in(&SettingsFile::parse(&new.text))
+    }
+
+    /// [`Self::settings_file`] for `method`.
+    pub(super) fn new_settings(
+        &self,
+        settings: &ServerInstallSettings,
+        license_server_url: Option<&str>,
+        method: InstallMethod,
+    ) -> NewSettings {
+        let mut cli = ServerCli {
+            // An air-gapped server never checks in, so its file leaves the address out.
+            license_server_url: license_server_url
+                .filter(|_| !settings.air_gapped)
+                .map(str::to_string),
+            ..ServerCli::from(settings)
+        };
+        let local_url: Option<fn(&str) -> String> = match method {
+            InstallMethod::Compose => None,
+            InstallMethod::Binary => {
+                if settings.integrated_daemon {
+                    cli.integrated_daemon_url = Some(NATIVE_DAEMON_URL.to_string());
+                }
+                Some(native_database_url)
+            }
+        };
+        self.settings_file(settings, cli, local_url)
     }
 }
 
@@ -297,27 +566,7 @@ pub fn render_server_install(
     license_server_url: Option<&str>,
     values: &ServerInstallValues,
 ) -> ServerInstallArtifacts {
-    // An air-gapped server never checks in, so its command leaves the address out.
-    let license_server_url = license_server_url
-        .filter(|_| !settings.air_gapped)
-        .map(str::to_string);
-    let local_database_url = match settings.os {
-        ServerOs::Linux => NATIVE_DATABASE_URL,
-        ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
-    };
-    let binary_env = values.env_file(ServerCli {
-        license_server_url: license_server_url.clone(),
-        database_url: Some(
-            settings
-                .external_database
-                .as_ref()
-                .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
-        ),
-        integrated_daemon_url: settings
-            .integrated_daemon
-            .then(|| NATIVE_DAEMON_URL.to_string()),
-        ..ServerCli::from(settings)
-    });
+    let binary_settings = values.new_settings(settings, license_server_url, InstallMethod::Binary);
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
     if settings.os == ServerOs::Windows {
@@ -326,14 +575,14 @@ pub fn render_server_install(
                 settings,
                 InstallMethod::Binary,
                 Some(windows::windows_prepare(source, daemon, local_db)),
-                windows::windows_offline_install(&binary_env, daemon, local_db),
+                windows::windows_offline_install(&binary_settings, daemon),
             )
         } else {
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Binary,
                 None,
-                windows::windows_install(&binary_env, source, daemon, local_db),
+                windows::windows_install(&binary_settings, source, daemon),
             )
         };
         return ServerInstallArtifacts {
@@ -341,25 +590,22 @@ pub fn render_server_install(
             binary: binary.in_powershell(),
         };
     }
-    let compose_env = values.env_file(ServerCli {
-        license_server_url,
-        ..ServerCli::from(settings)
-    });
-    let folder = values.compose_folder.as_deref().map(quote_bash);
-    let new_folder = "scanopy";
+    let compose_settings =
+        values.new_settings(settings, license_server_url, InstallMethod::Compose);
+    let stack = values.earlier.as_ref().and_then(|e| e.stack.as_ref());
     let (compose, binary) = if settings.air_gapped {
         (
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Compose,
-                Some(compose_prepare(source, new_folder)),
-                compose_offline_install(&compose_env, folder.as_deref(), daemon, local_db),
+                Some(compose_prepare(source)),
+                compose_offline_install(&compose_settings, stack),
             ),
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Binary,
                 Some(BINARY_PREPARE.to_string()),
-                binary_offline_install(&binary_env, daemon, local_db),
+                binary_offline_install(&binary_settings, daemon),
             ),
         )
     } else {
@@ -368,19 +614,13 @@ pub fn render_server_install(
                 settings,
                 InstallMethod::Compose,
                 None,
-                compose_install(
-                    &compose_env,
-                    source,
-                    folder.as_deref().unwrap_or(new_folder),
-                    daemon,
-                    local_db,
-                ),
+                compose_install(&compose_settings, source, stack),
             ),
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Binary,
                 None,
-                binary_install(&binary_env, source, &values.cli, daemon, local_db),
+                binary_install(&binary_settings, source, &values.cli, daemon),
             ),
         )
     };

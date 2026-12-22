@@ -36,7 +36,7 @@ const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-li
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
 /// The compose profile that runs the integrated daemon. Off unless `.env` names it.
-const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
+const DAEMON_PROFILE: &str = "integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
 const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
 const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
@@ -69,10 +69,11 @@ pub(crate) const COMPOSE_PROJECT: &str = "scanopy";
 const POSTGRES_REPLICAS_VAR: &str = "POSTGRES_REPLICAS";
 const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
 /// The native install's database URL. `$DB_PASSWORD` expands in the env-file heredoc.
-const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5432/scanopy";
+fn native_database_url(password: &str) -> String {
+    format!("postgresql://scanopy:{password}@localhost:5432/scanopy")
+}
 /// A 48-character hex password from the host's random source. `od` and `/dev/urandom` exist on
 /// every Linux, unlike `openssl`.
-const GENERATE_PASSWORD: &str = "head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n'";
 /// Polls the local server every 5 seconds for up to 3 minutes, so the verify line runs once it
 /// answers rather than straight after the start command.
 const WAIT_FOR_SERVER: &str = r#"api() { exec 3<>/dev/tcp/127.0.0.1/60072 && printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$1" >&3 && cat <&3; }
@@ -606,15 +607,6 @@ impl From<&ServerInstallSettings> for ServerCli {
     }
 }
 
-/// `KEY=value` lines for an env file.
-fn env_file(cli: &ServerCli) -> String {
-    cli.install_env_pairs()
-        .into_iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 impl DownloadSource {
     fn server_compose_url(self) -> &'static str {
         match self {
@@ -634,6 +626,7 @@ impl DownloadSource {
 mod commands;
 mod linux;
 mod requirements;
+mod settings_file;
 mod windows;
 
 /// The Windows server binary's release asset, which the air-gapped download saves under the same name.
@@ -641,10 +634,13 @@ pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
 /// The PostgreSQL service a Windows install with a local database registers.
 pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub use commands::*;
-pub(crate) use commands::{PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, quote_bash};
+pub(crate) use commands::{
+    PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, local_database_password, quote_bash,
+};
 pub(crate) use linux::postgresql_packages_script;
 use linux::*;
 pub use requirements::*;
+pub use settings_file::SettingsFile;
 pub(crate) use windows::in_powershell;
 
 #[cfg(test)]

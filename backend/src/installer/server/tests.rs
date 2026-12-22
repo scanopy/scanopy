@@ -2,7 +2,6 @@ use clap::Parser;
 
 use super::*;
 use crate::installer::cli::{Cli, ServerCommand, Target};
-use crate::server::config::ServerCli;
 use crate::server::license::install_artifacts::ExternalDatabase;
 
 fn args(extra: &[&str]) -> ServerInstallArgs {
@@ -24,9 +23,11 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
             "--database-password",
             "p@ss word",
             "--smtp-password",
-            "smtp",
+            "it's $mtp",
         ]),
         license_key: "key".to_string(),
+        key_from_command: true,
+        new_database_password: "generated".to_string(),
         fetched: Some(FetchedInstall {
             instance_id: Some(uuid::Uuid::from_u128(7)),
             settings,
@@ -36,28 +37,18 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
     }
 }
 
-/// The env file the CLI's script writes, read back as the server reads its flags.
-fn env_of(script: &str) -> ServerCli {
-    use clap::CommandFactory;
-    let command = ServerCli::command();
-    let known = |flag: &str| command.get_arguments().any(|a| a.get_long() == Some(flag));
-    let lines: Vec<(String, String)> = script
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .filter(|(key, _)| key.starts_with("SCANOPY_"))
-        .map(|(key, value)| {
-            let flag = key
-                .trim_start_matches("SCANOPY_")
-                .to_lowercase()
-                .replace('_', "-");
-            (flag, value.to_string())
-        })
-        .filter(|(flag, _)| known(flag))
-        .map(|(flag, value)| (format!("--{flag}"), value))
-        .collect();
-    let argv = std::iter::once("scanopy-server".to_string())
-        .chain(lines.into_iter().flat_map(|(flag, value)| [flag, value]));
-    ServerCli::try_parse_from(argv).unwrap()
+/// The settings file the CLI's script writes.
+fn written(script: &str) -> SettingsFile {
+    use base64ct::Encoding;
+    let marker = if cfg!(windows) {
+        "FromBase64String('"
+    } else {
+        "(umask 077; echo '"
+    };
+    let start = script.find(marker).unwrap() + marker.len();
+    let end = start + script[start..].find('\'').unwrap();
+    let text = base64ct::Base64::decode_vec(&script[start..end]).unwrap();
+    SettingsFile::parse(&String::from_utf8(text).unwrap())
 }
 
 /// The CLI's script carries the real key, passwords and instance id where the browser's command
@@ -75,11 +66,12 @@ fn the_cli_renders_the_real_values_into_the_server_s_flags() {
         }),
         ..Default::default()
     });
-    let cli = env_of(&install.script().unwrap());
-    assert_eq!(cli.license_key.as_deref(), Some("key"));
-    assert_eq!(cli.instance_id, Some(uuid::Uuid::from_u128(7)));
-    assert_eq!(cli.smtp_password.as_deref(), Some("smtp"));
-    let url = url::Url::parse(cli.database_url.as_deref().unwrap()).unwrap();
+    let file = written(&install.script().unwrap());
+    let get = |id: &str| file.get(&env_var(id)).unwrap();
+    assert_eq!(get("license_key"), "key");
+    assert_eq!(get("instance_id"), uuid::Uuid::from_u128(7).to_string());
+    assert_eq!(get("smtp_password"), "it's $mtp");
+    let url = url::Url::parse(&get("database_url")).unwrap();
     assert_eq!(
         urlencoding::decode(url.password().unwrap()).unwrap(),
         "p@ss word"
@@ -132,6 +124,8 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
     let settings = ServerInstall {
         args: args(&["--docker", "--release-dir", release_dir]),
         license_key: "key".to_string(),
+        key_from_command: false,
+        new_database_password: "generated".to_string(),
         fetched: None,
         existing: Default::default(),
         instance_id: Default::default(),
@@ -153,6 +147,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
         None,
         &ServerInstallValues {
             license_key: "key".to_string(),
+            local_database_password: "generated".to_string(),
             ..ServerInstallValues::placeholders()
         },
     );
@@ -240,8 +235,6 @@ fn setup_of(id: Option<u128>) -> FetchedInstall {
 /// reinstall after another. Scanopy Cloud knows a server reinstalled on its own data by its first.
 #[test]
 fn the_settings_file_keeps_the_ids_of_earlier_installs() {
-    let folder = tempfile::tempdir().unwrap();
-    let env_file = folder.path().join("server.env");
     let id = uuid::Uuid::from_u128;
     let mut ids = Vec::new();
     for (latest, expected) in [
@@ -255,8 +248,8 @@ fn the_settings_file_keeps_the_ids_of_earlier_installs() {
         install.args.docker = true;
         install.fetched = Some(setup_of(Some(latest)));
         install.existing.instance_ids = ids;
-        std::fs::write(&env_file, install.script().unwrap()).unwrap();
-        ids = instance_ids(&env_file);
+        install.existing.settings = Some(SettingsFile::default());
+        ids = instance_ids(&written(&install.script().unwrap()));
         assert_eq!(ids, expected);
     }
 }
@@ -268,6 +261,7 @@ fn an_installed_server_takes_only_its_own_setup() {
     let mut existing = ExistingServer {
         installed: Some(compose_server(std::path::Path::new("/srv/scanopy"))),
         instance_ids: vec![uuid::Uuid::from_u128(2), uuid::Uuid::from_u128(1)],
+        ..Default::default()
     };
     assert!(existing.accepts(&setup_of(Some(2))));
     assert!(existing.accepts(&setup_of(Some(1))));
@@ -309,10 +303,12 @@ fn a_repeat_compose_install_goes_to_the_installed_folder() {
         });
         install.args.docker = true;
         assert!(!install.script().unwrap().contains("/srv/its folder"));
-        install.existing.installed = Some(compose_server(std::path::Path::new("/srv/its folder")));
+        let files = [std::path::Path::new("/srv/its folder").join(COMPOSE_FILE)];
+        install.existing.settings = Some(SettingsFile::default());
+        install.existing.stack = Some(compose_stack("scanopy", &files));
         let script = install.script().unwrap();
         let enters = script.find("cd '/srv/its folder'").unwrap();
-        assert!(enters < script.find("POSTGRES_PASSWORD").unwrap());
+        assert!(enters < script.find("tee .env").unwrap());
     }
 }
 
@@ -350,6 +346,7 @@ async fn a_copied_folder_for_another_server_is_refused() {
         install.existing = ExistingServer {
             installed: installed.then(|| compose_server(folder.path())),
             instance_ids: ids,
+            ..Default::default()
         };
         let mut ctx = InstallContext {
             platform: Platform::current(),
