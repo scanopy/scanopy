@@ -469,7 +469,7 @@ impl InstallStep<ServerInstall> for ServerPortFree {
             return Ok(());
         }
         if upgrade::find_installed().is_some() && upgrade::running_release().await.is_some() {
-            println!("    A Scanopy server already runs here. Installing over it keeps its data.");
+            println!("    A Scanopy server already runs here.");
             return Ok(());
         }
         Err(StepError::new(
@@ -492,13 +492,23 @@ impl InstallStep<ServerInstall> for FetchSettings {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &mut ctx.settings;
+        let installed = upgrade::installed_instance_id();
         let fetched = fetch_setup(
             settings.cloud_url(),
             &settings.license_key,
             settings.args.non_production,
-            upgrade::installed_instance_id(),
+            installed,
         )
         .await?;
+        // Only a Scanopy server gets past the port check. Its own setup repairs it, and another
+        // server's would replace its settings.
+        if port_in_use(SERVER_PORT) && fetched.instance_id != installed {
+            return Err(StepError::new(
+                InstallFailure::PortInUse,
+                "a Scanopy server already runs here, and the setup saved in Scanopy Cloud is for a new \
+                 one. Run this on the new server's host, or stop the server here to replace its settings",
+            ));
+        }
         if (fetched.settings.os == ServerOs::Windows) != cfg!(windows) {
             return Err(StepError::new(
                 InstallFailure::OsMismatch,
