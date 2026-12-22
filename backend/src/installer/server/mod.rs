@@ -669,6 +669,13 @@ impl InstallStep<ServerInstall> for FindExistingServer {
         settings.existing.installed = upgrade::find_installed()
             .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
         settings.existing.check_method(settings.method())?;
+        if settings.existing.installed.is_none() && compose_data_behind_stopped_docker() {
+            return Err(StepError::new(
+                InstallFailure::ServerInstalled,
+                "Docker isn't running, and it holds the database of a Scanopy server installed with \
+                 Docker Compose. Nothing was changed. Start Docker, then run this again",
+            ));
+        }
         let env_file = match &settings.existing.installed {
             Some(server) => server.env_file(),
             None if settings.args.docker => Some(settings.compose_folder().join(".env")),
@@ -712,7 +719,7 @@ impl InstallStep<ServerInstall> for DatabasePasswordKept {
             Some(InstalledServer::Compose { project, .. }) => project,
             _ => COMPOSE_PROJECT,
         };
-        let volume = format!("{project}_postgres_data");
+        let volume = database_volume(project);
         if has_password || !docker_volume_exists(&volume) {
             return Ok(());
         }
@@ -728,6 +735,25 @@ impl InstallStep<ServerInstall> for DatabasePasswordKept {
             ),
         ))
     }
+}
+
+/// The volume of a Compose server's database.
+fn database_volume(project: &str) -> String {
+    format!("{project}_postgres_data")
+}
+
+/// Whether Docker doesn't answer and its default data folder holds a Compose server's database.
+/// Compose lists its projects only through Docker, so the server would otherwise go unseen.
+fn compose_data_behind_stopped_docker() -> bool {
+    let volume =
+        std::path::Path::new("/var/lib/docker/volumes").join(database_volume(COMPOSE_PROJECT));
+    volume.is_dir()
+        && !Command::new("docker")
+            .arg("info")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
 }
 
 fn docker_volume_exists(name: &str) -> bool {
