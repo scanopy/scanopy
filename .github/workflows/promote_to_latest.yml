@@ -61,8 +61,10 @@ jobs:
 
           echo "Marked ${{ inputs.release_tag }} as latest release"
 
-      # A separate run, so an npm failure shows on its own and stops nothing here.
+      # A separate run, so an npm failure shows on its own. If it can't start, the steps below still
+      # run, and the last one fails the job.
       - name: Start the npm publish
+        id: npm
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -396,3 +398,9 @@ jobs:
             --head "$BRANCH"
 
           echo "PR created for changelog review"
+
+      - name: Fail if the npm publish didn't start
+        if: ${{ !cancelled() && steps.npm.outcome == 'failure' }}
+        run: |
+          echo "::error::The npm publish didn't start. Run publish_npm.yml by hand with release_tag=${{ inputs.release_tag }}."
+          exit 1
