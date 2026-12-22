@@ -3771,7 +3771,7 @@
 	"settings_serverSetup_databaseNameLabel": "Database name",
 	"settings_serverSetup_databasePartInvalid": "Use only letters, digits, periods, hyphens and underscores.",
 	"settings_serverSetup_databasePasswordLabel": "Database password",
-	"settings_serverSetup_databasePasswordNote": "Replace <DATABASE_PASSWORD> in the command with the database password before you run it. Write each character other than a letter or digit as % and its two-digit hex code, such as %40 for @.",
+	"settings_serverSetup_databasePasswordNote": "Replace <DATABASE_PASSWORD> in the command with the database password before you run it. Type it as it is: the install encodes it for the database URL.",
 	"settings_serverSetup_databasePortLabel": "Database port",
 	"settings_serverSetup_databaseUsernameLabel": "Database user",
 	"settings_serverSetup_defaultServerName": "{organization} server",
