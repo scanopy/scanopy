@@ -520,6 +520,11 @@ fn is_plain(value: &str) -> bool {
 impl ServerInstallSettings {
     /// Refuses a setting the command can't carry as typed.
     pub fn validate(&self) -> anyhow::Result<()> {
+        if self.os == ServerOs::Windows && self.method == Some(InstallMethod::Compose) {
+            crate::bail_validation!(
+                "Docker Compose installs run on Linux. Use the binary method on Windows"
+            );
+        }
         if let Some(public_url) = &self.public_url {
             let scheme = url::Url::parse(public_url)
                 .ok()

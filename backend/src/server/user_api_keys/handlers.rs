@@ -14,6 +14,8 @@ use crate::server::{
         },
     },
     config::AppState,
+    daemons::r#impl::install_artifacts::DownloadSource,
+    mcp::install_command::McpInstallCommands,
     shared::{
         api_key_common::{ApiKeyService, ApiKeyType, generate_api_key_for_storage},
         handlers::{
@@ -313,6 +315,15 @@ pub async fn create_user_api_key(
 
     let site_ids = api_key.base.site_ids.clone();
 
+    let mcp_install = match key_type {
+        ApiKeyType::Mcp => Some(McpInstallCommands::new(
+            DownloadSource::for_server(&state).await,
+            &state.config.public_url,
+            &plaintext,
+        )),
+        ApiKeyType::User | ApiKeyType::Daemon => None,
+    };
+
     let api_key = state
         .services
         .access_service
@@ -330,6 +341,7 @@ pub async fn create_user_api_key(
     Ok(Json(ApiResponse::success(UserApiKeyResponse {
         key: plaintext,
         api_key,
+        mcp_install,
     })))
 }
 

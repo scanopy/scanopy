@@ -15,7 +15,7 @@ use std::fmt::Display;
 
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
-    mcp::catalog,
+    mcp::{catalog, setup_routes},
     shared::{
         entities::{ChangeTriggersTopologyStaleness, Entity as EntityEnum, EntityDiscriminants},
         events::{
@@ -86,7 +86,9 @@ impl ApiKeyType {
         match self {
             ApiKeyType::Daemon | ApiKeyType::User => path != MCP_PATH,
             ApiKeyType::Mcp => {
-                path == MCP_PATH || (*method == Method::GET && catalog::is_export(path))
+                path == MCP_PATH
+                    || (*method == Method::GET && catalog::is_export(path))
+                    || setup_routes::is_setup(method, path)
             }
         }
     }

@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
 
 use super::connection::Connection;
+use crate::installer::key_file::read_key;
 use crate::installer::runner::Platform;
 use crate::installer::server::download::replace_private;
 use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
@@ -65,11 +66,7 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
     }
     let key = match (args.key, args.key_file) {
         (Some(key), _) => key,
-        (None, Some(file)) if file == Path::new("-") => {
-            std::io::read_to_string(std::io::stdin()).context("Can't read the key")?
-        }
-        (None, Some(file)) => std::fs::read_to_string(&file)
-            .with_context(|| format!("Can't read {}", file.display()))?,
+        (None, Some(file)) => read_key(&file)?,
         (None, None) => bail!("Add --key or --key-file"),
     };
     let connection = Connection {

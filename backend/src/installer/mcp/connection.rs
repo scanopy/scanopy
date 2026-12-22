@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::installer::server::download::replace_private;
+use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::local_client;
 
@@ -26,10 +27,15 @@ pub struct Connection {
 }
 
 impl Connection {
-    fn path() -> anyhow::Result<PathBuf> {
+    /// The folder `scanopy mcp` keeps its keys in.
+    pub fn folder() -> anyhow::Result<PathBuf> {
         let dirs = ProjectDirs::from("com", "scanopy", "cli")
             .ok_or_else(|| anyhow!("This user has no home directory to save the key in"))?;
-        Ok(dirs.config_dir().join("mcp.json"))
+        Ok(dirs.config_dir().to_path_buf())
+    }
+
+    fn path() -> anyhow::Result<PathBuf> {
+        Ok(Self::folder()?.join("mcp.json"))
     }
 
     pub fn load() -> anyhow::Result<Self> {
@@ -145,6 +151,26 @@ impl Server {
             bail!("{message}");
         }
         Ok(serde_json::from_value(body["result"].take())?)
+    }
+
+    /// Calls one REST route for a setup tool and returns the answer's `data`.
+    pub async fn api<T: DeserializeOwned>(
+        &self,
+        route: SetupRoute,
+        id: Option<uuid::Uuid>,
+        query: &[(&str, String)],
+        body: Option<&Value>,
+    ) -> anyhow::Result<T> {
+        let mut request = self
+            .http
+            .request(route.method(), self.url(&route.path(id)))
+            .query(query);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let mut answer: Value = self.send(request).await?.json().await?;
+        serde_json::from_value(answer["data"].take())
+            .context("This version of scanopy can't read the server's answer. Upgrade scanopy")
     }
 
     /// Downloads an export. `path` is what the server's `scanopy_export` answered with.

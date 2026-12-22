@@ -175,6 +175,11 @@ pub struct InstallArgs {
     #[command(flatten)]
     pub args: DaemonArgs,
 
+    /// A file holding the daemon's API key, or - to read it from standard input. Keeps the key out
+    /// of the command.
+    #[arg(long, conflicts_with = "daemon_api_key")]
+    pub daemon_api_key_file: Option<PathBuf>,
+
     /// Only place the binary and write config; do not register or start the system service.
     #[arg(long)]
     pub no_service: bool,

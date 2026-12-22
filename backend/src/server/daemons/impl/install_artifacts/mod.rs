@@ -69,7 +69,7 @@ const DOCKER_PULL_HELP: &str = "# Pull fails? https://scanopy.net/docs/troublesh
 /// registry the download step saved it from, though compose never contacts it.
 const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
 /// The folder the Docker install command writes its compose file into.
-const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
+pub(crate) const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
 /// Ends the compose file's heredoc inside the Docker install command.
 const COMPOSE_END: &str = "SCANOPY_COMPOSE";
 

@@ -12,6 +12,7 @@ use super::*;
 use crate::daemon::shared::config::DaemonArgs;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
+use crate::installer::key_file::read_key;
 use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
 use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
 use crate::installer::runner::{
@@ -273,7 +274,10 @@ impl Reporter for ServerReporter {
 
 /// Install a daemon on this host: `scanopy-daemon install`, or `scanopy daemon install` with a
 /// download source.
-pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> Result<()> {
+pub async fn run_install(mut args: InstallArgs, download: Option<ReleaseSource>) -> Result<()> {
+    if let Some(file) = args.daemon_api_key_file.take() {
+        args.args.daemon_api_key = Some(read_key(&file)?);
+    }
     let settings = DaemonInstall::new(args, download);
     let install = settings.steps();
     let reporter = settings.reporter();

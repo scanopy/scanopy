@@ -15,6 +15,7 @@
 		newerReport,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
+	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
@@ -112,7 +113,10 @@
 		settings_serverSetup_publicUrlUseInvites,
 		settings_serverSetup_title,
 		settings_serverSetup_verifyNo,
-		settings_serverSetup_verifyYes
+		settings_serverSetup_verifyYes,
+		setupWithAi_serverPrompt,
+		setupWithAi_serverWaitingDesc,
+		setupWithAi_serverWaitingTitle
 	} from '#lib/paraglide/messages.js';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
@@ -651,7 +655,7 @@
 			(id === 'install' && settings != null)
 		) {
 			activeTab = id;
-			resetProgress();
+			closeAiSetup();
 		}
 	}
 
@@ -807,25 +811,44 @@
 
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
-		else {
-			knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
-			status = 'waiting';
-		}
+		else startWaiting();
 		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, os });
+	}
+
+	function startWaiting() {
+		knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
+		status = 'waiting';
+	}
+
+	// Setup by the user's AI agent, in place of the first step. It waits as a copied command does.
+	let aiOpen = $state(false);
+
+	function closeAiSetup() {
+		aiOpen = false;
+		resetProgress();
 	}
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
 	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
 	// counts too. The live-update stream refreshes the list, so nothing polls.
 	let knownInstances = $state<Set<string>>(new Set());
-	let arrived = $derived(
-		setupServer?.first_seen_at != null ||
-			servers.some((s) => s.first_seen_at != null && !knownInstances.has(s.id))
+	let newServer = $derived(
+		servers.find((s) => s.first_seen_at != null && !knownInstances.has(s.id)) ?? null
 	);
+	let arrived = $derived(setupServer?.first_seen_at != null || newServer != null);
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
-		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
+		if (!((status === 'waiting' || status === 'trouble') && arrived)) return;
+		if (aiOpen) {
+			// The agent saved this server and chose how it runs. This form's own settings aren't its.
+			settings = null;
+			setupServerId = newServer?.id ?? null;
+			method = newServer?.install_settings?.method ?? 'binary';
+			aiOpen = false;
+			activeTab = 'install';
+		}
+		status = 'connected';
 	});
 
 	function handleTimeout(reason?: 'troubleshoot') {
@@ -838,6 +861,7 @@
 	}
 
 	function handleOpen() {
+		aiOpen = false;
 		activeTab = 'deployment';
 		generateError = null;
 		os = 'linux';
@@ -861,6 +885,7 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
+		if (aiOpen) return [{ role: 'secondary', label: common_back(), onClick: closeAiSetup }];
 		if (activeTab === 'deployment') {
 			return [
 				{
@@ -1010,24 +1035,37 @@
 			class="flex-1 space-y-4 overflow-auto p-4 sm:p-6"
 			onsubmit={(e) => {
 				e.preventDefault();
-				if (advancing) return;
+				if (advancing || aiOpen) return;
 				if (activeTab === 'deployment') handleDeploymentNext();
 				else if (activeTab === 'features') handleFeaturesNext();
 				else if (activeTab === 'configure') form.handleSubmit();
 			}}
 		>
 			{#if activeTab === 'deployment'}
-				<ServerTypeStep
-					bind:deployment
-					{access}
-					{heldKeyType}
-					org={organizationQuery.data}
-					{trialPending}
-					{instanceUsage}
-					onUpgradeForAirGapped={upgradeForAirGapped}
-					onAddCardForAirGapped={addCardForAirGapped}
-					onChangePlan={changePlan}
+				<SetupWithAi
+					bind:open={aiOpen}
+					target="server"
+					prompt={setupWithAi_serverPrompt()}
+					level="Owner"
+					siteIds={null}
+					hosting="self_hosted"
+					waitingTitle={setupWithAi_serverWaitingTitle()}
+					waitingDescription={setupWithAi_serverWaitingDesc()}
+					onKeyCreated={startWaiting}
 				/>
+				{#if !aiOpen}
+					<ServerTypeStep
+						bind:deployment
+						{access}
+						{heldKeyType}
+						org={organizationQuery.data}
+						{trialPending}
+						{instanceUsage}
+						onUpgradeForAirGapped={upgradeForAirGapped}
+						onAddCardForAirGapped={addCardForAirGapped}
+						onChangePlan={changePlan}
+					/>
+				{/if}
 			{:else if activeTab === 'features'}
 				<FeaturesStep
 					{form}
@@ -1052,7 +1090,7 @@
 					{status}
 					{method}
 					{os}
-					publicUrl={settings?.public_url ?? null}
+					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}
 					onTimeout={handleTimeout}
 				/>

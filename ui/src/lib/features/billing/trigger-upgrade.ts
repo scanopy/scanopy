@@ -38,7 +38,8 @@ export type PaywallSurface =
 	| 'topology_tab'
 	| 'credential_form'
 	| 'app_banner'
-	| 'server_setup';
+	| 'server_setup'
+	| 'daemon_setup';
 
 export type PaywallGateType = 'limit_hit' | 'plan_required';
 

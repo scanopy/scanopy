@@ -1,0 +1,145 @@
+//! The setup tools. They run on the user's machine, so a new daemon's or server's key goes into a
+//! file here and never into the AI agent's chat. Each calls the REST API with the MCP key, which
+//! the API holds to its owner's permission level and sites.
+
+mod credential;
+mod daemon;
+pub mod key_file;
+mod server;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use rmcp::{
+    handler::server::wrapper::Parameters,
+    model::{CallToolResult, ContentBlock},
+    schemars::{self, JsonSchema},
+    tool, tool_router,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::connection::Server;
+use super::proxy::Proxy;
+use crate::server::mcp::setup_routes::SetupRoute;
+
+pub const INSTRUCTIONS: &str = "\n\n\
+Setting up daemons and servers:\n\
+- Do what the user asked for with the defaults. Ask only for a required value you can't find out.\n\
+- A setup tool returns a command. Run it, or give it to the user when it needs a password you \
+can't type. Setup is finished when the daemon or server has connected, not when the tool returns.\n\
+- The key is in a file the command reads. Never open that file or print its contents.\n\
+- Over SSH, sudo can't ask for a password. Use an SSH user that is root or runs sudo without one, or \
+ask the user to run the command.\n\
+- When the install stops, it prints the failure's name. Find it with scanopy_describe and \
+install_failures, apply its fix, and run the command again.\n\
+- scanopy_setup_server may answer with a change to the plan or trial instead of a command. Tell the \
+user every effect it lists, and repeat the call only after they agree.";
+
+#[derive(Deserialize, JsonSchema)]
+pub struct CreateSiteArgs {
+    /// The site's name, such as the office or building.
+    pub name: String,
+}
+
+/// Saves `secret` in a key file that goes once the daemon or server at `route` has a value in `seen`,
+/// or after an hour.
+fn save_until_seen(
+    server: Arc<Server>,
+    route: SetupRoute,
+    id: Uuid,
+    seen: &'static str,
+    secret: &str,
+) -> anyhow::Result<PathBuf> {
+    key_file::save_until(secret, move || {
+        let server = server.clone();
+        async move {
+            let record: anyhow::Result<Value> = server.api(route, Some(id), &[], None).await;
+            record.is_ok_and(|record| !record[seen].is_null())
+        }
+    })
+}
+
+fn reply(result: anyhow::Result<Value>) -> CallToolResult {
+    match result {
+        Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        Err(e) => CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]),
+    }
+}
+
+#[tool_router(router = setup_tools, vis = "pub(super)")]
+impl Proxy {
+    #[tool(
+        name = "scanopy_create_site",
+        description = "Creates a site: one network location, such as an office, that daemons scan. Needs an Admin key.",
+        annotations(
+            title = "Create a site",
+            read_only_hint = false,
+            destructive_hint = false
+        )
+    )]
+    async fn create_site(&self, Parameters(args): Parameters<CreateSiteArgs>) -> CallToolResult {
+        let created = async {
+            let site: Value = self
+                .server
+                .api(
+                    SetupRoute::CreateSite,
+                    None,
+                    &[],
+                    Some(&json!({ "name": args.name })),
+                )
+                .await?;
+            Ok(json!({ "id": site["id"], "name": site["name"] }))
+        };
+        reply(created.await)
+    }
+
+    #[tool(
+        name = "scanopy_create_credential",
+        description = "Creates a credential a daemon uses to read devices, such as SNMP or UniFi. A secret is the path of a file on the daemon's host that holds it: never ask the user for the secret itself. Call it with only credential_type to list that type's fields. Needs an Admin key.",
+        annotations(
+            title = "Create a credential",
+            read_only_hint = false,
+            destructive_hint = false
+        )
+    )]
+    async fn create_credential(
+        &self,
+        Parameters(args): Parameters<credential::CreateCredentialArgs>,
+    ) -> CallToolResult {
+        reply(credential::create(&self.server, args).await)
+    }
+
+    #[tool(
+        name = "scanopy_setup_daemon",
+        description = "Creates a daemon, the program that scans a site's network, and returns the command that installs it. Run the command on the machine that will scan. Needs a Member key.",
+        annotations(
+            title = "Set up a daemon",
+            read_only_hint = false,
+            destructive_hint = false
+        )
+    )]
+    async fn setup_daemon(
+        &self,
+        Parameters(args): Parameters<daemon::SetupDaemonArgs>,
+    ) -> CallToolResult {
+        reply(daemon::set_up(self.server.clone(), args).await)
+    }
+
+    #[tool(
+        name = "scanopy_setup_server",
+        description = "Sets up a self-hosted Scanopy server and returns the command that installs it. Creates the license key when there is none. When that starts a trial, changes the plan or replaces the key, it changes nothing and answers with the change instead: tell the user, then repeat the call with confirm_change. Needs an Owner key from Scanopy Cloud.",
+        annotations(
+            title = "Set up a server",
+            read_only_hint = false,
+            destructive_hint = true
+        )
+    )]
+    async fn setup_server(
+        &self,
+        Parameters(args): Parameters<server::SetupServerArgs>,
+    ) -> CallToolResult {
+        reply(server::set_up(self.server.clone(), args).await)
+    }
+}

@@ -97,6 +97,7 @@ fn install_args(
     let smtp_password = settings.smtp_relay.is_some() && settings.smtp_username.is_some();
     crate::installer::server::ServerInstallArgs {
         license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
+        license_key_file: None,
         non_production: settings.non_production,
         docker,
         smtp_password: smtp_password.then(|| SMTP_PASSWORD_PLACEHOLDER.to_string()),
@@ -157,7 +158,8 @@ fn air_gapped_cli_commands(
 ) -> ServerInstallCommand {
     use crate::installer::server::download::ServerDownloadArgs;
     let download = ServerDownloadArgs {
-        license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
+        license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
+        license_key_file: None,
         non_production: settings.non_production,
         docker,
         license_server_url: license_server_url.map(str::to_string),

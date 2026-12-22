@@ -2,11 +2,13 @@
 //! protocol.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, anyhow};
 use directories_next::UserDirs;
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
+    handler::server::{router::tool::ToolRouter, tool::ToolCallContext},
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
         ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
@@ -16,25 +18,33 @@ use rmcp::{
 use serde_json::{Value, json};
 
 use super::connection::{Connection, Server};
+use super::setup;
 use crate::server::mcp::tools::{EXPORT_TOOL, INSTRUCTIONS};
 
 pub async fn run() -> anyhow::Result<()> {
-    let server = Connection::load()?.open()?;
+    let server = Arc::new(Connection::load()?.open()?);
+    setup::key_file::clean_up();
     eprintln!("scanopy mcp reads {}", server.connection.server_url);
-    let service = Proxy { server }.serve(rmcp::transport::io::stdio()).await?;
+    let proxy = Proxy {
+        server,
+        setup_tools: Proxy::setup_tools(),
+    };
+    let service = proxy.serve(rmcp::transport::io::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }
 
-struct Proxy {
-    server: Server,
+/// Answers the setup tools here, and forwards every other tool to the server.
+pub struct Proxy {
+    pub(super) server: Arc<Server>,
+    setup_tools: ToolRouter<Self>,
 }
 
 impl ServerHandler for Proxy {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("scanopy", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS)
+            .with_instructions(format!("{INSTRUCTIONS}{}", setup::INSTRUCTIONS))
     }
 
     async fn list_tools(
@@ -42,18 +52,25 @@ impl ServerHandler for Proxy {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        self.server
+        let mut list: ListToolsResult = self
+            .server
             .call("tools/list", json!({}))
             .await
-            .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))
+            .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))?;
+        list.tools.extend(self.setup_tools.list_all());
+        Ok(list)
     }
 
     /// A failed call is a tool error, which the agent can read and act on.
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if self.setup_tools.has_route(&request.name) {
+            let call = ToolCallContext::new(self, request, context);
+            return self.setup_tools.call(call).await;
+        }
         let result = self
             .forward(request)
             .await

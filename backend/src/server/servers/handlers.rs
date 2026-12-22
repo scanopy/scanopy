@@ -15,7 +15,7 @@ use crate::installer::report::InstallReportRequest;
 use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
-use crate::server::config::AppState;
+use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::{
@@ -29,6 +29,9 @@ use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::r#impl::health::ServerHealth;
+use crate::server::servers::r#impl::setup_change::{
+    ServerSetupChange, ServerSetupPreviewRequest, setup_change,
+};
 use crate::server::servers::r#impl::slots::usage;
 use crate::server::shared::handlers::ordering::OrderField;
 use crate::server::shared::handlers::query::{
@@ -191,6 +194,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(generated::bulk_delete))
         .routes(routes!(generated::export_csv))
         .routes(routes!(generated::get_field_values))
+        .routes(routes!(preview_server_setup))
         .routes(routes!(save_server_setup))
         .routes(routes!(get_server_install))
         .routes(routes!(report_server_install))
@@ -230,6 +234,14 @@ pub async fn get_server_usage(
     auth: Authorized<Can<Server, Read>>,
 ) -> ApiResult<Json<ApiResponse<InstanceUsage>>> {
     let organization_id = auth.require_organization_id()?;
+    let (_, usage) = organization_usage(&state, organization_id).await?;
+    Ok(Json(ApiResponse::success(usage)))
+}
+
+async fn organization_usage(
+    state: &AppState,
+    organization_id: Uuid,
+) -> Result<(Organization, InstanceUsage), ApiError> {
     let organization = state
         .services
         .organization_service
@@ -237,11 +249,56 @@ pub async fn get_server_usage(
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
     let servers = state.services.server_service.list(organization_id).await?;
-    Ok(Json(ApiResponse::success(usage(
+    let usage = usage(
         &servers,
         organization.license_instance_limits(),
         crate::server::shared::clock::now(),
-    ))))
+    );
+    Ok((organization, usage))
+}
+
+/// Preview server setup
+///
+/// What setting up a server changes in the organization's plan, trial and license key, or `null`
+/// when it changes none of them. Changes nothing itself. Refuses a setup that couldn't finish, such
+/// as one past the license key's server limit.
+#[utoipa::path(
+    post,
+    path = "/setup/preview",
+    tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = ServerSetupPreviewRequest,
+    responses(
+        (status = 200, description = "The change to agree to, or null", body = ApiResponse<Option<ServerSetupChange>>),
+        (status = 400, description = "The setup couldn't finish, or this server doesn't set up others", body = ApiErrorResponse),
+        (status = 403, description = "Not an owner", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+pub async fn preview_server_setup(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<Can<Server, Write>>>,
+    ApiJson(request): ApiJson<ServerSetupPreviewRequest>,
+) -> ApiResult<Json<ApiResponse<Option<ServerSetupChange>>>> {
+    if get_deployment_type(&state.config) != DeploymentType::Cloud {
+        return Err(ApiError::bad_request(
+            "Servers are set up from Scanopy Cloud, with an Owner's key from there.",
+        ));
+    }
+    let billing = state
+        .services
+        .billing_service
+        .as_ref()
+        .ok_or_else(ApiError::billing_setup_incomplete)?;
+    let organization_id = auth.require_organization_id()?;
+    let (organization, usage) = organization_usage(&state, organization_id).await?;
+    let change = setup_change(
+        &organization,
+        &billing.get_plans(),
+        &usage,
+        &request,
+        crate::server::shared::clock::now(),
+    )?;
+    Ok(Json(ApiResponse::success(change)))
 }
 
 /// Save server setup
@@ -261,7 +318,7 @@ pub async fn get_server_usage(
         (status = 400, description = "A setting the install can't carry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
-    security(("session" = []))
+    security(("user_api_key" = []), ("session" = []))
 )]
 pub async fn save_server_setup(
     State(state): State<Arc<AppState>>,
