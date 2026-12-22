@@ -180,12 +180,20 @@ impl FeatureCheck for ApiKeyFeature {
     }
 }
 
+/// Gates the MCP server and its keys. While the feature is Coming soon, a release build refuses it
+/// on every plan: the terms don't cover connecting an agent yet. A debug build stays open for
+/// testing.
 #[derive(Default)]
 pub struct McpServerFeature;
 
 #[async_trait]
 impl FeatureCheck for McpServerFeature {
     async fn check(&self, ctx: &FeatureCheckContext<'_>) -> FeatureCheckResult {
+        if Feature::McpServer.is_coming_soon() && !cfg!(debug_assertions) {
+            return FeatureCheckResult::denied_with_error(ApiError::forbidden(
+                "The MCP server isn't available yet",
+            ));
+        }
         if !ctx.plan.features().mcp_server {
             return FeatureCheckResult::denied_with_error(ApiError::coded(
                 StatusCode::PAYMENT_REQUIRED,

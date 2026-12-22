@@ -36,7 +36,7 @@ impl Connection {
         let path = Self::path()?;
         let text = std::fs::read_to_string(&path).map_err(|e| {
             anyhow!(
-                "Can't read {} ({e}). Run: scanopy mcp install --key <MCP key>",
+                "Can't read {} ({e}). Run: scanopy mcp install --key-file <file holding an MCP key>",
                 path.display()
             )
         })?;
