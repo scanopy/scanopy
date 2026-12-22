@@ -30,7 +30,7 @@ use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, S
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
     IMAGES_ARCHIVE, InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues,
-    ServerOs, render_server_install,
+    ServerOs, quote_bash, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 // Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
@@ -200,6 +200,10 @@ impl ServerInstall {
             smtp_password: self.args.smtp_password.clone(),
             database_password: self.args.database_password.clone(),
             instance_id: fetched.instance_id,
+            cli: std::env::current_exe().map_or_else(
+                |_| "scanopy".to_string(),
+                |exe| quote_bash(&exe.to_string_lossy()),
+            ),
         };
         let script = render_server_install(
             &fetched.settings,

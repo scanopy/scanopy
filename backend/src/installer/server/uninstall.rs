@@ -17,7 +17,7 @@ use crate::installer::daemon::uninstall::{
 };
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
-use crate::server::license::install_artifacts::WINDOWS_POSTGRES_SERVICE;
+use crate::server::license::install_artifacts::{WINDOWS_POSTGRES_SERVICE, quote_bash};
 
 /// The compose file every Compose install starts the stack from.
 const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
@@ -150,19 +150,41 @@ fn remove_compose(tally: &mut Tally, purge: bool) -> Result<()> {
             anyhow::bail!("`docker compose down` for '{project}' failed ({status})");
         }
         tally.removed(&format!("Compose stack '{project}'"));
-        tally.item(&format!("Volumes of '{project}' (the database)"), purge);
-        if let Some(folder) = config_files.first().and_then(|f| f.parent()) {
-            if purge {
-                std::fs::remove_dir_all(folder)
-                    .with_context(|| format!("Failed to delete {}", folder.display()))?;
-            }
+        let folder = config_files.first().and_then(|f| f.parent());
+        if !purge {
+            // --purge finds a stack by its containers, which are gone now, so a second run can't.
+            println!(
+                "Its database volume and folder: Kept. To delete them, with every host, scan and user:"
+            );
+            println!("  {}", delete_compose_data(&project, &config_files));
+            continue;
+        }
+        tally.item(&format!("Volumes of '{project}' (the database)"), true);
+        if let Some(folder) = folder {
+            std::fs::remove_dir_all(folder)
+                .with_context(|| format!("Failed to delete {}", folder.display()))?;
             tally.item(
                 &format!("Folder at {} (.env with the license key)", folder.display()),
-                purge,
+                true,
             );
         }
     }
     Ok(())
+}
+
+/// The command that deletes what a plain uninstall kept of a Compose install: its volumes, then the
+/// folder holding `.env`.
+fn delete_compose_data(project: &str, config_files: &[PathBuf]) -> String {
+    let quote = |path: &Path| quote_bash(&path.to_string_lossy());
+    let files: String = config_files
+        .iter()
+        .map(|file| format!(" -f {}", quote(file)))
+        .collect();
+    let mut command = format!("sudo docker compose -p {project}{files} down --volumes");
+    if let Some(folder) = config_files.first().and_then(|f| f.parent()) {
+        command.push_str(&format!(" && sudo rm -r {}", quote(folder)));
+    }
+    command
 }
 
 /// The Compose projects on this host started from the server's compose file, with their files.

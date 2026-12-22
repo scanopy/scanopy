@@ -23,6 +23,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # Starts publish_npm.yml.
+      actions: write
 
     steps:
       - name: Validate release exists and get details
@@ -58,6 +60,14 @@ jobs:
             -d '{"make_latest": "true", "prerelease": false, "draft": false}'
 
           echo "Marked ${{ inputs.release_tag }} as latest release"
+
+      # A separate run, so an npm failure shows on its own and stops nothing here.
+      - name: Start the npm publish
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh workflow run publish_npm.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$RELEASE_TAG"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
