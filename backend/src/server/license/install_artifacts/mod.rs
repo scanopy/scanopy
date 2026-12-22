@@ -85,10 +85,11 @@ const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5
 const GENERATE_PASSWORD: &str = "head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n'";
 /// Polls the local server every 5 seconds for up to 3 minutes, so the verify line runs once it
 /// answers rather than straight after the start command.
-const WAIT_FOR_SERVER: &str = "for i in $(seq 36); do curl -sf http://localhost:60072/api/health >/dev/null && break; sleep 5; done";
+const WAIT_FOR_SERVER: &str = r#"api() { exec 3<>/dev/tcp/127.0.0.1/60072 && printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$1" >&3 && cat <&3; }
+for i in $(seq 36); do api /api/health 2>/dev/null | grep -q '"success":true' && break; sleep 5; done"#;
 /// Prints the edition and license fields of `/api/config`. `grep`, because `jq` is missing from a
 /// stock Debian, Ubuntu or Docker host.
-const VERIFY_COMMAND: &str = "curl -s http://localhost:60072/api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
+const VERIFY_COMMAND: &str = "api /api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
 const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag

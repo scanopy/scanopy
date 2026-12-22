@@ -276,15 +276,25 @@ pub(super) fn binary_offline_install(
 if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
 # Install PostgreSQL from the copied packages
 ## The packages come in one archive from the release.
-mkdir -p postgresql && tar -xf {POSTGRESQL_ARCHIVE} -C postgresql
-## Skips any package this server already has, so nothing installed is upgraded or removed. apt
-## reads only the copied files, as root, since it can't reach its usual sources and its _apt user
-## can't read a folder in /root.
-PACKAGES=()
-for deb in ./postgresql/*.deb; do
-  dpkg-query -W -f='${{Status}}' "$(dpkg-deb -f "$deb" Package)" 2>/dev/null | grep -q 'ok installed' || PACKAGES+=("$deb")
-done
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null -o APT::Sandbox::User=root "${{PACKAGES[@]}}""#
+## apt reads an index of the copied packages and nothing else, as root, since it can't reach its
+## usual sources. It never removes a package, and upgrades one this server already has only when
+## PostgreSQL can't be installed beside the version it has.
+PACKAGES="$(mktemp -d)"
+tar -xf {POSTGRESQL_ARCHIVE} -C "$PACKAGES"
+mkdir -p "$PACKAGES/lists/partial"
+(cd "$PACKAGES" && for deb in *.deb; do
+  dpkg-deb -f "$deb"
+  printf 'Filename: ./%s\nSize: %s\nSHA256: %s\n\n' "$deb" "$(stat -c %s "$deb")" "$(sha256sum "$deb" | cut -d' ' -f1)"
+done > Packages)
+echo "deb [trusted=yes] file:$PACKAGES ./" > "$PACKAGES/sources.list"
+APT=(-o Dir::Etc::SourceList="$PACKAGES/sources.list" -o Dir::Etc::SourceParts=/dev/null -o Dir::State::Lists="$PACKAGES/lists" -o APT::Sandbox::User=root)
+sudo apt-get "${{APT[@]}}" -qq update
+printf 'Package: *\nPin: origin ""\nPin-Priority: 99\n' > "$PACKAGES/keep-installed"
+APT+=(-y --no-remove --no-install-recommends)
+KEEP=(-o Dir::Etc::Preferences="$PACKAGES/keep-installed")
+sudo apt-get "${{APT[@]}}" "${{KEEP[@]}}" --simulate install postgresql >/dev/null 2>&1 || KEEP=()
+sudo DEBIAN_FRONTEND=noninteractive apt-get "${{APT[@]}}" ${{KEEP[@]+"${{KEEP[@]}}"}} install postgresql
+rm -rf "$PACKAGES""#
         ),
         None if !local_db => format!(
             r#"# Check the binary was downloaded for this server's architecture

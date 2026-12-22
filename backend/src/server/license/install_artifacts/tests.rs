@@ -483,10 +483,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let command = artifacts.command(method).unwrap();
         let install = &command.install;
-        // The wait and verify lines read the local server only.
-        let without_verify = install
-            .replace(WAIT_FOR_SERVER, "")
-            .replace(VERIFY_COMMAND, "");
+        // An offline host may lack curl and can't install it, so not even the wait uses it.
         for network in [
             "curl",
             "apt-get update",
@@ -494,7 +491,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
             "docker compose -f docker-compose.commercial.yml pull",
         ] {
             assert!(
-                !without_verify.contains(network),
+                !install.contains(network),
                 "{method:?} install runs {network}"
             );
         }
@@ -514,16 +511,13 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         1,
         "one server binary download"
     );
-    // The packages come from the release archive the download saved; the install unpacks it and
-    // installs only those the server doesn't already have.
+    // apt reads only the archive the download saved, never the host's own sources.
+    assert!(binary.install.contains(POSTGRESQL_ARCHIVE));
     assert!(
         binary
             .install
-            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE} -C postgresql"))
+            .contains("-o Dir::Etc::SourceParts=/dev/null")
     );
-    assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
-    assert!(binary.install.contains("-o Dir::Etc::SourceList=/dev/null"));
-    assert!(binary.install.contains("\"${PACKAGES[@]}\""));
     assert!(binary.install.contains("\nset -e\n"));
 }
 

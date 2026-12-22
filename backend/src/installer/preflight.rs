@@ -339,11 +339,15 @@ mod tests {
 
     #[test]
     fn a_bound_port_is_in_use() {
-        let listener = TcpListener::bind(("0.0.0.0", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        assert!(port_in_use(port));
-        drop(listener);
-        assert!(!port_in_use(port));
+        // Another test can take a port the moment it's freed, so one free port out of several proves it.
+        let freed = (0..5).any(|_| {
+            let listener = TcpListener::bind(("0.0.0.0", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            assert!(port_in_use(port));
+            drop(listener);
+            !port_in_use(port)
+        });
+        assert!(freed);
     }
 
     #[tokio::test]
