@@ -4,6 +4,7 @@ use cidr::IpCidr;
 
 #[cfg(test)]
 use crate::server::auth::access::record_check;
+use crate::server::auth::middleware::features::McpServerFeature;
 use crate::server::{
     auth::access::{AccessSet, Action, Grants, Resource},
     config::AppState,
@@ -617,6 +618,11 @@ impl AuthenticatedEntity {
                         let plan = organization.base.plan;
 
                         if !plan.features().api_access {
+                        if key_type == ApiKeyType::Mcp {
+                            McpServerFeature::refuse_while_held(cfg!(debug_assertions))
+                                .map_err(AuthError)?;
+                        }
+
                             return Err(AuthError(ApiError::payment_required(
                                 "Your plan does not include api access",
                             )));

@@ -15,6 +15,7 @@ use std::fmt::Display;
 
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
+    mcp::catalog,
     shared::{
         entities::{ChangeTriggersTopologyStaleness, Entity as EntityEnum, EntityDiscriminants},
         events::{
@@ -83,19 +84,10 @@ impl ApiKeyType {
     pub fn opens(self, method: &Method, path: &str) -> bool {
         match self {
             ApiKeyType::Daemon | ApiKeyType::User => path != MCP_PATH,
-            ApiKeyType::Mcp => path == MCP_PATH || Self::is_export(method, path),
+            ApiKeyType::Mcp => {
+                path == MCP_PATH || (*method == Method::GET && catalog::is_export(path))
+            }
         }
-    }
-
-    /// The CSV and ZIP exports, which `scanopy mcp` saves on the user's machine.
-    fn is_export(method: &Method, path: &str) -> bool {
-        *method == Method::GET
-            && path.strip_prefix("/api/v1/").is_some_and(|rest| {
-                matches!(
-                    rest.split('/').collect::<Vec<_>>().as_slice(),
-                    [_, "export", "csv" | "zip"]
-                )
-            })
     }
 
     /// Detect key type from a key string

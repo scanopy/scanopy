@@ -123,12 +123,17 @@ where
 
     /// Each row as CSV export reads it: the stored entity, with the values of any computed registry
     /// field this entity fills itself (a host's tier, an interface's neighbors). Defaults to the
-    /// stored entity alone.
-    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>>
+    /// stored entity alone. `at` is the moment the items were read as of; links are only read live,
+    /// so an as-of export leaves out the values worked out from them.
+    async fn csv_roots(
+        state: &AppState,
+        items: &[Self],
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> anyhow::Result<Vec<serde_json::Value>>
     where
         Self: Sync,
     {
-        let _ = state;
+        let _ = (state, at);
         Ok(items
             .iter()
             .map(serde_json::to_value)

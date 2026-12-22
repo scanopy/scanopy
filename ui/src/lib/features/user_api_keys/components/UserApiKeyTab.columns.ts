@@ -7,7 +7,7 @@ import { NO_VALUE } from '#lib/shared/components/data/controls/listQuery.ts';
 import type { components, operations } from '#lib/api/schema';
 import type { Site } from '#lib/features/sites/types.ts';
 import type { Tag } from '#lib/features/tags/types/base.ts';
-import { USER_KEY_TYPES, type UserApiKey } from '../queries';
+import { USER_KEY_TYPES, mcpShipped, type UserApiKey } from '../queries';
 import {
 	common_allSites,
 	common_enabled,
@@ -65,7 +65,7 @@ export function userApiKeyColumns(ctx: UserApiKeyColumnsContext) {
 				filterable: true,
 				serverFiltered: true,
 				// A daemon key is in its own list.
-				filterOptions: USER_KEY_TYPES,
+				filterOptions: USER_KEY_TYPES.filter((type) => type !== 'mcp' || mcpShipped()),
 				filterLabel: (type) => apiKeyTypes.getName(type),
 				getFilterValue: (item) => item.key_type ?? null,
 				getGroupValue: (item) => item.key_type ?? null,

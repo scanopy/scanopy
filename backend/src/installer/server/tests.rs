@@ -180,6 +180,8 @@ fn a_release_without_packaged_postgresql_is_refused_by_name() {
 fn a_copied_folder_supplies_the_key_its_install_command_leaves_out() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join(download::SETTINGS_FILE), b"{}").unwrap();
+    // A key file left readable by everyone becomes private too.
+    std::fs::write(folder.path().join(download::LICENSE_KEY_FILE), b"old").unwrap();
     download::write_private(
         &folder.path().join(download::LICENSE_KEY_FILE),
         b"air-gapped-key",

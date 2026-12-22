@@ -351,7 +351,7 @@ pub async fn create_user_api_key(
 pub async fn update_user_api_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
-    _feature: RequireFeature<ApiKeyFeature>,
+    feature: RequireFeature<ApiKeyFeature>,
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<UserApiKey>,
 ) -> ApiResult<Json<ApiResponse<UserApiKey>>> {
@@ -369,6 +369,11 @@ pub async fn update_user_api_key(
     // Verify the user owns this key
     if existing.base.user_id != user_id {
         return Err(ApiError::entity_access_denied::<UserApiKey>(id));
+    }
+
+    let revived = request.base.is_enabled && !existing.base.is_enabled;
+    if revived && existing.base.key_type == ApiKeyType::Mcp {
+        feature.also_requires::<McpServerFeature>(&state).await?;
     }
 
     refuse_unreachable_key_sites(&auth, &request)?;
@@ -422,7 +427,7 @@ pub async fn update_user_api_key(
 pub async fn rotate_key_handler(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
-    _feature: RequireFeature<ApiKeyFeature>,
+    feature: RequireFeature<ApiKeyFeature>,
     ClientIp(ip): ClientIp,
     user_agent: Option<TypedHeader<UserAgent>>,
     Path(api_key_id): Path<Uuid>,
@@ -437,6 +442,9 @@ pub async fn rotate_key_handler(
         .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(api_key_id))?;
     if existing.base.user_id != user_id {
         return Err(ApiError::entity_access_denied::<UserApiKey>(api_key_id));
+    }
+    if existing.base.key_type == ApiKeyType::Mcp {
+        feature.also_requires::<McpServerFeature>(&state).await?;
     }
 
     let key = service

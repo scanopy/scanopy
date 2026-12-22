@@ -1,6 +1,7 @@
 //! Daemon API keys and user API keys.
 
 use super::*;
+use crate::server::billing::types::features::Feature;
 
 pub(super) fn generate_api_keys(daemons: &[Daemon], now: DateTime<Utc>) -> Vec<DaemonApiKey> {
     // One key per daemon, bound 1:1 as server-side provisioning binds them: the key names its
@@ -56,7 +57,7 @@ pub(super) fn generate_user_api_keys(
     let (_plaintext, asset_export_hashed) = generate_api_key_for_storage(ApiKeyType::User);
     let (_plaintext, mcp_hashed) = generate_api_key_for_storage(ApiKeyType::Mcp);
 
-    vec![
+    let mut keys = vec![
         // Read-only, and limited to HQ: the office asset register only tracks HQ equipment.
         (
             UserApiKey {
@@ -101,7 +102,10 @@ pub(super) fn generate_user_api_keys(
             // All sites: monitoring follows every office, including ones opened later.
             None,
         ),
-        (
+    ];
+    // Shown once people can create one.
+    if !Feature::McpServer.is_coming_soon() {
+        keys.push((
             UserApiKey {
                 id: Uuid::new_v4(),
                 created_at: now,
@@ -121,6 +125,7 @@ pub(super) fn generate_user_api_keys(
                 },
             },
             None,
-        ),
-    ]
+        ));
+    }
+    keys
 }

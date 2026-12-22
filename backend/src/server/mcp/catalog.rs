@@ -174,6 +174,16 @@ pub fn find(name: &str) -> Result<&'static RecordType, String> {
         })
 }
 
+/// Whether `path` is the CSV or ZIP export of a type the tools read, which `scanopy mcp` saves on
+/// the user's machine.
+pub fn is_export(path: &str) -> bool {
+    RECORD_TYPES.iter().any(|t| {
+        path.strip_prefix(t.list_path.as_str())
+            .and_then(|rest| rest.strip_prefix("/export/"))
+            .is_some_and(|format| t.exports.contains(&format))
+    })
+}
+
 pub fn of(entity: EntityDiscriminants) -> Result<&'static RecordType, String> {
     find(entity.into())
 }

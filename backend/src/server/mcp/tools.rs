@@ -35,6 +35,10 @@ use crate::{
 
 const DEFAULT_LIMIT: u32 = 25;
 const MAX_LIMIT: u32 = 100;
+/// Pages of matches read to find the host a name or address belongs to.
+const MAX_HOST_PAGES: u32 = 5;
+/// Hosts offered when no name or address is exactly the one asked for.
+const MAX_CANDIDATES: usize = 10;
 /// Hosts whose links one `scanopy_neighbors` call reads.
 const MAX_NEIGHBOR_HOSTS: usize = 25;
 
@@ -485,7 +489,7 @@ impl ScanopyTools {
             (
                 "next",
                 json!(
-                    "Give the user the url. It downloads the file in a browser signed in to Scanopy."
+                    "Give the user the url. It downloads the file in a browser signed in to Scanopy, with that person's own access, which can cover more sites than this key."
                 ),
             ),
         ]))
@@ -524,21 +528,16 @@ impl ScanopyTools {
     }
 }
 
-/// The host `text` names: its id, or the one host whose name, hostname or address it is. Several
-/// matches are an error that lists them.
+/// The host `text` names: its id, or the one host whose name, hostname or address it is. Search
+/// matches part of a name, so 10.0.4.1 also finds 10.0.4.12: without one exact match, the answer is
+/// an error that lists the candidates.
 async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
     let hosts = catalog::of(E::Host)?;
     let text = text.trim();
     if let Ok(id) = text.parse() {
         return api.get(E::Host, &hosts.list_path, id).await;
     }
-    let query = [
-        param("search", text),
-        param("limit", DEFAULT_LIMIT),
-        param("include_children", false),
-    ];
-    let Page { records, .. } = api.list(&hosts.list_path, &query).await?;
-    let is_exact = |host: &&Value| {
+    let is_exact = |host: &Value| {
         let names = ["name", "hostname", "display_name"].map(|key| &host[key]);
         let addresses = host["ip_addresses"].as_array().into_iter().flatten();
         names
@@ -547,28 +546,47 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
             .filter_map(Value::as_str)
             .any(|name| name.eq_ignore_ascii_case(text))
     };
-    let exact: Vec<&Value> = records.iter().filter(is_exact).collect();
-    let matches = if exact.is_empty() {
-        records.iter().collect()
-    } else {
-        exact
+    let (mut exact, mut near, mut found) = (Vec::new(), Vec::new(), 0);
+    for page in 0..MAX_HOST_PAGES {
+        let query = [
+            param("search", text),
+            param("limit", MAX_LIMIT),
+            param("offset", page * MAX_LIMIT),
+            param("include_children", false),
+        ];
+        let Page { records, total } = api.list(&hosts.list_path, &query).await?;
+        found = total;
+        let (same, partial): (Vec<Value>, Vec<Value>) = records.into_iter().partition(is_exact);
+        exact.extend(same);
+        near.extend(partial);
+        if u64::from((page + 1) * MAX_LIMIT) >= total {
+            break;
+        }
+    }
+    let candidates = |hosts: &[Value]| {
+        json!(
+            hosts
+                .iter()
+                .take(MAX_CANDIDATES)
+                .map(|host| shape::summarize(E::Host, host, &["site_id".to_string()]))
+                .collect::<Vec<_>>()
+        )
     };
-    match matches.as_slice() {
-        [] => Err(format!("No host matches '{text}'")),
+    match exact.as_slice() {
+        [] if near.is_empty() => Err(format!("No host matches '{text}'")),
+        [] => Err(format!(
+            "No host is named exactly '{text}'. {found} contain it. If one of these is the host, call again with its id: {}",
+            candidates(&near)
+        )),
         [host] => {
             let id = id_of(&host["id"]).ok_or("The host has no id")?;
             api.get(E::Host, &hosts.list_path, id).await
         }
-        several => {
-            let several: Vec<_> = several
-                .iter()
-                .map(|host| shape::summarize(E::Host, host, &["site_id".to_string()]))
-                .collect();
-            Err(format!(
-                "Several hosts match '{text}'. Call again with one id: {}",
-                json!(several)
-            ))
-        }
+        several => Err(format!(
+            "{} hosts are named '{text}'. Call again with one id: {}",
+            several.len(),
+            candidates(several)
+        )),
     }
 }
 
