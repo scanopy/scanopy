@@ -548,6 +548,14 @@ impl EntityField {
         !self.computed || matches!(self.path, [Hop::Children { .. }])
     }
 
+    /// Whether the child rows are matched by a value worked out for each of them, such as a host's
+    /// upstream host. No column holds it, so whoever works it out supplies the rows too, under this
+    /// field's id (`CrudHandlers::csv_roots`).
+    pub fn has_computed_children(&self) -> bool {
+        matches!(self.path, [Hop::Children { entity, key }]
+            if entity.fields().iter().any(|f| f.id == *key && f.computed))
+    }
+
     /// Whether search reads this field unless it says otherwise: a surface shows it, its value reads
     /// as text, and a search can reach it. SQL reads what is stored; the topology search matches a
     /// computed tag reference (a host's network tier) in the browser, from the tags the server
