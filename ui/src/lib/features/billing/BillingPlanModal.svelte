@@ -17,6 +17,8 @@
 	import { isLicenseSigningAvailable, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { billingOverModal, openBillingModal } from '#lib/features/billing/stores.ts';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+	import { billing_airGappedMoveToCloud } from '#lib/paraglide/messages.js';
 	import {
 		canPay,
 		isInTrial,
@@ -115,6 +117,13 @@
 	// "Confirm" buys it.
 	let confirming = $state<BillingPlan | null>(null);
 	let confirmingSummary = $derived(confirming ? renewalSummary(confirming, organization) : null);
+	// A move to a cloud plan credits none of the time an air-gapped key still covers.
+	let leavesAirGappedKey = $derived.by(() => {
+		const until = organization?.air_gapped_key_current_until;
+		if (!confirming || !until) return null;
+		if (billingPlanHelpers.getMetadata(confirming.type)?.license_plan != null) return null;
+		return billing_airGappedMoveToCloud({ date: formatLongDate(until) });
+	});
 	// Reopened, the picker starts on the plans again.
 	$effect(() => {
 		if (!isOpen) confirming = null;
@@ -230,6 +239,7 @@
 <!-- Stacked over the picker: what renews, confirmed before the plan is bought. -->
 <RenewalConfirmModal
 	summary={confirmingSummary}
+	warning={leavesAirGappedKey}
 	listsFeatures={false}
 	busy={checkoutMutation.isPending}
 	onConfirm={() => confirming && handlePlanSelect(confirming)}

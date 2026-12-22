@@ -26,7 +26,7 @@
 	"errors_auth_verification_email_cooldown": "A link was just sent to this address. Try again in {seconds} seconds.",
 	"errors_auth_verification_token_invalid": "This verification link is invalid or has expired. Request a new one.",
 	"errors_billing_air_gapped_key_still_current": "Your air-gapped key is still valid. You can switch back to an online key once the current license period ends.",
-	"errors_billing_air_gapped_plan_change_blocked": "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date.",
+	"errors_billing_air_gapped_plan_change_blocked": "Your air-gapped key runs until {date}. You can choose another self-hosted plan from that date.",
 	"errors_billing_feature_not_available": "Your current plan does not include {feature}. Upgrade your plan to access this feature.",
 	"errors_billing_host_limit_reached": "You've reached the limit of {limit} hosts on your current plan. Upgrade for unlimited hosts.",
 	"errors_billing_payment_required": "Payment is required to continue",
