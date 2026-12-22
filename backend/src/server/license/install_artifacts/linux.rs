@@ -41,22 +41,23 @@ docker compose -f {COMPOSE_FILE} up -d{up_flags}
 pub(super) fn compose_install(
     env: &str,
     source: DownloadSource,
+    folder: &str,
     daemon: bool,
     local_db: bool,
 ) -> String {
-    let compose_url = source.server_compose_url();
     format!(
-        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
+        "{}\n{}",
+        compose_prepare(source, folder),
         compose_start(env, "", daemon, local_db)
     )
 }
 
-/// Downloads the compose file into a scanopy folder. `scanopy server download` then fetches the
+/// Downloads the compose file into `folder`. `scanopy server download` then fetches the
 /// images and the CLI for every architecture into it, so this machine needs no Docker.
-pub(super) fn compose_prepare(source: DownloadSource) -> String {
+pub(super) fn compose_prepare(source: DownloadSource, folder: &str) -> String {
     let compose_url = source.server_compose_url();
     format!(
-        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}"
+        "# Download the compose file into a scanopy folder\nmkdir -p {folder} && cd {folder}\ncurl -fsSLO {compose_url}"
     )
 }
 
@@ -69,13 +70,24 @@ pub(super) const BINARY_PREPARE: &str =
 const HOST_ARCH: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')""#;
 
 /// Loads the images the download step saved for the host's architecture and starts the stack
-/// without pulling.
-pub(super) fn compose_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
+/// without pulling. A server installed from another `folder` takes the new files there, where its
+/// `.env` and data are.
+pub(super) fn compose_offline_install(
+    env: &str,
+    folder: Option<&str>,
+    daemon: bool,
+    local_db: bool,
+) -> String {
+    let to_folder = folder.map_or_else(String::new, |folder| {
+        format!(
+            "# Copy the new files to the installed server's folder\ncp {COMPOSE_FILE} {folder}/\nif [ -d {DAEMON_BUNDLE_FOLDER} ]; then rm -rf {folder}/{DAEMON_BUNDLE_FOLDER} && cp -r {DAEMON_BUNDLE_FOLDER} {folder}/; fi\ncd {folder}\n"
+        )
+    });
     format!(
         r#"# Load the saved images for this server's architecture
 {HOST_ARCH}
 docker load -i "scanopy-compose-images-$ARCH.tar"
-{}"#,
+{to_folder}{}"#,
         compose_start(env, " --pull never", daemon, local_db)
     )
 }
@@ -260,6 +272,6 @@ KEEP=(-o Dir::Etc::Preferences="$PACKAGES/keep-installed")
 sudo apt-get "${{APT[@]}}" "${{KEEP[@]}}" --simulate install postgresql >/dev/null 2>&1 || KEEP=()
 sudo DEBIAN_FRONTEND=noninteractive apt-get "${{APT[@]}}" ${{KEEP[@]+"${{KEEP[@]}}"}} install postgresql
 rm -rf "$PACKAGES"
-elif ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#
+elif ! systemctl cat postgresql >/dev/null 2>&1; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#
     )
 }

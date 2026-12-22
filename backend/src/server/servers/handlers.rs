@@ -403,8 +403,8 @@ pub struct ServerInstallQuery {
     /// The non-production class, for staging and test servers.
     #[serde(default)]
     pub non_production: bool,
-    /// The instance id of the server already on the installer's host. With no newer setup saved, a
-    /// repeat install gets that server's own setup.
+    /// The instance id of the server already on the installer's host, whose own setup comes back
+    /// before one waiting to be installed.
     #[serde(default)]
     pub instance_id: Option<Uuid>,
 }
@@ -413,7 +413,8 @@ pub struct ServerInstallQuery {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct ServerInstall {
     /// The id a new online server takes, so its install reports and first check-in land on the row
-    /// the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+    /// the setup created. For an air-gapped setup, the id of its server's row, which tells the
+    /// downloaded folder's server from another one on its host.
     pub instance_id: Option<Uuid>,
     /// The settings saved in the setup form. They carry no passwords.
     pub settings: ServerInstallSettings,
@@ -462,7 +463,10 @@ pub async fn get_server_install(
         .ok_or_else(not_saved)?;
     let settings = server.base.install_settings.ok_or_else(not_saved)?;
     Ok(Json(ApiResponse::success(ServerInstall {
-        instance_id: server.base.instance_id,
+        instance_id: server.base.instance_id.or(match server.base.key_type {
+            LicenseKeyType::Offline => Some(server.id),
+            LicenseKeyType::Online => None,
+        }),
         settings,
     })))
 }

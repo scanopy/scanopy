@@ -256,8 +256,13 @@ impl InstallStep<ServerDownload> for WriteSettings {
     async fn run(&self, ctx: &mut InstallContext<ServerDownload>) -> Result<(), StepError> {
         let download = &ctx.settings;
         let path = download.parent.join(SETTINGS_FILE);
-        let bytes =
-            serde_json::to_vec_pretty(&download.settings).or_fail(InstallFailure::WriteFailed)?;
+        let bytes = serde_json::to_vec_pretty(&download.settings.as_ref().map(|settings| {
+            super::CopiedSetup {
+                instance_id: download.instance_id.get().copied(),
+                settings: settings.clone(),
+            }
+        }))
+        .or_fail(InstallFailure::WriteFailed)?;
         std::fs::write(&path, bytes).map_err(|e| {
             StepError::new(
                 InstallFailure::WriteFailed,

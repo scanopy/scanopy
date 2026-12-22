@@ -62,7 +62,9 @@ const NATIVE_DAEMON_INSTALL: &str = concat!(
 );
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
-const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
+pub(crate) const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
+/// The project name the server's compose file sets.
+pub(crate) const COMPOSE_PROJECT: &str = "scanopy";
 /// Set to 0 to run the compose file without its PostgreSQL, for a server on an existing database.
 const POSTGRES_REPLICAS_VAR: &str = "POSTGRES_REPLICAS";
 const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
@@ -200,24 +202,9 @@ impl ExternalDatabase {
 }
 
 /// A CPU architecture the server is published for.
-#[derive(
-    crate::server::shared::telemetry::TelemetrySafe,
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    ToSchema,
-    strum::VariantNames,
-    strum::EnumIter,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema, strum::EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerArch {
-    #[default]
     Amd64,
     Arm64,
 }
@@ -654,7 +641,7 @@ pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
 /// The PostgreSQL service a Windows install with a local database registers.
 pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub use commands::*;
-pub(crate) use commands::{STEP_PREFIX, in_bash, quote_bash};
+pub(crate) use commands::{PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, quote_bash};
 pub(crate) use linux::postgresql_packages_script;
 use linux::*;
 pub use requirements::*;

@@ -231,7 +231,17 @@ pub struct ServerInstallValues {
     /// The `scanopy` CLI the script runs for the integrated daemon. sudo searches its own path, not
     /// the user's, so an install names the running CLI by its full path.
     pub cli: String,
+    /// The folder an installed Compose server runs from, which a repeat install writes to. None
+    /// installs into a new `scanopy` folder, or into the copied folder of an air-gapped server.
+    pub compose_folder: Option<String>,
+    /// The ids this host's server was installed with before `instance_id`. The settings file keeps
+    /// them, because Scanopy Cloud lists a server reinstalled on its own data by its first id.
+    pub previous_instance_ids: Vec<uuid::Uuid>,
 }
+
+/// The settings file's line of `previous_instance_ids`, which only `scanopy server install` reads. Two
+/// `#`, since a script's `# ` lines announce its steps.
+pub(crate) const PREVIOUS_INSTANCE_IDS: &str = "## Earlier instance ids: ";
 
 impl ServerInstallValues {
     pub fn placeholders() -> Self {
@@ -241,6 +251,8 @@ impl ServerInstallValues {
             database_password: None,
             instance_id: None,
             cli: "scanopy".to_string(),
+            compose_folder: None,
+            previous_instance_ids: Vec::new(),
         }
     }
 
@@ -262,6 +274,20 @@ impl ServerInstallValues {
             ..cli
         }
     }
+
+    /// The settings file for `cli`: [`env_file`] with these values.
+    fn env_file(&self, cli: ServerCli) -> String {
+        let env = env_file(&self.apply(cli));
+        if self.previous_instance_ids.is_empty() {
+            return env;
+        }
+        let ids: Vec<_> = self
+            .previous_instance_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        format!("{env}\n{PREVIOUS_INSTANCE_IDS}{}", ids.join(" "))
+    }
 }
 
 /// [`build_server_install_artifacts_with_license_server`], rendering `values`.
@@ -279,21 +305,19 @@ pub fn render_server_install(
         ServerOs::Linux => NATIVE_DATABASE_URL,
         ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
     };
-    let binary_env = env_file(
-        &values.apply(ServerCli {
-            license_server_url: license_server_url.clone(),
-            database_url: Some(
-                settings
-                    .external_database
-                    .as_ref()
-                    .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
-            ),
-            integrated_daemon_url: settings
-                .integrated_daemon
-                .then(|| NATIVE_DAEMON_URL.to_string()),
-            ..ServerCli::from(settings)
-        }),
-    );
+    let binary_env = values.env_file(ServerCli {
+        license_server_url: license_server_url.clone(),
+        database_url: Some(
+            settings
+                .external_database
+                .as_ref()
+                .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
+        ),
+        integrated_daemon_url: settings
+            .integrated_daemon
+            .then(|| NATIVE_DAEMON_URL.to_string()),
+        ..ServerCli::from(settings)
+    });
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
     if settings.os == ServerOs::Windows {
@@ -317,17 +341,19 @@ pub fn render_server_install(
             binary: binary.in_powershell(),
         };
     }
-    let compose_env = env_file(&values.apply(ServerCli {
+    let compose_env = values.env_file(ServerCli {
         license_server_url,
         ..ServerCli::from(settings)
-    }));
+    });
+    let folder = values.compose_folder.as_deref().map(quote_bash);
+    let new_folder = "scanopy";
     let (compose, binary) = if settings.air_gapped {
         (
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Compose,
-                Some(compose_prepare(source)),
-                compose_offline_install(&compose_env, daemon, local_db),
+                Some(compose_prepare(source, new_folder)),
+                compose_offline_install(&compose_env, folder.as_deref(), daemon, local_db),
             ),
             ServerInstallCommand::new(
                 settings,
@@ -342,7 +368,13 @@ pub fn render_server_install(
                 settings,
                 InstallMethod::Compose,
                 None,
-                compose_install(&compose_env, source, daemon, local_db),
+                compose_install(
+                    &compose_env,
+                    source,
+                    folder.as_deref().unwrap_or(new_folder),
+                    daemon,
+                    local_db,
+                ),
             ),
             ServerInstallCommand::new(
                 settings,

@@ -167,6 +167,10 @@ pub enum InstallFailure {
     /// Scanopy Cloud has no setup settings for this key and server type.
     #[schema(title = "SettingsMissing")]
     SettingsMissing,
+    /// The host already has another Scanopy server, or one installed by the other method, or the
+    /// database of an earlier install whose password isn't in the folder.
+    #[schema(title = "ServerInstalled")]
+    ServerInstalled,
     /// The copied folder was downloaded for another architecture or OS release than this server.
     #[schema(title = "FolderMismatch")]
     FolderMismatch,
@@ -238,6 +242,7 @@ impl InstallFailure {
             DockerPermission,
             ChecksumMismatch,
             SettingsMissing,
+            ServerInstalled,
             FolderMismatch,
             PostgresqlMissing,
             DatabaseInstallFailed,
@@ -271,6 +276,7 @@ impl InstallFailure {
             | NotElevated
             | UnsupportedPlatform
             | PortInUse
+            | ServerInstalled
             | ServiceManagerMissing
             | DockerMissing
             | ComposeMissing
@@ -298,7 +304,9 @@ impl InstallFailure {
         use InstallFailure::*;
         match self {
             VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[InstallTarget::Daemon],
-            DatabaseAuth | DatabaseUnreachable | MigrationFailed => &[InstallTarget::Server],
+            ServerInstalled | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
+                &[InstallTarget::Server]
+            }
             _ => self.stage().targets(),
         }
     }
@@ -499,6 +507,7 @@ impl EntityMetadataProvider for InstallFailure {
             NotElevated | KeyRejected => Icon::ShieldX,
             UnsupportedPlatform | OsMismatch | OsBelowMinimum => Icon::Cpu,
             PortInUse => Icon::Plug,
+            ServerInstalled => Icon::Server,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
             Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
@@ -532,6 +541,7 @@ impl TypeMetadataProvider for InstallFailure {
             DownloadFailed(_) => "Download failed",
             ChecksumMismatch => "Download corrupted",
             SettingsMissing => "No setup settings",
+            ServerInstalled => "Server already installed",
             FolderMismatch => "Folder is missing files",
             PostgresqlMissing => "PostgreSQL not installed",
             DatabaseInstallFailed => "PostgreSQL install failed",
@@ -588,6 +598,9 @@ impl TypeMetadataProvider for InstallFailure {
             }
             SettingsMissing => {
                 "Save the server's settings in the setup form, then run the install command again."
+            }
+            ServerInstalled => {
+                "This host already has a Scanopy server, or the data of one. Install on another host, or follow the install's message to replace it."
             }
             FolderMismatch => {
                 "The copied folder lacks a file this server installs from. Run the download again and copy the whole folder over."

@@ -20,32 +20,24 @@
 
 	let { install }: Props = $props();
 
-	let items = $derived(
-		install.map((requirement) => ({
-			id: requirement.prerequisite,
-			label: settings_serverSetup_prerequisiteOnServer({
-				name: installPrerequisites.getName(requirement.prerequisite)
-			}),
-			requirement
-		}))
-	);
-
 	// Checked items collapse, so what's left to do stays in view. Not kept across opens.
 	let done = $state<Record<string, boolean>>({});
 </script>
 
-{#if items.length > 0}
+{#if install.length > 0}
 	<InlineCallout title={settings_serverSetup_beforeYouStart()}>
 		<div>
-			{#each items as item, i (item.id)}
+			{#each install as { prerequisite, purpose }, i (prerequisite)}
 				<ChecklistItem
-					checked={done[item.id] ?? false}
-					onToggle={() => (done[item.id] = !done[item.id])}
-					label={item.label}
+					checked={done[prerequisite] ?? false}
+					onToggle={() => (done[prerequisite] = !done[prerequisite])}
+					label={settings_serverSetup_prerequisiteOnServer({
+						name: installPrerequisites.getName(prerequisite)
+					})}
 					size="sm"
 				>
 					{#snippet icon()}
-						{#if done[item.id]}
+						{#if done[prerequisite]}
 							<Check class="h-5 w-5 text-green-400" />
 						{:else}
 							<span
@@ -57,10 +49,10 @@
 					{#snippet detail()}
 						<!-- What it is for in this install, then how to get it. -->
 						<p class="text-secondary">
-							{installPurposes.getDescription(item.requirement.purpose)}
-							{installPrerequisites.getDescription(item.requirement.prerequisite)}
+							{installPurposes.getDescription(purpose)}
+							{installPrerequisites.getDescription(prerequisite)}
 							<a
-								href={installPrerequisites.getMetadata(item.requirement.prerequisite)?.docs_url}
+								href={installPrerequisites.getMetadata(prerequisite)?.docs_url}
 								target="_blank"
 								rel="external noopener noreferrer"
 								class="text-link hover:underline"

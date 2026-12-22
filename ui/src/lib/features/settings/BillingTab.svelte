@@ -290,7 +290,8 @@
 		hasManageableSubscription && (org?.has_payment_method ?? false) && !isPastDue
 	);
 
-	// The single primary action for the current state.
+	// The single primary action for the current state. A quote or an open invoice changes it, so the
+	// button stays disabled until the invoice query answers.
 	let primaryAction = $derived.by(() => {
 		// A quote in flight is the action the org is mid-way through, and
 		// accepting it is how this org pays at all, so it outranks the card
@@ -757,7 +758,7 @@
 								label={primaryAction.label}
 								onclick={primaryAction.onclick}
 								icon={primaryAction.icon}
-								disabled={primaryAction.disabled ?? false}
+								disabled={(primaryAction.disabled ?? false) || invoiceBillingQuery.isLoading}
 								{secondaryAction}
 								items={menuItems}
 							/>

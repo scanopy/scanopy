@@ -394,11 +394,11 @@ impl ServerService {
             .find(|server| server.awaits_install(key_type, non_production)))
     }
 
-    /// The setup an installer for `key_type` and its class downloads with: the class's installing
-    /// server's, else, air-gapped, the confirmed server's, whose upgrade downloads with the setup
-    /// it was installed with. An online key gets a checked-in server's setup only for the
-    /// `installed` instance id, which that server's own host sends when its install runs again. A
-    /// new host would otherwise adopt the running server's id.
+    /// The setup an installer for `key_type` and its class downloads with: the `installed` server's
+    /// own, when its host sends its instance id, else the class's installing server's, else,
+    /// air-gapped, the confirmed server's, whose upgrade downloads with the setup it was installed
+    /// with. Without the id, a checked-in server's setup never comes back: a new host would adopt
+    /// that server's id.
     pub async fn setup_for_download(
         &self,
         organization_id: Uuid,
@@ -410,19 +410,23 @@ impl ServerService {
         let in_class = |server: &&Server| {
             server.base.key_type == key_type && server.is_non_production() == non_production
         };
-        Ok(servers
-            .iter()
-            .find(|server| server.awaits_install(key_type, non_production))
+        let with_setup = || {
+            servers
+                .iter()
+                .filter(in_class)
+                .filter(|server| server.base.install_settings.is_some())
+        };
+        Ok(with_setup()
+            .find(|server| installed.is_some() && server.base.instance_id == installed)
             .or_else(|| {
-                servers.iter().filter(in_class).find(|server| {
-                    server.base.install_settings.is_some()
-                        && match key_type {
-                            LicenseKeyType::Offline => true,
-                            LicenseKeyType::Online => {
-                                installed.is_some() && server.base.instance_id == installed
-                            }
-                        }
-                })
+                servers
+                    .iter()
+                    .find(|server| server.awaits_install(key_type, non_production))
+            })
+            .or_else(|| {
+                with_setup()
+                    .next()
+                    .filter(|_| key_type == LicenseKeyType::Offline)
             })
             .cloned())
     }
