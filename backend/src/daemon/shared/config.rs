@@ -1081,6 +1081,20 @@ pub struct ConfigStore {
     config: Arc<RwLock<AppConfig>>,
 }
 
+/// Sets mode 600 on a config file an earlier release or a person wrote. Leaves a link alone.
+#[cfg(unix)]
+fn limit_to_owner(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Ok(());
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?
+        .set_permissions(std::fs::Permissions::from_mode(0o600))
+}
+
 impl ConfigStore {
     pub fn new(path: PathBuf, initial_config: AppConfig) -> Self {
         Self {
@@ -1104,6 +1118,10 @@ impl ConfigStore {
 
         // Load existing config if it exists and merge with current config
         if self.path.exists() {
+            #[cfg(unix)]
+            if let Err(e) = limit_to_owner(&self.path) {
+                tracing::warn!("Can't limit {} to its owner: {e}", self.path.display());
+            }
             self.load().await?;
         } else {
             tracing::debug!("No existing runtime config found, will create new on first save");
@@ -1134,10 +1152,47 @@ impl ConfigStore {
 
         // Atomic write: write to temp file then rename
         let temp_path = self.path.with_extension("tmp");
+        // One left by an interrupted save keeps the mode it was made with.
+        let _ = async_fs::remove_file(&temp_path).await;
 
-        async_fs::write(&temp_path, json)
+        let mut options = tokio::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options
+            .open(&temp_path)
+            .await
+            .context("Failed to create temp config file")?;
+        // An administrator can save the file of a daemon that runs as another user, who has to keep
+        // access to it.
+        #[cfg(unix)]
+        if let Ok(earlier) = async_fs::symlink_metadata(&self.path).await {
+            use std::os::unix::fs::MetadataExt;
+            let made = file
+                .metadata()
+                .await
+                .context("Failed to read temp config file")?;
+            // Only root may do this. Any other user's save goes ahead without it.
+            if made.uid() != earlier.uid()
+                && let Err(e) =
+                    std::os::unix::fs::fchown(&file, Some(earlier.uid()), Some(earlier.gid()))
+            {
+                let warning = format!("Can't keep the owner of {}: {e}", self.path.display());
+                // The installer has no log.
+                if tracing::dispatcher::has_been_set() {
+                    tracing::warn!("{warning}");
+                } else {
+                    eprintln!("{warning}");
+                }
+            }
+        }
+        tokio::io::AsyncWriteExt::write_all(&mut file, json.as_bytes())
             .await
             .context("Failed to write temp config file")?;
+        tokio::io::AsyncWriteExt::flush(&mut file)
+            .await
+            .context("Failed to write temp config file")?;
+        drop(file);
 
         async_fs::rename(&temp_path, &self.path)
             .await
@@ -1486,6 +1541,38 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("config.json"), fixture.to_string()).unwrap();
         (dir, network_id, credential_id)
+    }
+
+    /// A saved config has mode 600, and so does an earlier one after a start.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_config_file_is_its_owners_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        let set = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+        };
+        let store = ConfigStore::new(path.clone(), AppConfig::default());
+
+        let interrupted = path.with_extension("tmp");
+        std::fs::write(&interrupted, "{").unwrap();
+        set(&interrupted, 0o644);
+        store.persist().await.unwrap();
+        assert_eq!(mode(), 0o600);
+
+        set(&path, 0o644);
+        store.initialize().await.unwrap();
+        assert_eq!(mode(), 0o600);
+
+        // A start changes the config file only, not one it links to.
+        let other = dir.path().join("other.json");
+        std::fs::rename(&path, &other).unwrap();
+        set(&other, 0o644);
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        store.initialize().await.unwrap();
+        assert_eq!(mode(), 0o644);
     }
 
     /// GH #760: the runtime store re-reads `config.json` at startup. A pre-rename file loads
