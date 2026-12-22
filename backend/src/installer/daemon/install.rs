@@ -582,7 +582,16 @@ impl InstallStep<DaemonInstall> for RegisterService {
             port_report.release().await;
         }
         platform::register_service(&spec).or_fail(InstallFailure::ServiceRegisterFailed)?;
-        println!("    Registered and started service '{}'.", spec.service_id);
+        let plan = ctx.settings.plan();
+        let started = if plan.installed.iter().any(|i| i.slot == plan.slot) {
+            "restarted"
+        } else {
+            "started"
+        };
+        println!(
+            "    Registered and {started} service '{}'.",
+            spec.service_id
+        );
         println!(
             "      Config: {}",
             spec.config_dir.join("config.json").display()
