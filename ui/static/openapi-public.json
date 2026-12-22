@@ -16795,19 +16795,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-22T15:43:33.925542Z",
+              "created_at": "2026-12-22T16:32:57.166763Z",
               "first_discovery_id": null,
-              "id": "8b41a5cb-5871-41bd-a831-adaf856c3939",
+              "id": "6289c0b5-9081-4bcb-9556-79e63047b813",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-22T15:43:33.925542Z",
+              "last_seen_at": "2026-12-22T16:32:57.166763Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-22T15:43:33.925542Z",
-              "valid_from": "2026-12-22T15:43:33.925542Z",
+              "updated_at": "2026-12-22T16:32:57.166763Z",
+              "valid_from": "2026-12-22T16:32:57.166763Z",
               "valid_to": null
             }
           },
@@ -18592,7 +18592,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "LightBulb",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18725,19 +18725,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-22T15:43:33.871880Z",
+                      "created_at": "2026-12-22T16:32:57.128545Z",
                       "first_discovery_id": null,
-                      "id": "760dacf7-e4b1-40ee-893f-7f1d326c9352",
+                      "id": "b3e79562-7fd8-4e1c-8972-bb8c5a5bef5e",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-22T15:43:33.871880Z",
+                      "last_seen_at": "2026-12-22T16:32:57.128545Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-22T15:43:33.871880Z",
-                      "valid_from": "2026-12-22T15:43:33.871880Z",
+                      "updated_at": "2026-12-22T16:32:57.128545Z",
+                      "valid_from": "2026-12-22T16:32:57.128545Z",
                       "valid_to": null
                     }
                   ],
@@ -18750,7 +18750,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Wiz",
+                  "service_definition": "Redmine",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20527,7 +20527,7 @@
                   "null"
                 ],
                 "format": "uuid",
-                "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
+                "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. For an air-gapped setup, the id of its server's row, which tells the\ndownloaded folder's server from another one on its host."
               },
               "settings": {
                 "$ref": "#/components/schemas/ServerInstallSettings",
@@ -20743,19 +20743,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-22T15:43:33.915183Z",
+                  "created_at": "2026-12-22T16:32:57.159441Z",
                   "first_discovery_id": null,
-                  "id": "13ad525a-55fa-4caa-b506-ff65f2ed31cc",
+                  "id": "d9c86267-6c6d-4776-a569-6e8de1c950ad",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-22T15:43:33.915183Z",
+                  "last_seen_at": "2026-12-22T16:32:57.159441Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-22T15:43:33.915183Z",
-                  "valid_from": "2026-12-22T15:43:33.915183Z",
+                  "updated_at": "2026-12-22T16:32:57.159441Z",
+                  "valid_from": "2026-12-22T16:32:57.159441Z",
                   "valid_to": null
                 }
               ],
@@ -20768,7 +20768,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wiz",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24198,7 +24198,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "LightBulb",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24331,19 +24331,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-22T15:43:33.867174Z",
+                        "created_at": "2026-12-22T16:32:57.125141Z",
                         "first_discovery_id": null,
-                        "id": "950493f9-8ab7-4811-bebb-e4f4028e8bdd",
+                        "id": "1fc24497-1a90-4622-a444-9bf5b6bff6f9",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-22T15:43:33.867174Z",
+                        "last_seen_at": "2026-12-22T16:32:57.125141Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-22T15:43:33.867174Z",
-                        "valid_from": "2026-12-22T15:43:33.867174Z",
+                        "updated_at": "2026-12-22T16:32:57.125141Z",
+                        "valid_from": "2026-12-22T16:32:57.125141Z",
                         "valid_to": null
                       }
                     ],
@@ -24356,7 +24356,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wiz",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25658,19 +25658,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-22T15:43:33.872969Z",
+          "created_at": "2026-12-22T16:32:57.129315Z",
           "first_discovery_id": null,
-          "id": "1f6a0287-206b-4527-bbe0-36e7a6db36a7",
+          "id": "0ef93884-3c3c-4062-8f59-1cd00f541277",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-22T15:43:33.872969Z",
+          "last_seen_at": "2026-12-22T16:32:57.129315Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-22T15:43:33.872969Z",
-          "valid_from": "2026-12-22T15:43:33.872969Z",
+          "updated_at": "2026-12-22T16:32:57.129315Z",
+          "valid_from": "2026-12-22T16:32:57.129315Z",
           "valid_to": null
         }
       },
@@ -26857,7 +26857,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wiz",
+              "service_definition": "Redmine",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36057,7 +36057,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "LightBulb",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36190,19 +36190,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-22T15:43:33.870557Z",
+                  "created_at": "2026-12-22T16:32:57.127607Z",
                   "first_discovery_id": null,
-                  "id": "6f6ccd65-464f-4e92-b9d1-4a4363b91495",
+                  "id": "a84df3b5-7a90-4e16-a532-a3fc4238c796",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-22T15:43:33.870557Z",
+                  "last_seen_at": "2026-12-22T16:32:57.127607Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-22T15:43:33.870557Z",
-                  "valid_from": "2026-12-22T15:43:33.870557Z",
+                  "updated_at": "2026-12-22T16:32:57.127607Z",
+                  "valid_from": "2026-12-22T16:32:57.127607Z",
                   "valid_to": null
                 }
               ],
@@ -36215,7 +36215,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wiz",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37429,6 +37429,22 @@
                 "type": "string",
                 "enum": [
                   "settings_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ServerInstalled",
+            "description": "The host already has another Scanopy server, or one installed by the other method, or the\ndatabase of an earlier install whose password isn't in the folder.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "server_installed"
                 ]
               }
             }
@@ -43720,7 +43736,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "LightBulb",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -43853,19 +43869,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-22T15:43:33.838651Z",
+                        "created_at": "2026-12-22T16:32:57.104703Z",
                         "first_discovery_id": null,
-                        "id": "bb4c6354-6cb5-45c1-b2f4-5aebed7aa3d6",
+                        "id": "09c0ffbc-3ed3-4f4c-b71d-1d39475bf12e",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-22T15:43:33.838651Z",
+                        "last_seen_at": "2026-12-22T16:32:57.104703Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-22T15:43:33.838651Z",
-                        "valid_from": "2026-12-22T15:43:33.838651Z",
+                        "updated_at": "2026-12-22T16:32:57.104703Z",
+                        "valid_from": "2026-12-22T16:32:57.104703Z",
                         "valid_to": null
                       }
                     ],
@@ -43878,7 +43894,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wiz",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44215,19 +44231,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-22T15:43:33.913839Z",
+                    "created_at": "2026-12-22T16:32:57.158461Z",
                     "first_discovery_id": null,
-                    "id": "98ae71ec-848b-4ded-8716-3d51d5fc9370",
+                    "id": "8d4037bb-a11f-4cb0-ba47-efa267139d05",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-22T15:43:33.913839Z",
+                    "last_seen_at": "2026-12-22T16:32:57.158461Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-22T15:43:33.913839Z",
-                    "valid_from": "2026-12-22T15:43:33.913839Z",
+                    "updated_at": "2026-12-22T16:32:57.158461Z",
+                    "valid_from": "2026-12-22T16:32:57.158461Z",
                     "valid_to": null
                   }
                 ],
@@ -44240,7 +44256,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Wiz",
+                "service_definition": "Redmine",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47174,7 +47190,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
+            "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. For an air-gapped setup, the id of its server's row, which tells the\ndownloaded folder's server from another one on its host."
           },
           "settings": {
             "$ref": "#/components/schemas/ServerInstallSettings",
@@ -47566,19 +47582,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-22T15:43:33.872550Z",
+              "created_at": "2026-12-22T16:32:57.129019Z",
               "first_discovery_id": null,
-              "id": "1fc382e4-038f-455f-9d5d-7d0264dd0c37",
+              "id": "0820dd88-00df-4e58-9b2e-773ce149909d",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-22T15:43:33.872550Z",
+              "last_seen_at": "2026-12-22T16:32:57.129019Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-22T15:43:33.872550Z",
-              "valid_from": "2026-12-22T15:43:33.872550Z",
+              "updated_at": "2026-12-22T16:32:57.129019Z",
+              "valid_from": "2026-12-22T16:32:57.129019Z",
               "valid_to": null
             }
           ],
@@ -47591,7 +47607,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Wiz",
+          "service_definition": "Redmine",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50791,7 +50807,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "38560df6-a7c9-42da-a923-9da38a21b0d1",
+                  "id": "2110ec02-569f-48bf-bebf-2b9391b20696",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50801,23 +50817,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c4860735-70d2-40a8-a16c-1cee79f58ca7",
+                  "id": "36e422e0-1ad4-4a22-a5c0-8ea801ed2e9d",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "b445551c-5444-4dce-8b9f-e9dd364007ba",
+                  "id": "8a2be151-fbf1-491b-8059-322984fa1e07",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "7d9ff208-0f21-48b4-bde5-42fea72ef0cc",
+                  "id": "5d7eefc1-cc5f-4ae3-a73a-97ca52521c28",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c4860735-70d2-40a8-a16c-1cee79f58ca7",
+                  "id": "36e422e0-1ad4-4a22-a5c0-8ea801ed2e9d",
                   "rule": "ByHost"
                 }
               ]
@@ -50847,19 +50863,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d7a95d76-872d-45f3-8660-2838b5c83fec",
+                "id": "1ea9db11-a28a-42f5-92d4-880d8084d178",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "52fd72ea-6d76-49f2-99e9-9671a728be55",
+                "id": "392bbc2e-ddc8-4aa7-aebb-c77860012132",
                 "rule": "ByVLAN"
               },
               {
-                "id": "1db860a9-c516-4edd-a42d-9e23254a3a36",
+                "id": "c1963ba7-b390-4707-ae1d-56b779dee76d",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "d2f86455-ae7a-4823-97aa-528cb38cc724",
+                "id": "f660cce1-7588-40f4-ac43-73a1afd12dc5",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50880,7 +50896,7 @@
                 }
               },
               {
-                "id": "c8e4c353-ab55-4a22-99d4-ab7c46eba311",
+                "id": "1c7353c4-2bee-4812-84ea-27ddfb78754d",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50889,19 +50905,19 @@
                 }
               },
               {
-                "id": "ffbb9c62-bbc5-45f6-a987-cfd318b9df44",
+                "id": "4d10164e-0947-4abd-bb8d-1b4e9b3a67f5",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ee8a6f01-1498-42af-863a-29b4df69eaf4",
+                "id": "7b015517-b9b8-4010-a2cc-5d4040370002",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "0a4d0082-5ce2-4b69-b815-3473e8b5ad8a",
+                "id": "e86c84da-2e01-4d71-87df-22dea10016b3",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "9928ed3c-6d2e-4a02-bc35-b02113f2d282",
+                "id": "62743dce-856a-4b2f-b050-c3abbf2da6df",
                 "rule": "ByStack"
               }
             ]

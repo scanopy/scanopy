@@ -4728,19 +4728,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-22T15:43:33.770055Z",
+             *       "created_at": "2026-12-22T16:32:57.051983Z",
              *       "first_discovery_id": null,
-             *       "id": "d8341da6-36f8-49b1-ae62-ccb1826c9752",
+             *       "id": "72ddfbef-aaa5-4c8a-9fc9-bdc47fdca62c",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-22T15:43:33.770055Z",
+             *       "last_seen_at": "2026-12-22T16:32:57.051983Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-22T15:43:33.770055Z",
-             *       "valid_from": "2026-12-22T15:43:33.770055Z",
+             *       "updated_at": "2026-12-22T16:32:57.051983Z",
+             *       "valid_from": "2026-12-22T16:32:57.051983Z",
              *       "valid_to": null
              *     }
              */
@@ -5535,7 +5535,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "LightBulb",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5668,19 +5668,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-22T15:43:33.710500Z",
+             *               "created_at": "2026-12-22T16:32:57.008390Z",
              *               "first_discovery_id": null,
-             *               "id": "07f014ed-5aa0-46e0-9bc5-993b38925efc",
+             *               "id": "2a122681-f681-4b2f-86e4-2d9a468a6638",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-22T15:43:33.710500Z",
+             *               "last_seen_at": "2026-12-22T16:32:57.008390Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-22T15:43:33.710500Z",
-             *               "valid_from": "2026-12-22T15:43:33.710500Z",
+             *               "updated_at": "2026-12-22T16:32:57.008390Z",
+             *               "valid_from": "2026-12-22T16:32:57.008390Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5693,7 +5693,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Wiz",
+             *           "service_definition": "Redmine",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6920,7 +6920,8 @@ export interface components {
                 /**
                  * Format: uuid
                  * @description The id a new online server takes, so its install reports and first check-in land on the row
-                 *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+                 *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+                 *     downloaded folder's server from another one on its host.
                  */
                 instance_id?: string | null;
                 /** @description The settings saved in the setup form. They carry no passwords. */
@@ -6994,19 +6995,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-22T15:43:33.760828Z",
+             *           "created_at": "2026-12-22T16:32:57.044051Z",
              *           "first_discovery_id": null,
-             *           "id": "699e4382-ef3c-4204-b6f9-c50d0f873b49",
+             *           "id": "90802bad-751a-416a-910d-c3f48e1f9934",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-22T15:43:33.760828Z",
+             *           "last_seen_at": "2026-12-22T16:32:57.044051Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-22T15:43:33.760828Z",
-             *           "valid_from": "2026-12-22T15:43:33.760828Z",
+             *           "updated_at": "2026-12-22T16:32:57.044051Z",
+             *           "valid_from": "2026-12-22T16:32:57.044051Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7019,7 +7020,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Wiz",
+             *       "service_definition": "Redmine",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9113,19 +9114,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-22T15:43:33.711599Z",
+         *       "created_at": "2026-12-22T16:32:57.009201Z",
          *       "first_discovery_id": null,
-         *       "id": "67d9e791-5a30-4a0f-b355-5134e6144f5c",
+         *       "id": "da28450a-4e76-42c1-a297-f9c6c0532409",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-22T15:43:33.711599Z",
+         *       "last_seen_at": "2026-12-22T16:32:57.009201Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-22T15:43:33.711599Z",
-         *       "valid_from": "2026-12-22T15:43:33.711599Z",
+         *       "updated_at": "2026-12-22T16:32:57.009201Z",
+         *       "valid_from": "2026-12-22T16:32:57.009201Z",
          *       "valid_to": null
          *     }
          */
@@ -9625,7 +9626,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Wiz",
+         *           "service_definition": "Redmine",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13060,7 +13061,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "LightBulb",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13193,19 +13194,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-22T15:43:33.709178Z",
+         *               "created_at": "2026-12-22T16:32:57.007444Z",
          *               "first_discovery_id": null,
-         *               "id": "8cc8fa6a-e7aa-4c28-8f0f-695fa0182ea7",
+         *               "id": "49769430-3adf-49a9-b025-e42d91656996",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-22T15:43:33.709178Z",
+         *               "last_seen_at": "2026-12-22T16:32:57.007444Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-22T15:43:33.709178Z",
-         *               "valid_from": "2026-12-22T15:43:33.709178Z",
+         *               "updated_at": "2026-12-22T16:32:57.007444Z",
+         *               "valid_from": "2026-12-22T16:32:57.007444Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13218,7 +13219,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Wiz",
+         *           "service_definition": "Redmine",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13971,6 +13972,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "settings_missing";
+        } | {
+            /** @enum {string} */
+            type: "server_installed";
         } | {
             /** @enum {string} */
             type: "folder_mismatch";
@@ -18082,7 +18086,8 @@ export interface components {
             /**
              * Format: uuid
              * @description The id a new online server takes, so its install reports and first check-in land on the row
-             *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+             *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+             *     downloaded folder's server from another one on its host.
              */
             instance_id?: string | null;
             /** @description The settings saved in the setup form. They carry no passwords. */
@@ -18225,19 +18230,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-22T15:43:33.711199Z",
+         *           "created_at": "2026-12-22T16:32:57.008899Z",
          *           "first_discovery_id": null,
-         *           "id": "3be09fe5-f849-403c-b85e-db15a6a93775",
+         *           "id": "3034a0bf-6447-4288-844f-2ebc5c53c3fc",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-22T15:43:33.711199Z",
+         *           "last_seen_at": "2026-12-22T16:32:57.008899Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-22T15:43:33.711199Z",
-         *           "valid_from": "2026-12-22T15:43:33.711199Z",
+         *           "updated_at": "2026-12-22T16:32:57.008899Z",
+         *           "valid_from": "2026-12-22T16:32:57.008899Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18250,7 +18255,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Wiz",
+         *       "service_definition": "Redmine",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19736,7 +19741,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "bb4b41f2-e562-4576-8fa5-5d8e124c1cf3",
+             *           "id": "b3760a3e-f77a-45b7-82c3-aef5ecd48d1d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19746,23 +19751,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "38ca7025-1d55-4200-af4a-85a812671135",
+             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "dce68925-e460-455c-92dc-2f4bc6133fd5",
+             *           "id": "21b7ca9d-e034-49d5-ace8-cdd74dc0eb49",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "0f77e219-e71d-432d-8df3-783196abe411",
+             *           "id": "9a748e6e-de52-4721-b839-e35bb6ebec1b",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "38ca7025-1d55-4200-af4a-85a812671135",
+             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19776,19 +19781,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "aa0c5cc0-3b7c-4653-9737-5e5fcc49ae67",
+             *         "id": "df9040c9-ec81-49a4-85da-cac0f7e29cce",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "db8d1240-2781-4acb-a44e-203d0cf194fb",
+             *         "id": "dd613032-659e-4181-a13b-4f363fb2d77a",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "27e54a74-9cc1-4c7b-bc29-9d215cfeb4d0",
+             *         "id": "04196e9e-77ac-464d-8ed6-58f8fd892949",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "da5d1d45-6605-4314-a648-b8592f9538de",
+             *         "id": "c4928a35-5c81-4425-8488-a928aed634b8",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19809,7 +19814,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "1e84695e-b56d-4758-8baf-b39e4274172c",
+             *         "id": "8ccb66e5-07de-47f9-af9c-fb3c9e482755",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19818,19 +19823,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a3ae81ed-5e8f-4743-bab4-35e2eb10841a",
+             *         "id": "a12a1b88-1481-4e25-a066-9257ae6494ba",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "9b3dd3d9-06f8-4af7-993d-f7f0323b2a91",
+             *         "id": "f9969eff-aa4b-4ca0-87f9-44292a2959e7",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "6b6d2f79-0d54-4c4e-bd4c-28be1ab93b30",
+             *         "id": "092dbdf2-e74d-448b-b88b-39356f468ee7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "e755ed19-52a7-42d9-b830-3e88294242bd",
+             *         "id": "18a9503a-ee19-428a-93ac-4911993e933f",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -27964,8 +27969,8 @@ export interface operations {
                 /** @description The non-production class, for staging and test servers. */
                 non_production?: boolean;
                 /**
-                 * @description The instance id of the server already on the installer's host. With no newer setup saved, a
-                 *     repeat install gets that server's own setup.
+                 * @description The instance id of the server already on the installer's host, whose own setup comes back
+                 *     before one waiting to be installed.
                  */
                 instance_id?: string | null;
             };
