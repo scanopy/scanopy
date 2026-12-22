@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.5\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.5\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.5)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.6\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.6\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.6)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -5769,6 +5769,32 @@
             }
           },
           {
+            "name": "last_seen_after",
+            "in": "query",
+            "description": "Only hosts discovery last observed at or after this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_seen_before",
+            "in": "query",
+            "description": "Only hosts discovery last observed before this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
             "name": "include_children",
             "in": "query",
             "description": "`false` returns hosts with empty `ports`/`services`/`interfaces`.\n`ip_addresses` is always populated: the host's title can come from its\naddress. The children dominate the payload, so callers that only need\nhost identity — name pickers, id→name lookups, counts — should pass\n`false`. Defaults to `true`, so existing callers are unaffected.",
@@ -6492,6 +6518,32 @@
             }
           },
           {
+            "name": "last_seen_after",
+            "in": "query",
+            "description": "Only hosts discovery last observed at or after this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_seen_before",
+            "in": "query",
+            "description": "Only hosts discovery last observed before this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
             "name": "include_children",
             "in": "query",
             "description": "`false` returns hosts with empty `ports`/`services`/`interfaces`.\n`ip_addresses` is always populated: the host's title can come from its\naddress. The children dominate the payload, so callers that only need\nhost identity — name pickers, id→name lookups, counts — should pass\n`false`. Defaults to `true`, so existing callers are unaffected.",
@@ -6901,6 +6953,32 @@
                 "boolean",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "last_seen_after",
+            "in": "query",
+            "description": "Only hosts discovery last observed at or after this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_seen_before",
+            "in": "query",
+            "description": "Only hosts discovery last observed before this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
             }
           },
           {
@@ -10275,6 +10353,32 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "last_seen_after",
+            "in": "query",
+            "description": "Only services discovery last observed at or after this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_seen_before",
+            "in": "query",
+            "description": "Only services discovery last observed before this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
           }
         ],
         "responses": {
@@ -10752,6 +10856,32 @@
                 "boolean",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "last_seen_after",
+            "in": "query",
+            "description": "Only services discovery last observed at or after this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "last_seen_before",
+            "in": "query",
+            "description": "Only services discovery last observed before this time (ISO 8601).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
             }
           }
         ],
@@ -16502,6 +16632,15 @@
           }
         }
       },
+      "ApiKeyType": {
+        "type": "string",
+        "description": "The type of API key, which sets its prefix and the routes it opens.",
+        "enum": [
+          "daemon",
+          "user",
+          "mcp"
+        ]
+      },
       "ApiMeta": {
         "type": "object",
         "description": "API metadata included in all responses",
@@ -16519,12 +16658,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.5"
+            "example": "0.20.6"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.5"
+          "server_version": "0.20.6"
         }
       },
       "ApiResponse": {
@@ -16656,19 +16795,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-19T19:29:36.660245Z",
+              "created_at": "2026-12-22T15:43:33.925542Z",
               "first_discovery_id": null,
-              "id": "379efe1c-356e-4495-84a3-c100cbece4ac",
+              "id": "8b41a5cb-5871-41bd-a831-adaf856c3939",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-19T19:29:36.660245Z",
+              "last_seen_at": "2026-12-22T15:43:33.925542Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-19T19:29:36.660245Z",
-              "valid_from": "2026-12-19T19:29:36.660245Z",
+              "updated_at": "2026-12-22T15:43:33.925542Z",
+              "valid_from": "2026-12-22T15:43:33.925542Z",
               "valid_to": null
             }
           },
@@ -18453,7 +18592,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "LightBulb",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18586,19 +18725,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-19T19:29:36.623533Z",
+                      "created_at": "2026-12-22T15:43:33.871880Z",
                       "first_discovery_id": null,
-                      "id": "fee4842e-5f2a-4c33-9269-f32c44b73c38",
+                      "id": "760dacf7-e4b1-40ee-893f-7f1d326c9352",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-19T19:29:36.623533Z",
+                      "last_seen_at": "2026-12-22T15:43:33.871880Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-19T19:29:36.623533Z",
-                      "valid_from": "2026-12-19T19:29:36.623533Z",
+                      "updated_at": "2026-12-22T15:43:33.871880Z",
+                      "valid_from": "2026-12-22T15:43:33.871880Z",
                       "valid_to": null
                     }
                   ],
@@ -18611,7 +18750,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "VMware Site Recovery Manager",
+                  "service_definition": "Wiz",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19071,6 +19210,13 @@
                 },
                 "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
               },
+              "far_end_neighbours": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InterfaceNeighborRow"
+                },
+                "description": "Links the topology draws on this interface that only the far device reports: another\ndevice's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names\nthe far end from this interface. A person edits them on the device that stores them."
+              },
               "manual_neighbour_warnings": {
                 "type": "array",
                 "items": {
@@ -19083,7 +19229,7 @@
                 "items": {
                   "$ref": "#/components/schemas/NeighbourProtocol"
                 },
-                "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
+                "description": "How each adjacency is known, by row: the protocol the topology labels its link with.\nCovers `far_end_neighbours` too."
               },
               "neighbours": {
                 "type": "array",
@@ -20597,19 +20743,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-19T19:29:36.653215Z",
+                  "created_at": "2026-12-22T15:43:33.915183Z",
                   "first_discovery_id": null,
-                  "id": "e2caba90-472f-4b8d-b367-853bfb8820a7",
+                  "id": "13ad525a-55fa-4caa-b506-ff65f2ed31cc",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-19T19:29:36.653215Z",
+                  "last_seen_at": "2026-12-22T15:43:33.915183Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-19T19:29:36.653215Z",
-                  "valid_from": "2026-12-19T19:29:36.653215Z",
+                  "updated_at": "2026-12-22T15:43:33.915183Z",
+                  "valid_from": "2026-12-22T15:43:33.915183Z",
                   "valid_to": null
                 }
               ],
@@ -20622,7 +20768,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Wiz",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23469,6 +23615,7 @@
                     "created_at",
                     "name",
                     "updated_at",
+                    "key_type",
                     "permissions",
                     "is_enabled",
                     "last_used",
@@ -24051,7 +24198,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "LightBulb",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24184,19 +24331,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-19T19:29:36.620324Z",
+                        "created_at": "2026-12-22T15:43:33.867174Z",
                         "first_discovery_id": null,
-                        "id": "254e5fe0-3ce0-4009-b90d-d5ca4b3248f1",
+                        "id": "950493f9-8ab7-4811-bebb-e4f4028e8bdd",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-19T19:29:36.620324Z",
+                        "last_seen_at": "2026-12-22T15:43:33.867174Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-19T19:29:36.620324Z",
-                        "valid_from": "2026-12-19T19:29:36.620324Z",
+                        "updated_at": "2026-12-22T15:43:33.867174Z",
+                        "valid_from": "2026-12-22T15:43:33.867174Z",
                         "valid_to": null
                       }
                     ],
@@ -24209,7 +24356,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "VMware Site Recovery Manager",
+                    "service_definition": "Wiz",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25511,19 +25658,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-19T19:29:36.624290Z",
+          "created_at": "2026-12-22T15:43:33.872969Z",
           "first_discovery_id": null,
-          "id": "f3cccbc5-2ba2-461f-9385-d329c8b2c93f",
+          "id": "1f6a0287-206b-4527-bbe0-36e7a6db36a7",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-19T19:29:36.624290Z",
+          "last_seen_at": "2026-12-22T15:43:33.872969Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-19T19:29:36.624290Z",
-          "valid_from": "2026-12-19T19:29:36.624290Z",
+          "updated_at": "2026-12-22T15:43:33.872969Z",
+          "valid_from": "2026-12-22T15:43:33.872969Z",
           "valid_to": null
         }
       },
@@ -26710,7 +26857,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Wiz",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -33553,7 +33700,7 @@
           },
           "searchable": {
             "type": "boolean",
-            "description": "Matched by free-text search (global search, list search and the topology search): a value\nthat names or identifies the entity. Searched where it is stored, a column, a JSON path, or\none hop to related rows matched on their own searchable columns (`storage::filter::search`)."
+            "description": "`search` worked out for this field, for the UI. Set only by [`EntityField::resolve_search`],\nwhich `EntityDiscriminants::fields` runs on every field it hands out."
           },
           "source_field": {
             "type": [
@@ -35910,7 +36057,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "LightBulb",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36043,19 +36190,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-19T19:29:36.622644Z",
+                  "created_at": "2026-12-22T15:43:33.870557Z",
                   "first_discovery_id": null,
-                  "id": "6d6d3c00-851e-49fa-aa7c-8feb552b0402",
+                  "id": "6f6ccd65-464f-4e92-b9d1-4a4363b91495",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-19T19:29:36.622644Z",
+                  "last_seen_at": "2026-12-22T15:43:33.870557Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-19T19:29:36.622644Z",
-                  "valid_from": "2026-12-19T19:29:36.622644Z",
+                  "updated_at": "2026-12-22T15:43:33.870557Z",
+                  "valid_from": "2026-12-22T15:43:33.870557Z",
                   "valid_to": null
                 }
               ],
@@ -36068,7 +36215,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Wiz",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -38386,6 +38533,13 @@
             },
             "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
           },
+          "far_end_neighbours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterfaceNeighborRow"
+            },
+            "description": "Links the topology draws on this interface that only the far device reports: another\ndevice's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names\nthe far end from this interface. A person edits them on the device that stores them."
+          },
           "manual_neighbour_warnings": {
             "type": "array",
             "items": {
@@ -38398,7 +38552,7 @@
             "items": {
               "$ref": "#/components/schemas/NeighbourProtocol"
             },
-            "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
+            "description": "How each adjacency is known, by row: the protocol the topology labels its link with.\nCovers `far_end_neighbours` too."
           },
           "neighbours": {
             "type": "array",
@@ -40954,7 +41108,8 @@
           "setup",
           "issues",
           "users",
-          "servers"
+          "servers",
+          "api-keys"
         ]
       },
       "LicenseKeyResponse": {
@@ -41882,7 +42037,8 @@
           "service_definitions",
           "discovery_protocols",
           "permissions",
-          "credential_types"
+          "credential_types",
+          "api_key_types"
         ]
       },
       "MinimumOsVersion": {
@@ -42707,7 +42863,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.5"
+            "example": "0.20.6"
           }
         },
         "example": {
@@ -42718,7 +42874,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.5"
+          "server_version": "0.20.6"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -43564,7 +43720,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "LightBulb",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -43697,19 +43853,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-19T19:29:36.600624Z",
+                        "created_at": "2026-12-22T15:43:33.838651Z",
                         "first_discovery_id": null,
-                        "id": "134a39f6-4f17-4f2c-bcee-ec4a4dc31fdc",
+                        "id": "bb4c6354-6cb5-45c1-b2f4-5aebed7aa3d6",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-19T19:29:36.600624Z",
+                        "last_seen_at": "2026-12-22T15:43:33.838651Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-19T19:29:36.600624Z",
-                        "valid_from": "2026-12-19T19:29:36.600624Z",
+                        "updated_at": "2026-12-22T15:43:33.838651Z",
+                        "valid_from": "2026-12-22T15:43:33.838651Z",
                         "valid_to": null
                       }
                     ],
@@ -43722,7 +43878,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "VMware Site Recovery Manager",
+                    "service_definition": "Wiz",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44059,19 +44215,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-19T19:29:36.652283Z",
+                    "created_at": "2026-12-22T15:43:33.913839Z",
                     "first_discovery_id": null,
-                    "id": "1c929cb1-3067-4764-abe1-be643846298f",
+                    "id": "98ae71ec-848b-4ded-8716-3d51d5fc9370",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-19T19:29:36.652283Z",
+                    "last_seen_at": "2026-12-22T15:43:33.913839Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-19T19:29:36.652283Z",
-                    "valid_from": "2026-12-19T19:29:36.652283Z",
+                    "updated_at": "2026-12-22T15:43:33.913839Z",
+                    "valid_from": "2026-12-22T15:43:33.913839Z",
                     "valid_to": null
                   }
                 ],
@@ -44084,7 +44240,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "VMware Site Recovery Manager",
+                "service_definition": "Wiz",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47410,19 +47566,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-19T19:29:36.623980Z",
+              "created_at": "2026-12-22T15:43:33.872550Z",
               "first_discovery_id": null,
-              "id": "3ff4be01-59d7-443b-9ba7-64b1771d77a3",
+              "id": "1fc382e4-038f-455f-9d5d-7d0264dd0c37",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-19T19:29:36.623980Z",
+              "last_seen_at": "2026-12-22T15:43:33.872550Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-19T19:29:36.623980Z",
-              "valid_from": "2026-12-19T19:29:36.623980Z",
+              "updated_at": "2026-12-22T15:43:33.872550Z",
+              "valid_from": "2026-12-22T15:43:33.872550Z",
               "valid_to": null
             }
           ],
@@ -47435,7 +47591,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "VMware Site Recovery Manager",
+          "service_definition": "Wiz",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50635,7 +50791,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "0774fd73-6ecc-4afe-a2a0-3db4c2b20447",
+                  "id": "38560df6-a7c9-42da-a923-9da38a21b0d1",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50645,23 +50801,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
+                  "id": "c4860735-70d2-40a8-a16c-1cee79f58ca7",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "5442b858-4c66-4263-abce-1857fc14c6cc",
+                  "id": "b445551c-5444-4dce-8b9f-e9dd364007ba",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "186aab49-6afc-46e1-b0fc-445b485ec594",
+                  "id": "7d9ff208-0f21-48b4-bde5-42fea72ef0cc",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
+                  "id": "c4860735-70d2-40a8-a16c-1cee79f58ca7",
                   "rule": "ByHost"
                 }
               ]
@@ -50691,19 +50847,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "cb1595a5-a703-4d11-82f8-f4b2acd0944b",
+                "id": "d7a95d76-872d-45f3-8660-2838b5c83fec",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "cb640edf-dadf-4fad-941f-a568eec5991b",
+                "id": "52fd72ea-6d76-49f2-99e9-9671a728be55",
                 "rule": "ByVLAN"
               },
               {
-                "id": "e72d49d6-5d8e-49f4-8822-9edc7b3c5193",
+                "id": "1db860a9-c516-4edd-a42d-9e23254a3a36",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "a0b0f03a-efe2-4fbb-9593-bdd3c824d1ba",
+                "id": "d2f86455-ae7a-4823-97aa-528cb38cc724",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50724,7 +50880,7 @@
                 }
               },
               {
-                "id": "7127b2d3-33d2-4a0f-b44a-ed9d6246cfbe",
+                "id": "c8e4c353-ab55-4a22-99d4-ab7c46eba311",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50733,19 +50889,19 @@
                 }
               },
               {
-                "id": "f17a170a-fd5e-4d2e-b475-ec4ffab67c6f",
+                "id": "ffbb9c62-bbc5-45f6-a987-cfd318b9df44",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "e32fbe5a-30f1-43a8-894e-30b453cd02f7",
+                "id": "ee8a6f01-1498-42af-863a-29b4df69eaf4",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "32c0af0d-8219-4d14-9d38-75e86e45eef1",
+                "id": "0a4d0082-5ce2-4b69-b815-3473e8b5ad8a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "926e11ae-529c-4db5-b13e-58ee69246788",
+                "id": "9928ed3c-6d2e-4a02-bc35-b02113f2d282",
                 "rule": "ByStack"
               }
             ]
@@ -51639,6 +51795,10 @@
             "description": "The stored key. Returned redacted except on creation and rotation.",
             "readOnly": true
           },
+          "key_type": {
+            "$ref": "#/components/schemas/ApiKeyType",
+            "description": "What the key is for: `user` calls the REST API, `mcp` connects an MCP client. Set on\ncreation."
+          },
           "last_used": {
             "type": [
               "string",
@@ -51696,6 +51856,7 @@
           "created_at",
           "name",
           "updated_at",
+          "key_type",
           "permissions",
           "is_enabled",
           "last_used",

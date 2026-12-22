@@ -244,6 +244,10 @@ pub struct HostFilterQuery {
     /// site's staleness window; `false` returns only those it has. Omit for
     /// both. Evaluated per row against the host's own site's window.
     pub stale: Option<bool>,
+    /// Only hosts discovery last observed at or after this time (ISO 8601).
+    pub last_seen_after: Option<chrono::DateTime<chrono::Utc>>,
+    /// Only hosts discovery last observed before this time (ISO 8601).
+    pub last_seen_before: Option<chrono::DateTime<chrono::Utc>>,
     /// `false` returns hosts with empty `ports`/`services`/`interfaces`.
     /// `ip_addresses` is always populated: the host's title can come from its
     /// address. The children dominate the payload, so callers that only need
@@ -269,7 +273,10 @@ impl HostFilterQuery {
         // SCD2 read path: live by default, or as-of the snapshot timestamp when set.
         // Without this, close-and-clone's closed historical copies leak into the
         // host list as empty-shell duplicates.
-        let filter = filter.live_or_as_of(self.at).not_dismissed();
+        let filter = filter
+            .live_or_as_of(self.at)
+            .not_dismissed()
+            .last_seen_window(self.last_seen_after, self.last_seen_before);
 
         let filter = narrow_by_tags_and_search(
             filter,

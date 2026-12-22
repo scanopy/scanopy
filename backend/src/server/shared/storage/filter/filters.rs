@@ -570,6 +570,30 @@ impl<T: Storable> StorableFilter<T> {
         self
     }
 
+    /// Rows last seen inside the window. An open end doesn't limit.
+    pub fn last_seen_window(
+        self,
+        after: Option<DateTime<Utc>>,
+        before: Option<DateTime<Utc>>,
+    ) -> Self {
+        let filter = match after {
+            Some(after) => self.last_seen_after(after),
+            None => self,
+        };
+        match before {
+            Some(before) => filter.last_seen_before(before),
+            None => filter,
+        }
+    }
+
+    pub fn last_seen_after(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("last_seen_at");
+        self.conditions
+            .push(format!("{} >= ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
+        self
+    }
+
     pub fn last_seen_before(mut self, timestamp: DateTime<Utc>) -> Self {
         let col = self.qualify_column("last_seen_at");
         self.conditions

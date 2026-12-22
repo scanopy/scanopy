@@ -18,7 +18,7 @@ use crate::server::{
     hosts::handlers as host_handlers, interfaces::handlers as interface_handlers,
     invites::handlers as invite_handlers, ip_addresses::handlers as ip_address_handlers,
     issues::handlers as issue_handlers, license::handlers as license_handlers,
-    live_updates::handlers as live_update_handlers, metrics::handlers as metrics_handlers,
+    live_updates::handlers as live_update_handlers, mcp, metrics::handlers as metrics_handlers,
     organizations::handlers as organization_handlers, ports::handlers as port_handlers,
     release_notes::handlers as release_notes_handlers, search::handlers as search_handlers,
     servers::handlers as server_handlers, services::handlers as service_handlers,
@@ -199,9 +199,12 @@ pub fn create_router(state: Arc<AppState>) -> (Router<Arc<AppState>>, OpenApi) {
     // Billed routes require billing middleware
     let (billed_router, _) = create_billed_openapi_routes().split_for_parts();
     let billed_router = billed_router.layer(middleware::from_fn_with_state(
-        state,
+        state.clone(),
         require_billing_for_users,
     ));
+
+    // The MCP server reads through the billed routes. Not in the OpenAPI spec: it isn't REST.
+    let mcp_router = mcp::create_router(state.clone(), billed_router.clone().with_state(state));
 
     // Exempt routes (no billing middleware)
     let (exempt_router, _) = create_exempt_openapi_routes().split_for_parts();
@@ -230,6 +233,7 @@ pub fn create_router(state: Arc<AppState>) -> (Router<Arc<AppState>>, OpenApi) {
         .merge(exempt_router)
         .merge(legacy_entity_router)
         .merge(cacheable_routes)
+        .merge(mcp_router)
         // Old daemons read `network_id`; inside the capture layer so fixtures record the wire.
         .layer(middleware::from_fn(network_wire_middleware))
         // Fixture capture middleware (no-op unless capture-fixtures feature is enabled)

@@ -1,0 +1,306 @@
+//! What an MCP key opens, through the real router and a real key.
+
+use std::net::SocketAddr;
+
+use reqwest::Method;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::api_key_site_access::{send, serve, user_key, user_key_of};
+use super::cross_tenant_probe::serve_as;
+use super::self_hosted_licensing::{cloud_test_state, create_org};
+use super::{access_on, host, site, user};
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::billing::plans::get_enterprise_plan;
+use crate::server::config::AppState;
+use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
+use crate::server::shared::api_key_common::{
+    ApiKeyType, generate_api_key_for_storage, hash_api_key,
+};
+use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::services::traits::CrudService;
+use crate::server::user_api_keys::r#impl::base::UserApiKey;
+use crate::server::users::r#impl::permissions::UserOrgPermissions;
+
+async fn stored(state: &AppState, id: Uuid) -> UserApiKey {
+    state
+        .services
+        .user_api_key_service
+        .get_by_id(&id)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// Rewrites a key's stored type and hash, leaving its plaintext to the caller.
+async fn retype(state: &AppState, id: Uuid, key_type: ApiKeyType, plaintext: &str) {
+    let mut key = stored(state, id).await;
+    key.base.key_type = key_type;
+    key.base.key = hash_api_key(plaintext);
+    state
+        .services
+        .user_api_key_service
+        .update(
+            &mut key,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityKeyRotated,
+        )
+        .await
+        .unwrap();
+}
+
+/// An MCP key opens the exports and no other REST route. A key whose prefix and stored type
+/// disagree opens nothing, in either direction: an older server rotates an MCP key to a user
+/// prefix, and accepting that key here would open the REST API to it.
+#[tokio::test]
+async fn an_mcp_key_opens_only_its_routes() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let (id, user_plaintext) = user_key(&state, org.id, UserOrgPermissions::Owner, vec![]).await;
+    let addr = serve(&state).await;
+
+    let (status, _) = send(addr, Method::GET, "/api/v1/tags", &user_plaintext, None).await;
+    assert_eq!(status, 200, "a user key reads the API");
+
+    let (mcp_plaintext, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+    retype(&state, id, ApiKeyType::Mcp, &mcp_plaintext).await;
+    for (method, path, expected) in [
+        (Method::GET, "/api/v1/tags/export/csv", 200),
+        (Method::GET, "/api/v1/tags", 403),
+        (Method::GET, "/api/v1/hosts", 403),
+        (Method::POST, "/api/v1/tags", 403),
+        (Method::GET, "/api/v1/user-api-keys", 403),
+    ] {
+        let (status, body) = send(addr, method.clone(), path, &mcp_plaintext, None).await;
+        assert_eq!(status, expected, "{method} {path}: {body}");
+    }
+
+    retype(&state, id, ApiKeyType::Mcp, &user_plaintext).await;
+    let (status, _) = send(addr, Method::GET, "/api/v1/tags", &user_plaintext, None).await;
+    assert_eq!(status, 401, "a user prefix on an MCP key");
+
+    retype(&state, id, ApiKeyType::User, &mcp_plaintext).await;
+    let (status, _) = send(
+        addr,
+        Method::GET,
+        "/api/v1/tags/export/csv",
+        &mcp_plaintext,
+        None,
+    )
+    .await;
+    assert_eq!(status, 401, "an MCP prefix on a user key");
+}
+
+/// Calls an MCP tool over HTTP. Returns whether it succeeded, with its answer or error text.
+async fn call(addr: SocketAddr, key: &str, tool: &str, arguments: Value) -> (bool, String) {
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .post(format!("http://{addr}/mcp"))
+        .bearer_auth(key)
+        .header("accept", "application/json, text/event-stream")
+        .json(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": { "name": tool, "arguments": arguments },
+        }))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let text = response.text().await.unwrap();
+    assert!(status.is_success(), "{tool}: {status} {text}");
+    let body: Value = serde_json::from_str(&text).unwrap();
+    let result = &body["result"];
+    (
+        result["isError"] != json!(true),
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{tool}: {text}"))
+            .to_string(),
+    )
+}
+
+/// Every tool answers from the key's own sites. A record on another site gets the same answer as
+/// an id that doesn't exist, and a user key is turned away at the door.
+#[tokio::test]
+async fn mcp_tools_read_only_the_keys_sites() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let mut hosts = Vec::new();
+    for name in ["reachable-host", "foreign-host"] {
+        let site = state
+            .services
+            .site_service
+            .create(site(&org.id), AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        let mut host = host(&site.id);
+        host.base.name = HostName::manual(name.to_string());
+        let host = state
+            .services
+            .host_service
+            .create(host, AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        hosts.push((site.id, host.id));
+    }
+    let [(own_site, own_host), (foreign_site, foreign_host)] = hosts[..] else {
+        panic!("two hosts");
+    };
+    let (id, user_plaintext) =
+        user_key(&state, org.id, UserOrgPermissions::Viewer, vec![own_site]).await;
+    let addr = serve(&state).await;
+
+    let (status, _) = send(
+        addr,
+        Method::POST,
+        "/mcp",
+        &user_plaintext,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!(status, 403, "a user key on the MCP server");
+
+    let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+    retype(&state, id, ApiKeyType::Mcp, &key).await;
+
+    let (ok, text) = call(
+        addr,
+        &key,
+        "scanopy_query",
+        json!({ "record_type": "Host" }),
+    )
+    .await;
+    assert!(ok, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["total"], 1, "{text}");
+    assert_eq!(answer["records"][0]["id"], json!(own_host), "{text}");
+
+    let (_, text) = call(
+        addr,
+        &key,
+        "scanopy_query",
+        json!({ "record_type": "Host", "filters": { "site_ids": [foreign_site] } }),
+    )
+    .await;
+    assert!(!text.contains("foreign-host"), "{text}");
+
+    for tool in ["scanopy_host_profile", "scanopy_neighbors"] {
+        let (ok, text) = call(addr, &key, tool, json!({ "host": "reachable-host" })).await;
+        assert!(ok && text.contains(&own_host.to_string()), "{tool}: {text}");
+        let (ok, text) = call(addr, &key, tool, json!({ "host": "foreign-host" })).await;
+        assert!(!ok, "{tool}: {text}");
+    }
+
+    let mut answers = Vec::new();
+    for id in [foreign_host, Uuid::new_v4()] {
+        let arguments = json!({ "record_type": "Host", "id": id });
+        let (ok, text) = call(addr, &key, "scanopy_get", arguments).await;
+        assert!(!ok, "{text}");
+        answers.push(text.replace(&id.to_string(), "ID"));
+    }
+    assert_eq!(answers[0], answers[1], "a foreign id and a missing id");
+
+    for limit in [0, 101] {
+        let arguments = json!({ "record_type": "Host", "limit": limit });
+        let (ok, text) = call(addr, &key, "scanopy_query", arguments).await;
+        assert!(!ok, "limit {limit}: {text}");
+    }
+    let (ok, text) = call(addr, &key, "scanopy_issues", json!({})).await;
+    assert!(ok, "{text}");
+    let (ok, text) = call(
+        addr,
+        &key,
+        "scanopy_describe",
+        json!({ "record_type": "Host" }),
+    )
+    .await;
+    assert!(ok && text.contains("site_ids"), "{text}");
+}
+
+/// A signed-in user creates an MCP key and can't turn it into a user key, and can't create a
+/// daemon key here. Paths under the MCP server's lead nowhere.
+#[tokio::test]
+async fn a_keys_type_is_set_once() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let site = state
+        .services
+        .site_service
+        .create(site(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let owner = state
+        .services
+        .user_service
+        .create(user(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let addr = serve_as(
+        &state,
+        AuthenticatedEntity::User {
+            user_id: owner.id,
+            organization_id: org.id,
+            permissions: UserOrgPermissions::Viewer,
+            access: access_on(UserOrgPermissions::Viewer, &[site.id]),
+            email: owner.base.email.clone(),
+            email_verified: true,
+            terms_accepted_at: None,
+        },
+    )
+    .await;
+    let path = "/api/v1/user-api-keys";
+    let body = |key_type: &str| {
+        json!({
+            "name": "agent",
+            "key_type": key_type,
+            "permissions": "Viewer",
+            "is_enabled": true,
+            "expires_at": null,
+            "site_ids": [site.id],
+        })
+    };
+
+    let (status, text) = send(addr, Method::POST, path, "", Some(&body("daemon"))).await;
+    assert_eq!(status, 400, "{text}");
+
+    let (status, created) = send(addr, Method::POST, path, "", Some(&body("mcp"))).await;
+    assert_eq!(status, 200, "{created}");
+    let plaintext = created["data"]["key"].as_str().unwrap();
+    assert_eq!(ApiKeyType::from_key(plaintext), (ApiKeyType::Mcp, true));
+
+    let id: Uuid = created["data"]["api_key"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let update = format!("{path}/{id}");
+    let (status, text) = send(addr, Method::PUT, &update, "", Some(&body("user"))).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(stored(&state, id).await.base.key_type, ApiKeyType::Mcp);
+
+    let (status, rotated) = send(addr, Method::POST, &format!("{update}/rotate"), "", None).await;
+    assert_eq!(status, 200, "{rotated}");
+    let plaintext = rotated["data"].as_str().unwrap();
+    assert_eq!(ApiKeyType::from_key(plaintext), (ApiKeyType::Mcp, true));
+
+    // No key of either type gets anywhere below the MCP server's own path.
+    let (_, user_plaintext) = user_key_of(
+        &state,
+        owner.id,
+        org.id,
+        UserOrgPermissions::Viewer,
+        Some(vec![site.id]),
+    )
+    .await;
+    let real = serve(&state).await;
+    for path in ["/mcp/", "/mcp/tools"] {
+        // An MCP key opens only its own routes, so it is refused before the path is looked up.
+        for (key, expected) in [(plaintext, 403), (user_plaintext.as_str(), 404)] {
+            let (status, _) = send(real, Method::POST, path, key, Some(&json!({}))).await;
+            assert_eq!(status, expected, "{path}");
+        }
+    }
+}

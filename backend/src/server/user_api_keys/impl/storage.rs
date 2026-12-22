@@ -48,6 +48,7 @@ impl Storable for UserApiKey {
             base:
                 Self::BaseData {
                     key,
+                    key_type,
                     name,
                     user_id,
                     organization_id,
@@ -66,6 +67,7 @@ impl Storable for UserApiKey {
                 "created_at",
                 "updated_at",
                 "key",
+                "key_type",
                 "name",
                 "user_id",
                 "organization_id",
@@ -79,6 +81,7 @@ impl Storable for UserApiKey {
                 SqlValue::Timestamp(created_at),
                 SqlValue::Timestamp(updated_at),
                 SqlValue::String(key),
+                SqlValue::String(<&str>::from(key_type).to_string()),
                 SqlValue::String(name),
                 SqlValue::Uuid(user_id),
                 SqlValue::Uuid(organization_id),
@@ -102,6 +105,8 @@ impl Storable for UserApiKey {
             updated_at: row.get("updated_at"),
             base: UserApiKeyBase {
                 key: row.get("key"),
+                // An unknown type is an error: read as a user key, it would open the REST API.
+                key_type: row.get::<&str, _>("key_type").parse()?,
                 name: row.get("name"),
                 user_id: row.get("user_id"),
                 organization_id: row.get("organization_id"),

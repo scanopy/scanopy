@@ -21,7 +21,7 @@ use crate::server::{
     users::r#impl::{base::User, permissions::UserOrgPermissions},
 };
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, OriginalUri},
     http::{HeaderMap, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -557,13 +557,16 @@ impl AuthenticatedEntity {
             let (key_type, _is_prefixed) = ApiKeyType::from_key(api_key_raw);
 
             match key_type {
-                ApiKeyType::User => {
-                    // User API key authentication
+                ApiKeyType::User | ApiKeyType::Mcp => {
+                    // User API key authentication. A key whose prefix disagrees with its stored
+                    // type is refused as invalid: a server from before MCP keys gives any key it
+                    // rotates a user prefix, which would open the REST API to an MCP key.
                     if let Ok(Some(mut user_api_key)) = app_state
                         .services
                         .user_api_key_service
                         .get_by_key(&hashed_key)
                         .await
+                        && user_api_key.key_type() == key_type
                     {
                         let api_key_id = user_api_key.id;
                         let user_id = user_api_key.base.user_id;
@@ -617,6 +620,22 @@ impl AuthenticatedEntity {
                             return Err(AuthError(ApiError::payment_required(
                                 "Your plan does not include api access",
                             )));
+                        }
+
+                        // Nested routers strip their prefix from `parts.uri`.
+                        let path = parts
+                            .extensions
+                            .get::<OriginalUri>()
+                            .map_or(parts.uri.path(), |uri| uri.path());
+                        if !key_type.opens(&parts.method, path) {
+                            return Err(AuthError(ApiError::forbidden(match key_type {
+                                ApiKeyType::Mcp => {
+                                    "An MCP key works only with the MCP server. Create an API key to call the API."
+                                }
+                                ApiKeyType::User | ApiKeyType::Daemon => {
+                                    "The MCP server needs an MCP key. Create one in API Keys."
+                                }
+                            })));
                         }
 
                         let access = app_state

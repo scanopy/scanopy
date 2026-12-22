@@ -11,10 +11,12 @@ use std::sync::Arc;
 use super::online::ENTITLEMENT_PATH;
 use crate::server::auth::middleware::billing::settings_route;
 use crate::server::email::handlers::{SNS_FEEDBACK_PATH, UNSUBSCRIBE_PATH_PREFIX};
+use crate::server::shared::api_key_common::MCP_PATH;
 
 /// Requests the guard lets through whatever the license status is.
 ///
 /// - Safe methods (GET, HEAD, OPTIONS) — read-only access
+/// - The MCP server — it only reads, though its transport is POST
 /// - Auth endpoints — users must be able to log in to see the banner
 /// - Config endpoint — frontend needs this to display the locked banner
 /// - Health endpoint — uptime monitors must still work
@@ -32,6 +34,7 @@ fn always_allowed(method: &Method, path: &str) -> bool {
         || path.starts_with("/api/auth/")
         || path == "/api/config"
         || path == "/api/health"
+        || path == MCP_PATH
         || path == ENTITLEMENT_PATH
         || path.starts_with(UNSUBSCRIBE_PATH_PREFIX)
         || path == SNS_FEEDBACK_PATH
@@ -71,6 +74,7 @@ mod tests {
         assert!(always_allowed(&Method::POST, "/api/auth/login"));
         assert!(always_allowed(&Method::GET, "/api/config"));
         assert!(always_allowed(&Method::GET, "/api/health"));
+        assert!(always_allowed(&Method::POST, MCP_PATH));
     }
 
     #[test]

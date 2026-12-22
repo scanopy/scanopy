@@ -278,7 +278,7 @@ impl InstallStep<ServerDownload> for WriteSettings {
 }
 
 /// Write `bytes` to a file only its owner can read: it holds the license key.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
