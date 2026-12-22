@@ -881,6 +881,16 @@ async fn a_checked_in_servers_setup_goes_only_to_its_own_host() {
     assert_eq!(setup_for(org, None).await, None);
     assert_eq!(setup_for(org, Some(Uuid::new_v4())).await, None);
     assert_eq!(setup_for(other_org, instance_id).await, None);
+
+    // With another server's setup waiting, a new host gets that one, and this server's host still
+    // gets its own.
+    let waiting = service
+        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert_ne!(waiting.id, saved.id);
+    assert_eq!(setup_for(org, None).await, Some(waiting.id));
+    assert_eq!(setup_for(org, instance_id).await, Some(saved.id));
 }
 
 /// An air-gapped server never checks in, so its row has no instance id. The download's report

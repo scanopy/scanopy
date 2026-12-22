@@ -6915,7 +6915,8 @@ export interface components {
                 /**
                  * Format: uuid
                  * @description The id a new online server takes, so its install reports and first check-in land on the row
-                 *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+                 *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+                 *     downloaded folder's server from another one on its host.
                  */
                 instance_id?: string | null;
                 /** @description The settings saved in the setup form. They carry no passwords. */
@@ -13968,6 +13969,9 @@ export interface components {
             type: "settings_missing";
         } | {
             /** @enum {string} */
+            type: "server_installed";
+        } | {
+            /** @enum {string} */
             type: "folder_mismatch";
         } | {
             /** @enum {string} */
@@ -18077,7 +18081,8 @@ export interface components {
             /**
              * Format: uuid
              * @description The id a new online server takes, so its install reports and first check-in land on the row
-             *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+             *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+             *     downloaded folder's server from another one on its host.
              */
             instance_id?: string | null;
             /** @description The settings saved in the setup form. They carry no passwords. */
@@ -27938,8 +27943,8 @@ export interface operations {
                 /** @description The non-production class, for staging and test servers. */
                 non_production?: boolean;
                 /**
-                 * @description The instance id of the server already on the installer's host. With no newer setup saved, a
-                 *     repeat install gets that server's own setup.
+                 * @description The instance id of the server already on the installer's host, whose own setup comes back
+                 *     before one waiting to be installed.
                  */
                 instance_id?: string | null;
             };

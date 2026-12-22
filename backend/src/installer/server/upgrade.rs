@@ -61,8 +61,16 @@ pub(super) struct ServerUpgrade {
 }
 
 impl InstalledServer {
-    fn method(&self) -> InstallMethod {
+    pub(super) fn method(&self) -> InstallMethod {
         InstallMethod::from_docker(matches!(self, Self::Compose { .. }))
+    }
+
+    /// The settings file the install wrote.
+    pub(super) fn env_file(&self) -> Option<PathBuf> {
+        match self {
+            Self::Compose { files, .. } => Some(files.first()?.parent()?.join(".env")),
+            Self::Binary { .. } => server_env_file(),
+        }
     }
 }
 
@@ -118,20 +126,6 @@ pub(super) fn find_installed() -> Option<InstalledServer> {
     binary
         .is_file()
         .then_some(InstalledServer::Binary { binary })
-}
-
-/// The instance id the installed server was given, from its settings file. None on a host with no
-/// server, and on an air-gapped one.
-pub(super) fn installed_instance_id() -> Option<uuid::Uuid> {
-    let env_file = match find_installed()? {
-        InstalledServer::Compose { files, .. } => files.first()?.parent()?.join(".env"),
-        InstalledServer::Binary { .. } => server_env_file()?,
-    };
-    dotenvy::from_path_iter(env_file)
-        .ok()?
-        .filter_map(Result::ok)
-        .find(|(name, _)| name == "SCANOPY_INSTANCE_ID")
-        .and_then(|(_, id)| id.parse().ok())
 }
 
 /// Stops an air-gapped upgrade whose folder lacks the installed server's new release, before it

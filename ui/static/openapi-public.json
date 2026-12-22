@@ -20381,7 +20381,7 @@
                   "null"
                 ],
                 "format": "uuid",
-                "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
+                "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. For an air-gapped setup, the id of its server's row, which tells the\ndownloaded folder's server from another one on its host."
               },
               "settings": {
                 "$ref": "#/components/schemas/ServerInstallSettings",
@@ -37293,6 +37293,22 @@
             "required": [
               "type"
             ],
+          {
+            "type": "object",
+            "title": "ServerInstalled",
+            "description": "The host already has another Scanopy server, or one installed by the other method, or the\ndatabase of an earlier install whose password isn't in the folder.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "server_installed"
+                ]
+              }
+            }
+          },
             "properties": {
               "type": {
                 "type": "string",
@@ -47018,7 +47034,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
+            "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. For an air-gapped setup, the id of its server's row, which tells the\ndownloaded folder's server from another one on its host."
           },
           "settings": {
             "$ref": "#/components/schemas/ServerInstallSettings",

@@ -31,6 +31,7 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
             instance_id: Some(uuid::Uuid::from_u128(7)),
             settings,
         }),
+        existing: Default::default(),
         instance_id: Default::default(),
     }
 }
@@ -132,6 +133,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
         args: args(&["--docker", "--release-dir", release_dir]),
         license_key: "key".to_string(),
         fetched: None,
+        existing: Default::default(),
         instance_id: Default::default(),
     };
     assert!(settings.offline_folder().is_some());
@@ -218,4 +220,146 @@ fn a_copied_folder_supplies_the_key_its_install_command_leaves_out() {
         ..args
     };
     assert!(offline_folder(&online).is_none());
+}
+
+fn compose_server(folder: &std::path::Path) -> InstalledServer {
+    InstalledServer::Compose {
+        project: "scanopy".to_string(),
+        files: vec![folder.join(COMPOSE_FILE)],
+    }
+}
+
+fn setup_of(id: Option<u128>) -> FetchedInstall {
+    FetchedInstall {
+        instance_id: id.map(uuid::Uuid::from_u128),
+        settings: Default::default(),
+    }
+}
+
+/// The settings file keeps every id a server was installed with, the latest first, through one
+/// reinstall after another. Scanopy Cloud knows a server reinstalled on its own data by its first.
+#[test]
+fn the_settings_file_keeps_the_ids_of_earlier_installs() {
+    let folder = tempfile::tempdir().unwrap();
+    let env_file = folder.path().join("server.env");
+    let id = uuid::Uuid::from_u128;
+    let mut ids = Vec::new();
+    for (latest, expected) in [
+        (1, vec![id(1)]),
+        (2, vec![id(2), id(1)]),
+        (3, vec![id(3), id(2), id(1)]),
+        // A repeat that found the server by its first id.
+        (1, vec![id(1), id(3), id(2)]),
+    ] {
+        let mut install = fetched(ServerInstallSettings::default());
+        install.args.docker = true;
+        install.fetched = Some(setup_of(Some(latest)));
+        install.existing.instance_ids = ids;
+        std::fs::write(&env_file, install.script().unwrap()).unwrap();
+        ids = instance_ids(&env_file);
+        assert_eq!(ids, expected);
+    }
+}
+
+/// An installed server, running or not, takes only a setup saved for it. A host without one takes
+/// any.
+#[test]
+fn an_installed_server_takes_only_its_own_setup() {
+    let mut existing = ExistingServer {
+        installed: Some(compose_server(std::path::Path::new("/srv/scanopy"))),
+        instance_ids: vec![uuid::Uuid::from_u128(2), uuid::Uuid::from_u128(1)],
+    };
+    assert!(existing.accepts(&setup_of(Some(2))));
+    assert!(existing.accepts(&setup_of(Some(1))));
+    assert!(!existing.accepts(&setup_of(Some(3))));
+    assert!(!existing.accepts(&setup_of(None)));
+    existing.installed = None;
+    assert!(existing.accepts(&setup_of(Some(3))));
+}
+
+/// The command for one method stops on a host whose server was installed by the other.
+#[test]
+fn the_other_install_method_is_refused() {
+    let servers = [
+        compose_server(std::path::Path::new("/srv/scanopy")),
+        InstalledServer::Binary {
+            binary: "/opt/scanopy/scanopy-server".into(),
+        },
+    ];
+    for server in servers {
+        let method = server.method();
+        let existing = ExistingServer {
+            installed: Some(server),
+            ..Default::default()
+        };
+        for wanted in [InstallMethod::Compose, InstallMethod::Binary] {
+            assert_eq!(existing.check_method(wanted).is_ok(), wanted == method);
+        }
+    }
+}
+
+/// A repeat Compose install writes to the installed server's folder, where its database password
+/// is, whatever folder it runs from.
+#[test]
+fn a_repeat_compose_install_goes_to_the_installed_folder() {
+    for air_gapped in [false, true] {
+        let mut install = fetched(ServerInstallSettings {
+            air_gapped,
+            ..Default::default()
+        });
+        install.args.docker = true;
+        assert!(!install.script().unwrap().contains("/srv/its folder"));
+        install.existing.installed = Some(compose_server(std::path::Path::new("/srv/its folder")));
+        let script = install.script().unwrap();
+        let enters = script.find("cd '/srv/its folder'").unwrap();
+        assert!(enters < script.find("POSTGRES_PASSWORD").unwrap());
+    }
+}
+
+/// A folder downloaded for one air-gapped server doesn't install over another one.
+#[tokio::test]
+async fn a_copied_folder_for_another_server_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let id = uuid::Uuid::from_u128;
+    let setup = CopiedSetup {
+        instance_id: Some(id(5)),
+        settings: ServerInstallSettings {
+            air_gapped: true,
+            os: if cfg!(windows) {
+                ServerOs::Windows
+            } else {
+                ServerOs::Linux
+            },
+            ..Default::default()
+        },
+    };
+    std::fs::write(
+        folder.path().join(download::SETTINGS_FILE),
+        serde_json::to_vec(&setup).unwrap(),
+    )
+    .unwrap();
+    for (installed, ids, allowed) in [
+        (true, vec![id(5)], true),
+        (true, vec![id(6)], false),
+        // Installed by a release that recorded no id.
+        (true, vec![], false),
+        (false, vec![id(6)], true),
+    ] {
+        let mut install = fetched(Default::default());
+        install.args.release_dir = Some(folder.path().to_path_buf());
+        install.existing = ExistingServer {
+            installed: installed.then(|| compose_server(folder.path())),
+            instance_ids: ids,
+        };
+        let mut ctx = InstallContext {
+            platform: Platform::current(),
+            reporter: None,
+            settings: install,
+        };
+        let loaded = LoadSettings.run(&mut ctx).await;
+        assert_eq!(loaded.is_ok(), allowed);
+        if let Err(err) = loaded {
+            assert_eq!(err.failure, InstallFailure::ServerInstalled);
+        }
+    }
 }
