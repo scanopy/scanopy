@@ -75,13 +75,25 @@ impl CrudHandlers for Host {
         })
     }
 
-    /// Each host with its site's tier row, upstream host and root bridge, as the list shows them.
+    /// Each host with its site's tier row, upstream and downstream hosts and root bridge, as the
+    /// app shows them.
     async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
         let tiers = state
             .services
             .host_service
             .site_tiers(items.iter().map(|h| h.base.site_id))
             .await?;
+        let mut downstream: HashMap<Uuid, Vec<serde_json::Value>> = HashMap::new();
+        let mut linked: Vec<_> = tiers.iter().collect();
+        linked.sort_by_key(|(id, _)| **id);
+        for (id, tier) in linked {
+            if let Some(upstream) = tier.parent_host_id {
+                downstream
+                    .entry(upstream)
+                    .or_default()
+                    .push(serde_json::json!({ "id": id }));
+            }
+        }
         // Only the tier keys: a `TopologyHost` wrapper would add a device type and title worked
         // out without the host's services and addresses.
         items
@@ -100,6 +112,10 @@ impl CrudHandlers for Host {
                     object.insert(
                         "root_bridge_host_id".into(),
                         serde_json::to_value(tier.root_bridge_host_id())?,
+                    );
+                    object.insert(
+                        "downstream_hosts".into(),
+                        downstream.remove(&host.id).into(),
                     );
                 }
                 Ok(root)

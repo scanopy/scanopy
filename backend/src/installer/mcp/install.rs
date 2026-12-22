@@ -18,10 +18,19 @@ use crate::server::license::service::CLOUD_BASE_URL;
 const ENTRY: &str = "scanopy";
 
 #[derive(Args)]
+#[command(group(clap::ArgGroup::new("key_source").required(true).args(["key_file", "key"])))]
 pub struct McpInstallArgs {
-    /// The MCP key, created under API Keys in Scanopy. Saved in a file only you can read.
+    /// The MCP key, created under API Keys in Scanopy. Saved in a file only you can read. Your
+    /// shell's history keeps this command: --key-file avoids that.
+    #[arg(
+        long,
+        required_unless_present = "key_file",
+        conflicts_with = "key_file"
+    )]
+    pub key: Option<String>,
+    /// A file holding the MCP key, or - to read it from standard input.
     #[arg(long)]
-    pub key: String,
+    pub key_file: Option<PathBuf>,
     /// Your Scanopy server.
     #[arg(long, default_value = CLOUD_BASE_URL)]
     pub server_url: String,
@@ -45,9 +54,18 @@ pub enum AiClient {
 }
 
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
+    let key = match (args.key, args.key_file) {
+        (Some(key), _) => key,
+        (None, Some(file)) if file == Path::new("-") => {
+            std::io::read_to_string(std::io::stdin()).context("Can't read the key")?
+        }
+        (None, Some(file)) => std::fs::read_to_string(&file)
+            .with_context(|| format!("Can't read {}", file.display()))?,
+        (None, None) => bail!("Add --key or --key-file"),
+    };
     let connection = Connection {
         server_url: args.server_url,
-        key: args.key.trim().to_string(),
+        key: key.trim().to_string(),
         allow_insecure_http: args.allow_insecure_http,
         allow_self_signed_certs: args.allow_self_signed_certs,
     };

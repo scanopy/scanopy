@@ -227,9 +227,14 @@ impl<'a, S: RelatedSource> FieldResolver<'a, S> {
         field: &EntityField,
         roots: &[Value],
     ) -> Result<Vec<Vec<Value>>> {
-        let mut rows: Vec<Vec<Value>> = roots.iter().map(|r| vec![r.clone()]).collect();
-        for hop in field.path {
-            rows = self.follow(hop, rows).await?;
+        let mut rows: Vec<Vec<Value>>;
+        if field.has_computed_children() {
+            rows = roots.iter().map(|r| values_at(r, field.id)).collect();
+        } else {
+            rows = roots.iter().map(|r| vec![r.clone()]).collect();
+            for hop in field.path {
+                rows = self.follow(hop, rows).await?;
+            }
         }
         Ok(match field.field {
             None => rows,
