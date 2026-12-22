@@ -102,6 +102,7 @@ mod mcp_keys;
 pub mod org_provisioning;
 pub mod org_reset;
 pub mod organization_writes;
+pub mod paid_subscription;
 pub mod plan_choice;
 pub mod pooler;
 pub mod prepared_statements;
