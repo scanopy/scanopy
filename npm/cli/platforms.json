@@ -1,0 +1,8 @@
+[
+	{ "os": "linux", "cpu": "x64", "label": "Linux x64", "asset": "scanopy-linux-amd64" },
+	{ "os": "linux", "cpu": "arm64", "label": "Linux arm64", "asset": "scanopy-linux-arm64" },
+	{ "os": "darwin", "cpu": "x64", "label": "macOS x64", "asset": "scanopy-darwin-amd64" },
+	{ "os": "darwin", "cpu": "arm64", "label": "macOS arm64", "asset": "scanopy-darwin-arm64" },
+	{ "os": "win32", "cpu": "x64", "label": "Windows x64", "asset": "scanopy-windows-amd64.exe" },
+	{ "os": "freebsd", "cpu": "x64", "label": "FreeBSD x64", "asset": "scanopy-freebsd-amd64" }
+]
