@@ -92,7 +92,7 @@ fn open_invoice(org_id: Uuid, status: &str) -> Value {
 }
 
 /// A send-invoice quote for `plan`, as `status`.
-fn quote(id: &str, plan: BillingPlan, status: &str) -> Value {
+pub(super) fn quote(id: &str, plan: BillingPlan, status: &str) -> Value {
     let now = crate::server::shared::clock::now().timestamp();
     json!({
         "id": id, "object": "quote", "status": status, "livemode": false,

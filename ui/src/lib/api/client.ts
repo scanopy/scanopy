@@ -438,6 +438,17 @@ export const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = 'auth_email_already_verifi
 const BILLING_PAYMENT_UNFINISHED: ErrorCode = 'billing_payment_unfinished';
 export const AUTH_EMAIL_VERIFICATION_REQUIRED: ErrorCode = 'auth_email_verification_required';
 
+/** Watches for the plan once the customer is back from Stripe's page: it follows by webhook. */
+async function awaitPlanOnReturn() {
+	const { waitForOrgUpdate } = await import('#lib/shared/billing/wait-for-org-update.ts');
+	const onReturn = () => {
+		if (document.visibilityState === 'hidden') return;
+		document.removeEventListener('visibilitychange', onReturn);
+		void waitForOrgUpdate((org) => org.plan_status === 'active');
+	};
+	document.addEventListener('visibilitychange', onReturn);
+}
+
 const errorMiddleware: Middleware = {
 	async onResponse({ request, response }) {
 		// Something answered for a server that is down or restarting. A banner shows until the
@@ -494,14 +505,9 @@ const errorMiddleware: Middleware = {
 					pushError(translateError(errorData), -1, [
 						{
 							label: billing_finishPayment(),
-							action: async () => {
+							action: () => {
 								window.open(url, '_blank', 'noopener');
-								// Stale, so the app reads the plan again when the customer comes back.
-								const { queryClient, queryKeys } = await import('./query-client');
-								await queryClient.invalidateQueries({
-									queryKey: queryKeys.organizations.current(),
-									refetchType: 'none'
-								});
+								void awaitPlanOnReturn();
 							},
 							style: 'primary'
 						}

@@ -226,8 +226,8 @@ impl BillingService {
             .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
 
         let purchase = self
-            .one_purchase_at_a_time(organization_id, async {
-                let earlier = self.unended_subscriptions(&customer_id).await?;
+            .one_purchase_at_a_time(organization_id, move |billing| async move {
+                let earlier = billing.unended_subscriptions(&customer_id).await?;
                 if let Some(bought) = earlier
                     .iter()
                     .find(|sub| is_running_paid_plan(sub, organization_id))
@@ -238,11 +238,11 @@ impl BillingService {
                     .iter()
                     .filter(|sub| is_unpaid_purchase(sub, organization_id))
                 {
-                    let invoice = self.first_invoice(unpaid).await?;
+                    let invoice = billing.first_invoice(unpaid).await?;
                     if !was_declined(&invoice) {
                         return Err(unfinished_payment(&invoice));
                     }
-                    self.void_first_invoice(invoice).await?;
+                    billing.void_first_invoice(invoice).await?;
                 }
                 let made = CreateSubscription::new()
                     .customer(customer_id.clone())
@@ -254,7 +254,7 @@ impl BillingService {
                     .metadata(
                         StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe(),
                     )
-                    .send(&self.stripe)
+                    .send(&billing.stripe)
                     .await?;
                 Ok(Purchase::Made(made))
             })
@@ -301,25 +301,34 @@ impl BillingService {
     /// org's lock. It stops before others give up waiting for the lock. Stripe may still finish what
     /// it was asked, and the next attempt then finds the subscription in the list. `work` must not
     /// write the org: that takes the same lock.
-    pub(super) async fn one_purchase_at_a_time<T>(
+    ///
+    /// It runs in its own task, so a browser that drops the request doesn't release the lock while
+    /// Stripe is creating the subscription.
+    pub(super) async fn one_purchase_at_a_time<T, W>(
         &self,
         organization_id: Uuid,
-        work: impl Future<Output = Result<T, Error>>,
-    ) -> Result<T, Error> {
-        let lock = self
-            .organization_service
-            .lock_organization(organization_id)
-            .await?;
-        let result = tokio::time::timeout(PURCHASE_TIMEOUT, work)
-            .await
-            .unwrap_or_else(|_| Err(anyhow!("Stripe took too long to answer")));
-        lock.release().await?;
-        result
+        work: impl FnOnce(BillingService) -> W + Send + 'static,
+    ) -> Result<T, Error>
+    where
+        T: Send + 'static,
+        W: Future<Output = Result<T, Error>> + Send,
+    {
+        let billing = self.clone();
+        tokio::spawn(async move {
+            let organizations = billing.organization_service.clone();
+            let lock = organizations.lock_organization(organization_id).await?;
+            let result = tokio::time::timeout(PURCHASE_TIMEOUT, work(billing))
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("Stripe took too long to answer")));
+            lock.release().await?;
+            result
+        })
+        .await?
     }
 
     /// The customer's subscriptions that haven't ended, newest first. Stripe names its list
     /// endpoints as the ones to read right after a write, unlike its search.
-    async fn unended_subscriptions(
+    pub(super) async fn unended_subscriptions(
         &self,
         customer_id: &CustomerId,
     ) -> Result<Vec<Subscription>, Error> {
@@ -331,8 +340,9 @@ impl BillingService {
             .data)
     }
 
-    /// Ends the purchases of an org whose first payment is still open, for a customer who now pays
-    /// another way. Approving one later would pay for the plan twice.
+    /// Ends the purchases of an org whose first payment waits for the customer, who now pays another
+    /// way. Approving one later would pay for the plan twice. Refuses while a payment is going
+    /// through.
     pub(super) async fn drop_unpaid_purchases(
         &self,
         organization_id: Uuid,
@@ -345,6 +355,9 @@ impl BillingService {
             .filter(|sub| is_unpaid_purchase(sub, organization_id))
         {
             let invoice = self.first_invoice(unpaid).await?;
+            if !waits_for_customer(&invoice) {
+                return Err(unfinished_payment(&invoice));
+            }
             self.void_first_invoice(invoice).await?;
         }
         Ok(())
@@ -693,7 +706,7 @@ impl BillingService {
 const PURCHASE_TIMEOUT: std::time::Duration =
     DEFAULT_LOCK_TIMEOUT.saturating_sub(std::time::Duration::from_secs(5));
 
-enum Purchase {
+pub(super) enum Purchase {
     /// The org had bought a plan already.
     Found(Subscription),
     Made(Subscription),
@@ -720,6 +733,30 @@ fn is_unpaid_purchase(sub: &Subscription, organization_id: Uuid) -> bool {
 /// processing or waits for the customer's bank isn't declined, and neither is one Stripe didn't
 /// report on.
 fn was_declined(invoice: &Invoice) -> bool {
+    every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::RequiresPaymentMethod,
+            PaymentIntentStatus::Canceled,
+        ],
+    )
+}
+
+/// Whether nothing happens to the invoice's payment until the customer acts: it was declined, or
+/// their bank asks them to approve it.
+fn waits_for_customer(invoice: &Invoice) -> bool {
+    every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::RequiresPaymentMethod,
+            PaymentIntentStatus::Canceled,
+            PaymentIntentStatus::RequiresAction,
+            PaymentIntentStatus::RequiresConfirmation,
+        ],
+    )
+}
+
+fn every_payment_is(invoice: &Invoice, statuses: &[PaymentIntentStatus]) -> bool {
     let payments = invoice.payments.as_ref().map_or(&[][..], |list| &list.data);
     !payments.is_empty()
         && payments.iter().all(|payment| {
@@ -728,12 +765,7 @@ fn was_declined(invoice: &Invoice) -> bool {
                 .payment_intent
                 .as_ref()
                 .and_then(|intent| intent.as_object())
-                .is_some_and(|intent| {
-                    matches!(
-                        intent.status,
-                        PaymentIntentStatus::RequiresPaymentMethod | PaymentIntentStatus::Canceled
-                    )
-                })
+                .is_some_and(|intent| statuses.contains(&intent.status))
         })
 }
 
