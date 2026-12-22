@@ -53,7 +53,7 @@ jobs:
 
       - name: Mark release as latest
         run: |
-          curl -X PATCH \
+          curl -sS --fail-with-body -X PATCH \
             -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/releases/${{ steps.release.outputs.release_id }}" \

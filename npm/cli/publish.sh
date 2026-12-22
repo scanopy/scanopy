@@ -61,6 +61,7 @@ fi
 
 # The launcher goes last, so it is never installable before the binaries it depends on.
 UNTAGGED=()
+PUBLISHED=()
 for package in "$WORK"/packages/cli-* "$WORK/packages/scanopy"; do
 	name="$(node -p "require('$package/package.json').name")"
 	if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
@@ -71,7 +72,17 @@ for package in "$WORK"/packages/cli-* "$WORK/packages/scanopy"; do
 		continue
 	fi
 	npm publish "$package" --access public --tag "$DIST_TAG" ${DRY_RUN[@]+"${DRY_RUN[@]}"}
+	PUBLISHED+=("$name@$VERSION")
 done
+
+# npm holds the first version of a new package until a maintainer approves it.
+if [ ${#PUBLISHED[@]} -gt 0 ] && [ ${#DRY_RUN[@]} -eq 0 ]; then
+	sleep 15
+	for version in "${PUBLISHED[@]}"; do
+		[ -n "$(npm view "$version" version --prefer-online 2>/dev/null)" ] ||
+			echo "$version isn't live yet. If it doesn't appear in a few minutes, approve it under Staged Packages in your npm account settings."
+	done
+fi
 
 if [ ${#UNTAGGED[@]} -gt 0 ]; then
 	echo "Error: npm's $DIST_TAG tag still points at another version. Log in to npm and run:" >&2
