@@ -601,6 +601,19 @@ impl ApiError {
         )
     }
 
+    /// Payment Required (402) - the card was declined, so the plan was not bought.
+    pub fn card_declined() -> Self {
+        Self::coded(StatusCode::PAYMENT_REQUIRED, ErrorCode::BillingCardDeclined)
+    }
+
+    /// Payment Required (402) - the customer finishes the payment on Stripe's page at `url`.
+    pub fn payment_unfinished(url: String) -> Self {
+        Self::coded(
+            StatusCode::PAYMENT_REQUIRED,
+            ErrorCode::BillingPaymentUnfinished { url },
+        )
+    }
+
     // === Generic entity operations ===
 
     /// Forbidden (403) - access denied to entity

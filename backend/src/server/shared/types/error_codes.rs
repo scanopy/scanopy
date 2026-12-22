@@ -296,6 +296,11 @@ pub enum ErrorCode {
     /// A license buyer's trial could not start when their key was requested,
     /// so no key was issued. Retrying is safe: the trial start is idempotent.
     BillingTrialStartFailed,
+    /// The first payment of a plan was declined, so the plan was not bought.
+    BillingCardDeclined,
+    /// The first payment of a plan is processing or waits for the customer's bank. `url` is
+    /// Stripe's page where they finish it. Buying again before then would charge twice.
+    BillingPaymentUnfinished { url: String },
     /// The plan has no sites (a license plan on Scanopy Cloud), so a person on it takes a role
     /// that reaches every site.
     BillingRoleNeedsAllSites,
@@ -551,6 +556,10 @@ impl ErrorCode {
                 "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
             }
             Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
+            Self::BillingCardDeclined => "Your card was declined. Try again, or use another card.",
+            Self::BillingPaymentUnfinished { .. } => {
+                "Your payment isn't finished. Your bank may ask you to approve it."
+            }
             Self::BillingRoleNeedsAllSites => {
                 "Your plan has no sites, so people you add are Owners or Admins."
             }
@@ -629,6 +638,7 @@ impl ErrorCode {
             | Self::BillingPlanRequired
             | Self::BillingAirGappedKeyStillCurrent
             | Self::BillingTrialStartFailed
+            | Self::BillingCardDeclined
             | Self::BillingRoleNeedsAllSites
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired
@@ -640,6 +650,7 @@ impl ErrorCode {
 
             // Billing with params
             Self::BillingAirGappedPlanChangeBlocked { date } => Some(json_map! { "date" => date }),
+            Self::BillingPaymentUnfinished { url } => Some(json_map! { "url" => url }),
 
             // Validation with params
             Self::ValidationRequired { field }

@@ -501,6 +501,12 @@ impl BillingService {
             return Ok(());
         }
 
+        // A lapsed org is buying a plan again. Past due would let it back in unpaid.
+        if organization.is_lapsed() {
+            tracing::info!(organization_id = %organization.id, "Skipping payment_failed — the plan has ended");
+            return Ok(());
+        }
+
         // Skip only for an org with no way to pay at all, which is the trial
         // auto-cancel flow this guard exists for. `has_payment_method` alone
         // means "a card is attached in Stripe", so it is permanently false for
@@ -549,6 +555,12 @@ impl BillingService {
         // Skip for Free plan orgs — legacy $0 subscriptions may still generate invoices
         if organization.base.plan.is_free() {
             tracing::info!(organization_id = %organization.id, "Skipping payment_action_required — Free plan (legacy subscription)");
+            return Ok(());
+        }
+
+        // A lapsed org is buying a plan again. Past due would let it back in unpaid.
+        if organization.is_lapsed() {
+            tracing::info!(organization_id = %organization.id, "Skipping payment_action_required — the plan has ended");
             return Ok(());
         }
 

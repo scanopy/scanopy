@@ -58,12 +58,17 @@ function addToast(toast: Omit<Toast, 'id'>): string {
 	return id;
 }
 
-export function pushError(message: string, timeout: number = 10000): string {
+export function pushError(
+	message: string,
+	timeout: number = 10000,
+	actions?: ToastAction[]
+): string {
 	console.error(message);
 	return addToast({
 		type: 'error',
 		message,
-		timeout
+		timeout,
+		actions
 	});
 }
 
