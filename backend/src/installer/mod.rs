@@ -7,6 +7,7 @@
 pub mod bundle;
 pub mod cli;
 pub mod daemon;
+pub mod data_folder;
 pub mod diagnostics;
 pub mod download;
 pub mod network;

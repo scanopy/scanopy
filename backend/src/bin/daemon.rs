@@ -182,6 +182,18 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
         lvl = config.log_level
     ));
 
+    // A daemon installed as a Windows service keeps its settings in the data folder. Checked before
+    // the log opens, since the check can replace the log.
+    let in_data_folder = config
+        .config_path
+        .as_deref()
+        .is_some_and(scanopy::installer::data_folder::in_data_folder);
+    let limited = if in_data_folder {
+        scanopy::installer::data_folder::limit_data_folder_at_start()
+    } else {
+        Ok(())
+    };
+
     // A log file the daemon can't create falls back to stdout instead of panicking: in a
     // container with `restart: unless-stopped` the panic became a restart loop that never
     // reached the server.
@@ -230,6 +242,12 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
             e
         );
         log_path = None;
+    }
+
+    if let Err(e) = limited {
+        tracing::error!(
+            "Scanopy's data folder isn't limited to administrators: {e:#} Then restart the daemon."
+        );
     }
 
     // From here on, a panic or a native fault leaves "Daemon crashed: ..." in the log.

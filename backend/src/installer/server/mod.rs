@@ -19,6 +19,7 @@ pub mod package_postgresql;
 pub mod uninstall;
 pub mod upgrade;
 
+use crate::installer::data_folder::LimitDataFolder;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
@@ -229,6 +230,10 @@ impl ServerInstall {
                 target: InstallTarget::Server,
             }),
         ];
+        if cfg!(windows) {
+            // Before a step reads the settings file.
+            steps.insert(2, Box::new(LimitDataFolder));
+        }
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {
@@ -244,6 +249,10 @@ impl ServerInstall {
             steps.push(Box::new(FetchSettings));
         }
         steps.push(Box::new(CheckSecrets));
+        if cfg!(windows) {
+            // Again, since the steps before can take minutes.
+            steps.push(Box::new(LimitDataFolder));
+        }
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
         Install {

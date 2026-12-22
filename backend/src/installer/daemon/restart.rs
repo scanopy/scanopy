@@ -5,6 +5,7 @@ use super::*;
 
 pub(super) fn run_restart(args: RestartArgs) -> Result<()> {
     require_elevation("restart")?;
+    crate::installer::data_folder::limit_data_folder()?;
 
     let installed = installed_daemons();
     let target = restart_target(&installed, args.instance.as_deref())?;

@@ -26,6 +26,7 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
 /// Put `binary` in place and restart the daemons that run it: the one `instance` names, or all of
 /// them. An air-gapped server's upgrade passes the daemon binary from its copied folder.
 pub(crate) fn upgrade_from(binary: &std::path::Path, instance: Option<&str>) -> Result<()> {
+    crate::installer::data_folder::limit_data_folder()?;
     let installed = installed_daemons();
     // Every daemon on a host runs the one binary, so without a selector they all restart onto it.
     let targets: Vec<&Installed> = match instance {
