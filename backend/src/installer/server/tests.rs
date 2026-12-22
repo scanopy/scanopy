@@ -43,7 +43,7 @@ fn written(script: &str) -> SettingsFile {
     let marker = if cfg!(windows) {
         "FromBase64String('"
     } else {
-        "(umask 077; echo '"
+        "XXXXXX)\"\necho '"
     };
     let start = script.find(marker).unwrap() + marker.len();
     let end = start + script[start..].find('\'').unwrap();
@@ -310,7 +310,7 @@ fn a_repeat_compose_install_goes_to_the_installed_folder() {
         install.existing.stack = Some(compose_stack("scanopy", &files));
         let script = install.script().unwrap();
         let enters = script.find("cd '/srv/its folder'").unwrap();
-        assert!(enters < script.find("tee .env").unwrap());
+        assert!(enters < script.find("mktemp .env").unwrap());
     }
 }
 
@@ -361,4 +361,59 @@ async fn a_copied_folder_for_another_server_is_refused() {
             assert_eq!(err.failure, InstallFailure::ServerInstalled);
         }
     }
+}
+
+/// A compose file an older release wrote stops an install it can't start, and the current one never
+/// does.
+#[test]
+fn an_older_compose_file_stops_only_what_it_cannot_run() {
+    let current = include_str!("../../../../docker-compose.commercial.yml");
+    let plain = ServerInstallSettings::default();
+    let external = ServerInstallSettings {
+        external_database: Some(ExternalDatabase {
+            host: "db.internal".into(),
+            port: None,
+            name: "scanopy".into(),
+            username: "scanopy".into(),
+        }),
+        ..Default::default()
+    };
+    let air_gapped = ServerInstallSettings {
+        air_gapped: true,
+        integrated_daemon: true,
+        ..Default::default()
+    };
+    for settings in [&plain, &external, &air_gapped] {
+        for writes in [true, false] {
+            assert_eq!(compose_lacks(current, settings, writes), None);
+            assert_eq!(compose_lacks("", settings, writes), None);
+        }
+    }
+    let before_env_file = "image: x/server:latest\n";
+    assert!(compose_lacks(before_env_file, &plain, true).is_some());
+    let before_external = "image: x/daemon:latest\nimage: x/server:latest\nenv_file: .env\n";
+    assert!(compose_lacks(before_external, &external, true).is_some());
+    assert!(compose_lacks(before_external, &plain, true).is_some());
+    let old_image = "image: ghcr.io/scanopy/scanopy/server:latest\nenv_file: .env\n";
+    assert!(compose_lacks(old_image, &plain, true).is_none());
+    // The settings file staying doesn't bring the old image.
+    assert!(compose_lacks(old_image, &air_gapped, false).is_some());
+    assert!(compose_lacks(before_env_file, &external, false).is_none());
+}
+
+#[test]
+fn a_compose_files_secrets_are_found() {
+    let text = "SCANOPY_LICENSE_KEY_FILE: /run/secrets/key\n- SCANOPY_DATABASE_URL_FILE=/x\nSCANOPY_PUBLIC_URL: y\n";
+    assert_eq!(
+        read_from_files(text),
+        ["SCANOPY_LICENSE_KEY", "SCANOPY_DATABASE_URL"]
+    );
+}
+
+#[test]
+fn only_an_older_release_is_reported() {
+    assert!(runs_older("Scanopy Server 0.20.5", "0.20.6"));
+    assert!(!runs_older("Scanopy Server 0.20.6", "0.20.6"));
+    assert!(!runs_older("Scanopy Server 0.21.0", "0.20.6"));
+    assert!(!runs_older("", "0.20.6"));
 }

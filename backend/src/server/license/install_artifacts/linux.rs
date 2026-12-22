@@ -2,31 +2,36 @@
 
 use super::*;
 
-/// Writes `settings` to `file`, saving a copy of the file it replaces. The text travels as base64,
-/// since a user's own lines can hold anything a shell would expand. Both files hold the license key
-/// and passwords, so only the owner can read them, from before the text goes in. `sudo` runs each command that
-/// touches the file, or is empty.
-fn write_settings(settings: &NewSettings, file: &str, sudo: &str) -> String {
+/// Writes `settings` to `file`, saving a copy of an edited file it replaces, or nothing when the
+/// host's file stays. The text travels as base64, since a value can hold anything a shell would
+/// expand. It goes to a private file that then takes `file`'s place, so an interrupted write
+/// leaves the old one whole. Every file here holds the license key and passwords, so only its owner
+/// can read it. `sudo` runs each command that touches them, or is empty.
+fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -> String {
     use base64ct::Encoding;
+    let Some(new) = &settings.file else {
+        return String::new();
+    };
     let backup = settings.backup_suffix.as_ref().map_or_else(String::new, |suffix| {
-        format!("# Save a copy of the earlier settings as {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n{sudo}chmod 600 {file}\n")
+        format!("# Save a copy of the earlier settings as {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n")
     });
     format!(
-        "{backup}# Write your settings and license key to {file}\n(umask 077; echo '{}' | base64 -d | {sudo}tee {file} >/dev/null)\n{sudo}chmod 600 {file}",
-        base64ct::Base64::encode_string(settings.text.as_bytes())
+        "{backup}# Write your settings and license key to {file}\nNEW_SETTINGS=\"$({sudo}mktemp {file}.XXXXXX)\"\necho '{}' | base64 -d | {sudo}tee \"$NEW_SETTINGS\" >/dev/null\n{owner}{sudo}mv -f \"$NEW_SETTINGS\" {file}\n",
+        base64ct::Base64::encode_string(new.text().as_bytes())
     )
 }
 
 /// Writes `.env` and starts the stack.
 fn compose_start(settings: &NewSettings, compose: &str, up_flags: &str) -> String {
+    // The CLI runs as root, and the folder can belong to the user who runs Compose in it.
+    let owner = "[ ! -f .env ] || chown --reference=.env \"$NEW_SETTINGS\"\n";
     format!(
-        r#"{}
-# Start Scanopy
+        r#"{}# Start Scanopy
 {compose} up -d{up_flags}
 # Wait up to 3 minutes for the server to start, then check it runs as "commercial"
 {WAIT_FOR_SERVER}
 {VERIFY_COMMAND}"#,
-        write_settings(settings, ".env", "")
+        write_settings(settings, ".env", owner, "")
     )
 }
 
@@ -87,10 +92,10 @@ pub(super) fn compose_offline_install(
     let to_folder = stack.map_or_else(String::new, |stack| {
         let folder = quote_bash(&stack.folder);
         let restore = stack.server_file().map_or_else(String::new, |file| {
-            format!("[ -f {file} ] || cp {COMPOSE_FILE} {file}\n")
+            format!("[ -f {file} ] || cp \"$COPIED/{COMPOSE_FILE}\" {file}\n")
         });
         format!(
-            "# Use the installed server's folder, with the new daemon files\n{restore}if [ -d {DAEMON_BUNDLE_FOLDER} ] && [ ! . -ef {folder} ]; then rm -rf {folder}/{DAEMON_BUNDLE_FOLDER} && cp -r {DAEMON_BUNDLE_FOLDER} {folder}/; fi\ncd {folder}\n"
+            "# Use the installed server's folder, with the new daemon files\nCOPIED=\"$PWD\"\ncd {folder}\n{restore}if [ -d \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" ] && [ ! \"$COPIED\" -ef . ]; then rm -rf {DAEMON_BUNDLE_FOLDER} && cp -r \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" .; fi\n"
         )
     });
     let compose = stack.map_or_else(new_compose, ComposeStack::command);
@@ -111,11 +116,10 @@ fn binary_configure(settings: &NewSettings) -> String {
         .local_password
         .as_deref()
         .map_or_else(String::new, local_database);
-    let write = write_settings(settings, NATIVE_ENV_FILE, "sudo ");
+    let owner = "sudo chown scanopy:scanopy \"$NEW_SETTINGS\"\n";
+    let write = write_settings(settings, NATIVE_ENV_FILE, owner, "sudo ");
     format!(
-        r#"{database}{write}
-sudo chown scanopy:scanopy {NATIVE_ENV_FILE}
-# Run the server as a systemd service
+        r#"{database}{write}# Run the server as a systemd service
 sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<'EOF'
 [Unit]
 Description=Scanopy Server

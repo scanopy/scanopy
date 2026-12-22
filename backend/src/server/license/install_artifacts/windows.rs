@@ -101,7 +101,8 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
   $Installer.WaitForExit()
   if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
-  & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword'" -c "CREATE DATABASE scanopy OWNER scanopy"
+  ## On its input, since other users can read a running command's arguments
+  "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword';", "CREATE DATABASE scanopy OWNER scanopy;" | & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
 }} elseif (-not $Kept) {{
@@ -123,26 +124,49 @@ fn database_step(settings: &NewSettings, files: Files) -> String {
         })
 }
 
-/// Writes the env file, installs the server as a service that starts at boot (after PostgreSQL,
-/// when it is local), opens its port, waits for the server, and then installs the integrated
-/// daemon when chosen, so the daemon finds the server running.
-fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
+/// Writes `file`, saving a copy of an edited file it replaces. It goes to a new file only
+/// administrators can read, which then takes the env file's place, so an interrupted write leaves the
+/// old one whole.
+fn write_settings(settings: &NewSettings, file: &SettingsFile) -> String {
     use base64ct::Encoding;
-    let text = base64ct::Base64::encode_string(settings.text.as_bytes());
+    let private = |path: &str| {
+        format!(
+            r#"New-Item -ItemType File -Force "{path}" | Out-Null
+icacls "{path}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" }}"#
+        )
+    };
     let backup = settings
         .backup_suffix
         .as_ref()
         .map_or_else(String::new, |suffix| {
             let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
             format!(
-                r#"# Save a copy of the earlier settings as {copy}
-New-Item -ItemType File -Force "{copy}" | Out-Null
-icacls "{copy}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-if ($LASTEXITCODE -ne 0) {{ throw "Restricting the copy to administrators failed" }}
-Copy-Item -Force "{WINDOWS_ENV_FILE}" "{copy}"
-"#
+                "# Save a copy of the earlier settings as {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+                private(&copy)
             )
         });
+    let new = format!("{WINDOWS_ENV_FILE}.new");
+    format!(
+        r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
+New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
+{}
+[IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
+Move-Item -Force "{new}" "{WINDOWS_ENV_FILE}"
+"#,
+        private(&new),
+        base64ct::Base64::encode_string(file.text().as_bytes())
+    )
+}
+
+/// Writes the env file unless the host's stays, installs the server as a service that starts at boot
+/// (after PostgreSQL, when it is local), opens its port, waits for the server, and then installs
+/// the integrated daemon when chosen, so the daemon finds the server running.
+fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
+    let write = settings
+        .file
+        .as_ref()
+        .map_or_else(String::new, |file| write_settings(settings, file));
     let depends_on = if settings.local_password.is_some() {
         format!(" --depends-on {POSTGRES_SERVICE}")
     } else {
@@ -162,13 +186,7 @@ Copy-Item -Force "{WINDOWS_ENV_FILE}" "{copy}"
         ),
     };
     format!(
-        r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
-New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
-if (-not (Test-Path "{WINDOWS_ENV_FILE}")) {{ New-Item -ItemType File "{WINDOWS_ENV_FILE}" | Out-Null }}
-icacls "{WINDOWS_ENV_FILE}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators failed" }}
-[IO.File]::WriteAllBytes("{WINDOWS_ENV_FILE}", [Convert]::FromBase64String('{text}'))
-# Install the server as a Windows service that starts at boot
+        r#"{write}# Install the server as a Windows service that starts at boot
 .\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # Let other machines reach the server on port {SERVER_PORT}

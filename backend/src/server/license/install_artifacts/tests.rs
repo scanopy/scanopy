@@ -107,16 +107,15 @@ fn written_settings(command: &str, marker: &str) -> SettingsFile {
 }
 
 fn pairs(file: &SettingsFile) -> Vec<(String, String)> {
-    file.to_string()
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .map(|(key, _)| (key.to_string(), file.get(key).unwrap()))
+    file.keys()
+        .into_iter()
+        .map(|key| (key.to_string(), file.get(key).unwrap().to_string()))
         .collect()
 }
 
 /// The settings a Linux command writes, as the server reads them.
 fn linux_env(command: &str) -> Vec<(String, String)> {
-    pairs(&written_settings(command, "umask 077; echo '"))
+    pairs(&written_settings(command, "XXXXXX)\"\necho '"))
 }
 
 /// Loads an env file the way the running server does: through `ServerConfig::load`, reading
@@ -369,17 +368,14 @@ fn email_settings_need_a_relay() {
 }
 
 /// An install on a host an earlier one left settings on, with `file` as they are now.
-fn repeat(file: &str, installed: bool) -> ServerInstallValues {
+fn repeat(file: &SettingsFile, installed: bool) -> ServerInstallValues {
     ServerInstallValues {
         license_key: "new-key".into(),
         local_database_password: "generated".into(),
         earlier: Some(EarlierInstall {
             installed,
-            settings: SettingsFile::parse(file),
-            stack: Some(ComposeStack::from_settings(
-                "/srv/scanopy".into(),
-                &SettingsFile::parse(file),
-            )),
+            settings: file.clone(),
+            stack: Some(ComposeStack::from_settings("/srv/scanopy".into(), file)),
             backup_suffix: "before".into(),
             ..Default::default()
         }),
@@ -387,141 +383,207 @@ fn repeat(file: &str, installed: bool) -> ServerInstallValues {
     }
 }
 
-fn repeated(
-    file: &str,
-    installed: bool,
-    settings: &ServerInstallSettings,
-    method: InstallMethod,
-) -> (SettingsFile, NewSettings) {
-    let new = repeat(file, installed).new_settings(settings, None, method);
-    (SettingsFile::parse(&new.text), new)
+/// The file a first install by `method` writes.
+fn first_file(settings: &ServerInstallSettings, method: InstallMethod) -> SettingsFile {
+    ServerInstallValues {
+        license_key: "old-key".into(),
+        local_database_password: "first".into(),
+        ..ServerInstallValues::placeholders()
+    }
+    .new_settings(settings, None, method)
+    .file
+    .unwrap()
 }
 
-/// A repeat install changes the settings the setup sets and keeps the rest of the file: comments,
-/// a value that spans lines, and what the user added.
+/// A repeat on a file nobody edited, such as after a failed install, writes the setup as it is now
+/// and keeps the database's password. Once a line is edited, or without the hash, the file stays.
 #[test]
-fn a_repeat_install_keeps_what_the_user_added() {
-    let providers = "[{\"name\":\"Okta\",\n  \"secret\":\"a$b'c\"}]";
-    let own = format!(
-        "# our notes\nSCANOPY_LICENSE_KEY=old\nSCANOPY_OIDC_PROVIDERS=\"{}\"\nPOSTGRES_PASSWORD='kept #1'\n",
-        providers.replace('"', "\\\"").replace('$', "\\$")
-    );
-    let (file, new) = repeated(&own, true, &settings(), InstallMethod::Compose);
-    assert_eq!(
-        file.get("SCANOPY_OIDC_PROVIDERS").as_deref(),
-        Some(providers)
-    );
-    assert_eq!(file.get(POSTGRES_PASSWORD_VAR).as_deref(), Some("kept #1"));
-    assert_eq!(file.get("SCANOPY_LICENSE_KEY").as_deref(), Some("new-key"));
-    assert!(new.text.starts_with("# our notes\n"));
-    assert_eq!(new.backup_suffix.as_deref(), Some("before"));
-    // Again, with nothing left to change.
-    let (_, again) = repeated(&new.text, true, &settings(), InstallMethod::Compose);
-    assert_eq!(again.text, new.text);
-    assert_eq!(again.backup_suffix, None);
-}
-
-/// The database in the file holds the server's data, so an install never swaps it for an empty one.
-#[test]
-fn a_repeat_install_keeps_its_database() {
+fn a_repeat_install_writes_only_a_file_nobody_edited() {
     let url_key = crate::server::config::env_var("database_url");
-    let external = "postgresql://me:pw@db.internal:5433/scans";
-    let file = format!("{url_key}={external}\nPOSTGRES_REPLICAS=0\n");
-    for installed in [true, false] {
-        for method in [InstallMethod::Compose, InstallMethod::Binary] {
-            let (after, new) = repeated(&file, installed, &settings(), method);
-            assert_eq!(after.get(&url_key).as_deref(), Some(external));
-            assert_eq!(after.get(POSTGRES_PASSWORD_VAR), None);
-            assert_eq!(new.local_password, None);
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        let first = first_file(&settings(), method);
+        assert!(first.unedited());
+        let changed = ServerInstallSettings {
+            disable_registration: false,
+            ..settings()
+        };
+        let new = repeat(&first, true).new_settings(&changed, None, method);
+        let file = new.file.unwrap();
+        assert!(file.unedited());
+        assert_eq!(file.get("SCANOPY_LICENSE_KEY"), Some("new-key"));
+        assert_eq!(file.get("SCANOPY_DISABLE_REGISTRATION"), None);
+        assert_eq!(
+            (file.get(POSTGRES_PASSWORD_VAR), file.get(&url_key)),
+            (first.get(POSTGRES_PASSWORD_VAR), first.get(&url_key))
+        );
+        assert_eq!(new.backup_suffix, None);
+
+        let added = format!("{}SCANOPY_METRICS_TOKEN=t\n", first.text());
+        let no_hash = first.text().lines().skip(1).collect::<Vec<_>>().join("\n");
+        for edited in [added, no_hash] {
+            let edited = SettingsFile::parse(&edited);
+            let new = repeat(&edited, true).new_settings(&settings(), None, method);
+            assert!(new.file.is_none(), "{method:?}");
+            assert_eq!(new.differs, ["SCANOPY_LICENSE_KEY"], "{method:?}");
+            assert_eq!(new.kept_password, method == InstallMethod::Binary);
         }
     }
-    // The local database keeps its password, which the script sets on the role again.
-    let local = format!("{url_key}={}\n", native_database_url("first"));
-    let (after, new) = repeated(&local, true, &settings(), InstallMethod::Binary);
-    assert_eq!(after.get(&url_key), Some(native_database_url("first")));
+    // An editor that saves Windows line endings changes nothing the server reads.
+    let first = first_file(&settings(), InstallMethod::Binary);
+    assert!(SettingsFile::parse(&first.text().replace('\n', "\r\n")).unedited());
+}
+
+/// After an uninstall the new setup writes its own file, on the database the server had, and names
+/// the settings it leaves out.
+#[test]
+fn a_reinstall_keeps_the_database_and_names_what_it_leaves_out() {
+    let url_key = crate::server::config::env_var("database_url");
+    let external = "postgresql://me:pw@db.internal:5433/scans?sslmode=require";
+    let old = SettingsFile::parse(&format!(
+        "{url_key}={external}\nPOSTGRES_PASSWORD=kept\nSCANOPY_METRICS_TOKEN=t\n"
+    ));
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        let new = repeat(&old, false).new_settings(&settings(), None, method);
+        let file = new.file.unwrap();
+        assert_eq!(file.get(&url_key), Some(external));
+        assert_eq!(new.local_password, None);
+        assert_eq!(new.backup_suffix.as_deref(), Some("before"));
+        assert!(new.differs.contains(&"SCANOPY_METRICS_TOKEN".to_string()));
+        if method == InstallMethod::Compose {
+            assert_eq!(file.get(POSTGRES_REPLICAS_VAR), Some("0"));
+            assert_eq!(file.get(POSTGRES_PASSWORD_VAR), Some("kept"));
+        }
+    }
+    let local = SettingsFile::parse(&format!("{url_key}={}\n", native_database_url("first")));
+    let new = repeat(&local, false).new_settings(&settings(), None, InstallMethod::Binary);
     assert_eq!(new.local_password.as_deref(), Some("first"));
     assert!(new.kept_password);
+}
 
-    // A setup on an existing database: the command's password reaches the same database, and a
-    // database the user moved to by hand stays.
+/// The command's password reaches a database the setup names, and options the user added to its
+/// URL stay.
+#[test]
+fn a_new_database_password_keeps_the_urls_options() {
+    let url_key = crate::server::config::env_var("database_url");
     let on_external = ServerInstallSettings {
         external_database: Some(existing_database()),
         ..settings()
     };
-    let same = existing_database()
+    let own = existing_database()
         .url()
-        .replace(DATABASE_PASSWORD_PLACEHOLDER, "old");
-    let (after, _) = repeated(
-        &format!("{url_key}={same}\n"),
-        true,
-        &on_external,
-        InstallMethod::Compose,
-    );
-    assert_ne!(after.get(&url_key), Some(same));
-    let (after, _) = repeated(&file, true, &on_external, InstallMethod::Compose);
-    assert_eq!(after.get(&url_key).as_deref(), Some(external));
-    // After an uninstall the new setup names its database.
-    let (after, _) = repeated(&file, false, &on_external, InstallMethod::Compose);
-    assert_ne!(after.get(&url_key).as_deref(), Some(external));
-}
-
-/// After an uninstall the new setup's choices apply, so one it leaves off goes off, and settings no
-/// setup has stay.
-#[test]
-fn a_reinstall_takes_the_new_setups_choices() {
-    let file = "SCANOPY_DISABLE_REGISTRATION=true\nSCANOPY_METRICS_TOKEN=t\nCOMPOSE_PROFILES=integrated-daemon,mine\n";
-    let plain = ServerInstallSettings::default();
-    let (after, _) = repeated(file, false, &plain, InstallMethod::Compose);
-    assert_eq!(after.get("SCANOPY_DISABLE_REGISTRATION"), None);
-    assert_eq!(after.get("SCANOPY_METRICS_TOKEN").as_deref(), Some("t"));
-    assert_eq!(after.get("COMPOSE_PROFILES").as_deref(), Some("mine"));
-    let (after, _) = repeated(file, true, &plain, InstallMethod::Compose);
+        .replace(DATABASE_PASSWORD_PLACEHOLDER, "old")
+        + "?sslmode=require";
+    let old = SettingsFile::parse(&format!("{url_key}={own}\n"));
+    let values = ServerInstallValues {
+        database_password: Some("p@ss/1".into()),
+        ..repeat(&old, false)
+    };
+    let new = values.new_settings(&on_external, None, InstallMethod::Compose);
     assert_eq!(
-        after.get("SCANOPY_DISABLE_REGISTRATION").as_deref(),
-        Some("true")
+        new.file.unwrap().get(&url_key),
+        Some(own.replace(":old@", ":p%40ss%2F1@").as_str())
     );
 }
 
-/// The server refuses a setting given both ways, so one read from a file stays that way.
+/// A server never moves between its own database and an external one on a repeat, which would leave
+/// its data behind. A file the user edited isn't rewritten, so it can't move.
 #[test]
-fn a_setting_read_from_a_file_is_not_set_twice() {
-    let file =
-        "SCANOPY_LICENSE_KEY_FILE=/run/secrets/key\nSCANOPY_DATABASE_URL_FILE=/run/secrets/db\n";
-    let (after, new) = repeated(file, true, &settings(), InstallMethod::Compose);
-    assert_eq!(after.get("SCANOPY_LICENSE_KEY"), None);
-    assert_eq!(after.get(POSTGRES_PASSWORD_VAR), None);
-    assert_eq!(new.local_password, None);
+fn a_repeat_install_that_would_change_databases_is_caught() {
+    let on_external = ServerInstallSettings {
+        external_database: Some(existing_database()),
+        ..settings()
+    };
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        for (had, wants) in [(&settings(), &on_external), (&on_external, &settings())] {
+            let file = first_file(had, method);
+            assert!(repeat(&file, true).moves_database(wants, method));
+            assert!(!repeat(&file, true).moves_database(had, method));
+            assert!(!repeat(&file, false).moves_database(wants, method));
+            let edited = SettingsFile::parse(&format!("{}A=1\n", file.text()));
+            assert!(!repeat(&edited, true).moves_database(wants, method));
+            let new = repeat(&edited, true).new_settings(wants, None, method);
+            let url_key = crate::server::config::env_var("database_url");
+            assert!(new.differs.contains(&url_key), "{method:?}");
+        }
+    }
+}
+
+/// The server refuses a setting given both ways, so one the compose file reads from a secret isn't
+/// written.
+#[test]
+fn a_setting_the_compose_file_reads_from_a_secret_is_not_written() {
+    let url_key = crate::server::config::env_var("database_url");
+    let mut values = repeat(&SettingsFile::parse("POSTGRES_PASSWORD=p\n"), false);
+    values.earlier.as_mut().unwrap().read_from_files =
+        vec!["SCANOPY_LICENSE_KEY".into(), url_key.clone()];
+    let new = values.new_settings(&settings(), None, InstallMethod::Compose);
+    let file = new.file.unwrap();
+    assert_eq!(file.get("SCANOPY_LICENSE_KEY"), None);
+    assert_eq!(file.get(&url_key), None);
 }
 
 /// A stack started under another name or with override files starts the same way again, and the
 /// settings file remembers both once Docker has forgotten them.
 #[test]
 fn a_custom_compose_stack_starts_the_same_way_again() {
-    let mut file = SettingsFile::parse("A=1\n");
     let stack = ComposeStack {
         folder: "/srv/scanopy".into(),
         project: "mine".into(),
         files: vec![COMPOSE_FILE.into(), "override.yml".into()],
     };
-    stack.save_to(&mut file);
+    let file = SettingsFile::write(&stack.to_settings(&SettingsFile::default()), &[]);
     let read_back = ComposeStack::from_settings("/srv/scanopy".into(), &file);
     assert_eq!(read_back, stack);
+    assert!(read_back.to_settings(&file).is_empty());
     let command = read_back.command();
     assert!(command.contains("-p 'mine'") && command.contains("-f 'override.yml'"));
 }
 
-/// Docker Compose uses the last of two lines for one key, and a change leaves one.
+/// Values reach the server as typed. `dotenvy` is what the Windows service reads the file with, and
+/// follows the same quoting rules as Docker Compose and systemd for the forms an install writes.
 #[test]
-fn a_repeated_setting_is_read_as_the_server_reads_it() {
-    let mut file = SettingsFile::parse("P=one\nexport P='two'\nQ=x # note\n");
+fn a_written_value_is_read_back_as_typed() {
+    let values = [
+        "plain",
+        "#starts",
+        "a#b",
+        "a #b",
+        r"abc\",
+        r"C:\new\table",
+        "it's",
+        r"it's $HOME \ `id` #4",
+        r#"$x`y\z" #"#,
+        r#"[{"name":"Okta","secret":"a$b"}]"#,
+        "${HOME}",
+        " spaces ",
+        "two\nlines",
+    ];
+    let settings: Vec<_> = values
+        .iter()
+        .enumerate()
+        .map(|(n, value)| (format!("V{n}"), value.to_string()))
+        .collect();
+    let file = SettingsFile::write(&settings, &[]);
+    let read: Vec<_> = dotenvy::from_read_iter(file.text().as_bytes())
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(read, settings);
+    assert_eq!(pairs(&file), settings);
+}
+
+/// Docker Compose uses the last of two lines for one key and the Windows service the first, and an
+/// editor's byte-order mark isn't part of the first key.
+#[test]
+fn an_edited_file_is_read_as_the_server_reads_it() {
+    let file = SettingsFile::parse(
+        "\u{feff}P=one\nexport P='two'\nQ=x # note\nR=\"a\nb=c\"\nS='open\nT=1\n",
+    );
     let read = if cfg!(windows) { "one" } else { "two" };
-    assert_eq!(file.get("P").as_deref(), Some(read));
-    assert_eq!(file.get("Q").as_deref(), Some("x"));
-    for value in ["three", "it's $HOME \\ \" `id` #4", "$x`y\\z\" #"] {
-        file.set("P", value);
-        assert_eq!(file.get("P").as_deref(), Some(value));
-        assert_eq!(file.to_string().matches("P=").count(), 1);
-    }
+    assert_eq!(file.get("P"), Some(read));
+    assert_eq!(file.get("Q"), Some("x"));
+    assert_eq!(file.get("R"), Some("a\nb=c"));
+    assert_eq!(file.get("b"), None);
+    assert_eq!(file.get("T"), Some("1"));
 }
 
 /// The server side of an air-gapped install reaches no network, and finds the files the
@@ -681,13 +743,13 @@ fn all_text(command: &ServerInstallCommand) -> String {
     let marker = if command.install.starts_with("& {") {
         "FromBase64String('"
     } else {
-        "umask 077; echo '"
+        "XXXXXX)\"\necho '"
     };
     format!(
         "{}\n{}\n{}",
         command.prepare.as_deref().unwrap_or(""),
         command.install,
-        written_settings(&command.install, marker)
+        written_settings(&command.install, marker).text()
     )
 }
 
@@ -881,7 +943,11 @@ fn the_windows_install_lines_parse_back() {
         };
         assert_eq!(args.env_file.to_str(), Some(windows::WINDOWS_ENV_FILE));
         assert_eq!(args.depends_on.as_deref(), depends_on);
-        assert!(install.contains(&format!("WriteAllBytes(\"{}\"", windows::WINDOWS_ENV_FILE)));
+        // The new file takes the name the service reads.
+        assert!(install.contains(&format!(
+            "Move-Item -Force \"{0}.new\" \"{0}\"",
+            windows::WINDOWS_ENV_FILE
+        )));
 
         let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
         let cli = DaemonCli::try_parse_from(invocation(install, &daemon_exe)).unwrap();

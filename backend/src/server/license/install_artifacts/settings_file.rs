@@ -1,17 +1,17 @@
-//! A server's settings file (`.env` or `server.env`), changed one setting at a time, so a repeat
-//! install keeps what the user added to it.
+//! A server's settings file (`.env` or `server.env`): how an install writes it, and how it tells
+//! its own file from one the user edited, which it never rewrites.
 
-/// The file's lines in order. A quoted value that spans lines is one entry.
+use sha2::{Digest, Sha256};
+
+/// Starts the comment line with the hash of the file's other lines.
+const HASH_NOTE: &str =
+    "## Written by `scanopy server install`, which leaves this file alone once it's edited: ";
+
+/// A settings file as the server reads it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SettingsFile {
-    entries: Vec<Entry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Entry {
-    /// None for a comment or a blank line.
-    key: Option<String>,
     text: String,
+    settings: Vec<(String, String)>,
 }
 
 /// The setting a line sets, and its value as written.
@@ -44,12 +44,13 @@ fn quoted(value: &str) -> Option<String> {
     None
 }
 
-/// `value` as Docker Compose, systemd and the Windows service all read it back: `$`, `#`, quotes
-/// and backslashes mean something to at least one of them outside quotes.
+/// `value` as Docker Compose, systemd and the Windows service all read it back. `$`, `#`, quotes and
+/// spaces mean something to at least one of them outside quotes, and Compose and the Windows
+/// service read `\'` as a quote inside single ones.
 fn quote(value: &str) -> String {
-    if super::is_plain(value) {
+    if super::is_plain(value) && !value.contains(['#', '\\']) {
         value.to_string()
-    } else if value.contains('\'') {
+    } else if value.contains(['\'', '\\']) {
         let escaped = value
             .replace('\\', r"\\")
             .replace('"', r#"\""#)
@@ -60,125 +61,106 @@ fn quote(value: &str) -> String {
     }
 }
 
+/// The hash of `text` without its hash line. Line endings don't count as an edit.
+fn hash(text: &str) -> String {
+    let mut hasher = Sha256::new();
+    for line in text.lines().filter(|line| !line.starts_with(HASH_NOTE)) {
+        hasher.update(line);
+        hasher.update("\n");
+    }
+    hex::encode(hasher.finalize())
+}
+
 impl SettingsFile {
     pub fn parse(text: &str) -> Self {
-        let mut entries = Vec::new();
+        // Windows editors can save a byte-order mark, which would become part of the first key.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let mut settings = Vec::new();
         let mut lines = text.lines();
         while let Some(line) = lines.next() {
-            let mut entry = line.to_string();
-            let key = setting(line).map(|(key, value)| {
-                if value.starts_with(['"', '\'']) && quoted(value).is_none() {
-                    let mut whole = value.to_string();
-                    let mut rest = lines.clone();
-                    while let Some(next) = rest.next() {
-                        whole = format!("{whole}\n{next}");
-                        if quoted(&whole).is_some() {
-                            entry =
-                                format!("{}{whole}", &line[..line.len() - line_value(line).len()]);
-                            lines = rest;
-                            break;
-                        }
+            let Some((key, value)) = setting(line) else {
+                continue;
+            };
+            let value = if value.starts_with(['"', '\'']) {
+                // A quoted value can span lines. One that never closes ends with its line.
+                let mut whole = value.to_string();
+                let mut rest = lines.clone();
+                loop {
+                    if let Some(inside) = quoted(&whole) {
+                        lines = rest;
+                        break inside;
+                    }
+                    match rest.next() {
+                        Some(next) => whole = format!("{whole}\n{next}"),
+                        None => break value.to_string(),
                     }
                 }
-                key.to_string()
-            });
-            entries.push(Entry { key, text: entry });
+            } else {
+                let end = value.find(" #").unwrap_or(value.len());
+                value[..end].trim_end().to_string()
+            };
+            settings.push((key.to_string(), value));
         }
-        Self { entries }
+        Self {
+            text: text.to_string(),
+            settings,
+        }
+    }
+
+    /// The file an install writes: `settings`, the comment lines `notes`, and the hash that tells a
+    /// later install nobody edited it.
+    pub fn write(settings: &[(String, String)], notes: &[String]) -> Self {
+        let lines: String = settings
+            .iter()
+            .map(|(key, value)| format!("{key}={}\n", quote(value)))
+            .chain(notes.iter().map(|note| format!("{note}\n")))
+            .collect();
+        Self::parse(&format!("{HASH_NOTE}{}\n{lines}", hash(&lines)))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the file is as an install wrote it. False once it's edited, and for a file v0.20.6 or
+    /// earlier wrote, which has no hash.
+    pub fn unedited(&self) -> bool {
+        self.note(HASH_NOTE) == Some(&hash(&self.text))
     }
 
     /// The value the server gets for `key`. Of two lines for one key, Docker Compose and systemd
     /// use the last, and the Windows service the first.
-    pub fn get(&self, key: &str) -> Option<String> {
-        let entry = &self.entries[self.position(key)?];
-        let value = line_value(&entry.text).trim();
-        Some(quoted(value).unwrap_or_else(|| {
-            let end = value.find(" #").unwrap_or(value.len());
-            value[..end].trim_end().to_string()
-        }))
-    }
-
-    fn position(&self, key: &str) -> Option<usize> {
-        let is_key = |entry: &Entry| entry.key.as_deref() == Some(key);
-        if cfg!(windows) {
-            self.entries.iter().position(is_key)
+    pub fn get(&self, key: &str) -> Option<&str> {
+        let mut values = self.settings.iter().filter(|(k, _)| k == key);
+        let found = if cfg!(windows) {
+            values.next()
         } else {
-            self.entries.iter().rposition(is_key)
-        }
-    }
-
-    /// Whether the file sets `key`, or names a file to read it from.
-    pub fn sets(&self, key: &str) -> bool {
-        self.get(key).is_some_and(|value| !value.is_empty()) || self.reads_from_file(key)
-    }
-
-    /// Whether the file names a file to read `key` from. The server refuses to start with both.
-    pub fn reads_from_file(&self, key: &str) -> bool {
-        self.position(&format!("{key}_FILE")).is_some()
-    }
-
-    /// Sets `key` where the file has it, or at the end.
-    pub fn set(&mut self, key: &str, value: &str) {
-        if self.get(key).as_deref() == Some(value) {
-            return;
-        }
-        let entry = Entry {
-            key: Some(key.to_string()),
-            text: format!("{key}={}", quote(value)),
+            values.next_back()
         };
-        match self.position(key) {
-            Some(at) => {
-                self.entries[at] = entry.clone();
-                self.entries
-                    .retain(|e| e.key.as_deref() != Some(key) || *e == entry);
-            }
-            None => self.entries.push(entry),
-        }
+        found.map(|(_, value)| value.as_str())
     }
 
-    pub fn remove(&mut self, key: &str) {
-        self.entries.retain(|e| e.key.as_deref() != Some(key));
+    /// The settings the file holds, each key once.
+    pub fn keys(&self) -> Vec<&str> {
+        let mut keys: Vec<&str> = Vec::new();
+        for (key, _) in &self.settings {
+            if !keys.contains(&key.as_str()) {
+                keys.push(key);
+            }
+        }
+        keys
     }
 
     /// The text after `prefix` on the comment line that starts with it.
     pub fn note(&self, prefix: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find_map(|e| e.text.strip_prefix(prefix))
-    }
-
-    /// Replaces the comment line that starts with `prefix`, or removes it when `text` is empty.
-    pub fn set_note(&mut self, prefix: &str, text: &str) {
-        self.entries.retain(|e| !e.text.starts_with(prefix));
-        if !text.is_empty() {
-            self.entries.push(Entry {
-                key: None,
-                text: format!("{prefix}{text}"),
-            });
-        }
-    }
-
-    /// The settings `self` has that `new` gives another value or leaves out.
-    pub fn changed_in(&self, new: &Self) -> Vec<String> {
-        let mut changed: Vec<String> = Vec::new();
-        for key in self.entries.iter().filter_map(|e| e.key.as_ref()) {
-            if self.get(key) != new.get(key) && !changed.contains(key) {
-                changed.push(key.clone());
-            }
-        }
-        changed
+        self.text.lines().find_map(|line| line.strip_prefix(prefix))
     }
 }
 
-/// Everything after a setting line's `=`.
-fn line_value(line: &str) -> &str {
-    line.split_once('=').map_or("", |(_, value)| value)
-}
-
-impl std::fmt::Display for SettingsFile {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.entries
-            .iter()
-            .try_for_each(|entry| writeln!(f, "{}", entry.text))
-    }
+/// `KEY=value` lines for `settings`, to add to a file someone else wrote.
+pub fn setting_lines(settings: &[(String, String)]) -> String {
+    settings
+        .iter()
+        .map(|(key, value)| format!("{key}={}\n", quote(value)))
+        .collect()
 }

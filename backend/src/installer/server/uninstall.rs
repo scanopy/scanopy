@@ -19,7 +19,7 @@ use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, PG_HBA_RULE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password,
-    quote_bash,
+    quote_bash, setting_lines,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -182,13 +182,14 @@ fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Resul
     let Ok(text) = std::fs::read_to_string(env_file) else {
         return Ok(());
     };
-    let mut settings = SettingsFile::parse(&text);
-    let before = settings.clone();
-    super::compose_stack(project, config_files).save_to(&mut settings);
-    if settings == before {
+    let own = super::compose_stack(project, config_files).to_settings(&SettingsFile::parse(&text));
+    if own.is_empty() {
         return Ok(());
     }
-    std::fs::write(env_file, settings.to_string())
+    // The file's last line can lack its line break.
+    let text = format!("{}\n{}", text.trim_end(), setting_lines(&own));
+    let permissions = std::fs::metadata(env_file)?.permissions();
+    super::download::replace_private(env_file, text.as_bytes(), Some(permissions))
         .with_context(|| format!("Failed to write {}", env_file.display()))
 }
 
@@ -310,7 +311,7 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
 fn created_by_install(env: &str) -> bool {
     SettingsFile::parse(env)
         .get(&crate::server::config::env_var("database_url"))
-        .is_some_and(|url| local_database_password(&url).is_some())
+        .is_some_and(|url| local_database_password(url).is_some())
 }
 
 /// Drop the database and its role as the postgres superuser, from `/` since postgres can't open

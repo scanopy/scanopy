@@ -27,15 +27,17 @@ use crate::installer::preflight::{
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
-use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
+use crate::installer::runner::{
+    Install, InstallContext, InstallStep, Platform, StepError, StepResultExt,
+};
 use crate::installer::server::upgrade::InstalledServer;
 use crate::server::config::env_var;
 use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, EarlierInstall, InstallMethod,
-    POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ServerArch, ServerDistro,
-    ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile, WINDOWS_SERVER_ASSET,
-    quote_bash, render_server_install,
+    COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, DAEMON_PROFILE, EarlierInstall, InstallMethod,
+    NewSettings, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ServerArch,
+    ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile,
+    WINDOWS_SERVER_ASSET, quote_bash, quote_powershell, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 // Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
@@ -226,12 +228,48 @@ impl ServerInstall {
                     settings: settings.clone(),
                     instance_ids: self.existing.instance_ids.clone(),
                     stack: self.existing.stack.clone(),
+                    read_from_files: self.existing.read_from_files.clone(),
                     backup_suffix: chrono::Local::now().format("%Y%m%d-%H%M%S").to_string(),
                 }),
             cli: std::env::current_exe().map_or_else(
                 |_| "scanopy".to_string(),
                 |exe| quote_bash(&exe.to_string_lossy()),
             ),
+        }
+    }
+
+    /// The values for the fetched setup, and what the install does with the host's settings file.
+    fn new_settings(&self) -> Option<(ServerInstallValues, NewSettings)> {
+        let fetched = self.fetched.as_ref()?;
+        let values = self.values(fetched);
+        let new = values.new_settings(
+            &fetched.settings,
+            self.args.license_server_url.as_deref(),
+            self.method(),
+        );
+        Some((values, new))
+    }
+
+    /// Says what happens to a settings file the host already has. It names settings, never their
+    /// values.
+    fn print_settings_change(&self) {
+        let Some((_, new)) = self.new_settings() else {
+            return;
+        };
+        let file = self.existing.file.display();
+        let names = new.differs.join(", ");
+        if new.file.is_none() {
+            println!(
+                "    {file} was edited, or written by an earlier release, so the install leaves it as it is."
+            );
+            if !names.is_empty() {
+                println!("    The setup has other values for {names}. To use them, edit {file}.");
+            }
+        } else if let Some(suffix) = &new.backup_suffix {
+            println!("    The earlier settings are saved as {file}.{suffix}.");
+            if !names.is_empty() {
+                println!("    The new file leaves out {names}. Add the ones you still need.");
+            }
         }
     }
 
@@ -287,11 +325,11 @@ impl ServerInstall {
             steps.push(Box::new(FetchSettings));
         }
         steps.push(Box::new(CheckSecrets));
-        if self.args.docker {
-            steps.push(Box::new(DatabasePasswordKept));
-        }
+        steps.push(Box::new(DatabaseKept));
+        steps.push(Box::new(ComposeFileFits));
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
+        steps.push(Box::new(RunsThisRelease));
         Install {
             target: InstallTarget::Server,
             steps,
@@ -301,6 +339,10 @@ impl ServerInstall {
 
 /// Install a server on this host: `scanopy server install`.
 pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
+    // The script runs from the copied folder, where a relative path names another one.
+    if let Some(dir) = &mut args.release_dir {
+        *dir = std::path::absolute(&*dir)?;
+    }
     let folder = offline_folder(&args);
     // A copied folder holds the key and, for a Compose install, the compose file, so its install command
     // carries neither.
@@ -539,6 +581,10 @@ pub(super) struct ExistingServer {
     settings: Option<SettingsFile>,
     /// The Compose stack in the folder that holds the settings file.
     stack: Option<ComposeStack>,
+    /// The settings its compose files read from a file, such as a Docker secret.
+    read_from_files: Vec<String>,
+    /// Where the settings file is.
+    file: std::path::PathBuf,
 }
 
 impl ExistingServer {
@@ -572,21 +618,25 @@ impl ExistingServer {
         let settings = SettingsFile::parse(&text);
         self.instance_ids = instance_ids(&settings);
         if method == InstallMethod::Compose {
-            self.stack = Some(match &self.installed {
+            let stack = match &self.installed {
                 Some(InstalledServer::Compose { project, files }) => compose_stack(project, files),
                 _ => ComposeStack::from_settings(
                     file.parent().unwrap_or(file).to_string_lossy().into_owned(),
                     &settings,
                 ),
-            });
+            };
+            self.read_from_files = read_from_files(&compose_text(&stack));
+            self.stack = Some(stack);
         }
+        self.file = file.to_path_buf();
         self.settings = Some(settings);
         Ok(())
     }
 
-    /// The key to install: `key`, unless it came from a copied folder and the server has one for
-    /// the same organization that expires later. An air-gapped server's key is renewed in its settings
-    /// file, and its folder keeps the first one.
+    /// The key to install: `key`, unless it came from a copied folder and the settings file has a
+    /// better one: valid where the folder's is damaged, or for the same organization and expiring
+    /// later. An air-gapped server's key is renewed in its settings file, and its folder keeps the
+    /// first one.
     fn latest_key(&self, key: &str, from_command: bool) -> String {
         use crate::server::license::key::LicenseKey;
         use crate::server::license::types::LicenseStatus;
@@ -599,14 +649,11 @@ impl ExistingServer {
             .as_ref()
             .and_then(|file| file.get(&env_var("license_key")))
             .filter(|_| !from_command);
-        match own.as_deref().and_then(claims).zip(claims(key)) {
-            Some((own_claims, new))
-                if own_claims.org_id == new.org_id && own_claims.exp > new.exp =>
-            {
-                own.unwrap_or_default()
-            }
-            _ => key.to_string(),
-        }
+        let keep = match (own.and_then(claims), claims(key)) {
+            (Some(own), Some(new)) => own.org_id == new.org_id && own.exp > new.exp,
+            (own, _) => own.is_some(),
+        };
+        own.filter(|_| keep).unwrap_or(key).to_string()
     }
 
     /// Stops an install by a method other than the installed server's. Both would run: two
@@ -630,13 +677,38 @@ impl ExistingServer {
     }
 }
 
+/// The stack's compose files, without their comments. A file that is gone adds nothing.
+fn compose_text(stack: &ComposeStack) -> String {
+    let folder = std::path::Path::new(&stack.folder);
+    stack
+        .files
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(folder.join(file)).ok())
+        .flat_map(|text| {
+            text.lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .map(|line| format!("{line}\n"))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The server settings a compose file gives as `SCANOPY_<NAME>_FILE`.
+fn read_from_files(compose: &str) -> Vec<String> {
+    compose
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| word.starts_with("SCANOPY_"))
+        .filter_map(|word| word.strip_suffix("_FILE"))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The instance ids in a settings file, the latest first.
 fn instance_ids(settings: &SettingsFile) -> Vec<uuid::Uuid> {
     let current = settings.get(&env_var("instance_id"));
     let previous = settings.note(PREVIOUS_INSTANCE_IDS).unwrap_or_default();
     current
-        .iter()
-        .map(String::as_str)
+        .into_iter()
         .chain(previous.split_whitespace())
         .filter_map(|id| id.trim().parse().ok())
         .collect()
@@ -663,12 +735,14 @@ pub(super) fn compose_stack(project: &str, files: &[std::path::PathBuf]) -> Comp
 
 impl ServerInstall {
     /// The folder this install's Compose files go in: the installed server's, else the copied
-    /// folder, else a new `scanopy` folder.
+    /// folder, else a new `scanopy` folder. Absolute, since the script runs from the copied folder.
     fn compose_folder(&self) -> std::path::PathBuf {
-        self.existing
+        let folder = self
+            .existing
             .compose_folder()
             .or_else(|| self.offline_folder())
-            .unwrap_or_else(|| "scanopy".into())
+            .unwrap_or_else(|| "scanopy".into());
+        std::path::absolute(&folder).unwrap_or(folder)
     }
 
     /// The setup for this host. An installed server gets its own, by one of the ids it was
@@ -779,12 +853,13 @@ impl InstallStep<ServerInstall> for FindExistingServer {
     }
 }
 
-/// The Compose install's folder has the password of the database an earlier install left. A new
-/// password would lock the server out, because PostgreSQL reads it only when it creates the volume.
-struct DatabasePasswordKept;
+/// The server keeps its database: a repeat doesn't move it to another one, and a Compose install
+/// has the password of the one an earlier install left. A new password would lock the server
+/// out, because PostgreSQL reads it only when it creates the volume.
+struct DatabaseKept;
 
 #[async_trait]
-impl InstallStep<ServerInstall> for DatabasePasswordKept {
+impl InstallStep<ServerInstall> for DatabaseKept {
     fn stage(&self) -> InstallStage {
         InstallStage::Settings
     }
@@ -793,16 +868,42 @@ impl InstallStep<ServerInstall> for DatabasePasswordKept {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &ctx.settings;
+        let Some(fetched) = &settings.fetched else {
+            return Ok(());
+        };
+        let method = settings.method();
+        let values = settings.values(fetched);
+        if values.moves_database(&fetched.settings, method) {
+            let (from, to) = match &fetched.settings.external_database {
+                Some(_) => ("its own PostgreSQL database", "an existing one"),
+                None => ("an existing PostgreSQL database", "its own"),
+            };
+            return Err(StepError::new(
+                InstallFailure::ServerInstalled,
+                format!(
+                    "the server here runs on {from}, and the setup puts it on {to}, which would leave \
+                     its data behind. Nothing was changed. Move the data first, then set {} in {}",
+                    env_var("database_url"),
+                    settings.existing.file.display(),
+                ),
+            ));
+        }
+        let writes = settings
+            .new_settings()
+            .is_some_and(|(_, new)| new.file.is_some());
         let has = |key: &str| {
             let file = settings.existing.settings.as_ref();
-            file.is_some_and(|file| file.sets(key))
+            file.is_some_and(|file| file.get(key).is_some_and(|value| !value.is_empty()))
         };
-        // A server on another database starts none of its own.
-        let external = settings
-            .fetched
-            .as_ref()
-            .is_none_or(|fetched| fetched.settings.external_database.is_some());
-        if external || has(&env_var("database_url")) || has(POSTGRES_PASSWORD_VAR) {
+        let url = env_var("database_url");
+        if method != InstallMethod::Compose
+            || !writes
+            || fetched.settings.external_database.is_some()
+            || settings.existing.read_from_files.contains(&url)
+            || has(&url)
+            || has(&format!("{url}_FILE"))
+            || has(POSTGRES_PASSWORD_VAR)
+        {
             return Ok(());
         }
         let volume = database_volume(
@@ -812,35 +913,103 @@ impl InstallStep<ServerInstall> for DatabasePasswordKept {
                 .as_ref()
                 .map_or(COMPOSE_PROJECT, |stack| &stack.project),
         );
-        if !docker_volume_exists(&volume) {
+        // A settings file means an earlier install, whose database can be outside that volume.
+        if settings.existing.settings.is_none() && !docker_volume_exists(&volume) {
             return Ok(());
         }
         let folder = settings.compose_folder();
-        let folder = std::path::absolute(&folder).unwrap_or(folder);
         let env_file = folder.join(".env");
-        let add = format!(
-            "dd {POSTGRES_PASSWORD_VAR}=<the database's password> to {}. The compose file's \
-             default is `password`",
-            env_file.display()
-        );
-        let fix = if settings.existing.installed.is_some() {
-            format!("A{add}")
-        } else {
+        let copy = if settings.existing.settings.is_none() {
             format!(
                 "Copy .env and the data folder from the earlier install's folder into {}. If that \
-                 .env has no {POSTGRES_PASSWORD_VAR} either, a{add}",
+                 .env has no {POSTGRES_PASSWORD_VAR}, add",
                 folder.display()
             )
+        } else {
+            "Add".to_string()
         };
         Err(StepError::new(
             InstallFailure::ServerInstalled,
             format!(
-                "the database of an earlier install is here (Docker volume {volume}), and {} \
-                 doesn't have its password. Nothing was changed. {fix}. Then run this again",
+                "an earlier install left its database here, and {} doesn't have its password. \
+                 Nothing was changed. {copy} {POSTGRES_PASSWORD_VAR}=<the database's password> to that \
+                 file. The compose file's default is `password`. Then run this again",
                 env_file.display(),
             ),
         ))
     }
+}
+
+/// The compose file an earlier install left can start this server. An install never replaces it, and
+/// one from an older release ignores settings the setup needs.
+struct ComposeFileFits;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for ComposeFileFits {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the compose file"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let settings = &ctx.settings;
+        let (Some(fetched), Some(stack)) = (&settings.fetched, &settings.existing.stack) else {
+            return Ok(());
+        };
+        let compose = compose_text(stack);
+        let writes = settings
+            .new_settings()
+            .is_some_and(|(_, new)| new.file.is_some());
+        let Some(lacks) = compose_lacks(&compose, &fetched.settings, writes) else {
+            return Ok(());
+        };
+        Err(StepError::new(
+            InstallFailure::ServerInstalled,
+            format!(
+                "the compose file in {} is from an older release and {lacks}. Nothing was changed. \
+                 Rename it, run this again to get the current one, then copy your changes over",
+                stack.folder
+            ),
+        ))
+    }
+}
+
+/// What `compose` can't do that the install needs, or None. An empty text is a file that is gone,
+/// which the install brings back. `writes` is false when the server keeps its settings file, so
+/// only what the images need counts.
+fn compose_lacks(
+    compose: &str,
+    settings: &ServerInstallSettings,
+    writes: bool,
+) -> Option<&'static str> {
+    let has = |text: &str| compose.contains(text);
+    if compose.is_empty() {
+        return None;
+    }
+    let settings_checks = [
+        // v0.17.12
+        (
+            !has("env_file"),
+            "doesn't pass the settings in .env to the server",
+        ),
+        // v0.20.2
+        (
+            settings.external_database.is_some() && !has("${SCANOPY_DATABASE_URL"),
+            "can't run the server on an existing PostgreSQL database",
+        ),
+        (
+            !settings.integrated_daemon && has("/daemon:") && !has(DAEMON_PROFILE),
+            "always starts a daemon, which the setup leaves out",
+        ),
+    ];
+    // v0.18.1. The copied folder's images carry the current name.
+    let old_image = settings.air_gapped && has("ghcr.io/scanopy/scanopy/server");
+    settings_checks
+        .into_iter()
+        .filter(|_| writes)
+        .chain([(old_image, "names images the copied folder doesn't have")])
+        .find_map(|(lacking, why)| lacking.then_some(why))
 }
 
 /// The volume of a Compose server's database.
@@ -1236,34 +1405,34 @@ impl InstallStep<ServerInstall> for RunInstall {
                 "the setup's operating system offers no install by this method",
             )
         })?;
+        // The script holds the key and passwords, and other users can read a running command's
+        // arguments. The file is private to this user, and goes when it drops.
+        let file = script_file(&script).or_fail(InstallFailure::WriteFailed)?;
         let mut command = if cfg!(windows) {
             let mut command = Command::new("powershell");
+            // A policy that allows only signed scripts refuses `-File`, but not a command that reads
+            // the text.
+            let read = format!(
+                "& ([scriptblock]::Create([IO.File]::ReadAllText({})))",
+                quote_powershell(&file.path().to_string_lossy())
+            );
             command.args([
                 "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-Command",
-                &script,
+                &read,
             ]);
             command
         } else {
             let mut command = Command::new("bash");
-            command.args(["-c", &script]);
+            command.arg(file.path());
             command
         };
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
         }
-        if let Some(fetched) = &ctx.settings.fetched {
-            let changed = ctx.settings.values(fetched).changed_settings(
-                &fetched.settings,
-                ctx.settings.args.license_server_url.as_deref(),
-                ctx.settings.method(),
-            );
-            if !changed.is_empty() {
-                println!("    Settings this changes: {}", changed.join(", "));
-            }
-        }
+        ctx.settings.print_settings_change();
         let script_runner =
             move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
                 use std::io::{BufRead, BufReader};
@@ -1307,6 +1476,14 @@ impl InstallStep<ServerInstall> for RunInstall {
     }
 }
 
+/// `script` in a file only this user can read.
+fn script_file(script: &str) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut file = tempfile::NamedTempFile::new()?;
+    std::io::Write::write_all(&mut file, format!("{script}\n").as_bytes())?;
+    std::io::Write::flush(&mut file)?;
+    Ok(file)
+}
+
 /// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
 /// database. Otherwise the compose script's work after its downloads is starting the containers,
 /// and the binary script's is placing and registering services.
@@ -1318,6 +1495,42 @@ fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
     } else {
         InstallFailure::ServiceRegisterFailed
     }
+}
+
+/// The server that answers is this CLI's release or a later one. Docker starts an old image it
+/// already has when a compose file names one, and the server then looks installed.
+pub(super) struct RunsThisRelease;
+
+#[async_trait]
+impl<S: Send> InstallStep<S> for RunsThisRelease {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Start
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the server's release"
+    }
+    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
+        let expected = env!("CARGO_PKG_VERSION");
+        let running = upgrade::running_release().await.unwrap_or_default();
+        if !runs_older(&running, expected) {
+            return Ok(());
+        }
+        Err(StepError::warning(
+            InstallFailure::Crashed,
+            format!(
+                "it still runs {running}, and this install is for {expected}. Check the image \
+                 your compose file names, then run `scanopy server upgrade`"
+            ),
+        ))
+    }
+}
+
+/// Whether the release at the end of `running` (`Scanopy Server 0.20.6`) is older than `expected`.
+fn runs_older(running: &str, expected: &str) -> bool {
+    let version = |text: &str| semver::Version::parse(text.rsplit(' ').next()?).ok();
+    version(running)
+        .zip(version(expected))
+        .is_some_and(|(running, expected)| running < expected)
 }
 
 /// The server answers its health check.

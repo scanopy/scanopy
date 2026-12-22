@@ -36,7 +36,7 @@ const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-li
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
 /// The compose profile that runs the integrated daemon. Off unless `.env` names it.
-const DAEMON_PROFILE: &str = "integrated-daemon";
+pub(crate) const DAEMON_PROFILE: &str = "integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
 const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
 const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
@@ -68,7 +68,7 @@ pub(crate) const COMPOSE_PROJECT: &str = "scanopy";
 /// Set to 0 to run the compose file without its PostgreSQL, for a server on an existing database.
 const POSTGRES_REPLICAS_VAR: &str = "POSTGRES_REPLICAS";
 const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
-/// The native install's database URL. `$DB_PASSWORD` expands in the env-file heredoc.
+/// The native install's database URL.
 fn native_database_url(password: &str) -> String {
     format!("postgresql://scanopy:{password}@localhost:5432/scanopy")
 }
@@ -647,11 +647,12 @@ pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub use commands::*;
 pub(crate) use commands::{
     PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, local_database_password, quote_bash,
+    quote_powershell,
 };
-pub(crate) use linux::{PG_HBA_RULE, postgresql_packages_script};
 use linux::*;
+pub(crate) use linux::{PG_HBA_RULE, postgresql_packages_script};
 pub use requirements::*;
-pub use settings_file::SettingsFile;
+pub use settings_file::{SettingsFile, setting_lines};
 pub(crate) use windows::in_powershell;
 
 #[cfg(test)]

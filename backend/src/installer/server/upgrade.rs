@@ -13,7 +13,9 @@ use async_trait::async_trait;
 use clap::Args;
 
 use super::uninstall::{LINUX_PROGRAM_DIR, compose_projects, server_service};
-use super::{WaitHealthy, copied_folder, require_file, server_env_file, server_file};
+use super::{
+    RunsThisRelease, WaitHealthy, copied_folder, require_file, server_env_file, server_file,
+};
 use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::daemon::integrated_daemon;
@@ -312,6 +314,7 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
             Box::new(FetchRelease),
             Box::new(Replace),
             Box::new(WaitHealthy),
+            Box::new(RunsThisRelease),
             Box::new(UpgradeIntegratedDaemon),
         ],
     }
