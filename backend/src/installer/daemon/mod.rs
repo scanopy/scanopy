@@ -408,10 +408,11 @@ fn retired_binary_path(bin_path: &Path) -> PathBuf {
     bin_path.with_extension(format!("{stamp}.old"))
 }
 
-/// Delete every retired copy of the binary beside `bin_path` (`scanopy-daemon*.old`, which includes
-/// the single `scanopy-daemon.old` older installers used). A copy a daemon still executes cannot be
-/// deleted on Windows and is left for a later install or restart; those are returned.
-fn remove_retired_binaries(bin_path: &Path) -> Vec<PathBuf> {
+/// Delete every retired copy of the daemon's or server's binary beside `bin_path`
+/// (`scanopy-daemon*.old`, which includes the single `scanopy-daemon.old` older installers used). A
+/// copy a process still executes cannot be deleted on Windows and is left for a later install or
+/// restart; those are returned.
+pub(crate) fn remove_retired_binaries(bin_path: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(stem)) = (
         bin_path.parent(),
         bin_path.file_stem().and_then(|s| s.to_str()),

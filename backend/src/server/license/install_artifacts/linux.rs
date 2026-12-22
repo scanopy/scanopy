@@ -51,56 +51,31 @@ pub(super) fn compose_install(
     )
 }
 
-/// Downloads the compose file and the CLI for the server's architecture into a scanopy folder. The
-/// images come from the release, which `scanopy server download` fetches into the folder as
-/// [`IMAGES_ARCHIVE`], so this machine needs no Docker.
-pub(super) fn compose_prepare(source: DownloadSource, arch: ServerArch) -> String {
+/// Downloads the compose file into a scanopy folder. `scanopy server download` then fetches the
+/// images and the CLI for every architecture into it, so this machine needs no Docker.
+pub(super) fn compose_prepare(source: DownloadSource) -> String {
     let compose_url = source.server_compose_url();
     format!(
-        r#"# Download the compose file into a scanopy folder
-mkdir -p scanopy && cd scanopy
-curl -fsSLO {compose_url}
+        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}"
+    )
+}
+
+/// Makes the scanopy folder, which `scanopy server download` fetches the binary install's files
+/// into.
+pub(super) const BINARY_PREPARE: &str =
+    "# Make the scanopy folder the server's files go in\nmkdir -p scanopy";
+
+/// Sets `ARCH` to the host's architecture as release assets name it.
+const HOST_ARCH: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')""#;
+
+/// Loads the images the download step saved for the host's architecture and starts the stack
+/// without pulling.
+pub(super) fn compose_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
+    format!(
+        r#"# Load the saved images for this server's architecture
+{HOST_ARCH}
+docker load -i "scanopy-compose-images-$ARCH.tar"
 {}"#,
-        cli_download(source, arch)
-    )
-}
-
-/// Downloads the `scanopy` CLI for the server's architecture into the folder, which installs the
-/// server from it.
-fn cli_download(source: DownloadSource, arch: ServerArch) -> String {
-    format!(
-        "# Download the scanopy CLI the server installs with\ncurl -fsSL -o scanopy \"{}-{}\" && chmod +x scanopy",
-        source.cli_url(),
-        arch.slug()
-    )
-}
-
-/// Stops the offline install when it runs outside the folder the download step created, which
-/// holds `marker`. Every later step reads files from that folder.
-pub(super) fn copied_folder_check(marker: &str) -> String {
-    format!(
-        r#"# Check this runs inside the scanopy folder you copied over
-[ -f {marker} ] || {{ echo "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; exit 1; }}"#
-    )
-}
-
-/// Loads the images the download step saved and starts the stack without pulling.
-pub(super) fn compose_offline_install(
-    env: &str,
-    arch: ServerArch,
-    daemon: bool,
-    local_db: bool,
-) -> String {
-    let uname = arch.uname();
-    format!(
-        r#"{}
-# Check the images were downloaded for this server's architecture
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else
-# Load the saved images
-docker load -i {IMAGES_ARCHIVE}
-{}
-fi"#,
-        copied_folder_check(COMPOSE_FILE),
         compose_start(env, " --pull never", daemon, local_db)
     )
 }
@@ -195,7 +170,7 @@ pub(super) fn binary_install(
         r#"{platform}
 {BINARY_USER_AND_DIRS}
 # Download the server binary for this machine's architecture
-ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+{HOST_ARCH}
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
@@ -204,84 +179,69 @@ sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
     )
 }
 
-/// Downloads the server binary for the server's architecture. PostgreSQL's packages for its
-/// release come from the release, which `scanopy server download` fetches into the folder as
-/// [`POSTGRESQL_ARCHIVE`], so this machine needs no Docker.
-pub(super) fn binary_prepare(source: DownloadSource, arch: ServerArch, daemon: bool) -> String {
-    let binary_url = source.server_binary_url();
-    let platform = arch.slug();
-    let daemon_download = if daemon {
-        format!(
-            "\n# Download the integrated daemon\ncurl -fsSL -o scanopy-daemon \"{}-{platform}\"",
-            source.daemon_binary_url()
-        )
-    } else {
-        String::new()
-    };
-    format!(
-        r#"# Download the {platform} server binary into a scanopy folder
-mkdir -p scanopy && cd scanopy
-curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
-{}"#,
-        cli_download(source, arch)
-    )
-}
-
 /// Downloads PostgreSQL and its dependencies for `distro` on `arch` into `out`, in a container
 /// of that release in this machine's own architecture, which asks apt for the server's, so no
 /// emulation is needed. An empty package status makes apt resolve every dependency for the
 /// server's architecture instead of counting the container's own packages. The release job runs
-/// it for every release and architecture, and attaches the result. `None` for a release whose
-/// PostgreSQL the user installs.
+/// it for every release and architecture, and attaches the result.
 pub(crate) fn postgresql_packages_script(
     distro: ServerDistro,
     arch: ServerArch,
     out: &str,
-) -> Option<String> {
-    let PackagedRelease {
-        image, apt_sources, ..
-    } = distro.packaged(arch)?;
+) -> String {
+    let PackageSource { image, apt_sources } = distro.package_source(arch);
     let platform = arch.slug();
     let sources = apt_sources
         .iter()
         .map(|line| format!("\"{line}\""))
         .collect::<Vec<_>>()
         .join(" ");
-    Some(format!(
+    format!(
         r#"docker run --rm --platform "linux/$(docker info -f '{{{{.Architecture}}}}' | sed 's/x86_64/amd64/;s/aarch64/arm64/')" -v "{out}:/out" {image} sh -c 'printf "%s\n" {sources} > /tmp/sources.list && mkdir -p /tmp/parts && touch /tmp/status && O="-o APT::Architecture={platform} -o APT::Architectures={platform} -o Dir::State::Status=/tmp/status -o Dir::Etc::SourceList=/tmp/sources.list -o Dir::Etc::SourceParts=/tmp/parts" && apt-get $O update && apt-get $O install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'"#
-    ))
+    )
 }
 
-/// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
-/// binary. Stops before changing anything when the server isn't the architecture and release the
-/// files were downloaded for. On an existing database, the binary alone.
-pub(super) fn binary_offline_install(
-    env: &str,
-    arch: ServerArch,
-    distro: ServerDistro,
-    daemon: bool,
-    local_db: bool,
-) -> String {
-    let uname = arch.uname();
+/// Installs PostgreSQL from the copied packages for the host's release, or checks the user installed
+/// it, then the copied binary for the host's architecture. On an existing database, the binary
+/// alone.
+pub(super) fn binary_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
     let daemon_step = if daemon {
         format!(
-            "\n# Install the copied daemon, which scans this host's networks, as a systemd service\nchmod +x scanopy-daemon\nsudo ./scanopy-daemon install {NATIVE_DAEMON_INSTALL}"
+            "\n# Install the copied daemon, which scans this host's networks, as a systemd service\nchmod +x \"{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\"\nsudo \"./{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\" install {NATIVE_DAEMON_INSTALL}"
         )
     } else {
         String::new()
     };
-    let checks = match distro.packaged(arch).filter(|_| local_db) {
-        Some(PackagedRelease { os_release, .. }) => format!(
-            r#"# Check the files were downloaded for this server's architecture and OS
+    let postgresql = if local_db {
+        format!("{}\n", install_copied_postgresql())
+    } else {
+        String::new()
+    };
+    format!(
+        r#"{HOST_ARCH}
+{postgresql}{BINARY_USER_AND_DIRS}
+# Install the copied server binary, and the daemon files it gives daemon hosts when the download fetched them
+sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
+if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
+sudo chown -R scanopy:scanopy /opt/scanopy
+{}{daemon_step}"#,
+        binary_configure(env, local_db)
+    )
+}
+
+/// Installs PostgreSQL from the archive named after the host's release and architecture. On a
+/// release without one, checks the user installed it.
+fn install_copied_postgresql() -> String {
+    format!(
+        r#"# Install PostgreSQL from the copied packages for this server's OS release
 . /etc/os-release
-if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
-# Install PostgreSQL from the copied packages
-## The packages come in one archive from the release.
+POSTGRESQL="scanopy-postgresql-$ID$(echo "$VERSION_ID" | tr -d .)-$ARCH.tar"
+if [ -f "$POSTGRESQL" ]; then
 ## apt reads an index of the copied packages and nothing else, as root, since it can't reach its
 ## usual sources. It never removes a package, and upgrades one this server already has only when
 ## PostgreSQL can't be installed beside the version it has.
 PACKAGES="$(mktemp -d)"
-tar -xf {POSTGRESQL_ARCHIVE} -C "$PACKAGES"
+tar -xf "$POSTGRESQL" -C "$PACKAGES"
 mkdir -p "$PACKAGES/lists/partial"
 (cd "$PACKAGES" && for deb in *.deb; do
   dpkg-deb -f "$deb"
@@ -295,28 +255,7 @@ APT+=(-y --no-remove --no-install-recommends)
 KEEP=(-o Dir::Etc::Preferences="$PACKAGES/keep-installed")
 sudo apt-get "${{APT[@]}}" "${{KEEP[@]}}" --simulate install postgresql >/dev/null 2>&1 || KEEP=()
 sudo DEBIAN_FRONTEND=noninteractive apt-get "${{APT[@]}}" ${{KEEP[@]+"${{KEEP[@]}}"}} install postgresql
-rm -rf "$PACKAGES""#
-        ),
-        None if !local_db => format!(
-            r#"# Check the binary was downloaded for this server's architecture
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else"#
-        ),
-        None => format!(
-            r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; elif ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; else"#
-        ),
-    };
-    format!(
-        r#"{}
-{checks}
-{BINARY_USER_AND_DIRS}
-# Install the copied server binary, and the daemon files it gives daemon hosts when the download fetched them
-sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
-if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
-sudo chown -R scanopy:scanopy /opt/scanopy
-{}{daemon_step}
-fi"#,
-        copied_folder_check("scanopy-server"),
-        binary_configure(env, local_db)
+rm -rf "$PACKAGES"
+elif ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#
     )
 }

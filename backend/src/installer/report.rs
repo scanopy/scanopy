@@ -170,6 +170,9 @@ pub enum InstallFailure {
     /// The copied folder was downloaded for another architecture or OS release than this server.
     #[schema(title = "FolderMismatch")]
     FolderMismatch,
+    /// An air-gapped server's OS release has no packaged PostgreSQL, and none is installed.
+    #[schema(title = "PostgresqlMissing")]
+    PostgresqlMissing,
     /// The local database step failed: PostgreSQL couldn't be installed, or the scanopy database
     /// couldn't be created in it.
     #[schema(title = "DatabaseInstallFailed")]
@@ -236,6 +239,7 @@ impl InstallFailure {
             ChecksumMismatch,
             SettingsMissing,
             FolderMismatch,
+            PostgresqlMissing,
             DatabaseInstallFailed,
             DatabaseAuth,
             DatabaseUnreachable,
@@ -276,7 +280,7 @@ impl InstallFailure {
             | VersionTooOld
             | OsMismatch
             | OsBelowMinimum => InstallStage::Preflight,
-            SettingsMissing | FolderMismatch => InstallStage::Settings,
+            SettingsMissing | FolderMismatch | PostgresqlMissing => InstallStage::Settings,
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
             WriteFailed => InstallStage::WriteConfig,
@@ -493,16 +497,18 @@ impl EntityMetadataProvider for InstallFailure {
         match self {
             CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
-            UnsupportedPlatform | OsMismatch | OsBelowMinimum | FolderMismatch => Icon::Cpu,
+            UnsupportedPlatform | OsMismatch | OsBelowMinimum => Icon::Cpu,
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
             Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
             DownloadFailed(_) | ChecksumMismatch => Icon::Download,
-            SettingsMissing | ConfigInvalid => Icon::FileX,
-            DatabaseInstallFailed | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
-                Icon::Database
-            }
+            SettingsMissing | FolderMismatch | ConfigInvalid => Icon::FileX,
+            PostgresqlMissing
+            | DatabaseInstallFailed
+            | DatabaseAuth
+            | DatabaseUnreachable
+            | MigrationFailed => Icon::Database,
             WriteFailed => Icon::HardDrive,
             Crashed => Icon::Bug,
             VersionTooOld => Icon::CircleArrowUp,
@@ -526,7 +532,8 @@ impl TypeMetadataProvider for InstallFailure {
             DownloadFailed(_) => "Download failed",
             ChecksumMismatch => "Download corrupted",
             SettingsMissing => "No setup settings",
-            FolderMismatch => "Folder for another server",
+            FolderMismatch => "Folder is missing files",
+            PostgresqlMissing => "PostgreSQL not installed",
             DatabaseInstallFailed => "PostgreSQL install failed",
             DatabaseAuth => "Database password rejected",
             DatabaseUnreachable => "Database not answering",
@@ -583,7 +590,10 @@ impl TypeMetadataProvider for InstallFailure {
                 "Save the server's settings in the setup form, then run the install command again."
             }
             FolderMismatch => {
-                "The folder was downloaded for another server. Pick this server's architecture and OS in the setup, then run the download again."
+                "The copied folder lacks a file this server installs from. Run the download again and copy the whole folder over."
+            }
+            PostgresqlMissing => {
+                "The download has no PostgreSQL for this OS release. Install PostgreSQL from your distribution's packages, then run the install command again."
             }
             DatabaseInstallFailed => {
                 "PostgreSQL couldn't be set up on this server. Fix the error the install printed, or run the setup again with an existing database chosen."

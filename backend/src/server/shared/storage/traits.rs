@@ -705,8 +705,6 @@ impl_db_enum_contributor_via_variant_names!(
 impl_db_enum_contributor_via_variant_names!(
     EntitySource,
     crate::server::license::install_artifacts::ServerOs,
-    crate::server::license::install_artifacts::ServerArch,
-    crate::server::license::install_artifacts::ServerDistro,
     crate::server::license::types::LicenseKeyType,
     ClientProbe,
     ServiceVirtualization,
@@ -913,12 +911,8 @@ impl SqlValue {
             // install's last report.
             SqlValueDiscriminants::OptionalInstallReport => {}
             SqlValueDiscriminants::OptionalServerInstallSettings => {
-                use crate::server::license::install_artifacts::{
-                    ServerArch, ServerDistro, ServerOs,
-                };
+                use crate::server::license::install_artifacts::ServerOs;
                 ServerOs::contribute(out);
-                ServerArch::contribute(out);
-                ServerDistro::contribute(out);
             }
             SqlValueDiscriminants::LicenseKeyType => {
                 crate::server::license::types::LicenseKeyType::contribute(out)

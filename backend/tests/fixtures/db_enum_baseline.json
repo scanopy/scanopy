@@ -472,17 +472,6 @@
     "Historical",
     "AdHoc"
   ],
-  "ServerArch": [
-    "Amd64",
-    "Arm64"
-  ],
-  "ServerDistro": [
-    "Debian12",
-    "Debian13",
-    "Ubuntu2204",
-    "Ubuntu2404",
-    "Other"
-  ],
   "ServerOs": [
     "Linux",
     "Windows"

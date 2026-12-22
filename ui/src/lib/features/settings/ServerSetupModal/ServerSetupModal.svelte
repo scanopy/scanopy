@@ -68,8 +68,6 @@
 		useEmailServerInstallCommandMutation,
 		useInvoiceBillingStatusQuery,
 		useServerInstallCommandQuery,
-		type ServerArch,
-		type ServerDistro,
 		type InstallMethod,
 		type ServerInstallSettings,
 		type ServerOs
@@ -108,11 +106,7 @@
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
 		settings_serverSetup_titleAddServer,
-		settings_serverSetup_pickArch,
-		settings_serverSetup_pickArchAndOs,
 		settings_serverSetup_pickMethod,
-		settings_serverSetup_pickMethodAndArch,
-		settings_serverSetup_pickOs,
 		settings_serverSetup_publicUrlUseDaemonPoll,
 		settings_serverSetup_publicUrlUseEmail,
 		settings_serverSetup_publicUrlUseInvites,
@@ -283,52 +277,12 @@
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
-	// Air-gapped only: the server's architecture and OS, picked on the install step. The download
-	// runs on another machine, so it can't detect them.
-	let arch = $state<ServerArch | null>(null);
-	let distro = $state<ServerDistro | null>(null);
 	// The OS the server runs on, picked on the install step: it picks the commands' shell and
 	// service manager.
 	let os = $state<ServerOs>('linux');
-	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
-	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
-	let requestSettings = $derived(
-		settings && {
-			...settings,
-			os,
-			arch: arch ?? 'amd64',
-			distro: distro ?? 'debian12',
-			method
-		}
-	);
-	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
+	// The command is fetched as soon as the settings are, so the step opens without waiting.
+	let requestSettings = $derived(settings && { ...settings, os, method });
 	let existingDatabase = $derived(settings?.external_database != null);
-	// Windows has one install method and one architecture, so the install step asks neither.
-	let windows = $derived(os === 'windows');
-	let asksArch = $derived(airGapped && !windows);
-	let asksOs = $derived(asksArch && method === 'binary' && !existingDatabase);
-	let choicesComplete = $derived(
-		method != null && (!asksArch || (arch != null && (!asksOs || distro != null)))
-	);
-	// The OS, and the air-gapped platform picks, for the install events. An online install picks
-	// neither.
-	let platform = $derived({
-		os,
-		...(asksArch ? { arch, distro: asksOs ? distro : null } : {})
-	});
-	// Names the choices still missing, where the commands will appear once they are made.
-	let pickHint = $derived.by(() => {
-		const needArch = asksArch && arch == null;
-		const needOs = asksOs && distro == null;
-		if (method == null)
-			return needArch
-				? settings_serverSetup_pickMethodAndArch()
-				: settings_serverSetup_pickMethod();
-		if (needArch)
-			return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
-		if (needOs) return settings_serverSetup_pickOs();
-		return null;
-	});
 	// Air-gapped only: the download command was copied, so the footer offers the server command.
 	let copiedPrepare = $state(false);
 
@@ -346,7 +300,7 @@
 		trackEvent('server_setup_verified', {
 			running,
 			method,
-			...platform,
+			os,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 		// An air-gapped server never checks in, so the user's yes is what marks it running.
@@ -401,17 +355,14 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
-			return null;
+		if (!artifacts || !keyMatches || !keyQuery.data?.key || method == null) return null;
 		const chosen = artifacts[method];
 		if (!chosen) return null;
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets(chosen.install),
 			installRequires: chosen.install_requires,
-			removeDownload: chosen.remove_download ?? null,
-			archCheck: chosen.arch_check ?? null,
-			osCheck: chosen.os_check ?? null
+			removeDownload: chosen.remove_download ?? null
 		};
 	});
 
@@ -614,8 +565,6 @@
 		savedSettings = JSON.stringify({
 			...saved,
 			os,
-			arch: arch ?? 'amd64',
-			distro: distro ?? 'debian12',
 			method,
 			name: serverName || null
 		});
@@ -625,8 +574,6 @@
 	function loadSettings(saved: ServerInstallSettings) {
 		deployment = saved.air_gapped ? 'Offline' : 'Online';
 		os = saved.os ?? 'linux';
-		arch = saved.air_gapped ? (saved.arch ?? null) : null;
-		distro = saved.air_gapped ? (saved.distro ?? null) : null;
 		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
 		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
 			// The name is on the server's row, not in its saved settings, and is already prefilled.
@@ -725,7 +672,7 @@
 	// key on a plan without it first moves the org to the plan with it, as the card said. A failure
 	// stays on the install step, where the error shows and the button retries.
 	async function generateKey() {
-		if (generating || !choicesComplete) return;
+		if (generating || method == null) return;
 		const startsTrial = trialPending;
 		const switchesPlan = airGapped && access.switchesPlan ? access.airGappedPlan : null;
 		generating = true;
@@ -835,13 +782,13 @@
 			step,
 			method,
 			air_gapped: airGapped,
-			...platform,
+			os,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 	}
 
 	function handleEmail() {
-		if (!requestSettings || !choicesComplete || method == null) return;
+		if (!requestSettings || method == null) return;
 		if (verification.pending) {
 			emailAskedUnverified = true;
 			return;
@@ -864,7 +811,7 @@
 			knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
 			status = 'waiting';
 		}
-		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
+		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, os });
 	}
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
@@ -895,8 +842,6 @@
 		generateError = null;
 		os = 'linux';
 		method = null;
-		arch = null;
-		distro = null;
 		advancing = false;
 		staleReportAt = null;
 		resetProgress();
@@ -997,8 +942,8 @@
 							role: 'secondary' as const,
 							label: daemons_emailInstallCommand(),
 							onClick: handleEmail,
-							disabled: emailMutation.isPending || settings == null || !choicesComplete,
-							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
+							disabled: emailMutation.isPending || settings == null || method == null,
+							tooltip: method == null ? settings_serverSetup_pickMethod() : undefined,
 							icon: Mail
 						}
 					]
@@ -1026,7 +971,7 @@
 								: daemons_installCopyCommand(),
 							onClick: handleCopy,
 							disabled: command == null,
-							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
+							tooltip: method == null ? settings_serverSetup_pickMethod() : undefined,
 							icon: Copy
 						}
 		];
@@ -1036,8 +981,6 @@
 	function selectOs(value: ServerOs) {
 		os = value;
 		method = value === 'windows' ? 'binary' : null;
-		arch = null;
-		distro = null;
 		resetCopied();
 		trackEvent('server_setup_os_selected', { os: value });
 	}
@@ -1117,13 +1060,9 @@
 				<InstallCommand
 					{os}
 					bind:method
-					bind:arch
-					bind:distro
 					{airGapped}
-					{asksOs}
 					{existingDatabase}
 					{command}
-					{pickHint}
 					{keyMatches}
 					{generateError}
 					{trialNote}
@@ -1132,7 +1071,7 @@
 						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
 						: settings_serverSetup_generateKey()}
 					{generating}
-					generateDisabled={generating || !choicesComplete}
+					generateDisabled={generating || method == null}
 					onGenerate={generateKey}
 					{emailAskedUnverified}
 					onOsSelect={selectOs}

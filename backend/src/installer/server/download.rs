@@ -19,7 +19,8 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
+    InstallMethod, ServerArch, ServerInstallSettings, ServerInstallValues, ServerOs,
+    render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 
@@ -201,17 +202,43 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
             Some(dir) => ReleaseSource::Dir(dir),
             None => ReleaseSource::Tag(download.tag.clone()),
         };
-        for (asset, saved_as) in assets {
+        for asset in &assets {
             println!("    {asset}");
-            let fetched = download
+            download
                 .bundle_source
-                .fetch(&asset, &download.parent)
+                .fetch(asset, &download.parent)
                 .await?;
-            std::fs::rename(&fetched, download.parent.join(saved_as))
-                .or_fail(InstallFailure::WriteFailed)?;
+        }
+        if settings.os == ServerOs::Linux {
+            write_cli(&download.parent).or_fail(InstallFailure::WriteFailed)?;
         }
         Ok(())
     }
+}
+
+/// Writes the folder's `scanopy`, which the install command runs: it starts the downloaded CLI for
+/// the server's architecture.
+fn write_cli(folder: &Path) -> std::io::Result<()> {
+    use strum::IntoEnumIterator;
+    let picks: String = ServerArch::iter()
+        .map(|arch| format!("{}) cli={} ;;\n", arch.uname(), arch.cli_asset()))
+        .collect();
+    let path = folder.join("scanopy");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\n# Runs the scanopy CLI in this folder for this machine's architecture.\ncase \"$(uname -m)\" in\n{picks}*) echo \"Scanopy has no release for $(uname -m).\" >&2; exit 1 ;;\nesac\nexec \"$(dirname \"$0\")/$cli\" \"$@\"\n"
+        ),
+    )?;
+    #[cfg(unix)]
+    for file in ServerArch::iter()
+        .map(|arch| folder.join(arch.cli_asset()))
+        .chain([path])
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
 }
 
 /// Writes the fetched setup into the folder, where `scanopy server install` reads it.

@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use clap::Args;
 
 use super::uninstall::{LINUX_PROGRAM_DIR, compose_projects, server_service};
-use super::{WaitHealthy, copied_folder};
+use super::{WaitHealthy, copied_folder, folder_file, server_file};
 use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::daemon::integrated_daemon;
@@ -25,15 +25,9 @@ use crate::installer::runner::{
     Install, InstallContext, InstallStep, Platform, StepError, StepResultExt, failure_line,
 };
 use crate::installer::service_manager;
-use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
+use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
-use crate::server::license::install_artifacts::{
-    IMAGES_ARCHIVE, ServerInstallSettings, WINDOWS_SERVER_ASSET,
-};
-
-/// The binary the air-gapped Linux download saves the server and its daemon as.
-const LINUX_FOLDER_SERVER: &str = "scanopy-server";
-const LINUX_FOLDER_DAEMON: &str = "scanopy-daemon";
+use crate::server::license::install_artifacts::InstallMethod;
 
 #[derive(Args)]
 pub struct ServerUpgradeArgs {
@@ -64,6 +58,12 @@ pub(super) struct ServerUpgrade {
     staged: Option<PathBuf>,
     /// Holds a downloaded binary until the upgrade ends.
     download_dir: Option<tempfile::TempDir>,
+}
+
+impl InstalledServer {
+    fn method(&self) -> InstallMethod {
+        InstallMethod::from_docker(matches!(self, Self::Compose { .. }))
+    }
 }
 
 impl ServerUpgrade {
@@ -120,49 +120,24 @@ fn find_installed() -> Option<InstalledServer> {
         .then_some(InstalledServer::Binary { binary })
 }
 
-/// Stops an air-gapped upgrade whose folder was downloaded for another architecture, before it
-/// touches the server. The download takes the architecture the server's setup saved, which the
-/// install already checked, so this catches a setup edited after the install.
-struct FolderForThisHost;
+/// Stops an air-gapped upgrade whose folder lacks the installed server's new release, before it
+/// touches the server.
+struct FolderHasRelease;
 
 #[async_trait]
-impl InstallStep<ServerUpgrade> for FolderForThisHost {
+impl InstallStep<ServerUpgrade> for FolderHasRelease {
     fn stage(&self) -> InstallStage {
         InstallStage::Settings
     }
     fn describe(&self) -> &'static str {
-        "Checking the folder was downloaded for this server"
+        "Checking the folder has this server's files"
     }
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
-        let Some(folder) = &ctx.settings.folder else {
+        let upgrade = &ctx.settings;
+        let Some(folder) = &upgrade.folder else {
             return Ok(());
         };
-        let path = folder.join(super::download::SETTINGS_FILE);
-        let setup = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<ServerInstallSettings>(&bytes).ok())
-            .ok_or_else(|| {
-                StepError::new(
-                    InstallFailure::SettingsMissing,
-                    format!(
-                        "{} isn't a readable setup. Run the download command again and copy its folder over.",
-                        path.display()
-                    ),
-                )
-            })?;
-        let host = std::env::consts::ARCH;
-        let downloaded = setup.arch.uname();
-        if downloaded != host {
-            return Err(StepError::new(
-                InstallFailure::FolderMismatch,
-                format!(
-                    "{} was downloaded for {downloaded}, and this server is {host}. Nothing was \
-                     changed. Open the server's setup in Scanopy, pick {host}, and download again.",
-                    folder.display()
-                ),
-            ));
-        }
-        Ok(())
+        folder_file(folder, &server_file(upgrade.installed()?.method())?).map(|_| ())
     }
 }
 
@@ -188,18 +163,6 @@ impl InstallStep<ServerUpgrade> for FindServer {
                 ),
             )
         })?;
-        if let (InstalledServer::Compose { .. }, Some(folder)) = (&installed, &ctx.settings.folder)
-            && !folder.join(IMAGES_ARCHIVE).is_file()
-        {
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                format!(
-                    "the server runs in Docker, and {} has no {IMAGES_ARCHIVE}. Run the download \
-                     again with the Docker Compose install picked in the Scanopy setup.",
-                    folder.display()
-                ),
-            ));
-        }
         ctx.settings.installed = Some(installed);
         Ok(())
     }
@@ -220,10 +183,12 @@ impl InstallStep<ServerUpgrade> for FetchRelease {
         let upgrade = &mut ctx.settings;
         let download_failed =
             InstallFailure::DownloadFailed(crate::installer::network::NetworkProblem::Connect);
-        match (upgrade.installed()?.clone(), upgrade.folder.clone()) {
+        let installed = upgrade.installed()?.clone();
+        let file = server_file(installed.method())?;
+        match (installed, upgrade.folder.clone()) {
             (InstalledServer::Compose { .. }, Some(folder)) => {
                 let mut load = Command::new("docker");
-                load.args(["load", "-i"]).arg(folder.join(IMAGES_ARCHIVE));
+                load.args(["load", "-i"]).arg(folder.join(file));
                 run(load, InstallFailure::WriteFailed, "docker load")
             }
             (InstalledServer::Compose { project, files }, None) => {
@@ -232,45 +197,18 @@ impl InstallStep<ServerUpgrade> for FetchRelease {
                 run(pull, download_failed, "docker compose pull")
             }
             (InstalledServer::Binary { .. }, Some(folder)) => {
-                let name = if cfg!(windows) {
-                    WINDOWS_SERVER_ASSET
-                } else {
-                    LINUX_FOLDER_SERVER
-                };
-                let binary = folder.join(name);
-                if !binary.is_file() {
-                    return Err(StepError::new(
-                        InstallFailure::CommandInvalid,
-                        format!(
-                            "{} has no {name}. Run the download again with the binary install \
-                             picked in the Scanopy setup.",
-                            folder.display()
-                        ),
-                    ));
-                }
-                upgrade.staged = Some(binary);
+                upgrade.staged = Some(folder.join(file));
                 Ok(())
             }
             (InstalledServer::Binary { .. }, None) => {
-                let asset = server_asset()?;
                 let dir = tempfile::tempdir().or_fail(InstallFailure::WriteFailed)?;
-                let binary = upgrade.source.fetch(&asset, dir.path()).await?;
+                let binary = upgrade.source.fetch(&file, dir.path()).await?;
                 upgrade.staged = Some(binary);
                 upgrade.download_dir = Some(dir);
                 Ok(())
             }
         }
     }
-}
-
-/// The server binary's release asset for this host.
-fn server_asset() -> Result<String, StepError> {
-    if cfg!(windows) {
-        return Ok(WINDOWS_SERVER_ASSET.to_string());
-    }
-    // The daemon's asset names the same OS and architecture the server's does.
-    let daemon = daemon_asset()?;
-    Ok(daemon.replacen("scanopy-daemon", "scanopy-server", 1))
 }
 
 /// Starts the server on the new release: recreates the containers, or swaps the binary and
@@ -305,7 +243,10 @@ impl InstallStep<ServerUpgrade> for Replace {
                 crate::installer::daemon::place_binary_from(staged, binary)
                     .or_fail(InstallFailure::WriteFailed)?;
                 service_manager::restart_service(&server_service())
-                    .or_fail(InstallFailure::ServiceRegisterFailed)
+                    .or_fail(InstallFailure::ServiceRegisterFailed)?;
+                // The program this upgrade replaced, and any an earlier one left.
+                crate::installer::daemon::remove_retired_binaries(binary);
+                Ok(())
             }
         }
     }
@@ -336,14 +277,12 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
         };
         let slot = daemon.slot;
         let result = match &upgrade.folder {
-            Some(folder) => {
-                let name = if cfg!(windows) {
-                    DaemonBundleFile::WindowsExe.to_string()
-                } else {
-                    LINUX_FOLDER_DAEMON.to_string()
-                };
-                daemon_upgrade::upgrade_from(&folder.join(name), Some(&slot))
-            }
+            Some(folder) => daemon_asset()
+                .map_err(anyhow::Error::from)
+                .and_then(|asset| {
+                    let daemons = folder.join(DAEMON_BUNDLE_FOLDER);
+                    daemon_upgrade::upgrade_from(&daemons.join(asset), Some(&slot))
+                }),
             None => daemon_upgrade::run_upgrade(Some(slot.clone()), upgrade.source.clone()).await,
         };
         result.map_err(|e| {
@@ -361,7 +300,7 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
         steps: vec![
             Box::new(Elevated),
             Box::new(FindServer),
-            Box::new(FolderForThisHost),
+            Box::new(FolderHasRelease),
             Box::new(FetchRelease),
             Box::new(Replace),
             Box::new(WaitHealthy),
@@ -423,7 +362,6 @@ mod tests {
     use crate::installer::report::InstallOutcome;
     use crate::installer::report::InstallReportRequest;
     use crate::installer::runner::Reporter;
-    use crate::server::license::install_artifacts::ServerArch;
     use std::sync::{Arc, Mutex};
 
     struct Recorder(Arc<Mutex<Vec<InstallReportRequest>>>);
@@ -482,36 +420,32 @@ mod tests {
             Some(InstallOutcome::Failed(InstallFailure::NotElevated))
         );
     }
-    /// A folder downloaded for another architecture fails the check, which runs before the
-    /// release is loaded or the server replaced.
+
+    /// A folder without this host's server file fails the check, which runs before the release is
+    /// loaded or the server replaced.
     #[tokio::test]
-    async fn a_folder_for_another_architecture_stops_before_touching_the_server() {
+    async fn a_folder_without_this_servers_files_stops_before_touching_the_server() {
         let folder = tempfile::tempdir().unwrap();
-        let other = if std::env::consts::ARCH == ServerArch::Arm64.uname() {
-            ServerArch::Amd64
-        } else {
-            ServerArch::Arm64
-        };
-        let setup = ServerInstallSettings {
-            air_gapped: true,
-            arch: other,
-            ..Default::default()
-        };
-        std::fs::write(
-            folder
-                .path()
-                .join(crate::installer::server::download::SETTINGS_FILE),
-            serde_json::to_vec(&setup).unwrap(),
-        )
-        .unwrap();
-        let reports = Arc::new(Mutex::new(Vec::new()));
-        let mut ctx = context(&reports, true);
+        let mut ctx = context(&Arc::new(Mutex::new(Vec::new())), true);
         ctx.settings.folder = Some(folder.path().to_path_buf());
-        let err = FolderForThisHost.run(&mut ctx).await.unwrap_err();
-        assert_eq!(err.failure, InstallFailure::FolderMismatch);
-        assert!(err.to_string().contains(other.uname()), "{err}");
+        for installed in [
+            InstalledServer::Compose {
+                project: "scanopy".to_string(),
+                files: Vec::new(),
+            },
+            InstalledServer::Binary {
+                binary: PathBuf::from("scanopy-server"),
+            },
+        ] {
+            let file = server_file(installed.method()).unwrap();
+            ctx.settings.installed = Some(installed);
+            let err = FolderHasRelease.run(&mut ctx).await.unwrap_err();
+            assert_eq!(err.failure, InstallFailure::FolderMismatch);
+            std::fs::write(folder.path().join(&file), b"release").unwrap();
+            assert!(FolderHasRelease.run(&mut ctx).await.is_ok(), "{file}");
+        }
         let names: Vec<_> = steps().steps.iter().map(|s| s.describe()).collect();
         let at = |d: &str| names.iter().position(|n| *n == d).unwrap();
-        assert!(at(FolderForThisHost.describe()) < at(FetchRelease.describe()));
+        assert!(at(FolderHasRelease.describe()) < at(FetchRelease.describe()));
     }
 }

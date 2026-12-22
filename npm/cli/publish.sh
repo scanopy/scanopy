@@ -5,7 +5,9 @@
 #   npm/cli/publish.sh v0.20.6 --version 0.20.6-rc.1    # the same binaries as a test version
 #   npm/cli/publish.sh v0.20.6 --dry-run                # packs and checks, publishes nothing
 #
-# Versions already on npm are skipped, so a run that stopped partway can be repeated.
+# Versions already on npm are skipped, so a run that stopped partway can be repeated. If npm's
+# `latest` points at another version, it moves to this one, so promoting an older release rolls npm
+# back too.
 set -euo pipefail
 
 usage() {
@@ -37,7 +39,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/assets"
 
 echo "Downloading the $TAG binaries"
-for asset in SHA256SUMS $(node -p "require('$HERE/platforms.json').map((p) => p.asset).join(' ')"); do
+for asset in SHA256SUMS THIRD-PARTY-NOTICES.txt $(node -p "require('$HERE/platforms.json').map((p) => p.asset).join(' ')"); do
 	curl -fsSL --retry 3 -o "$WORK/assets/$asset" \
 		"https://github.com/scanopy/scanopy/releases/download/$TAG/$asset"
 done
@@ -48,11 +50,21 @@ DIST_TAG=latest
 [[ "$VERSION" == *-* ]] && DIST_TAG=rc
 
 # The launcher goes last, so it is never installable before the binaries it depends on.
+UNTAGGED=()
 for package in "$WORK"/packages/cli-* "$WORK/packages/scanopy"; do
 	name="$(node -p "require('$package/package.json').name")"
 	if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
 		echo "$name@$VERSION is already published"
+		if [ ${#DRY_RUN[@]} -eq 0 ] && [ "$(npm view "$name" "dist-tags.$DIST_TAG")" != "$VERSION" ]; then
+			npm dist-tag add "$name@$VERSION" "$DIST_TAG" || UNTAGGED+=("$name@$VERSION")
+		fi
 		continue
 	fi
 	npm publish "$package" --access public --tag "$DIST_TAG" ${DRY_RUN[@]+"${DRY_RUN[@]}"}
 done
+
+if [ ${#UNTAGGED[@]} -gt 0 ]; then
+	echo "Error: npm's $DIST_TAG tag still points at another version. Log in to npm and run:" >&2
+	printf "  npm dist-tag add %s $DIST_TAG\n" "${UNTAGGED[@]}" >&2
+	exit 1
+fi

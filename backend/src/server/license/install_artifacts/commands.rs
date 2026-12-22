@@ -72,13 +72,10 @@ pub fn build_server_upgrade_artifacts(
             source.windows_cli_bootstrap()
         ),
     };
-    // The server is installed, so it needs nothing new, and its architecture is the one the
-    // install checked: the download takes it from the saved setup.
+    // The server is installed, so it needs nothing new.
     let to_upgrade = |command: ServerInstallCommand| ServerInstallCommand {
         install: upgrade.clone(),
         install_requires: Vec::new(),
-        arch_check: None,
-        os_check: None,
         ..command
     };
     let install =
@@ -329,20 +326,14 @@ pub fn render_server_install(
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Compose,
-                Some(compose_prepare(source, settings.arch)),
-                compose_offline_install(&compose_env, settings.arch, daemon, local_db),
+                Some(compose_prepare(source)),
+                compose_offline_install(&compose_env, daemon, local_db),
             ),
             ServerInstallCommand::new(
                 settings,
                 InstallMethod::Binary,
-                Some(binary_prepare(source, settings.arch, daemon)),
-                binary_offline_install(
-                    &binary_env,
-                    settings.arch,
-                    settings.distro,
-                    daemon,
-                    local_db,
-                ),
+                Some(BINARY_PREPARE.to_string()),
+                binary_offline_install(&binary_env, daemon, local_db),
             ),
         )
     } else {

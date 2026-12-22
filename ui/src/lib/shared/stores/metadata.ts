@@ -45,6 +45,7 @@ import installStagesJson from '#lib/data/install-stages.json';
 import installFailuresJson from '#lib/data/install-failures.json';
 import networkProblemsJson from '#lib/data/network-problems.json';
 import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
+import serverDistrosJson from '#lib/data/server-distros.json';
 import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
 import installPurposesJson from '#lib/data/install-purposes.json';
 import runStatusesJson from '#lib/data/run-statuses.json';
@@ -182,6 +183,7 @@ export interface MetadataRegistry {
 	install_failures: TypeMetadata[];
 	network_problems: TypeMetadata[];
 	daemon_reach_problems: TypeMetadata[];
+	server_distros: TypeMetadata[];
 	install_prerequisites: TypeMetadata[];
 	install_purposes: TypeMetadata[];
 	run_statuses: TypeMetadata[];
@@ -476,6 +478,7 @@ export const metadata = writable<MetadataRegistry>({
 	install_failures: installFailuresJson,
 	network_problems: networkProblemsJson,
 	daemon_reach_problems: daemonReachProblemsJson,
+	server_distros: serverDistrosJson,
 	install_prerequisites: installPrerequisitesJson,
 	install_purposes: installPurposesJson,
 	run_statuses: runStatusesJson,
@@ -787,6 +790,8 @@ export const networkProblems = createTypeMetadataHelpers<'network_problems'>('ne
 /** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
 export const daemonReachProblems =
 	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');
+/** The Linux releases an air-gapped server's download brings PostgreSQL for. */
+export const serverDistros = createTypeMetadataHelpers<'server_distros'>('server_distros');
 /** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
 export const installPrerequisites = createTypeMetadataHelpers<
 	'install_prerequisites',
