@@ -15,6 +15,9 @@ export type UserApiKey = components['schemas']['UserApiKey'];
 export type UserApiKeyBase = components['schemas']['UserApiKeyBase'];
 export type UserOrgPermissions = components['schemas']['UserOrgPermissions'];
 
+/** The key types a person creates. The third, `daemon`, belongs to a daemon. */
+export const USER_KEY_TYPES: NonNullable<UserApiKeyBase['key_type']>[] = ['user', 'mcp'];
+
 /** One page of the signed-in user's API keys. Nothing else lists them, so the page is the only
  * cache: every write refetches it. */
 export function useUserApiKeysListQuery(params: () => ListPageParams) {
@@ -132,6 +135,7 @@ export function createEmptyUserApiKeyFormData(): UserApiKey {
 		expires_at: null,
 		last_used: null,
 		key: '',
+		key_type: 'user',
 		is_enabled: true,
 		tags: [],
 		user_id: uuidv4Sentinel,

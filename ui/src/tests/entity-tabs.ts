@@ -325,6 +325,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				created_at: 'created_at',
 				expires_at: 'expires_at',
 				is_enabled: 'is_enabled',
+				key_type: 'key_type',
 				last_used: 'last_used',
 				name: 'name',
 				site_ids: 'site_ids',

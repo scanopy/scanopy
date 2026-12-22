@@ -54,6 +54,7 @@ pub(super) fn generate_user_api_keys(
         .unwrap();
     let (_plaintext, hashed) = generate_api_key_for_storage(ApiKeyType::User);
     let (_plaintext, asset_export_hashed) = generate_api_key_for_storage(ApiKeyType::User);
+    let (_plaintext, mcp_hashed) = generate_api_key_for_storage(ApiKeyType::Mcp);
 
     vec![
         // Read-only, and limited to HQ: the office asset register only tracks HQ equipment.
@@ -64,6 +65,7 @@ pub(super) fn generate_user_api_keys(
                 updated_at: now,
                 base: UserApiKeyBase {
                     key: asset_export_hashed,
+                    key_type: ApiKeyType::User,
                     name: "HQ Asset Register Export".to_string(),
                     user_id: DEMO_USER_ID,
                     organization_id,
@@ -84,6 +86,7 @@ pub(super) fn generate_user_api_keys(
                 updated_at: now,
                 base: UserApiKeyBase {
                     key: hashed,
+                    key_type: ApiKeyType::User,
                     name: "Monitoring Integration Key".to_string(),
                     user_id: DEMO_USER_ID,
                     organization_id,
@@ -96,6 +99,27 @@ pub(super) fn generate_user_api_keys(
                 },
             },
             // All sites: monitoring follows every office, including ones opened later.
+            None,
+        ),
+        (
+            UserApiKey {
+                id: Uuid::new_v4(),
+                created_at: now,
+                updated_at: now,
+                base: UserApiKeyBase {
+                    key: mcp_hashed,
+                    key_type: ApiKeyType::Mcp,
+                    name: "Claude Code".to_string(),
+                    user_id: DEMO_USER_ID,
+                    organization_id,
+                    permissions: UserOrgPermissions::Viewer,
+                    last_used: Some(now - Duration::hours(3)),
+                    expires_at: Some(now + Duration::days(90)),
+                    is_enabled: true,
+                    tags: vec![],
+                    site_ids: None, // set by create_api_key
+                },
+            },
             None,
         ),
     ]

@@ -286,8 +286,8 @@ async fn demo_seed_writes_daemon_subnets_and_the_demo_logins_api_keys() {
         .unwrap();
     assert_eq!(
         demo_login_keys.len(),
-        2,
-        "the demo login should own both seeded user API keys"
+        3,
+        "the demo login should own every seeded user API key"
     );
     assert!(
         demo_login_keys.iter().all(|key| key

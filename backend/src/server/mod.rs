@@ -23,6 +23,7 @@ pub mod license;
 pub mod live_updates;
 pub mod lldp;
 pub mod logging;
+pub mod mcp;
 pub mod metrics;
 pub mod openapi;
 pub mod organizations;

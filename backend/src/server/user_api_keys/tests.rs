@@ -16,6 +16,7 @@ async fn every_documented_user_api_key_filter_narrows_the_rows() {
     assert_every_param_narrows(
         |query: &UserApiKeyFilterQuery| query.narrow(&scope).expect("filter builds"),
         &[
+            ("key_types", "mcp"),
             ("permissions", "Admin"),
             ("site_ids", id.as_str()),
             ("is_enabled", "true"),

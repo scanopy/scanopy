@@ -5,9 +5,12 @@
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { apiKeyTypes, billingPlans, entities, features } from '#lib/shared/stores/metadata.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
+	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
+	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import EntityMetadataSection from '#lib/shared/components/forms/EntityMetadataSection.svelte';
@@ -21,6 +24,7 @@
 	import type { UserApiKey } from '../queries';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
+		USER_KEY_TYPES,
 		createEmptyUserApiKeyFormData,
 		useCreateUserApiKeyMutation,
 		useRotateUserApiKeyMutation
@@ -41,6 +45,8 @@
 		common_permissions,
 		common_save,
 		common_saving,
+		common_type,
+		userApiKeys_mcpConsent,
 		userApiKeys_createApiKey,
 		userApiKeys_enableHelp,
 		userApiKeys_namePlaceholder,
@@ -66,6 +72,14 @@
 		apiKey = null,
 		name = undefined
 	}: Props = $props();
+
+	const organizationQuery = useOrganizationQuery();
+	/** Whether this org can create MCP keys: the plan has the MCP server, and it has shipped. */
+	let offersMcp = $derived(
+		!features.getMetadata('mcp_server').is_coming_soon &&
+			billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).features?.mcp_server ===
+				true
+	);
 
 	// Mutations
 	const createMutation = useCreateUserApiKeyMutation();
@@ -114,11 +128,13 @@
 	// Mirrored from the form store for SiteAccessSelect: form.state.values is not tracked by $derived.
 	let permissionsValue = $state(createEmptyUserApiKeyFormData().permissions);
 	// `null` is All sites.
+	let keyTypeValue = $state(createEmptyUserApiKeyFormData().key_type);
 	let siteIdsValue = $state<string[] | null>(createEmptyUserApiKeyFormData().site_ids);
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
 			permissionsValue = form.state.values.permissions;
 			siteIdsValue = form.state.values.site_ids;
+			keyTypeValue = form.state.values.key_type;
 		});
 		return unsubscribe;
 	});
@@ -272,6 +288,28 @@
 							/>
 						{/snippet}
 					</form.Field>
+
+					{#if !isEditing && offersMcp}
+						<form.Field name="key_type">
+							{#snippet children(field)}
+								<RadioGroup
+									label={common_type()}
+									id="key_type"
+									{field}
+									value={keyTypeValue}
+									options={USER_KEY_TYPES.map((type) => ({
+										value: type,
+										label: apiKeyTypes.getName(type),
+										helpText: apiKeyTypes.getDescription(type)
+									}))}
+								/>
+							{/snippet}
+						</form.Field>
+					{/if}
+
+					{#if keyTypeValue === 'mcp'}
+						<InlineInfo title={userApiKeys_mcpConsent()} />
+					{/if}
 
 					<form.Field name="permissions">
 						{#snippet children(field)}

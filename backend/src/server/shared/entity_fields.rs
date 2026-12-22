@@ -644,6 +644,9 @@ const DAEMON_API_KEY: &[F] = &[
 
 const USER_API_KEY: &[F] = &[
     F::new("name", "Name", G::Identity).summary(),
+    F::new("key_type", "Type", G::Identity)
+        .metadata(Fx::ApiKeyTypes)
+        .immutable(pin!(UserApiKey, base.key_type)),
     F::new("permissions", "Permissions", G::Access).metadata(Fx::Permissions),
     F::new("is_enabled", "Enabled", G::Access)
         .format(FieldFormat::Boolean)

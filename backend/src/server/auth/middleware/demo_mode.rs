@@ -12,7 +12,7 @@ use crate::server::{
     auth::middleware::{auth::AuthenticatedEntity, cache::CachedSite},
     billing::types::base::BillingPlan,
     config::AppState,
-    shared::types::api::ApiError,
+    shared::{api_key_common::MCP_PATH, types::api::ApiError},
 };
 use axum::{
     body::Body,
@@ -37,6 +37,11 @@ pub async fn demo_mode_middleware(
 ) -> Response {
     // Allow safe methods (GET, HEAD, OPTIONS)
     if request.method().is_safe() {
+        return next.run(request).await;
+    }
+
+    // The MCP server only reads, though its transport is POST.
+    if request.uri().path() == MCP_PATH {
         return next.run(request).await;
     }
 

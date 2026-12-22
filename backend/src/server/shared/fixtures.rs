@@ -29,6 +29,7 @@ use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::definitions::{ServiceDefinition, ServiceDefinitionExt};
 use crate::server::services::r#impl::patterns::ClientProbe;
+use crate::server::shared::api_key_common::ApiKeyType;
 use crate::server::shared::attribution::{AttributeMethod, AttributeSourceDiscriminants};
 use crate::server::shared::build_cache;
 use crate::server::shared::concepts::Concept;
@@ -520,6 +521,9 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .map(|p| p.to_metadata())
         .collect();
     write_fixture(&permissions, output_dir, "permissions.json");
+
+    let api_key_types: Vec<TypeMetadata> = ApiKeyType::iter().map(|t| t.to_metadata()).collect();
+    write_fixture(&api_key_types, output_dir, "api-key-types.json");
 
     // What the role comparison lists: each resource with its level under every role.
     let resources: Vec<TypeMetadata> = Resource::iter().map(|r| r.to_metadata()).collect();
