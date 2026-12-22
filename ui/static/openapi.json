@@ -15142,6 +15142,19 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "instance_id",
+            "in": "query",
+            "description": "The instance id of the server already on the installer's host. With no newer setup saved, a\nrepeat install gets that server's own setup.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
           }
         ],
         "responses": {

@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use clap::Args;
 
 use super::uninstall::{LINUX_PROGRAM_DIR, compose_projects, server_service};
-use super::{WaitHealthy, copied_folder, folder_file, server_file};
+use super::{WaitHealthy, copied_folder, folder_file, server_env_file, server_file};
 use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::daemon::integrated_daemon;
@@ -104,7 +104,7 @@ fn run(mut command: Command, failure: InstallFailure, what: &str) -> Result<(), 
 
 /// The server installed on this host: a Compose stack started from the server's compose file, else
 /// the binary install's program.
-fn find_installed() -> Option<InstalledServer> {
+pub(super) fn find_installed() -> Option<InstalledServer> {
     if let Some((project, files)) = compose_projects().into_iter().next() {
         return Some(InstalledServer::Compose { project, files });
     }
@@ -118,6 +118,20 @@ fn find_installed() -> Option<InstalledServer> {
     binary
         .is_file()
         .then_some(InstalledServer::Binary { binary })
+}
+
+/// The instance id the installed server was given, from its settings file. None on a host with no
+/// server, and on an air-gapped one.
+pub(super) fn installed_instance_id() -> Option<uuid::Uuid> {
+    let env_file = match find_installed()? {
+        InstalledServer::Compose { files, .. } => files.first()?.parent()?.join(".env"),
+        InstalledServer::Binary { .. } => server_env_file()?,
+    };
+    dotenvy::from_path_iter(env_file)
+        .ok()?
+        .filter_map(Result::ok)
+        .find(|(name, _)| name == "SCANOPY_INSTANCE_ID")
+        .and_then(|(_, id)| id.parse().ok())
 }
 
 /// Stops an air-gapped upgrade whose folder lacks the installed server's new release, before it
@@ -343,7 +357,7 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
 }
 
 /// The release the server names on its health check (`Scanopy Server 0.20.6`).
-async fn running_release() -> Option<String> {
+pub(super) async fn running_release() -> Option<String> {
     #[derive(serde::Deserialize)]
     struct Health {
         data: String,

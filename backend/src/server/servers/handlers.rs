@@ -403,6 +403,10 @@ pub struct ServerInstallQuery {
     /// The non-production class, for staging and test servers.
     #[serde(default)]
     pub non_production: bool,
+    /// The instance id of the server already on the installer's host. With no newer setup saved, a
+    /// repeat install gets that server's own setup.
+    #[serde(default)]
+    pub instance_id: Option<Uuid>,
 }
 
 /// What an installer needs from the setup saved in Scanopy Cloud.
@@ -452,6 +456,7 @@ pub async fn get_server_install(
             licensed.organization.id,
             licensed.key_type,
             query.non_production,
+            query.instance_id,
         )
         .await?
         .ok_or_else(not_saved)?;

@@ -135,6 +135,7 @@ impl InstallStep<ServerDownload> for FetchDownloadSetup {
             cloud,
             download.args.license_key.trim(),
             download.args.non_production,
+            None,
         )
         .await?;
         if let Some(id) = fetched.instance_id {

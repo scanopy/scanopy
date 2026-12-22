@@ -811,7 +811,7 @@ async fn confirming_an_air_gapped_upgrade_clears_outdated() {
 }
 
 /// An air-gapped server's upgrade downloads with the setup it was installed with, after its setup
-/// was confirmed. An online key gets none once its server checked in.
+/// was confirmed.
 #[tokio::test]
 async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
     let (storage, _container) = test_storage().await;
@@ -842,11 +842,45 @@ async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
             .is_none()
     );
     let found = service
-        .setup_for_download(org, LicenseKeyType::Offline, false)
+        .setup_for_download(org, LicenseKeyType::Offline, false, None)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(found.id, server.id);
+}
+
+/// Once an online server checked in, its setup goes only to an install that names that server. A new
+/// host, and another organization naming the id, get none.
+#[tokio::test]
+async fn a_checked_in_servers_setup_goes_only_to_its_own_host() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let other_org = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let instance_id = saved.base.instance_id;
+    service
+        .record_check_in(
+            check_in(org, instance_id, crate::server::shared::clock::now()),
+            LIMITS,
+        )
+        .await
+        .unwrap();
+
+    let setup_for = async |org, installed| {
+        service
+            .setup_for_download(org, LicenseKeyType::Online, false, installed)
+            .await
+            .unwrap()
+            .map(|server| server.id)
+    };
+    assert_eq!(setup_for(org, instance_id).await, Some(saved.id));
+    assert_eq!(setup_for(org, None).await, None);
+    assert_eq!(setup_for(org, Some(Uuid::new_v4())).await, None);
+    assert_eq!(setup_for(other_org, instance_id).await, None);
 }
 
 /// An air-gapped server never checks in, so its row has no instance id. The download's report

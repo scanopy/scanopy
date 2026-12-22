@@ -22,7 +22,7 @@ pub mod upgrade;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
-    DockerReady, Elevated, OsVersionSupported, PortFree, ServiceManagerPresent,
+    DockerReady, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
 };
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
@@ -239,9 +239,7 @@ impl ServerInstall {
         } else {
             steps.push(Box::new(ServiceManagerPresent));
         }
-        steps.push(Box::new(PortFree {
-            port: |_: &Self| SERVER_PORT,
-        }));
+        steps.push(Box::new(ServerPortFree));
         if self.offline_folder().is_some() {
             steps.push(Box::new(LoadSettings));
             steps.push(Box::new(FolderMatchesHost));
@@ -454,6 +452,33 @@ impl InstallStep<ServerInstall> for SupportedHost {
     }
 }
 
+/// No other process listens on the server's port. A server already installed here does, and running
+/// its install again repairs it.
+struct ServerPortFree;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for ServerPortFree {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the port is free"
+    }
+    async fn run(&self, _ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        if !port_in_use(SERVER_PORT) {
+            return Ok(());
+        }
+        if upgrade::find_installed().is_some() && upgrade::running_release().await.is_some() {
+            println!("    A Scanopy server already runs here. Installing over it keeps its data.");
+            return Ok(());
+        }
+        Err(StepError::new(
+            InstallFailure::PortInUse,
+            format!("another process listens on port {SERVER_PORT}"),
+        ))
+    }
+}
+
 /// The setup saved in Scanopy Cloud for the key and class.
 struct FetchSettings;
 
@@ -471,6 +496,7 @@ impl InstallStep<ServerInstall> for FetchSettings {
             settings.cloud_url(),
             &settings.license_key,
             settings.args.non_production,
+            upgrade::installed_instance_id(),
         )
         .await?;
         if (fetched.settings.os == ServerOs::Windows) != cfg!(windows) {
@@ -500,11 +526,13 @@ impl InstallStep<ServerInstall> for FetchSettings {
 }
 
 /// The setup saved in Scanopy Cloud at `cloud_url` for `license_key` and the class, which an
-/// online key or an air-gapped key can read.
+/// online key or an air-gapped key can read. `installed` names the server already on this host, so
+/// running its install again gets its own setup.
 pub(super) async fn fetch_setup(
     cloud_url: &str,
     license_key: &str,
     non_production: bool,
+    installed: Option<uuid::Uuid>,
 ) -> Result<FetchedInstall, StepError> {
     let base = cloud_url.trim_end_matches('/');
     let mut builder = outbound::client(OutboundConnection::InstallerSettings)
@@ -521,6 +549,7 @@ pub(super) async fn fetch_setup(
     let response = client
         .get(format!("{base}/api/v1/servers/install"))
         .query(&[("non_production", non_production)])
+        .query(&[("instance_id", installed)])
         .bearer_auth(license_key)
         .send()
         .await
