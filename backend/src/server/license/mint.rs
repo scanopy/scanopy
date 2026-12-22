@@ -264,7 +264,7 @@ impl LicenseIssuer {
 /// (`paid_through` is the trial end), the same period an online trial's
 /// entitlement covers, so it needs no card. Each org trials once, which caps
 /// what an unpaid air-gapped key can run.
-fn covers_offline_key(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
+pub(crate) fn covers_offline_key(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
     if org.base.plan_status == Some(PlanStatus::Trialing) {
         return matches!(
             (paid_through, org.base.trial_end_date),

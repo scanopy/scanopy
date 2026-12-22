@@ -12,6 +12,7 @@ use clap::Args;
 
 use crate::installer::bundle::{BundleSettings, DownloadBundle};
 use crate::installer::download::{ReleaseSource, latest_tag};
+use crate::installer::key_file::read_key;
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{
@@ -35,8 +36,12 @@ pub const LICENSE_KEY_FILE: &str = "license.key";
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
     /// The air-gapped license key from Settings > License in Scanopy Cloud.
-    #[arg(long)]
-    pub license_key: String,
+    #[arg(long, required_unless_present = "license_key_file")]
+    pub license_key: Option<String>,
+    /// A file holding the license key, or - to read it from standard input. Keeps the key out of
+    /// the command.
+    #[arg(long, conflicts_with = "license_key")]
+    pub license_key_file: Option<PathBuf>,
     /// Download for the non-production server set up in Scanopy Cloud.
     #[arg(long)]
     pub non_production: bool,
@@ -62,13 +67,22 @@ impl ServerDownloadArgs {
     pub fn render_flags(&self, quote: impl Fn(&str) -> String) -> String {
         let Self {
             license_key,
+            license_key_file,
             non_production,
             docker,
             license_server_url,
             no_download_gateway,
             disable_install_reports,
         } = self;
-        let mut flags = vec![format!("--license-key {}", quote(license_key))];
+        let mut flags: Vec<String> = license_key
+            .iter()
+            .map(|key| format!("--license-key {}", quote(key)))
+            .collect();
+        flags.extend(
+            license_key_file
+                .iter()
+                .map(|file| format!("--license-key-file {}", quote(&file.to_string_lossy()))),
+        );
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
@@ -91,6 +105,8 @@ impl ServerDownloadArgs {
 /// What the download's steps read and fill in.
 pub struct ServerDownload {
     args: ServerDownloadArgs,
+    /// The key from the command or its key file.
+    license_key: String,
     /// The setup Scanopy Cloud returned, once the Settings step has run.
     settings: Option<ServerInstallSettings>,
     /// Shared with the reporter, which then names the server the setup created.
@@ -133,7 +149,7 @@ impl InstallStep<ServerDownload> for FetchDownloadSetup {
             .unwrap_or(CLOUD_BASE_URL);
         let fetched = super::fetch_setup(
             cloud,
-            download.args.license_key.trim(),
+            &download.license_key,
             download.args.non_production,
             None,
         )
@@ -271,7 +287,7 @@ impl InstallStep<ServerDownload> for WriteSettings {
         })?;
         write_private(
             &download.parent.join(LICENSE_KEY_FILE),
-            download.args.license_key.trim().as_bytes(),
+            download.license_key.as_bytes(),
         )
         .map_err(|(path, e)| {
             StepError::new(
@@ -347,13 +363,18 @@ fn steps() -> Install<ServerDownload> {
 
 /// Download an air-gapped server's files: `scanopy server download`.
 pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
+    let license_key = match (&args.license_key, &args.license_key_file) {
+        (Some(key), _) => key.trim().to_string(),
+        (None, Some(file)) => read_key(file)?,
+        (None, None) => anyhow::bail!("Add --license-key or --license-key-file."),
+    };
     let instance_id = super::InstanceId::default();
     // Install reports paused until the Terms of Service update that allows install reports. This
     // reported each stage to Scanopy Cloud with the key, unless the command turned reports off.
     // let reporter = super::install_reporter(
     //     (!args.disable_install_reports).then(|| super::ReportTo {
     //         cloud_url: args.license_server_url.as_deref(),
-    //         license_key: &args.license_key,
+    //         license_key: &license_key,
     //         non_production: args.non_production,
     //     }),
     //     instance_id.clone(),
@@ -362,6 +383,7 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
     let mut ctx = InstallContext {
         settings: ServerDownload {
             args,
+            license_key,
             settings: None,
             instance_id,
             tag: String::new(),
@@ -431,7 +453,8 @@ mod tests {
     #[test]
     fn the_rendered_download_command_parses_back_to_the_same_args() {
         let args = ServerDownloadArgs {
-            license_key: "key".to_string(),
+            license_key: Some("key".to_string()),
+            license_key_file: None,
             non_production: true,
             docker: true,
             license_server_url: Some("https://dev.example.com".to_string()),

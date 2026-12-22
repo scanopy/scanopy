@@ -1,0 +1,305 @@
+//! `scanopy_setup_server`.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, anyhow, bail};
+use rmcp::schemars::{self, JsonSchema, Schema, SchemaGenerator};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::daemon::target_os;
+use super::{key_file, save_until_seen};
+use crate::installer::mcp::connection::Server;
+use crate::server::billing::plans::get_purchasable_plans;
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::license::install_artifacts::{
+    DATABASE_PASSWORD_PLACEHOLDER, ExternalDatabase, InstallMethod, LICENSE_KEY_PLACEHOLDER,
+    SMTP_PASSWORD_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings, ServerOs,
+};
+use crate::server::license::types::LicenseKeyType;
+use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::servers::r#impl::setup_change::{ServerSetupChange, ServerSetupPreviewRequest};
+use crate::server::shared::types::metadata::HasId;
+
+/// How long a plan change takes to reach the organization, at most.
+const PLAN_WAIT_SECONDS: u32 = 30;
+
+fn method_schema(_: &mut SchemaGenerator) -> Schema {
+    schemars::json_schema!({ "type": "string", "enum": ["compose", "binary"] })
+}
+
+fn os_schema(_: &mut SchemaGenerator) -> Schema {
+    schemars::json_schema!({ "type": "string", "enum": ["linux", "windows"] })
+}
+
+fn plan_schema(_: &mut SchemaGenerator) -> Schema {
+    let ids: BTreeSet<&str> = get_purchasable_plans()
+        .iter()
+        .filter(|plan| plan.license_plan().is_some())
+        .map(|plan| plan.id())
+        .collect();
+    schemars::json_schema!({ "type": "string", "enum": ids })
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A PostgreSQL database the user already runs.
+#[derive(Deserialize, JsonSchema)]
+pub struct DatabaseArgs {
+    /// Host name or IPv4 address.
+    pub host: String,
+    /// Defaults to 5432.
+    #[serde(default)]
+    pub port: Option<u16>,
+    pub name: String,
+    pub username: String,
+}
+
+/// The mail server Scanopy sends email through.
+#[derive(Deserialize, JsonSchema)]
+pub struct EmailArgs {
+    pub smtp_relay: String,
+    /// Defaults to 465.
+    #[serde(default)]
+    pub smtp_port: Option<u16>,
+    #[serde(default)]
+    pub smtp_username: Option<String>,
+    /// The address emails come from.
+    pub from: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetupServerArgs {
+    /// compose runs the server in Docker Compose, on Linux. binary installs a system service, and
+    /// PostgreSQL with it.
+    #[schemars(schema_with = "method_schema")]
+    pub method: InstallMethod,
+    /// The address users and daemons reach the server at, such as http://10.0.4.12:60072. Invites
+    /// and most daemon installs need it.
+    #[serde(default)]
+    pub public_url: Option<String>,
+    /// Users reach the server over HTTPS, through a reverse proxy.
+    #[serde(default)]
+    pub https: bool,
+    /// The server's operating system. Defaults to linux.
+    #[serde(default)]
+    #[schemars(schema_with = "os_schema")]
+    pub os: ServerOs,
+    /// Install on this machine over SSH, as host or user@host. Leave it out to install on the
+    /// machine you run on.
+    #[serde(default)]
+    pub ssh_host: Option<String>,
+    /// The server's name in Scanopy.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Also run a daemon on the server's host, which scans its network. Defaults to true.
+    #[serde(default = "yes")]
+    pub integrated_daemon: bool,
+    /// The server has no internet access. It is set up from a folder downloaded elsewhere.
+    #[serde(default)]
+    pub air_gapped: bool,
+    /// The server is for staging, testing or recovery.
+    #[serde(default)]
+    pub non_production: bool,
+    #[serde(default)]
+    pub existing_database: Option<DatabaseArgs>,
+    #[serde(default)]
+    pub email: Option<EmailArgs>,
+    /// The self-hosted plan the user picked. Leave it out to keep their self-hosted plan, or to get
+    /// the cheapest one that fits.
+    #[serde(default)]
+    #[schemars(schema_with = "plan_schema")]
+    pub plan: Option<String>,
+    /// The change an earlier call answered with, once the user has agreed to it.
+    #[serde(default)]
+    pub confirm_change: Option<String>,
+}
+
+impl SetupServerArgs {
+    fn settings(&self) -> ServerInstallSettings {
+        let email = self.email.as_ref();
+        ServerInstallSettings {
+            public_url: self.public_url.clone(),
+            use_secure_session_cookies: self.https,
+            smtp_relay: email.map(|e| e.smtp_relay.clone()),
+            smtp_port: email.and_then(|e| e.smtp_port),
+            smtp_username: email.and_then(|e| e.smtp_username.clone()),
+            smtp_email: email.map(|e| e.from.clone()),
+            air_gapped: self.air_gapped,
+            integrated_daemon: self.integrated_daemon,
+            non_production: self.non_production,
+            external_database: self.existing_database.as_ref().map(|db| ExternalDatabase {
+                host: db.host.clone(),
+                port: db.port,
+                name: db.name.clone(),
+                username: db.username.clone(),
+            }),
+            os: self.os,
+            method: Some(self.method),
+            invites: Some(self.public_url.is_some()),
+            daemon_poll: Some(self.public_url.is_some()),
+            ..Default::default()
+        }
+    }
+
+    fn key_type(&self) -> LicenseKeyType {
+        if self.air_gapped {
+            LicenseKeyType::Offline
+        } else {
+            LicenseKeyType::Online
+        }
+    }
+}
+
+pub async fn set_up(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<Value> {
+    // Everything that can be refused is, before anything changes.
+    let settings = args.settings();
+    settings.validate()?;
+    let ssh_host = args.ssh_host.as_deref();
+    if args.air_gapped {
+        if ssh_host.is_some() {
+            bail!("An air-gapped server is set up from a copied folder. Leave out ssh_host");
+        }
+    } else {
+        let os = match args.os {
+            ServerOs::Linux => DaemonOs::Linux,
+            ServerOs::Windows => DaemonOs::Windows,
+        };
+        target_os(Some(os), ssh_host)?;
+    }
+
+    let request = ServerSetupPreviewRequest {
+        key_type: args.key_type(),
+        non_production: args.non_production,
+        plan: args.plan.clone(),
+    };
+    let change = preview(&server, &request).await?;
+    if let Some(change) = change {
+        if args.confirm_change.as_deref() != Some(change.name.as_str()) {
+            return Ok(json!({
+                "status": "Nothing has changed yet. This setup needs the user's agreement first",
+                "effects": change.effects,
+                "next": "Tell the user every effect. When they agree, repeat this call with confirm_change",
+                "confirm_change": change.name,
+            }));
+        }
+        if let Some(plan) = change.plan {
+            move_to(&server, plan, &request).await?;
+        }
+    }
+
+    install(server, args).await
+}
+
+async fn preview(
+    server: &Server,
+    request: &ServerSetupPreviewRequest,
+) -> anyhow::Result<Option<ServerSetupChange>> {
+    let body = serde_json::to_value(request)?;
+    server
+        .api(SetupRoute::PreviewServerSetup, None, &[], Some(&body))
+        .await
+}
+
+/// Moves the organization to `plan`, and waits until it is there: the license key issued next is
+/// for the plan the organization has.
+async fn move_to(
+    server: &Server,
+    plan: BillingPlan,
+    request: &ServerSetupPreviewRequest,
+) -> anyhow::Result<()> {
+    let _: Value = server
+        .api(
+            SetupRoute::ChoosePlan,
+            None,
+            &[],
+            Some(&json!({ "plan": plan })),
+        )
+        .await?;
+    for _ in 0..PLAN_WAIT_SECONDS {
+        // The preview can refuse while the change is half recorded.
+        if let Ok(change) = preview(server, request).await
+            && change.is_none_or(|change| change.plan.is_none())
+        {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    bail!("The plan change is taking longer than usual. Call this again in a minute")
+}
+
+async fn install(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<Value> {
+    let ssh_host = args.ssh_host.as_deref();
+    let issued: Value = server
+        .api(
+            SetupRoute::CreateLicenseKey,
+            None,
+            &[],
+            Some(&json!({ "key_type": args.key_type() })),
+        )
+        .await?;
+    let key = issued["key"]
+        .as_str()
+        .ok_or_else(|| anyhow!("The server issued no license key"))?;
+    let mut setup = serde_json::to_value(args.settings())?;
+    let artifacts: ServerInstallArtifacts = server
+        .api(SetupRoute::ServerInstallCommand, None, &[], Some(&setup))
+        .await?;
+    setup["name"] = json!(args.name);
+    let saved: Value = server
+        .api(SetupRoute::SaveServerSetup, None, &[], Some(&setup))
+        .await?;
+    let id: Uuid = serde_json::from_value(saved["id"].clone())
+        .context("The server's setup was saved without an id")?;
+
+    let command = artifacts
+        .command(args.method)
+        .ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
+    let file = if args.air_gapped {
+        // It never contacts Scanopy, so only the hour ends the wait.
+        key_file::save_until(key, || async { false })?
+    } else {
+        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key)?
+    };
+    let with_key_file = |command: &str| {
+        key_file::read_from_file(
+            command,
+            "--license-key",
+            LICENSE_KEY_PLACEHOLDER,
+            &file,
+            ssh_host,
+        )
+    };
+    let mut answer = json!({ "server_id": id, "needs_first": command.install_requires });
+    match &command.prepare {
+        Some(download) => {
+            answer["download_command"] = json!(with_key_file(download)?);
+            answer["install_command"] = json!(command.install);
+            answer["remove_download_command"] = json!(command.remove_download);
+            answer["next"] = json!(
+                "Run download_command on this machine, or on another with internet access and this key file. Copy the scanopy folder it makes to the server, and run install_command inside that folder there. Then run remove_download_command here, since the folder holds the license key. The server never contacts Scanopy, so check on the server that http://localhost:60072/api/health answers. The key file is deleted after an hour."
+            );
+        }
+        None => {
+            answer["command"] = json!(with_key_file(&command.install)?);
+            answer["runs_on"] = json!(ssh_host.unwrap_or("this machine"));
+            answer["next"] = json!(format!(
+                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works. The key file is deleted then, or after an hour."
+            ));
+        }
+    }
+    if command.install.contains(SMTP_PASSWORD_PLACEHOLDER)
+        || command.install.contains(DATABASE_PASSWORD_PLACEHOLDER)
+    {
+        answer["passwords"] = json!(format!(
+            "The command still has {SMTP_PASSWORD_PLACEHOLDER} or {DATABASE_PASSWORD_PLACEHOLDER} in it. Don't ask for the password. Give the user the command to fill in and run."
+        ));
+    }
+    Ok(answer)
+}

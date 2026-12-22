@@ -36,26 +36,21 @@ export function useUserApiKeysListQuery(params: () => ListPageParams) {
 }
 
 /**
- * Response type from create user API key endpoint
- */
-interface CreateUserApiKeyResponse {
-	key: string;
-	api_key: UserApiKey;
-}
-
-/**
  * Mutation hook for creating a user API key
- * Returns the key string (only shown once) and the created API key
+ * Returns the key string (only shown once), the created API key and, for an MCP key, the command
+ * that connects an AI agent with it
  */
 export function useCreateUserApiKeyMutation() {
 	const queryClient = useQueryClient();
 
 	return createMutation(() => ({
 		mutationFn: async (apiKey: UserApiKey) => {
-			const response = unwrapData(
-				await apiClient.POST('/api/v1/user-api-keys', { body: apiKey })
-			) as CreateUserApiKeyResponse;
-			return { keyString: response.key, apiKey: response.api_key };
+			const response = unwrapData(await apiClient.POST('/api/v1/user-api-keys', { body: apiKey }));
+			return {
+				keyString: response.key,
+				apiKey: response.api_key,
+				mcpInstall: response.mcp_install ?? null
+			};
 		},
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.userApiKeys.all })
 	}));

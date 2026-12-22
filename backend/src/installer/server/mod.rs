@@ -20,6 +20,7 @@ pub mod uninstall;
 pub mod upgrade;
 
 use crate::installer::diagnostics::Diagnostics;
+use crate::installer::key_file::read_key;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
     DockerReady, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
@@ -67,6 +68,10 @@ pub struct ServerInstallArgs {
     /// folder `scanopy server download` created reads it from that folder.
     #[arg(long)]
     pub license_key: Option<String>,
+    /// A file holding the license key, or - to read it from standard input. Keeps the key out of
+    /// the command.
+    #[arg(long, conflicts_with = "license_key")]
+    pub license_key_file: Option<std::path::PathBuf>,
     /// Install the non-production server set up in Scanopy Cloud (staging, testing or recovery).
     #[arg(long)]
     pub non_production: bool,
@@ -106,6 +111,7 @@ impl ServerInstallArgs {
     pub fn render_flags(&self, quote: impl Fn(&str) -> String) -> String {
         let Self {
             license_key,
+            license_key_file,
             non_production,
             docker,
             smtp_password,
@@ -120,6 +126,11 @@ impl ServerInstallArgs {
             .iter()
             .map(|key| format!("--license-key {}", quote(key)))
             .collect();
+        flags.extend(
+            license_key_file
+                .iter()
+                .map(|file| format!("--license-key-file {}", quote(&file.to_string_lossy()))),
+        );
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
@@ -288,6 +299,10 @@ impl ServerInstall {
 
 /// Install a server on this host: `scanopy server install`.
 pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
+    // First, so a key read from the file counts as the command's own everywhere below.
+    if let Some(file) = args.license_key_file.take() {
+        args.license_key = Some(read_key(&file)?);
+    }
     let folder = offline_folder(&args);
     // A copied folder holds the key and, for a Compose install, the compose file, so its install command
     // carries neither.

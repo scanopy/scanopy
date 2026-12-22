@@ -8,6 +8,10 @@
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
+	import type { UserOrgPermissions } from '#lib/features/user_api_keys/queries.ts';
+	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
+	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -33,6 +37,7 @@
 	import {
 		useProvisionDaemonMutation,
 		useDaemonQuery,
+		useDaemonsQuery,
 		useDaemonInstallCommandQuery,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
@@ -78,6 +83,7 @@
 		useUpdateDiscoveryMutation
 	} from '#lib/features/discovery/queries.ts';
 	import {
+		common_back,
 		common_close,
 		common_configure,
 		common_install,
@@ -100,7 +106,11 @@
 		daemons_installCopiedToastWindows,
 		daemons_installBackToInstall,
 		daemons_installReturnToCommands,
-		daemons_testingConnectionTo
+		daemons_testingConnectionTo,
+		daemons_siteCannotChange,
+		setupWithAi_daemonPrompt,
+		setupWithAi_daemonWaitingDesc,
+		setupWithAi_daemonWaitingTitle
 	} from '#lib/paraglide/messages.js';
 	import { credentialTypes } from '#lib/shared/stores/metadata.ts';
 
@@ -473,6 +483,7 @@
 	]);
 
 	function handleTabChange(tabId: string) {
+		closeAiSetup();
 		showAdvanced = false;
 		activeTab = tabId;
 		// The Install step needs a provisioned daemon regardless of how it's reached — including
@@ -735,6 +746,44 @@
 		trackEvent('daemon_trouble_enable_self_signed');
 	}
 
+	// Setup by the user's AI agent, in place of the first step. The agent creates the daemon, so it
+	// is known by its site and by being newer than the key the agent was given. Both times are the
+	// server's.
+	let aiOpen = $state(false);
+	let aiKeyCreatedAt = $state<string | null>(null);
+	const can = useCan();
+	// Admin, so the agent can create credentials too, unless the user can't.
+	let aiKeyLevel = $derived<UserOrgPermissions>(
+		can('Credential', 'Write', selectedSiteId) ? 'Admin' : 'Member'
+	);
+	const daemonsQuery = useDaemonsQuery({ enabled: () => aiKeyCreatedAt != null });
+	let aiDaemon = $derived.by(() => {
+		const since = aiKeyCreatedAt;
+		if (!since) return null;
+		return (
+			(daemonsQuery.data ?? []).find(
+				(d) =>
+					d.site_id === selectedSiteId &&
+					d.last_seen &&
+					Date.parse(d.created_at) > Date.parse(since)
+			) ?? null
+		);
+	});
+	$effect(() => {
+		if (!aiDaemon) return;
+		provisionedDaemonId = aiDaemon.id;
+		closeAiSetup();
+		installStepShown = true;
+		furthestReached = 1;
+		activeTab = 'install';
+		untrack(markConnected);
+	});
+
+	function closeAiSetup() {
+		aiOpen = false;
+		aiKeyCreatedAt = null;
+	}
+
 	function markConnected() {
 		connectionStatus = 'connected';
 		daemonSetupState.set({ connectionStatus: 'connected' });
@@ -810,6 +859,7 @@
 	}
 
 	function handleOpen() {
+		closeAiSetup();
 		trackEvent('daemon_wizard_opened');
 		staleReportAt = null;
 		downloadCopied = false;
@@ -876,6 +926,9 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
+		if (aiOpen) {
+			return [{ role: 'secondary', label: common_back(), onClick: closeAiSetup }];
+		}
 		if (activeTab === 'credentials') {
 			return [
 				{
@@ -1005,23 +1058,51 @@
 								onClose={() => onClose()}
 							/>
 						{:else}
-							<ConfigureStep
-								{form}
-								{selectedOS}
-								onOsSelect={handleOsSelect}
-								osLocked={credentialIds.length > 0}
-								{formValues}
-								{selectedSiteId}
-								onSiteChange={(id) => (selectedSiteId = id)}
-								onNameInput={() => (nameManuallyEdited = true)}
-								identityLocked={configureCommitted}
-								{isFirstDaemon}
-								onReachabilityChange={(r) => {
-									serverPollReachable = r;
-									if (r === null) serverPollReachabilityResult = null;
-								}}
-								bind:reachabilityResult={serverPollReachabilityResult}
-							/>
+							<div class="space-y-4">
+								<SetupWithAi
+									bind:open={aiOpen}
+									target="daemon"
+									prompt={setupWithAi_daemonPrompt({
+										site: sitesData.find((s) => s.id === selectedSiteId)?.name ?? '',
+										id: selectedSiteId
+									})}
+									level={aiKeyLevel}
+									siteIds={selectedSiteId ? [selectedSiteId] : []}
+									waitingTitle={setupWithAi_daemonWaitingTitle()}
+									waitingDescription={setupWithAi_daemonWaitingDesc()}
+									onKeyCreated={(key) => (aiKeyCreatedAt = key.created_at)}
+								>
+									{#snippet choices({ locked })}
+										{#if sitesData.length > 1}
+											<SelectSite
+												{selectedSiteId}
+												onSiteChange={(id) => (selectedSiteId = id)}
+												disabled={locked}
+												disabledReason={daemons_siteCannotChange()}
+											/>
+										{/if}
+									{/snippet}
+								</SetupWithAi>
+								{#if !aiOpen}
+									<ConfigureStep
+										{form}
+										{selectedOS}
+										onOsSelect={handleOsSelect}
+										osLocked={credentialIds.length > 0}
+										{formValues}
+										{selectedSiteId}
+										onSiteChange={(id) => (selectedSiteId = id)}
+										onNameInput={() => (nameManuallyEdited = true)}
+										identityLocked={configureCommitted}
+										{isFirstDaemon}
+										onReachabilityChange={(r) => {
+											serverPollReachable = r;
+											if (r === null) serverPollReachabilityResult = null;
+										}}
+										bind:reachabilityResult={serverPollReachabilityResult}
+									/>
+								{/if}
+							</div>
 						{/if}
 					{:else if activeTab === 'install' && installStepShown}
 						<InstallStep

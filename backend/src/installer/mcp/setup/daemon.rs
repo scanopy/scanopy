@@ -1,0 +1,286 @@
+//! `scanopy_setup_daemon`.
+
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::{Context, anyhow, bail};
+use directories_next::BaseDirs;
+use rmcp::schemars::{self, JsonSchema, Schema, SchemaGenerator};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use strum::VariantNames;
+use uuid::Uuid;
+
+use super::{key_file, save_until_seen};
+use crate::installer::mcp::connection::Server;
+use crate::server::credentials::r#impl::mapping::IntegrationTarget;
+use crate::server::daemons::r#impl::api::ProvisionDaemonResponse;
+use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::daemons::r#impl::install_artifacts::{
+    API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
+};
+use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tools::id_schema;
+
+fn os_schema(_: &mut SchemaGenerator) -> Schema {
+    schemars::json_schema!({ "type": "string", "enum": DaemonOs::VARIANTS })
+}
+
+/// Where the daemon uses a credential.
+#[derive(Deserialize, JsonSchema)]
+pub struct DaemonCredential {
+    #[schemars(schema_with = "id_schema")]
+    pub credential_id: Uuid,
+    /// The IP addresses to use it on. 127.0.0.1 alone is the daemon's own host. Leave it out to
+    /// try it on every host of the site.
+    #[serde(default)]
+    pub addresses: Vec<String>,
+}
+
+impl DaemonCredential {
+    fn target(&self) -> anyhow::Result<IntegrationTarget> {
+        let credential_id = self.credential_id;
+        let ips = self
+            .addresses
+            .iter()
+            .map(|ip| {
+                ip.parse()
+                    .with_context(|| format!("{ip} isn't an IP address"))
+            })
+            .collect::<anyhow::Result<Vec<IpAddr>>>()?;
+        Ok(match ips.as_slice() {
+            [] => IntegrationTarget::Site { credential_id },
+            [ip] if ip.is_loopback() => IntegrationTarget::DaemonHost { credential_id },
+            _ => IntegrationTarget::Hosts { credential_id, ips },
+        })
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetupDaemonArgs {
+    /// The site the daemon scans. scanopy_query lists the sites.
+    #[schemars(schema_with = "id_schema")]
+    pub site_id: Uuid,
+    /// The daemon's name, such as the name of its host.
+    pub name: String,
+    /// The operating system of the daemon's host. Defaults to this machine's. Required with
+    /// ssh_host.
+    #[serde(default)]
+    #[schemars(schema_with = "os_schema")]
+    pub os: Option<DaemonOs>,
+    /// Install on this machine over SSH, as host or user@host. Leave it out to install on the
+    /// machine you run on.
+    #[serde(default)]
+    pub ssh_host: Option<String>,
+    /// Run the daemon in Docker instead of as a system service. Linux only.
+    #[serde(default)]
+    pub docker: bool,
+    #[serde(default)]
+    pub credentials: Vec<DaemonCredential>,
+    /// Only when the daemon can't reach the Scanopy server but the server can reach the daemon:
+    /// the address the server calls, such as http://10.0.4.12:60073.
+    #[serde(default)]
+    pub server_calls_daemon_at: Option<String>,
+    /// A daemon from an earlier call that never connected. Gives it a new key instead of creating
+    /// another daemon.
+    #[serde(default)]
+    #[schemars(schema_with = "id_schema")]
+    pub daemon_id: Option<Uuid>,
+}
+
+pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Result<Value> {
+    let ssh_host = args.ssh_host.as_deref();
+    let os = target_os(args.os, ssh_host)?;
+    if args.docker && os != DaemonOs::Linux {
+        bail!("A daemon runs in Docker only on Linux. Leave out docker");
+    }
+    // Checked before the daemon is created: its key is shown once.
+    if args.docker && ssh_host.is_none() && args.daemon_id.is_none() {
+        let file = compose_file()?;
+        if file.exists() {
+            bail!(
+                "{} is another daemon's compose file. Remove that daemon first, or leave out docker",
+                file.display()
+            );
+        }
+    }
+    let credentials = args
+        .credentials
+        .iter()
+        .map(DaemonCredential::target)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+
+    let mode = match args.server_calls_daemon_at {
+        Some(_) => "server_poll",
+        None => "daemon_poll",
+    };
+    let created: ProvisionDaemonResponse = server
+        .api(
+            SetupRoute::ProvisionDaemon,
+            None,
+            &[],
+            Some(&json!({
+                "name": args.name,
+                "site_id": args.site_id,
+                "mode": mode,
+                "url": args.server_calls_daemon_at,
+                "seed_credential_refs": credentials,
+                "os": os,
+                "daemon_id": args.daemon_id,
+            })),
+        )
+        .await?;
+    let id = created.daemon.id;
+    let key = created.daemon_api_key;
+
+    let install = async {
+        let query = [("purpose", "install".to_string())];
+        let artifacts: InstallArtifacts = server
+            .api(SetupRoute::DaemonInstallCommand, Some(id), &query, None)
+            .await?;
+        if args.docker {
+            let compose = artifacts.docker.compose;
+            compose_command(server.clone(), id, &key, compose, ssh_host)
+        } else {
+            let command = artifacts.command(os, false);
+            service_command(server.clone(), id, &key, command, ssh_host)
+        }
+    };
+    let command = install.await.with_context(|| {
+        format!(
+            "The daemon was created but has no install command. Call this again with daemon_id {id}"
+        )
+    })?;
+    Ok(json!({
+        "daemon_id": id,
+        "command": command,
+        "runs_on": ssh_host.unwrap_or("this machine"),
+        "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts. The key file is deleted then, or after an hour."),
+    }))
+}
+
+/// The OS the command is for. Without SSH it runs here, so it is this machine's.
+pub fn target_os(os: Option<DaemonOs>, ssh_host: Option<&str>) -> anyhow::Result<DaemonOs> {
+    let here = DaemonOs::current();
+    let Some(host) = ssh_host else {
+        return match os {
+            Some(os) if os != here => bail!(
+                "This machine runs {}. Set ssh_host to install on another machine",
+                <&str>::from(here)
+            ),
+            _ => Ok(here),
+        };
+    };
+    key_file::check_ssh_host(host)?;
+    match os {
+        None => bail!("Set os to the operating system of {host}. uname -s over SSH prints it"),
+        Some(DaemonOs::Windows) => bail!(
+            "Installing over SSH works on Linux, macOS and FreeBSD. On Windows, set up this MCP server on that machine and call this there"
+        ),
+        Some(os) => Ok(os),
+    }
+}
+
+/// The command that installs the daemon as a service.
+fn service_command(
+    server: Arc<Server>,
+    id: Uuid,
+    key: &str,
+    command: Option<&str>,
+    ssh_host: Option<&str>,
+) -> anyhow::Result<String> {
+    let command =
+        command.ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
+    let file = save_until_connected(server, id, key)?;
+    key_file::read_from_file(
+        command,
+        "--daemon-api-key",
+        API_KEY_PLACEHOLDER,
+        &file,
+        ssh_host,
+    )
+}
+
+/// The command that starts the daemon from a compose file. Compose keeps the file, which holds the
+/// key, so only its owner can read it.
+fn compose_command(
+    server: Arc<Server>,
+    id: Uuid,
+    key: &str,
+    compose: Option<String>,
+    ssh_host: Option<&str>,
+) -> anyhow::Result<String> {
+    let compose = compose
+        .ok_or_else(|| anyhow!("Scanopy has no compose file for this daemon"))?
+        .replace(API_KEY_PLACEHOLDER, key);
+    if let Some(host) = ssh_host {
+        let write_and_start = format!(
+            "mkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR} && umask 077 && cat > docker-compose.yml && docker compose up -d"
+        );
+        let file = save_until_connected(server, id, &compose)?;
+        return Ok(key_file::over_ssh(host, &write_and_start, &file));
+    }
+    let file = compose_file()?;
+    key_file::write(&file, &compose)?;
+    Ok(format!(
+        "docker compose -f {} up -d",
+        quote_for_shell(&file.to_string_lossy())
+    ))
+}
+
+/// Where the compose file goes on this machine.
+fn compose_file() -> anyhow::Result<PathBuf> {
+    let dirs = BaseDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
+    Ok(dirs
+        .home_dir()
+        .join(DOCKER_INSTALL_DIR)
+        .join("docker-compose.yml"))
+}
+
+fn save_until_connected(server: Arc<Server>, id: Uuid, secret: &str) -> anyhow::Result<PathBuf> {
+    save_until_seen(server, SetupRoute::Daemon, id, "last_seen", secret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_is_for_this_machine_unless_ssh_names_another() {
+        let here = DaemonOs::current();
+        assert_eq!(target_os(None, None).unwrap(), here);
+        assert_eq!(target_os(Some(here), None).unwrap(), here);
+        assert!(target_os(Some(DaemonOs::FreeBsd), None).is_err());
+
+        let linux = Some(DaemonOs::Linux);
+        assert_eq!(target_os(linux, Some("a@b")).unwrap(), DaemonOs::Linux);
+        assert!(target_os(None, Some("a@b")).is_err());
+        assert!(target_os(linux, Some("-oProxyCommand=x")).is_err());
+        assert!(target_os(Some(DaemonOs::Windows), Some("a@b")).is_err());
+    }
+
+    #[test]
+    fn a_credential_goes_to_the_site_the_daemons_host_or_named_hosts() {
+        let target = |addresses: &[&str]| {
+            DaemonCredential {
+                credential_id: Uuid::nil(),
+                addresses: addresses.iter().map(ToString::to_string).collect(),
+            }
+            .target()
+        };
+        assert!(matches!(
+            target(&[]).unwrap(),
+            IntegrationTarget::Site { .. }
+        ));
+        assert!(matches!(
+            target(&["127.0.0.1"]).unwrap(),
+            IntegrationTarget::DaemonHost { .. }
+        ));
+        assert!(matches!(
+            target(&["10.0.0.1"]).unwrap(),
+            IntegrationTarget::Hosts { .. }
+        ));
+        assert!(target(&["switch-1"]).is_err());
+    }
+}
