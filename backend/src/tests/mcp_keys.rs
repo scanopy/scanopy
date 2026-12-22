@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::api_key_site_access::{send, serve, set_user_access, user_key, user_key_of};
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org};
+use super::tier_search::link;
 use super::{access_on, host, site, user};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
@@ -373,4 +374,54 @@ async fn an_mcp_key_shrinks_with_its_owner() {
     let (ok, text) = call(addr, &key, "scanopy_query", sites).await;
     assert!(ok && text.contains(&kept.id.to_string()), "{text}");
     assert!(!text.contains(&lost.id.to_string()), "{text}");
+}
+
+/// A lookup that can't read every match names no host, and a dismissed host is nobody's neighbor.
+#[tokio::test]
+async fn mcp_lookups_say_when_they_stop_and_leave_out_dismissed_hosts() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let services = &state.services;
+    let site = services
+        .site_service
+        .create(site(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let hosts = services.host_service.storage();
+    let named = |name: String| {
+        let mut host = host(&site.id);
+        host.base.name = HostName::manual(name);
+        host
+    };
+    let many: Vec<_> = (0..501).map(|i| named(format!("rack-{i}"))).collect();
+    hosts.create_many(&many).await.unwrap();
+    let (switch, shown, mut dismissed) = (
+        named("edge-switch".to_string()),
+        named("shown-nas".to_string()),
+        named("dismissed-nas".to_string()),
+    );
+    for host in [&switch, &shown, &dismissed] {
+        hosts.create(host).await.unwrap();
+    }
+    for other in [shown.id, dismissed.id] {
+        link(services, site.id, switch.id, other).await;
+    }
+    dismissed.dismissed_at = Some(crate::server::shared::clock::now());
+    hosts.update(&mut dismissed).await.unwrap();
+
+    let (id, _) = user_key(&state, org.id, UserOrgPermissions::Owner, vec![site.id]).await;
+    let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+    retype(&state, id, ApiKeyType::Mcp, &key).await;
+    let addr = serve(&state).await;
+
+    let (ok, text) = call(addr, &key, "scanopy_neighbors", json!({ "host": "rack-0" })).await;
+    assert!(ok, "a full name matches few enough hosts to read: {text}");
+    let (ok, text) = call(addr, &key, "scanopy_neighbors", json!({ "host": "rack-" })).await;
+    assert!(!ok && text.contains("only the first 500"), "{text}");
+
+    for tool in ["scanopy_neighbors", "scanopy_host_profile"] {
+        let (ok, text) = call(addr, &key, tool, json!({ "host": "edge-switch" })).await;
+        assert!(ok && text.contains("shown-nas"), "{tool}: {text}");
+        assert!(!text.contains(&dismissed.id.to_string()), "{tool}: {text}");
+    }
 }

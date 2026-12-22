@@ -298,6 +298,29 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, s
     write().map_err(|e| (path.to_path_buf(), e))
 }
 
+/// Replace `path` in one step, so an interrupted write can't leave half of it. The new file is
+/// private to its owner unless `permissions` says otherwise.
+pub(crate) fn replace_private(
+    path: &Path,
+    bytes: &[u8],
+    permissions: Option<std::fs::Permissions>,
+) -> std::io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".scanopy-new");
+    let new = path.with_file_name(name);
+    let written = write_private(&new, bytes)
+        .map_err(|(_, e)| e)
+        .and_then(|()| match permissions {
+            Some(permissions) => std::fs::set_permissions(&new, permissions),
+            None => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&new, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
+}
+
 /// The license key a download wrote into `folder`.
 pub fn read_license_key(folder: &Path) -> anyhow::Result<String> {
     let path = folder.join(LICENSE_KEY_FILE);

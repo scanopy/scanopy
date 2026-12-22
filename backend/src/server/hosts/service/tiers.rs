@@ -67,7 +67,7 @@ impl HostService {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let mut neighbours = self
+        let neighbours = self
             .interface_neighbor_service
             .resolved_for_sites(&site_ids, None)
             .await?;
@@ -80,7 +80,7 @@ impl HostService {
             .interface_service
             .get_all(StorableFilter::<Interface>::new_from_entity_ids(&interface_ids).live())
             .await?;
-        let mut host_of: HashMap<Uuid, Uuid> =
+        let host_of: HashMap<Uuid, Uuid> =
             interfaces.iter().map(|i| (i.id, i.base.host_id)).collect();
 
         let host_ids: Vec<Uuid> = host_of
@@ -90,6 +90,7 @@ impl HostService {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        // A dismissed host leaves the lists and the map. `host_tiers` skips the links to it.
         let mut hosts = self
             .storage()
             .get_all(
@@ -98,16 +99,6 @@ impl HostService {
                     .not_dismissed(),
             )
             .await?;
-        // A dismissed host leaves the lists and the map, and its links with it.
-        let shown: BTreeSet<Uuid> = hosts.iter().map(|h| h.id).collect();
-        host_of.retain(|_, host_id| shown.contains(host_id));
-        neighbours.retain(|row| {
-            let far = match row.neighbor {
-                Neighbor::Host(id) => shown.contains(&id),
-                Neighbor::Interface(id) => host_of.contains_key(&id),
-            };
-            far && host_of.contains_key(&row.interface_id)
-        });
         self.bulk_hydrate_tags(&mut hosts, None).await?;
 
         // The sites share one organization, so one read of its tier tags serves them all.

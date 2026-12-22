@@ -154,7 +154,8 @@ fn tier_tags(inputs: &TierInputs) -> TierTags {
     TierTags { rank_of, by_rank }
 }
 
-/// Which hosts are linked, and which hosts each port faces.
+/// Which hosts are linked, and which hosts each port faces. A link to a host that isn't among the
+/// inputs (dismissed, or left off the map by a tag or filter) isn't one of these.
 struct Links {
     /// Host to the hosts it shares a neighbor link with. Ordered, so every walk below is
     /// deterministic.
@@ -175,6 +176,7 @@ impl Links {
                 )
             })
             .collect();
+        let hosts: BTreeSet<Uuid> = inputs.hosts.iter().map(|h| h.host.id).collect();
         let mut adjacent: BTreeMap<Uuid, BTreeSet<Uuid>> = BTreeMap::new();
         let mut port_peers: HashMap<(Uuid, i32), BTreeSet<Uuid>> = HashMap::new();
         for row in inputs.neighbours {
@@ -188,7 +190,10 @@ impl Links {
                 },
                 Neighbor::Host(id) => (id, None),
             };
-            if remote_host == local_host {
+            if remote_host == local_host
+                || !hosts.contains(&local_host)
+                || !hosts.contains(&remote_host)
+            {
                 continue;
             }
             adjacent.entry(local_host).or_default().insert(remote_host);
