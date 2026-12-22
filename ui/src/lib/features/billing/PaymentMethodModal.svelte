@@ -3,8 +3,13 @@
 	import StripeCardForm, { type CardFormStep } from '#lib/features/billing/StripeCardForm.svelte';
 	import InvoiceBillingForm from '#lib/features/billing/InvoiceBillingForm.svelte';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
-	import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
+	import {
+		airGappedMoveWarning,
+		paymentSummaryPlan,
+		renewalSummary
+	} from '#lib/features/billing/renewal.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
+	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { useDelayedFlag } from '#lib/shared/utils/delayed-flag.svelte.ts';
 	import {
@@ -87,6 +92,8 @@
 		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
 		return plan ? renewalSummary(plan, org, forAirGapped) : null;
 	});
+	// Buying a cloud plan with a new card skips the plan picker's confirm step, which says this too.
+	let leavesAirGappedKey = $derived(airGappedMoveWarning(org, pendingPlan, cardPlanLicensed));
 	// An org that defaulted on an invoice we wrote off has lost payment terms
 	// until it settles. The server refuses the request either way; withholding
 	// the link here is what stops the buyer walking into that refusal.
@@ -272,6 +279,11 @@
 			<aside
 				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-1/2 md:overflow-y-auto md:border-b-0 md:border-l dark:border-gray-700"
 			>
+				{#if leavesAirGappedKey}
+					<div class="mb-4">
+						<InlineWarning title={leavesAirGappedKey} />
+					</div>
+				{/if}
 				<RenewalSummary {summary} />
 			</aside>
 		{/if}

@@ -1,7 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
-import { formatDate } from '#lib/shared/utils/formatting.ts';
+import { formatDate, formatLongDate } from '#lib/shared/utils/formatting.ts';
 import { isInTrial, trialChargeDate } from '#lib/shared/utils/trial.ts';
 
 type OrgBase = components['schemas']['OrganizationBase'];
@@ -81,6 +81,21 @@ export function renewalSummary(
 	if (plan.rate === 'Year') next.setUTCFullYear(next.getUTCFullYear() + 1);
 	else next.setUTCMonth(next.getUTCMonth() + 1);
 	return { ...base, nextChargeAt: next, trialEnds: false };
+}
+
+/**
+ * What the org gives up by moving to a cloud plan while an air-gapped key is still current: the move
+ * credits none of the time the key covers. Null when the org holds no such key, or `plan` is
+ * `selfHosted`.
+ */
+export function airGappedMoveWarning(
+	org: Organization | null | undefined,
+	plan: BillingPlan | null,
+	selfHosted: boolean
+): string | null {
+	const until = org?.air_gapped_key_current_until;
+	if (!plan || selfHosted || !until) return null;
+	return m.billing_airGappedMoveToCloud({ date: formatLongDate(until) });
 }
 
 /**
