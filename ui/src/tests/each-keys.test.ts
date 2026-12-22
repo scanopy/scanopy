@@ -93,6 +93,8 @@ const ALLOWED: Record<string, string> = {
 	'lib/features/settings/ServerSetupModal/steps/InstallOutcome.svelte::link.href': STATIC,
 	'lib/features/settings/ServerSetupModal/steps/FeaturesStep.svelte::feature.field': STATIC,
 	'lib/features/settings/ServerSetupModal/ServerTroubleshootingChecklist.svelte::problem': STATIC,
+	'lib/shared/components/setup/InstallPrerequisites.svelte::prerequisite':
+		'one entry per prerequisite',
 	'lib/features/settings/SupportTab.svelte::option.description': STATIC,
 	'lib/features/settings/SystemTab.svelte::credit.name': STATIC,
 	'lib/features/subnets/components/ProvisionalRangeModal.svelte::label':
@@ -121,8 +123,6 @@ const ALLOWED: Record<string, string> = {
 		"the view's declared filters, one per type",
 	'lib/features/topology/components/panel/options/OptionsContent.svelte::section.entityType':
 		'grouped through a Map',
-	'lib/features/topology/components/panel/options/OptionsContent.svelte::section.name':
-		'section names are deduplicated through a Set',
 	'lib/features/topology/components/panel/options/TagFilterGroup.svelte::section.key':
 		'a tag group id, or the one loose section',
 	'lib/features/topology/components/ViewFiltersEmptyState.svelte::filter.key':
