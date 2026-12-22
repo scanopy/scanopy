@@ -22,12 +22,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEV_SERVER_PID="${TMPDIR:-/tmp}/scanopy-dev-server.pid"
 DEV_SERVER_LOG="${TMPDIR:-/tmp}/scanopy-dev-server.log"
 
+# The Linux machine's release: debian12 or ubuntu2404.
+DISTRO="${DISTRO:-debian12}"
+
 usage() {
 	cat <<EOF
 Usage: $0 <command>
   start               Ask which machine and builds, then set everything up and open its shell
   up [docker]         Start the Linux stand-in machine, with Docker when given (replaces a
-                      running one)
+                      running one). DISTRO=ubuntu2404 starts Ubuntu 24.04 in place of Debian 12
   docker              Add Docker to the running machine, keeping what is installed on it
   shell               Open a shell on it, to paste the wizard's command into
   copy <dir>          Copy an air-gapped download folder (scanopy/) into /root on it
@@ -103,16 +106,17 @@ install_docker() {
 	docker exec "$NAME" bash -c '
 		set -e
 		install -m 0755 -d /etc/apt/keyrings
-		curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+		. /etc/os-release
+		curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
 		chmod a+r /etc/apt/keyrings/docker.asc
-		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" >/etc/apt/sources.list.d/docker.list
+		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" >/etc/apt/sources.list.d/docker.list
 		apt-get update -qq
 		apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
 		systemctl enable --now docker >/dev/null 2>&1
 		until docker info >/dev/null 2>&1; do sleep 1; done'
 }
 
-# Starts a fresh machine: Debian 12 with systemd, and with Docker when `docker` is true. Replaces a
+# Starts a fresh machine: $DISTRO with systemd, and with Docker when `docker` is true. Replaces a
 # running one, and with it Docker's storage.
 up() {
 	local docker=${1:-false}
@@ -128,7 +132,7 @@ up() {
 			exit 1
 		fi
 	done
-	run_machine geerlingguy/docker-debian12-ansible:latest "$docker"
+	run_machine "geerlingguy/docker-$DISTRO-ansible:latest" "$docker"
 	# The command expects curl, iptables and sudo, which this image leaves out.
 	docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
 	# The image stops installed packages from starting services, which a real server doesn't.
@@ -137,13 +141,12 @@ up() {
 	install_curl_wrapper
 	local arch
 	arch=$(docker exec "$NAME" uname -m)
-	local parts="Debian 12, systemd"
+	local parts
+	parts="$(docker exec "$NAME" sh -c '. /etc/os-release; echo "$PRETTY_NAME"'), systemd"
 	if $docker; then parts="$parts, Docker"; fi
 	echo "Stand-in machine is up ($parts, $arch)."
 	echo "  Paste the wizard's command into: make install-test-shell"
 	echo "  Its UI, once installed:          http://localhost:$UI_PORT"
-	[ "$arch" = aarch64 ] && echo "  Air-gapped: pick ARM64 (and Debian 12 for the binary) in the wizard."
-	true
 }
 
 # Adds Docker to the running machine, keeping what is installed on it. A machine created without
@@ -615,7 +618,7 @@ notify() {
 # MACHINE, FRESH, BUILDS and RESTART answer its questions, so it runs without a terminal:
 #   make install-test MACHINE=linux DOCKER=1 FRESH=1 BUILDS="daemon server-binary" RESTART=1
 start() {
-	local usage='Usage: make install-test MACHINE=<linux|windows> [DOCKER=1] [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
+	local usage='Usage: make install-test MACHINE=<linux|ubuntu|windows> [DOCKER=1] [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
 	# `binary` and `compose` name the two Linux machines this replaced. The compose one had Docker.
 	local machine_answer=${MACHINE:-} docker_answer=${DOCKER:-}
 	case "$machine_answer" in
@@ -625,7 +628,9 @@ start() {
 	local machine
 	machine=$(choose "$machine_answer" "Which machine?" "$usage" \
 		$'linux\tLinux (Debian 12 with systemd)' \
+		$'ubuntu\tLinux (Ubuntu 24.04 with systemd)' \
 		$'windows\tWindows (the VMware VM)')
+	if [ "$machine" = ubuntu ]; then machine=linux DISTRO=ubuntu2404; fi
 
 	# Every question comes first, so the rest runs unattended.
 	local docker=false
