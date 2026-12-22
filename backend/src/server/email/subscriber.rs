@@ -176,6 +176,10 @@ impl Subscriber<BillingOperation> for EmailService {
                     license_key_type,
                     ..
                 } => {
+                    // The email names the plan, which a change of billing period alone leaves as it is.
+                    if from.name() == to.name() {
+                        continue;
+                    }
                     match (from.license_plan().is_some(), to.license_plan().is_some()) {
                         // Moving from a cloud plan onto a self-hosted one is
                         // the third way an org ends up needing a license key,

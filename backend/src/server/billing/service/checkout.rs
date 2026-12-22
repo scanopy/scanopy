@@ -2,6 +2,7 @@
 use super::*;
 use crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT;
 use crate::server::shared::types::api::ValidationError;
+use crate::server::users::r#impl::base::User;
 use stripe_billing::Invoice;
 use stripe_billing::invoice::{RetrieveInvoice, VoidInvoiceInvoice};
 use stripe_shared::PaymentIntentStatus;
@@ -459,18 +460,6 @@ impl BillingService {
                 )
             })?;
 
-        let extra_sites = if let Some(included_sites) = plan.config().included_sites {
-            site_count.saturating_sub(included_sites)
-        } else {
-            0
-        };
-
-        let extra_seats = if let Some(included_seats) = plan.config().included_seats {
-            seat_count.saturating_sub(included_seats)
-        } else {
-            0
-        };
-
         // Query all subscriptions and filter for Active or Trialing status
         // This ensures trial subscriptions are included when syncing addon quantities
         let org_subscriptions = ListSubscription::new()
@@ -482,82 +471,19 @@ impl BillingService {
             .data
             .iter()
             .find(|s| {
-                matches!(
-                    s.status,
-                    SubscriptionStatus::Active | SubscriptionStatus::Trialing
-                )
+                // One made by hand in Stripe names no org, and keeps its own items.
+                StripeSubscriptionMetadata::from_stripe(&s.metadata).organization_id
+                    == Some(organization.id)
+                    && matches!(
+                        s.status,
+                        SubscriptionStatus::Active | SubscriptionStatus::Trialing
+                    )
             })
             .ok_or_else(|| anyhow!("No active or trialing subscription found"))?;
 
-        // Build items array - need to update quantities on existing items
-        let mut items_to_update = vec![];
-
-        // Track what we found
-        let mut found_seat_item = false;
-        let mut found_site_item = false;
-
-        // Find existing subscription items by price lookup key
-        for item in &subscription.items.data {
-            let price_id = &item.price.id;
-
-            // Check if this is a seat addon item
-            if let Some(seat_lookup) = plan.stripe_seat_addon_price_lookup_key()
-                && let Some(seat_price) = self.get_price_from_lookup_key(seat_lookup).await?
-                && price_id == &seat_price.id
-            {
-                found_seat_item = true;
-                items_to_update.push(UpdateSubscriptionItems {
-                    id: Some(item.id.to_string()),
-                    price: Some(price_id.to_string()),
-                    quantity: Some(extra_seats),
-                    deleted: if extra_seats == 0 { Some(true) } else { None },
-                    ..Default::default()
-                });
-                continue;
-            }
-
-            // Check if this is a site addon item
-            if let Some(site_lookup) = plan.stripe_site_addon_price_lookup_key()
-                && let Some(site_price) = self.get_price_from_lookup_key(site_lookup).await?
-                && price_id == &site_price.id
-            {
-                found_site_item = true;
-                items_to_update.push(UpdateSubscriptionItems {
-                    id: Some(item.id.to_string()),
-                    price: Some(price_id.to_string()),
-                    quantity: Some(extra_sites),
-                    deleted: if extra_sites == 0 { Some(true) } else { None },
-                    ..Default::default()
-                });
-                continue;
-            }
-        }
-
-        // Add new seat item if needed
-        if !found_seat_item
-            && extra_seats > 0
-            && let Some(seat_lookup) = plan.stripe_seat_addon_price_lookup_key()
-            && let Some(seat_price) = self.get_price_from_lookup_key(seat_lookup).await?
-        {
-            items_to_update.push(UpdateSubscriptionItems {
-                price: Some(seat_price.id.to_string()),
-                quantity: Some(extra_seats),
-                ..Default::default()
-            });
-        }
-
-        // Add new site item if needed
-        if !found_site_item
-            && extra_sites > 0
-            && let Some(site_lookup) = plan.stripe_site_addon_price_lookup_key()
-            && let Some(site_price) = self.get_price_from_lookup_key(site_lookup).await?
-        {
-            items_to_update.push(UpdateSubscriptionItems {
-                price: Some(site_price.id.to_string()),
-                quantity: Some(extra_sites),
-                ..Default::default()
-            });
-        }
+        let items_to_update = self
+            .addon_items(subscription, plan, site_count, seat_count)
+            .await?;
 
         // Update the subscription if there are changes
         if !items_to_update.is_empty() {
@@ -570,13 +496,87 @@ impl BillingService {
             tracing::info!(
                 organization_id = %organization.id,
                 subscription_id = %subscription.id,
-                extra_seats = ?extra_seats,
-                extra_sites = ?extra_sites,
                 "Updated subscription addon quantities"
             );
         }
 
         Ok(())
+    }
+
+    /// The subscription items that charge for `plan`'s extra seats and sites, each on one item at
+    /// the plan's own price. An item at another price, such as a monthly one on a plan that is now
+    /// yearly, moves to that price. Any further item for the same add-on is removed.
+    pub(super) async fn addon_items(
+        &self,
+        subscription: &Subscription,
+        plan: BillingPlan,
+        site_count: u64,
+        seat_count: u64,
+    ) -> Result<Vec<UpdateSubscriptionItems>, Error> {
+        let config = plan.config();
+        let extra = |count: u64, included: Option<u64>| {
+            included.map_or(0, |included| count.saturating_sub(included))
+        };
+        let addons = [
+            (
+                SEAT_PRODUCT_ID,
+                plan.stripe_seat_addon_price_lookup_key(),
+                extra(seat_count, config.included_seats),
+            ),
+            (
+                SITE_PRODUCT_ID,
+                plan.stripe_site_addon_price_lookup_key(),
+                extra(site_count, config.included_sites),
+            ),
+        ];
+
+        let mut items = vec![];
+        for (product, lookup_key, quantity) in addons {
+            let mut price = match lookup_key {
+                Some(key) if quantity > 0 => Some(
+                    self.get_price_from_lookup_key(key.clone())
+                        .await?
+                        .ok_or_else(|| anyhow!("Could not find the add-on price {key}"))?
+                        .id
+                        .to_string(),
+                ),
+                _ => None,
+            };
+            for item in &subscription.items.data {
+                if item.price.product.id().as_str() != product {
+                    continue;
+                }
+                let kept = price.take();
+                items.push(UpdateSubscriptionItems {
+                    id: Some(item.id.to_string()),
+                    quantity: kept.is_some().then_some(quantity),
+                    deleted: kept.is_none().then_some(true),
+                    price: kept,
+                    ..Default::default()
+                });
+            }
+            if let Some(price) = price {
+                items.push(UpdateSubscriptionItems {
+                    price: Some(price),
+                    quantity: Some(quantity),
+                    ..Default::default()
+                });
+            }
+        }
+        Ok(items)
+    }
+
+    /// How many sites and seats the org has.
+    pub(crate) async fn site_and_seat_counts(
+        &self,
+        organization_id: Uuid,
+    ) -> Result<(u64, u64), Error> {
+        let sites = StorableFilter::<Site>::new_from_org_id(&organization_id);
+        let users = StorableFilter::<User>::new_from_org_id(&organization_id);
+        Ok((
+            self.site_service.get_all(sites).await?.len() as u64,
+            self.user_service.get_all(users).await?.len() as u64,
+        ))
     }
 
     /// Get existing customer or create new one. On create or adopt, writes the
