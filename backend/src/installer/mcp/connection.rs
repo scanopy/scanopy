@@ -82,6 +82,8 @@ impl Connection {
     pub fn open(self) -> anyhow::Result<Server> {
         let http = local_client()
             .danger_accept_invalid_certs(self.allow_self_signed_certs)
+            // A redirect could carry the key to an address `check` never saw.
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(TIMEOUT)
             .build()?;
@@ -113,6 +115,12 @@ impl Server {
         let status = response.status();
         if status.is_success() {
             return Ok(response);
+        }
+        if let Some(target) = response.headers().get("location") {
+            let target = String::from_utf8_lossy(target.as_bytes()).into_owned();
+            bail!(
+                "{server} redirects to {target}. Install again with --server-url set to the address it redirects to."
+            );
         }
         let body: Value = response.json().await.unwrap_or_default();
         match body["error"].as_str() {

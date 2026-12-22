@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::billing::types::features::Feature;
 use crate::server::hosts::r#impl::base::Host;
 use crate::server::organizations::demo_data::DemoData;
 use crate::server::organizations::demo_seed::insert_demo_data;
@@ -286,7 +287,7 @@ async fn demo_seed_writes_daemon_subnets_and_the_demo_logins_api_keys() {
         .unwrap();
     assert_eq!(
         demo_login_keys.len(),
-        3,
+        2 + usize::from(!Feature::McpServer.is_coming_soon()),
         "the demo login should own every seeded user API key"
     );
     assert!(

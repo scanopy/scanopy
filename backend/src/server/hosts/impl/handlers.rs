@@ -19,6 +19,7 @@ use crate::server::{
     },
 };
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 #[async_trait]
@@ -77,12 +78,21 @@ impl CrudHandlers for Host {
 
     /// Each host with its site's tier row, upstream and downstream hosts and root bridge, as the
     /// app shows them.
-    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
-        let tiers = state
-            .services
-            .host_service
-            .site_tiers(items.iter().map(|h| h.base.site_id))
-            .await?;
+    async fn csv_roots(
+        state: &AppState,
+        items: &[Self],
+        at: Option<DateTime<Utc>>,
+    ) -> anyhow::Result<Vec<serde_json::Value>> {
+        let tiers = match at {
+            Some(_) => HashMap::new(),
+            None => {
+                state
+                    .services
+                    .host_service
+                    .site_tiers(items.iter().map(|h| h.base.site_id))
+                    .await?
+            }
+        };
         let mut downstream: HashMap<Uuid, Vec<serde_json::Value>> = HashMap::new();
         let mut linked: Vec<_> = tiers.iter().collect();
         linked.sort_by_key(|(id, _)| **id);

@@ -335,6 +335,11 @@ async fn the_host_list_filters_and_searches_by_tier() {
 async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
     let (storage, state, _container) = test_state().await;
     let e = estate(&storage, &state.services).await;
+    // A dismissed host has no row in the export, so nothing names it either.
+    let mut dismissed = named_host(&storage, e.visible, "dismissed-sw").await;
+    link(&storage, &state.services, e.visible, e.core, dismissed.id).await;
+    dismissed.dismissed_at = Some(crate::server::shared::clock::now());
+    storage.hosts.update(&mut dismissed).await.unwrap();
     let addr = serve_as(&Arc::new(state), caller(&e).reader).await;
     let get = |path: &str| {
         let url = format!("http://{addr}/api/v1/hosts{path}");
@@ -362,6 +367,14 @@ async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
     assert_eq!(rows[&core]["downstream_hosts"], floor);
     assert_eq!(rows[&floor]["upstream_host_id"], core);
     assert_eq!(rows[&floor]["downstream_hosts"], "");
+
+    // Links are read live, so an export of an earlier moment leaves them out.
+    let now = crate::server::shared::clock::now();
+    let at = now.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    let csv = get(&format!("/export/csv?at={at}")).await;
+    let text = String::from_utf8_lossy(&csv);
+    assert!(text.contains("floor-sw"), "{text}");
+    assert_eq!(text.matches(&core).count(), 1, "only its own row: {text}");
 }
 
 /// Every relation the registry reads child rows through names a column those rows have, unless the

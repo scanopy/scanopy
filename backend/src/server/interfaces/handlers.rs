@@ -34,8 +34,15 @@ impl CrudHandlers for Interface {
     }
 
     /// Each interface with its resolved neighbors: the far ports and the devices at the far end.
-    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
-        let item_ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
+    async fn csv_roots(
+        state: &AppState,
+        items: &[Self],
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> anyhow::Result<Vec<serde_json::Value>> {
+        let item_ids: Vec<Uuid> = match at {
+            Some(_) => Vec::new(),
+            None => items.iter().map(|i| i.id).collect(),
+        };
         let rows: Vec<_> = state
             .services
             .interface_neighbor_service

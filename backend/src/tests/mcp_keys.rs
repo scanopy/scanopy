@@ -6,7 +6,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::api_key_site_access::{send, serve, user_key, user_key_of};
+use super::api_key_site_access::{send, serve, set_user_access, user_key, user_key_of};
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org};
 use super::{access_on, host, site, user};
@@ -17,8 +17,8 @@ use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
 };
-use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::traits::Storage;
 use crate::server::user_api_keys::r#impl::base::UserApiKey;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
@@ -40,11 +40,8 @@ async fn retype(state: &AppState, id: Uuid, key_type: ApiKeyType, plaintext: &st
     state
         .services
         .user_api_key_service
-        .update(
-            &mut key,
-            AuthenticatedEntity::System,
-            UpdateReason::EntityKeyRotated,
-        )
+        .storage()
+        .update(&mut key)
         .await
         .unwrap();
 }
@@ -70,6 +67,10 @@ async fn an_mcp_key_opens_only_its_routes() {
         (Method::GET, "/api/v1/hosts", 403),
         (Method::POST, "/api/v1/tags", 403),
         (Method::GET, "/api/v1/user-api-keys", 403),
+        // A share's id is its public link, and keys are never exported to an agent.
+        (Method::GET, "/api/v1/shares/export/csv", 403),
+        (Method::GET, "/api/v1/user-api-keys/export/csv", 403),
+        (Method::GET, "/api/v1/daemon-api-keys/export/csv", 403),
     ] {
         let (status, body) = send(addr, method.clone(), path, &mcp_plaintext, None).await;
         assert_eq!(status, expected, "{method} {path}: {body}");
@@ -203,6 +204,39 @@ async fn mcp_tools_read_only_the_keys_sites() {
     }
     assert_eq!(answers[0], answers[1], "a foreign id and a missing id");
 
+    // Part of a name isn't the name, even when only one host has it.
+    let (ok, text) = call(
+        addr,
+        &key,
+        "scanopy_host_profile",
+        json!({ "host": "reachable" }),
+    )
+    .await;
+    assert!(!ok && text.contains(&own_host.to_string()), "{text}");
+
+    // The exports hold the key's own sites, and nothing of the others.
+    for format in ["csv", "zip"] {
+        let path = format!("/api/v1/hosts/export/{format}");
+        let url = format!("http://{addr}{path}");
+        let client = crate::server::shared::outbound::local_client();
+        let request = client.build().unwrap().get(url).bearer_auth(&key);
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+        let mut body = response.bytes().await.unwrap().to_vec();
+        if format == "zip" {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(body)).unwrap();
+            body = Vec::new();
+            for i in 0..zip.len() {
+                std::io::Read::read_to_end(&mut zip.by_index(i).unwrap(), &mut body).unwrap();
+            }
+        }
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.contains(&own_host.to_string()), "{path}: {text}");
+        for foreign in [foreign_host, foreign_site] {
+            assert!(!text.contains(&foreign.to_string()), "{path}: {text}");
+        }
+    }
+
     for limit in [0, 101] {
         let arguments = json!({ "record_type": "Host", "limit": limit });
         let (ok, text) = call(addr, &key, "scanopy_query", arguments).await;
@@ -303,4 +337,40 @@ async fn a_keys_type_is_set_once() {
             assert_eq!(status, expected, "{path}");
         }
     }
+}
+
+/// A key reaches what its owner still can: once the owner is a Member on one site, an All sites
+/// Owner key reads that site alone.
+#[tokio::test]
+async fn an_mcp_key_shrinks_with_its_owner() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let create_site = || {
+        let sites = &state.services.site_service;
+        sites.create(site(&org.id), AuthenticatedEntity::System)
+    };
+    let (kept, lost) = (create_site().await.unwrap(), create_site().await.unwrap());
+    let users = &state.services.user_service;
+    let mut owner = user(&org.id);
+    owner.base.email = "shrinking@example.com".parse().unwrap();
+    let owner = users
+        .create(owner, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    set_user_access(&state, owner.id, UserOrgPermissions::Owner, &[]).await;
+    // A second Owner: an organization's only one can't be demoted.
+    user_key(&state, org.id, UserOrgPermissions::Owner, vec![]).await;
+    let (id, _) = user_key_of(&state, owner.id, org.id, UserOrgPermissions::Owner, None).await;
+    let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+    retype(&state, id, ApiKeyType::Mcp, &key).await;
+    let addr = serve(&state).await;
+    let sites = json!({ "record_type": "Site" });
+
+    let (ok, text) = call(addr, &key, "scanopy_query", sites.clone()).await;
+    assert!(ok && text.contains(&lost.id.to_string()), "{text}");
+
+    set_user_access(&state, owner.id, UserOrgPermissions::Member, &[kept.id]).await;
+    let (ok, text) = call(addr, &key, "scanopy_query", sites).await;
+    assert!(ok && text.contains(&kept.id.to_string()), "{text}");
+    assert!(!text.contains(&lost.id.to_string()), "{text}");
 }

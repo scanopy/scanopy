@@ -186,13 +186,21 @@ impl FeatureCheck for ApiKeyFeature {
 #[derive(Default)]
 pub struct McpServerFeature;
 
+impl McpServerFeature {
+    /// Refuses while the MCP server is Coming soon, unless this is a debug build.
+    pub fn refuse_while_held(debug_build: bool) -> Result<(), ApiError> {
+        if Feature::McpServer.is_coming_soon() && !debug_build {
+            return Err(ApiError::forbidden("The MCP server isn't available yet"));
+        }
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl FeatureCheck for McpServerFeature {
     async fn check(&self, ctx: &FeatureCheckContext<'_>) -> FeatureCheckResult {
-        if Feature::McpServer.is_coming_soon() && !cfg!(debug_assertions) {
-            return FeatureCheckResult::denied_with_error(ApiError::forbidden(
-                "The MCP server isn't available yet",
-            ));
+        if let Err(held) = Self::refuse_while_held(cfg!(debug_assertions)) {
+            return FeatureCheckResult::denied_with_error(held);
         }
         if !ctx.plan.features().mcp_server {
             return FeatureCheckResult::denied_with_error(ApiError::coded(
@@ -409,5 +417,20 @@ pub async fn ensure_tagging_allowed(
         Ok(())
     } else {
         Err(ApiError::payment_required(TAGGING_NOT_INCLUDED))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tests are debug builds, so the build type is passed in.
+    #[test]
+    fn a_release_build_holds_the_mcp_server_until_it_ships() {
+        assert!(McpServerFeature::refuse_while_held(true).is_ok());
+        assert_eq!(
+            McpServerFeature::refuse_while_held(false).is_err(),
+            Feature::McpServer.is_coming_soon()
+        );
     }
 }

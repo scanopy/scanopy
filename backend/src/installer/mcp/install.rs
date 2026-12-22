@@ -12,6 +12,8 @@ use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
 
 use super::connection::Connection;
+use crate::installer::runner::Platform;
+use crate::installer::server::download::write_private;
 use crate::server::license::service::CLOUD_BASE_URL;
 
 /// The name the AI clients list Scanopy under.
@@ -54,6 +56,12 @@ pub enum AiClient {
 }
 
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
+    // sudo may keep the user's home folder, and then root would own the key file and settings there.
+    if Platform::current().elevated && std::env::var_os("SUDO_UID").is_some() {
+        bail!(
+            "Run scanopy mcp install without sudo. It sets up the AI clients of the user who runs it."
+        );
+    }
     let key = match (args.key, args.key_file) {
         (Some(key), _) => key,
         (None, Some(file)) if file == Path::new("-") => {
@@ -184,8 +192,6 @@ impl AiClient {
 
     fn add(self, launch: &Launch) -> anyhow::Result<()> {
         let Some(settings) = self.settings() else {
-            // `mcp add` refuses a name that exists, so an earlier entry goes first.
-            let _ = claude(&["mcp", "remove", "--scope", "user", ENTRY]);
             let mut args = vec![
                 "mcp",
                 "add",
@@ -196,7 +202,19 @@ impl AiClient {
                 &launch.command,
             ];
             args.extend(launch.args.iter().map(String::as_str));
-            return claude(&args);
+            // `mcp add` refuses a name that exists. Only then is there an entry to take out first.
+            let Err(refused) = claude(&args) else {
+                return Ok(());
+            };
+            if claude(&["mcp", "remove", "--scope", "user", ENTRY]).is_err() {
+                return Err(refused);
+            }
+            return claude(&args).with_context(|| {
+                format!(
+                    "the earlier Scanopy entry was removed and the new one wasn't added. Run: claude {}",
+                    args.join(" ")
+                )
+            });
         };
         let text = match std::fs::read_to_string(&settings) {
             Ok(text) => text,
@@ -208,9 +226,28 @@ impl AiClient {
         if let Some(folder) = settings.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&settings, text)
-            .with_context(|| format!("can't write {}", settings.display()))
+        replace(&settings, &text).with_context(|| format!("can't write {}", settings.display()))
     }
+}
+
+/// Replaces a settings file in one step, so an interrupted write can't leave half of it. Follows a
+/// link to the file it names, and keeps that file's permissions.
+fn replace(file: &Path, text: &str) -> anyhow::Result<()> {
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(".scanopy-new");
+    let new = file.with_file_name(name);
+    let written = write_private(&new, text.as_bytes())
+        .map_err(|(_, e)| e)
+        .and_then(|()| match std::fs::metadata(&file) {
+            Ok(old) => std::fs::set_permissions(&new, old.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&new, &file));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    Ok(written?)
 }
 
 /// The settings with Scanopy's entry added or replaced, and everything else as it was.
@@ -263,6 +300,27 @@ mod tests {
 
         assert!(with_entry("// comment\n{}", &launch).is_err());
         assert!(with_entry("", &launch).is_ok());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn replacing_settings_keeps_a_link_and_the_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let folder = tempfile::tempdir().unwrap();
+        let (real, link) = (
+            folder.path().join("real.json"),
+            folder.path().join("link.json"),
+        );
+        std::fs::write(&real, "old").unwrap();
+        std::fs::set_permissions(&real, PermissionsExt::from_mode(0o640)).unwrap();
+        symlink(&real, &link).unwrap();
+
+        replace(&link, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        assert!(link.is_symlink());
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
-	import { apiKeyTypes, billingPlans, entities, features } from '#lib/shared/stores/metadata.ts';
+	import { apiKeyTypes, billingPlans, entities } from '#lib/shared/stores/metadata.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
@@ -25,6 +25,7 @@
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
 		USER_KEY_TYPES,
+		mcpShipped,
 		createEmptyUserApiKeyFormData,
 		useCreateUserApiKeyMutation,
 		useRotateUserApiKeyMutation
@@ -76,7 +77,7 @@
 	const organizationQuery = useOrganizationQuery();
 	/** Whether this org can create MCP keys: the plan has the MCP server, and it has shipped. */
 	let offersMcp = $derived(
-		!features.getMetadata('mcp_server').is_coming_soon &&
+		mcpShipped() &&
 			billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).features?.mcp_server ===
 				true
 	);

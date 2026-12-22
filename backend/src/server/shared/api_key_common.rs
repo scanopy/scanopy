@@ -15,6 +15,7 @@ use std::fmt::Display;
 
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
+    mcp::catalog,
     shared::{
         entities::{ChangeTriggersTopologyStaleness, Entity as EntityEnum, EntityDiscriminants},
         events::{
@@ -24,8 +25,9 @@ use crate::server::{
         },
         services::traits::{CrudService, EventBusService},
         storage::{
+            generic::GenericPostgresStorage,
             lock::{DEFAULT_LOCK_TIMEOUT, LockKey},
-            traits::Entity,
+            traits::{Entity, Storable},
         },
         types::{
             Color, Icon,
@@ -83,19 +85,10 @@ impl ApiKeyType {
     pub fn opens(self, method: &Method, path: &str) -> bool {
         match self {
             ApiKeyType::Daemon | ApiKeyType::User => path != MCP_PATH,
-            ApiKeyType::Mcp => path == MCP_PATH || Self::is_export(method, path),
+            ApiKeyType::Mcp => {
+                path == MCP_PATH || (*method == Method::GET && catalog::is_export(path))
+            }
         }
-    }
-
-    /// The CSV and ZIP exports, which `scanopy mcp` saves on the user's machine.
-    fn is_export(method: &Method, path: &str) -> bool {
-        *method == Method::GET
-            && path.strip_prefix("/api/v1/").is_some_and(|rest| {
-                matches!(
-                    rest.split('/').collect::<Vec<_>>().as_slice(),
-                    [_, "export", "csv" | "zip"]
-                )
-            })
     }
 
     /// Detect key type from a key string
@@ -176,6 +169,13 @@ pub trait ApiKeyCommon {
     /// that keep one (ServerPoll daemon keys, so the poller can present the key).
     /// Default: no-op — user and DaemonPoll keys never store plaintext.
     fn refresh_stored_plaintext(&mut self, _plaintext: &str) {}
+
+    /// Take the key value and last use from `stored`, the row as it is now. A key type that
+    /// keeps a plaintext copy takes that too.
+    fn keep_key_value(&mut self, stored: &Self) {
+        self.set_key(stored.key().to_string());
+        self.set_last_used(stored.last_used());
+    }
 
     /// Check if the key has expired
     fn is_expired(&self) -> bool {
@@ -278,6 +278,102 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
     /// - For user keys: user must own the key
     fn validate_access(&self, key: &Self::Key, entity: &AuthenticatedEntity) -> Result<()>;
 
+    /// Read a key's row in `tx` and lock it, so a change made from it can't overwrite another one.
+    async fn lock_key_in_tx(
+        &self,
+        id: &Uuid,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<Self::Key> {
+        GenericPostgresStorage::<Self::Key>::get_by_id_for_update_in_tx(id, tx)
+            .await?
+            .ok_or_else(|| anyhow!("API key '{id}' not found"))
+    }
+
+    /// Write `key` in `tx`, keeping the key value and last use its row has now. Only a rotation
+    /// and a use change those. Returns the row as it was.
+    async fn update_key_in_tx(
+        &self,
+        key: &mut Self::Key,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<Self::Key> {
+        let before = self.lock_key_in_tx(&key.id(), tx).await?;
+        key.keep_key_value(&before);
+        key.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(key), tx).await?;
+        Ok(before)
+    }
+
+    /// The `CrudService::update` of both key services, through [`Self::update_key_in_tx`].
+    async fn update_key(
+        &self,
+        key: &mut Self::Key,
+        authentication: AuthenticatedEntity,
+        reason: UpdateReason,
+    ) -> Result<Self::Key> {
+        let mut tx = self.storage().begin_multi_table_transaction().await?;
+        let mut before = self.update_key_in_tx(key, &mut tx).await?;
+        tx.commit().await?;
+
+        self.hydrate_tags(&mut before).await?;
+        if let Some(entity_tag_service) = self.entity_tag_service()
+            && let Some(org_id) = authentication.organization_id()
+            && let Some(tags) = key.get_tags()
+        {
+            entity_tag_service
+                .set_tags(key.id(), Self::Key::ENTITY_TYPE, tags.clone(), org_id)
+                .await?;
+        }
+        self.publish_updated(&before, key, authentication, reason)
+            .await;
+        Ok(key.clone())
+    }
+
+    /// Apply `change` to the row of `read`, the key a request authenticated with. Does nothing
+    /// when the key has been rotated since, or when another change holds the row.
+    async fn change_key_in_use<F>(
+        &self,
+        read: &Self::Key,
+        reason: UpdateReason,
+        change: F,
+    ) -> Result<()>
+    where
+        F: FnOnce(&mut Self::Key) + Send,
+    {
+        let mut tx = self.storage().begin_multi_table_transaction().await?;
+        let row =
+            GenericPostgresStorage::<Self::Key>::get_by_id_if_unlocked_in_tx(&read.id(), &mut tx)
+                .await?;
+        let Some(before) = row.filter(|row| row.key() == read.key()) else {
+            return Ok(());
+        };
+        let mut after = before.clone();
+        change(&mut after);
+        after.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(&after), &mut tx).await?;
+        tx.commit().await?;
+        self.publish_updated(&before, &after, AuthenticatedEntity::System, reason)
+            .await;
+        Ok(())
+    }
+
+    /// Record that a request authenticated with `read`.
+    async fn record_use(&self, read: &Self::Key) -> Result<()> {
+        self.change_key_in_use(read, UpdateReason::EntityKeyUsed, |key| {
+            key.set_last_used(Some(crate::server::shared::clock::now()))
+        })
+        .await
+    }
+
+    /// Disable `read` if its row is still past its expiry.
+    async fn disable_expired(&self, read: &Self::Key) -> Result<()> {
+        self.change_key_in_use(read, UpdateReason::EntityKeyExpired, |key| {
+            if key.is_expired() {
+                key.set_is_enabled(false);
+            }
+        })
+        .await
+    }
+
     /// Rotate the API key, generating a new key value.
     /// Uses `validate_access` to verify the user can rotate this key.
     async fn rotate_key(
@@ -295,10 +391,9 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
             .session_lock(LockKey::ApiKey(api_key_id), DEFAULT_LOCK_TIMEOUT)
             .await?;
 
-        let mut api_key = self
-            .get_by_id(&api_key_id)
-            .await?
-            .ok_or_else(|| anyhow!("API key '{}' not found", api_key_id))?;
+        let mut tx = self.storage().begin_multi_table_transaction().await?;
+        let before = self.lock_key_in_tx(&api_key_id, &mut tx).await?;
+        let mut api_key = before.clone();
 
         // Validate access before rotating
         self.validate_access(&api_key, &entity)?;
@@ -312,8 +407,16 @@ pub trait ApiKeyService: CrudService<Self::Key> + EventBusService<Self::Key> {
         api_key.refresh_stored_plaintext(&plaintext);
 
         // Update the key in storage
-        self.update(&mut api_key, entity.clone(), UpdateReason::EntityKeyRotated)
-            .await?;
+        api_key.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::rewrite_many_in_tx(std::slice::from_ref(&api_key), &mut tx).await?;
+        tx.commit().await?;
+        self.publish_updated(
+            &before,
+            &api_key,
+            entity.clone(),
+            UpdateReason::EntityKeyRotated,
+        )
+        .await;
 
         // Publish auth event for audit trail, once the new key is what authenticates
         self.api_key_event_bus()

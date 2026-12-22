@@ -356,6 +356,10 @@ impl HostFilterQuery {
 }
 
 impl FilterQueryExtractor for HostFilterQuery {
+    fn at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.at
+    }
+
     fn apply_to_filter<T: Storable>(
         &self,
         filter: StorableFilter<T>,
@@ -1546,7 +1550,7 @@ async fn export_hosts_zip(
     };
     let csv_error =
         |e: anyhow::Error| ApiError::internal_error(&format!("Failed to build CSV: {e}"));
-    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts)
+    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts, query.at)
         .await
         .map_err(csv_error)?;
     let hosts_csv = build_entity_csv(&source, EntityDiscriminants::Host, &host_roots)
@@ -1561,7 +1565,7 @@ async fn export_hosts_zip(
     let services_csv = entities_csv(&source, EntityDiscriminants::Service, &services)
         .await
         .map_err(csv_error)?;
-    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces)
+    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces, query.at)
         .await
         .map_err(csv_error)?;
     let interfaces_csv =

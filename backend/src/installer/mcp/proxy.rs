@@ -96,14 +96,24 @@ impl Proxy {
     }
 }
 
+/// Writes the whole body to a new file. A download that breaks off leaves no file, so a partial
+/// export never passes for a whole one.
 async fn write_body(file: &Path, response: &mut reqwest::Response) -> anyhow::Result<()> {
     use tokio::io::AsyncWriteExt;
     let mut out = tokio::fs::File::create_new(file).await?;
-    while let Some(chunk) = response.chunk().await? {
-        out.write_all(&chunk).await?;
+    let copied = async {
+        while let Some(chunk) = response.chunk().await? {
+            out.write_all(&chunk).await?;
+        }
+        out.flush().await?;
+        anyhow::Ok(())
     }
-    out.flush().await?;
-    Ok(())
+    .await;
+    if copied.is_err() {
+        drop(out);
+        let _ = tokio::fs::remove_file(file).await;
+    }
+    copied
 }
 
 /// `/api/v1/hosts/export/csv?…` becomes `scanopy-hosts-20261222-140500-123.csv`. Only letters,
@@ -127,6 +137,26 @@ fn file_name(path: &str, at: chrono::DateTime<chrono::Local>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The server promises 100 bytes, sends 4 and hangs up.
+    #[tokio::test]
+    async fn a_download_that_breaks_off_leaves_no_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await;
+            let part = "HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\npart";
+            socket.write_all(part.as_bytes()).await.unwrap();
+        });
+        let client = crate::server::shared::outbound::local_client();
+        let mut response = client.build().unwrap().get(url).send().await.unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("export.csv");
+        assert!(write_body(&file, &mut response).await.is_err());
+        assert!(!file.exists());
+    }
 
     #[test]
     fn an_export_is_always_one_file_in_the_folder() {
