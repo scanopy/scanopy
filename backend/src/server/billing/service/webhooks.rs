@@ -171,6 +171,16 @@ impl BillingService {
             "Processing subscription update"
         );
 
+        // A subscription whose first payment never went through hasn't started, so it changes
+        // nothing: not the org's plan, and not the subscription a later attempt bought. An update
+        // follows once it is paid.
+        if matches!(
+            sub.status,
+            SubscriptionStatus::Incomplete | SubscriptionStatus::IncompleteExpired
+        ) {
+            return Ok(());
+        }
+
         let identity = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
         let org_id = identity
             .organization_id
@@ -412,27 +422,35 @@ impl BillingService {
         // Detect plan changes — emit PlanChanged so the ledger reflects the
         // new plan as derived state. Skip if plan hasn't changed.
 
-        // Cancel duplicate subscriptions. An accepted quote creates a new subscription
-        // beside a running trial, and the trial must not stay live beside it.
+        // An accepted quote creates a new subscription beside a running trial, and the trial must
+        // not stay live beside it. The newest live subscription is the one the org is on: its
+        // update cancels the older ones, and an older one's update changes nothing.
         if let Some(customer_id) = &organization.base.stripe_customer_id {
             let all_subs = ListSubscription::new()
                 .customer(CustomerId::from(customer_id.clone()))
                 .send(&self.stripe)
                 .await?;
 
-            let old_subs: Vec<_> = all_subs
+            let others: Vec<_> = all_subs
                 .data
                 .iter()
-                .filter(|s| {
-                    s.id != sub.id
-                        && matches!(
-                            s.status,
-                            SubscriptionStatus::Active | SubscriptionStatus::Trialing
-                        )
-                })
+                .filter(|s| s.id != sub.id && is_running(&s.status))
                 .collect();
+            // Stripe times creation to the second, so the id settles a tie.
+            let age = |s: &Subscription| (s.created, s.id.to_string());
+            if others.iter().any(|s| age(s) > age(&sub)) {
+                tracing::info!(
+                    organization_id = %org_id,
+                    subscription_id = %sub.id,
+                    "A newer subscription is running, ignoring this one's update"
+                );
+                return self
+                    .organization_service
+                    .commit_billing(locked, Vec::new())
+                    .await;
+            }
 
-            for old_sub in old_subs {
+            for old_sub in others.into_iter().filter(|_| is_running(&sub.status)) {
                 CancelSubscription::new(&old_sub.id)
                     .send(&self.stripe)
                     .await?;
@@ -1075,6 +1093,14 @@ fn still_exists<T>(
         }
         Err(e) => Err(e.into()),
     }
+}
+
+/// Whether a subscription in this status gives the org its plan.
+fn is_running(status: &SubscriptionStatus) -> bool {
+    matches!(
+        status,
+        SubscriptionStatus::Active | SubscriptionStatus::Trialing
+    )
 }
 
 /// Whether Stripe is still collecting on a subscription in this status.
