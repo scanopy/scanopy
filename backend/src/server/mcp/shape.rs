@@ -76,14 +76,7 @@ fn read(field: &EntityField, record: &Value) -> Option<Value> {
             Value::Array(
                 children
                     .iter()
-                    .filter_map(|child| {
-                        entity
-                            .display_fields()
-                            .iter()
-                            .map(|name| &child[*name])
-                            .find(|value| !value.is_null())
-                            .cloned()
-                    })
+                    .filter_map(|child| name(*entity, child).cloned())
                     .collect(),
             )
         }
@@ -91,6 +84,15 @@ fn read(field: &EntityField, record: &Value) -> Option<Value> {
     };
     let empty = value.is_null() || value.as_array().is_some_and(Vec::is_empty);
     (!empty).then_some(value)
+}
+
+/// What the record is called: the first of its type's display fields it carries.
+pub fn name(entity: EntityDiscriminants, record: &Value) -> Option<&Value> {
+    entity
+        .display_fields()
+        .iter()
+        .map(|field| &record[*field])
+        .find(|value| !value.is_null())
 }
 
 /// The value at a dotted path.

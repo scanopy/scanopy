@@ -15,21 +15,19 @@ use rmcp::{
 };
 use serde_json::{Value, json};
 
-use super::connection::Connection;
+use super::connection::{Connection, Server};
 use crate::server::mcp::tools::{EXPORT_TOOL, INSTRUCTIONS};
 
 pub async fn run() -> anyhow::Result<()> {
-    let connection = Connection::load()?;
-    eprintln!("scanopy mcp reads {}", connection.server_url);
-    let service = Proxy { connection }
-        .serve(rmcp::transport::io::stdio())
-        .await?;
+    let server = Connection::load()?.open()?;
+    eprintln!("scanopy mcp reads {}", server.connection.server_url);
+    let service = Proxy { server }.serve(rmcp::transport::io::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }
 
 struct Proxy {
-    connection: Connection,
+    server: Server,
 }
 
 impl ServerHandler for Proxy {
@@ -44,7 +42,7 @@ impl ServerHandler for Proxy {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        self.connection
+        self.server
             .call("tools/list", json!({}))
             .await
             .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))
@@ -68,7 +66,7 @@ impl Proxy {
     async fn forward(&self, request: CallToolRequestParams) -> anyhow::Result<CallToolResult> {
         let is_export = request.name == EXPORT_TOOL;
         let params = json!({ "name": request.name, "arguments": request.arguments });
-        let result: Value = self.connection.call("tools/call", params).await?;
+        let result: Value = self.server.call("tools/call", params).await?;
         if is_export && result["isError"] != json!(true) {
             let saved = self.save_export(&result).await?;
             let answer = json!({ "saved_to": saved });
@@ -86,7 +84,7 @@ impl Proxy {
         let path = answer["path"]
             .as_str()
             .ok_or_else(|| anyhow!("The server named no export"))?;
-        let mut response = self.connection.download(path).await?;
+        let mut response = self.server.download(path).await?;
 
         let dirs = UserDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
         let folder = dirs.download_dir().unwrap_or(dirs.home_dir());

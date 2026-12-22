@@ -192,9 +192,9 @@ fn id_of(value: &Value) -> Option<Uuid> {
 }
 
 /// The ids in a CSV cell, which joins several with `; `.
-fn cell_ids(row: &Map<String, Value>, column: &str) -> Vec<Uuid> {
-    row.get(column)
-        .and_then(Value::as_str)
+fn cell_ids(row: &Value, column: &str) -> Vec<Uuid> {
+    row[column]
+        .as_str()
         .into_iter()
         .flat_map(|cell| cell.split("; "))
         .filter_map(|id| id.parse().ok())
@@ -591,11 +591,9 @@ async fn links_of(api: &Api, host_id: Uuid) -> Result<Vec<Link>, String> {
         .into_iter()
         .filter_map(|row| {
             let host_ids = cell_ids(&row, "neighbor_host_ids");
-            let interface = ["display_name", "if_name", "if_descr", "mac_address", "id"]
-                .into_iter()
-                .find_map(|column| row.get(column))
-                .cloned()
-                .unwrap_or_default();
+            let interface = shape::name(E::Interface, &row)
+                .unwrap_or(&row["id"])
+                .clone();
             (!host_ids.is_empty()).then(|| Link {
                 host_id,
                 interface,
@@ -618,8 +616,8 @@ async fn name_links(api: &Api, links: Vec<Link>) -> Result<Vec<Value>, String> {
         .flat_map(|link| link.interface_ids.iter())
         .copied()
         .collect();
-    let hosts = names(api, E::Host, hosts).await?;
-    let ports = names(api, E::Interface, ports).await?;
+    let (hosts, ports) =
+        tokio::try_join!(names(api, E::Host, hosts), names(api, E::Interface, ports))?;
     let named =
         |names: &BTreeMap<Uuid, Value>, id: &Uuid| json!({ "id": id, "name": names.get(id) });
     Ok(links
@@ -647,12 +645,7 @@ async fn names(api: &Api, entity: E, ids: BTreeSet<Uuid>) -> Result<BTreeMap<Uui
             query.push(param("include_children", false));
         }
         for row in api.list(&record.list_path, &query).await?.records {
-            let name = entity
-                .display_fields()
-                .iter()
-                .map(|field| &row[*field])
-                .find(|value| !value.is_null());
-            if let (Some(id), Some(name)) = (id_of(&row["id"]), name) {
+            if let (Some(id), Some(name)) = (id_of(&row["id"]), shape::name(entity, &row)) {
                 names.insert(id, name.clone());
             }
         }

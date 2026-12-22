@@ -52,11 +52,12 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
         allow_self_signed_certs: args.allow_self_signed_certs,
     };
     connection.check()?;
-    let _: ListToolsResult = connection.call("tools/list", json!({})).await?;
-    let saved = connection.save()?;
+    let server = connection.open()?;
+    let _: ListToolsResult = server.call("tools/list", json!({})).await?;
+    let saved = server.connection.save()?;
     println!(
         "Connected to {}. The key is saved in {}.",
-        connection.server_url,
+        server.connection.server_url,
         saved.display()
     );
 

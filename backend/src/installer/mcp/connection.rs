@@ -78,33 +78,47 @@ impl Connection {
         }
     }
 
+    /// Opens the server for calls, all over one HTTP client.
+    pub fn open(self) -> anyhow::Result<Server> {
+        let http = local_client()
+            .danger_accept_invalid_certs(self.allow_self_signed_certs)
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(TIMEOUT)
+            .build()?;
+        Ok(Server {
+            connection: self,
+            http,
+        })
+    }
+}
+
+/// The Scanopy server, called with the saved key.
+pub struct Server {
+    pub connection: Connection,
+    http: reqwest::Client,
+}
+
+impl Server {
     fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.server_url.trim_end_matches('/'))
+        format!("{}{path}", self.connection.server_url.trim_end_matches('/'))
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> anyhow::Result<reqwest::Response> {
+        let server = &self.connection.server_url;
         let response = request
-            .bearer_auth(&self.key)
+            .bearer_auth(&self.connection.key)
             .send()
             .await
-            .with_context(|| format!("Can't reach {}", self.server_url))?;
+            .with_context(|| format!("Can't reach {server}"))?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
         let body: Value = response.json().await.unwrap_or_default();
         match body["error"].as_str() {
-            Some(error) => bail!("{} answered {status}: {error}", self.server_url),
-            None => bail!("{} answered {status}", self.server_url),
+            Some(error) => bail!("{server} answered {status}: {error}"),
+            None => bail!("{server} answered {status}"),
         }
-    }
-
-    fn client(&self) -> anyhow::Result<reqwest::Client> {
-        Ok(local_client()
-            .danger_accept_invalid_certs(self.allow_self_signed_certs)
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(TIMEOUT)
-            .build()?)
     }
 
     /// Calls one MCP method on the server. `/mcp` keeps no session, so each call stands alone.
@@ -114,7 +128,7 @@ impl Connection {
         params: impl Serialize,
     ) -> anyhow::Result<T> {
         let request = self
-            .client()?
+            .http
             .post(self.url(MCP_PATH))
             .header("accept", "application/json, text/event-stream")
             .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }));
@@ -130,7 +144,7 @@ impl Connection {
         if !path.starts_with("/api/v1/") {
             bail!("The server named an export outside its API");
         }
-        self.send(self.client()?.get(self.url(path))).await
+        self.send(self.http.get(self.url(path))).await
     }
 }
 

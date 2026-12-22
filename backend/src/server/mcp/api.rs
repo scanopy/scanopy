@@ -70,14 +70,10 @@ impl Api {
 
     async fn json(&self, path: &str, query: &[(String, String)]) -> Result<Value, String> {
         let (status, body) = self.send(path, query).await?;
-        let value: Value = serde_json::from_slice(&body).unwrap_or_default();
-        if status.is_success() {
-            return Ok(value);
+        if !status.is_success() {
+            return Err(refusal(status, &body));
         }
-        Err(value["error"]
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("The server answered {status}")))
+        serde_json::from_slice(&body).map_err(|e| e.to_string())
     }
 
     /// One page of a list endpoint.
@@ -111,7 +107,7 @@ impl Api {
                 "No {} with id {id}, or this key can't see it",
                 <&str>::from(entity)
             )),
-            status => Err(format!("The server answered {status}")),
+            status => Err(refusal(status, &body)),
         }
     }
 
@@ -120,10 +116,10 @@ impl Api {
         &self,
         list_path: &str,
         query: &[(String, String)],
-    ) -> Result<Vec<serde_json::Map<String, Value>>, String> {
+    ) -> Result<Vec<Value>, String> {
         let (status, body) = self.send(&format!("{list_path}/export/csv"), query).await?;
         if !status.is_success() {
-            return Err(format!("The server answered {status}"));
+            return Err(refusal(status, &body));
         }
         csv::Reader::from_reader(body.as_slice())
             .deserialize::<std::collections::BTreeMap<String, String>>()
@@ -137,5 +133,14 @@ impl Api {
                 .map_err(|e| e.to_string())
             })
             .collect()
+    }
+}
+
+/// Why a request failed, in the REST API's own words when it gave any.
+fn refusal(status: StatusCode, body: &[u8]) -> String {
+    let body: Value = serde_json::from_slice(body).unwrap_or_default();
+    match body["error"].as_str() {
+        Some(error) => error.to_string(),
+        None => format!("The server answered {status}"),
     }
 }
