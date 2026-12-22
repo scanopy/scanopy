@@ -326,7 +326,10 @@ impl BillingService {
             let base_item = sub
                 .items
                 .data
-                .first()
+                .iter()
+                .find(|item| {
+                    ![SEAT_PRODUCT_ID, SITE_PRODUCT_ID].contains(&item.price.product.id().as_str())
+                })
                 .ok_or_else(|| anyhow!("No subscription items found"))?;
 
             // A subscription billed by invoice with money still owed is a
@@ -364,23 +367,27 @@ impl BillingService {
                 quantity: Some(1),
                 ..Default::default()
             }];
-            // A plan with no add-on prices (the self-hosted tiers, Starter)
-            // also drops any seat/site add-on items. They are priced for
-            // the old plan, and Stripe rejects a subscription whose items
-            // bill on different intervals, such as a monthly add-on beside a
-            // yearly self-hosted base.
+            // Add-ons are priced per plan and billing period, so they move with the base price.
+            // Stripe accepts a monthly add-on on a yearly plan and keeps charging it. A plan with
+            // no add-on prices (the self-hosted tiers, Starter) drops every other item.
             let target_config = target_plan.config();
             if target_config.seat_cents.is_none() && target_config.site_cents.is_none() {
                 items.extend(
                     sub.items
                         .data
                         .iter()
-                        .skip(1)
+                        .filter(|item| item.id != base_item.id)
                         .map(|item| UpdateSubscriptionItems {
                             id: Some(item.id.to_string()),
                             deleted: Some(true),
                             ..Default::default()
                         }),
+                );
+            } else {
+                let (site_count, seat_count) = self.site_and_seat_counts(organization_id).await?;
+                items.extend(
+                    self.addon_items(sub, target_plan, site_count, seat_count)
+                        .await?,
                 );
             }
 

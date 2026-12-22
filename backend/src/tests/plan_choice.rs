@@ -298,7 +298,7 @@ fn owner_email(org_id: Uuid) -> String {
     format!("owner-{org_id}@example.test")
 }
 
-fn pro() -> BillingPlan {
+pub(super) fn pro() -> BillingPlan {
     get_purchasable_plans()
         .into_iter()
         .find(|plan| matches!(plan, BillingPlan::Pro(_)))

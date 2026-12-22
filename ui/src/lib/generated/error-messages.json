@@ -30,6 +30,7 @@
 	"errors_billing_card_declined": "Your card was declined. Try again, or use another card.",
 	"errors_billing_feature_not_available": "Your current plan does not include {feature}. Upgrade your plan to access this feature.",
 	"errors_billing_host_limit_reached": "You've reached the limit of {limit} hosts on your current plan. Upgrade for unlimited hosts.",
+	"errors_billing_payment_processing": "Your payment is being processed. Try again when it's done.",
 	"errors_billing_payment_required": "Payment is required to continue",
 	"errors_billing_payment_unfinished": "Your payment isn't finished. Your bank may ask you to approve it.",
 	"errors_billing_plan_lapsed": "Your plan has lapsed. Choose a paid plan in Settings to make changes again.",

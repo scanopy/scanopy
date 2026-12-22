@@ -141,6 +141,7 @@ export const ERROR_CODES = {
 		'Your air-gapped key runs until {date}. You can choose another self-hosted plan from that date.',
 	billing_trial_start_failed: "Couldn't start your trial. Try again.",
 	billing_card_declined: 'Your card was declined. Try again, or use another card.',
+	billing_payment_processing: "Your payment is being processed. Try again when it's done.",
 	billing_payment_unfinished: "Your payment isn't finished. Your bank may ask you to approve it.",
 	billing_role_needs_all_sites: 'Your plan has no sites, so people you add are Owners or Admins.',
 	rate_limit_exceeded: 'Too many requests, please try again later',
@@ -260,6 +261,7 @@ export interface ErrorParams {
 	billing_air_gapped_plan_change_blocked: { date: string | number };
 	billing_trial_start_failed: Record<string, never>;
 	billing_card_declined: Record<string, never>;
+	billing_payment_processing: Record<string, never>;
 	billing_payment_unfinished: Record<string, never>;
 	billing_role_needs_all_sites: Record<string, never>;
 	rate_limit_exceeded: Record<string, never>;
