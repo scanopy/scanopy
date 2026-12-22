@@ -1,6 +1,7 @@
 <script lang="ts">
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
+	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
 	import type { RenewalSummary as Summary } from '#lib/features/billing/renewal.ts';
 	import {
@@ -11,6 +12,7 @@
 
 	let {
 		summary,
+		warning = null,
 		busy = false,
 		listsFeatures = true,
 		onConfirm,
@@ -18,6 +20,8 @@
 	}: {
 		/** The purchase to confirm. Null keeps the dialog closed. */
 		summary: Summary | null;
+		/** What the customer gives up by confirming, when they give something up. */
+		warning?: string | null;
 		busy?: boolean;
 		/** Offers the plan's feature list. Off over the plan picker, whose cards list them. */
 		listsFeatures?: boolean;
@@ -42,7 +46,10 @@
 	{actions}
 >
 	{#if summary}
-		<div class="p-6">
+		<div class="space-y-4 p-6">
+			{#if warning}
+				<InlineWarning title={warning} />
+			{/if}
 			<RenewalSummary {summary} {listsFeatures} />
 		</div>
 	{/if}
