@@ -1,7 +1,7 @@
 // Lays out the scanopy npm packages from a release's CLI binaries: one package per platform, and
 // the launcher that depends on them. publish.sh runs it.
 //
-//   node pack.mjs <folder with the binaries and SHA256SUMS> <version> <output folder>
+//   node pack.mjs <folder with the binaries, SHA256SUMS and THIRD-PARTY-NOTICES.txt> <version> <output folder>
 
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -27,6 +27,9 @@ const checksums = new Map(
 		.map(([digest, name]) => [name, digest])
 );
 
+// The licenses of the code compiled into the binaries.
+const NOTICES = 'THIRD-PARTY-NOTICES.txt';
+
 function writePackage(folder, manifest) {
 	writeFileSync(join(folder, 'package.json'), JSON.stringify(manifest, null, '\t') + '\n');
 	copyFileSync(license, join(folder, 'LICENSE.md'));
@@ -46,6 +49,7 @@ for (const { os, cpu, label, asset } of platforms) {
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, binary);
 	chmodSync(file, 0o755);
+	copyFileSync(join(assets, NOTICES), join(folder, NOTICES));
 
 	const { homepage, bugs, license: spdx, repository } = launcher;
 	writePackage(folder, {
@@ -58,7 +62,7 @@ for (const { os, cpu, label, asset } of platforms) {
 		repository,
 		os: [os],
 		cpu: [cpu],
-		files: ['bin'],
+		files: ['bin', NOTICES],
 		preferUnplugged: true
 	});
 	optionalDependencies[name] = version;
