@@ -25,6 +25,10 @@ pub struct UserApiKeyBase {
     pub key: String,
     /// Human-facing name for this key.
     pub name: String,
+    /// What the key is for: `user` calls the REST API, `mcp` connects an MCP client. Set on
+    /// creation.
+    #[serde(default)]
+    pub key_type: ApiKeyType,
     /// User the key acts on behalf of.
     #[serde(
         default,
@@ -112,7 +116,9 @@ impl ChangeTriggersTopologyStaleness<UserApiKey> for UserApiKey {
 }
 
 impl ApiKeyCommon for UserApiKey {
-    const KEY_TYPE: ApiKeyType = ApiKeyType::User;
+    fn key_type(&self) -> ApiKeyType {
+        self.base.key_type
+    }
 
     fn key(&self) -> &str {
         &self.base.key

@@ -209,6 +209,9 @@ pub enum LicenseHomeTab {
     /// refreshes the list and the setup modal as an install reports its stages. The org has no
     /// sites, so the stream sends it only its servers' updates.
     Servers,
+    /// The user's own API and MCP keys, which let scripts and AI agents set up the org's servers.
+    #[serde(rename = "api-keys")]
+    ApiKeys,
 }
 
 impl LicenseHomeTab {
@@ -221,6 +224,9 @@ impl LicenseHomeTab {
                         .strip_prefix("/api/v1/servers/")
                         .is_some_and(|rest| !rest.is_empty())
             }
+            LicenseHomeTab::ApiKeys => path
+                .strip_prefix("/api/v1/user-api-keys")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
             LicenseHomeTab::Setup => {
                 (*method == Method::GET && path == "/api/v1/setup")
                     || (*method == Method::POST

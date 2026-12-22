@@ -24,7 +24,10 @@ use axum::{
 };
 use std::sync::Arc;
 
-use super::traits::{CrudHandlers, ListScope};
+use super::{
+    query::FilterQueryExtractor,
+    traits::{CrudHandlers, ListScope},
+};
 
 /// Export entities to CSV format.
 ///
@@ -64,15 +67,17 @@ where
         reader: &auth.entity,
         organization_id: scope.organization_id,
     };
-    let roots = T::csv_roots(&state, &entities).await.map_err(|e| {
-        tracing::error!(
-            entity_type = T::table_name(),
-            user_id = ?user_id,
-            error = %e,
-            "Failed to read computed fields for CSV export"
-        );
-        ApiError::internal_error(&e.to_string())
-    })?;
+    let roots = T::csv_roots(&state, &entities, query.at())
+        .await
+        .map_err(|e| {
+            tracing::error!(
+                entity_type = T::table_name(),
+                user_id = ?user_id,
+                error = %e,
+                "Failed to read computed fields for CSV export"
+            );
+            ApiError::internal_error(&e.to_string())
+        })?;
     let csv_data = build_entity_csv(&source, T::ENTITY_TYPE, &roots)
         .await
         .map_err(|e| {

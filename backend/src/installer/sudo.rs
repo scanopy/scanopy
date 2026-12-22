@@ -27,6 +27,8 @@ impl Target {
                 | ServerCommand::Diagnose
                 | ServerCommand::PackagePostgresql(_) => false,
             },
+            // It writes only the user's own settings.
+            Target::Mcp(_) => false,
         }
     }
 }

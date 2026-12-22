@@ -244,6 +244,10 @@ pub struct HostFilterQuery {
     /// site's staleness window; `false` returns only those it has. Omit for
     /// both. Evaluated per row against the host's own site's window.
     pub stale: Option<bool>,
+    /// Only hosts discovery last observed at or after this time (ISO 8601).
+    pub last_seen_after: Option<chrono::DateTime<chrono::Utc>>,
+    /// Only hosts discovery last observed before this time (ISO 8601).
+    pub last_seen_before: Option<chrono::DateTime<chrono::Utc>>,
     /// `false` returns hosts with empty `ports`/`services`/`interfaces`.
     /// `ip_addresses` is always populated: the host's title can come from its
     /// address. The children dominate the payload, so callers that only need
@@ -269,7 +273,10 @@ impl HostFilterQuery {
         // SCD2 read path: live by default, or as-of the snapshot timestamp when set.
         // Without this, close-and-clone's closed historical copies leak into the
         // host list as empty-shell duplicates.
-        let filter = filter.live_or_as_of(self.at).not_dismissed();
+        let filter = filter
+            .live_or_as_of(self.at)
+            .not_dismissed()
+            .last_seen_window(self.last_seen_after, self.last_seen_before);
 
         let filter = narrow_by_tags_and_search(
             filter,
@@ -349,6 +356,10 @@ impl HostFilterQuery {
 }
 
 impl FilterQueryExtractor for HostFilterQuery {
+    fn at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.at
+    }
+
     fn apply_to_filter<T: Storable>(
         &self,
         filter: StorableFilter<T>,
@@ -1539,7 +1550,7 @@ async fn export_hosts_zip(
     };
     let csv_error =
         |e: anyhow::Error| ApiError::internal_error(&format!("Failed to build CSV: {e}"));
-    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts)
+    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts, query.at)
         .await
         .map_err(csv_error)?;
     let hosts_csv = build_entity_csv(&source, EntityDiscriminants::Host, &host_roots)
@@ -1554,7 +1565,7 @@ async fn export_hosts_zip(
     let services_csv = entities_csv(&source, EntityDiscriminants::Service, &services)
         .await
         .map_err(csv_error)?;
-    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces)
+    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces, query.at)
         .await
         .map_err(csv_error)?;
     let interfaces_csv =

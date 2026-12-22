@@ -386,6 +386,7 @@ const DECISIONS: Record<string, TabDecisions> = {
 		listPath: '/api/v1/user-api-keys',
 		columns: {
 			name: IDENTITY,
+			key_type: server('key_types'),
 			permissions: server('permissions'),
 			site_ids: { ...SHARED_ARRAY, filter: { param: 'site_ids' } },
 			is_enabled: server('is_enabled'),

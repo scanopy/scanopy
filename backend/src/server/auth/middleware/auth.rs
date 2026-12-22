@@ -4,15 +4,18 @@ use cidr::IpCidr;
 
 #[cfg(test)]
 use crate::server::auth::access::record_check;
+use crate::server::auth::middleware::features::McpServerFeature;
 use crate::server::{
     auth::access::{AccessSet, Action, Grants, Resource},
     config::AppState,
     daemon_api_keys::{r#impl::base::DaemonApiKey, service::ResolvedDaemonKey},
     shared::{
-        api_key_common::{ApiKeyCommon, ApiKeyType, check_key_validity, hash_api_key},
+        api_key_common::{
+            ApiKeyCommon, ApiKeyService, ApiKeyType, check_key_validity, hash_api_key,
+        },
         events::{
             traits::{AuthScope, Event},
-            types::{ApiKeyAuthFailureReason, AuthOperation, UpdateReason},
+            types::{ApiKeyAuthFailureReason, AuthOperation},
         },
         services::{factory::ServiceFactory, traits::CrudService},
         storage::{filter::StorableFilter, traits::Unique},
@@ -21,7 +24,7 @@ use crate::server::{
     users::r#impl::{base::User, permissions::UserOrgPermissions},
 };
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, OriginalUri},
     http::{HeaderMap, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -557,13 +560,16 @@ impl AuthenticatedEntity {
             let (key_type, _is_prefixed) = ApiKeyType::from_key(api_key_raw);
 
             match key_type {
-                ApiKeyType::User => {
-                    // User API key authentication
-                    if let Ok(Some(mut user_api_key)) = app_state
+                ApiKeyType::User | ApiKeyType::Mcp => {
+                    // User API key authentication. A key whose prefix disagrees with its stored
+                    // type is refused as invalid: a server from before MCP keys gives any key it
+                    // rotates a user prefix, which would open the REST API to an MCP key.
+                    if let Ok(Some(user_api_key)) = app_state
                         .services
                         .user_api_key_service
                         .get_by_key(&hashed_key)
                         .await
+                        && user_api_key.key_type() == key_type
                     {
                         let api_key_id = user_api_key.id;
                         let user_id = user_api_key.base.user_id;
@@ -590,15 +596,8 @@ impl AuthenticatedEntity {
 
                             // Auto-disable expired keys
                             if user_api_key.is_expired() {
-                                user_api_key.set_is_enabled(false);
                                 tokio::spawn(async move {
-                                    let _ = service
-                                        .update(
-                                            &mut user_api_key,
-                                            AuthenticatedEntity::System,
-                                            UpdateReason::EntityKeyExpired,
-                                        )
-                                        .await;
+                                    let _ = service.disable_expired(&user_api_key).await;
                                 });
                             }
                             return Err(AuthError(e));
@@ -619,6 +618,27 @@ impl AuthenticatedEntity {
                             )));
                         }
 
+                        if key_type == ApiKeyType::Mcp {
+                            McpServerFeature::refuse_while_held(cfg!(debug_assertions))
+                                .map_err(AuthError)?;
+                        }
+
+                        // Nested routers strip their prefix from `parts.uri`.
+                        let path = parts
+                            .extensions
+                            .get::<OriginalUri>()
+                            .map_or(parts.uri.path(), |uri| uri.path());
+                        if !key_type.opens(&parts.method, path) {
+                            return Err(AuthError(ApiError::forbidden(match key_type {
+                                ApiKeyType::Mcp => {
+                                    "An MCP key works only with the MCP server. Create an API key to call the API."
+                                }
+                                ApiKeyType::User | ApiKeyType::Daemon => {
+                                    "The MCP server needs an MCP key. Create one in API Keys."
+                                }
+                            })));
+                        }
+
                         let access = app_state
                             .services
                             .access_service
@@ -630,15 +650,8 @@ impl AuthenticatedEntity {
                             .ok_or_else(|| AuthError(ApiError::not_authenticated()))?;
 
                         // Update last used asynchronously (don't block auth)
-                        user_api_key.set_last_used(Some(crate::server::shared::clock::now()));
                         tokio::spawn(async move {
-                            let _ = service
-                                .update(
-                                    &mut user_api_key,
-                                    AuthenticatedEntity::System,
-                                    UpdateReason::EntityKeyUsed,
-                                )
-                                .await;
+                            let _ = service.record_use(&user_api_key).await;
                         });
 
                         return Ok(AuthenticatedEntity::ApiKey {
@@ -765,7 +778,7 @@ impl AuthenticatedEntity {
                             )));
                         }
                     };
-                    if let Some(mut api_key) = found_key {
+                    if let Some(api_key) = found_key {
                         let site_id = api_key.base.site_id;
                         let service = app_state.services.daemon_api_key_service.clone();
                         let api_key_id = api_key.id;
@@ -808,32 +821,17 @@ impl AuthenticatedEntity {
 
                             // Auto-disable expired keys
                             if api_key.is_expired() {
-                                api_key.set_is_enabled(false);
                                 tokio::spawn(async move {
-                                    let _ = service
-                                        .update(
-                                            &mut api_key,
-                                            AuthenticatedEntity::System,
-                                            UpdateReason::EntityKeyExpired,
-                                        )
-                                        .await;
+                                    let _ = service.disable_expired(&api_key).await;
                                 });
                             }
                             return Err(AuthError(e));
                         }
 
-                        // Update last used asynchronously (don't block auth). This goes
-                        // through the generic update, which does NOT evict the resolution
-                        // cache, so a hot poll loop stays cached between last-used writes.
-                        api_key.set_last_used(Some(crate::server::shared::clock::now()));
+                        // Update last used asynchronously (don't block auth). This does not
+                        // evict the resolution cache, so a hot poll loop stays cached between writes.
                         tokio::spawn(async move {
-                            let _ = service
-                                .update(
-                                    &mut api_key,
-                                    AuthenticatedEntity::System,
-                                    UpdateReason::EntityKeyUsed,
-                                )
-                                .await;
+                            let _ = service.record_use(&api_key).await;
                         });
 
                         // Populate the resolution cache so the next poll skips the DB.

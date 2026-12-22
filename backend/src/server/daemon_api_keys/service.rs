@@ -14,9 +14,12 @@ use crate::server::{
     daemon_api_keys::r#impl::base::DaemonApiKey,
     shared::{
         api_key_common::ApiKeyService,
-        events::bus::EventBus,
+        events::{
+            bus::EventBus,
+            types::{DeletionReason, UpdateReason},
+        },
         services::traits::{CrudService, EventBusService},
-        storage::generic::GenericPostgresStorage,
+        storage::{filter::StorableFilter, generic::GenericPostgresStorage, traits::Storage},
     },
     tags::entity_tags::EntityTagService,
 };
@@ -44,7 +47,7 @@ pub struct DaemonApiKeyService {
     event_bus: Arc<EventBus>,
     entity_tag_service: Arc<EntityTagService>,
     /// hashed_key -> resolution. Populated on auth cache-miss, evicted on
-    /// rotate/delete/update of the key (see the daemon_api_keys handlers).
+    /// rotate/delete/update of the key.
     resolution_cache: Cache<String, ResolvedDaemonKey>,
 }
 
@@ -70,6 +73,54 @@ impl CrudService<DaemonApiKey> for DaemonApiKeyService {
 
     fn entity_tag_service(&self) -> Option<&Arc<EntityTagService>> {
         Some(&self.entity_tag_service)
+    }
+
+    async fn update(
+        &self,
+        entity: &mut DaemonApiKey,
+        authentication: AuthenticatedEntity,
+        reason: UpdateReason,
+    ) -> Result<DaemonApiKey> {
+        self.update_key(entity, authentication, reason).await
+    }
+
+    async fn update_in_tx(
+        &self,
+        entity: &mut DaemonApiKey,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<()> {
+        self.update_key_in_tx(entity, tx).await.map(|_| ())
+    }
+
+    async fn delete(
+        &self,
+        id: &Uuid,
+        authentication: AuthenticatedEntity,
+        reason: DeletionReason,
+    ) -> Result<()> {
+        let key = self.storage.get_by_id(id).await?;
+        self.delete_base(id, authentication, reason).await?;
+        if let Some(key) = key {
+            self.forget_key(&key.base.key).await;
+        }
+        Ok(())
+    }
+
+    async fn delete_many(
+        &self,
+        ids: &[Uuid],
+        authentication: AuthenticatedEntity,
+        reason: DeletionReason,
+    ) -> Result<usize> {
+        let keys = self
+            .storage
+            .get_all(StorableFilter::<DaemonApiKey>::new_from_entity_ids(ids))
+            .await?;
+        let deleted = self.delete_many_base(ids, authentication, reason).await?;
+        for key in keys {
+            self.forget_key(&key.base.key).await;
+        }
+        Ok(deleted)
     }
 }
 
@@ -100,16 +151,39 @@ impl DaemonApiKeyService {
             .await;
     }
 
-    /// Evict a hashed key from the resolution cache. Call on rotate (old hash),
-    /// delete, or any update that can change validity/binding, so the change
-    /// takes effect without waiting out the TTL.
+    /// Evict a hashed key from the resolution cache. [`ApiKeyService::forget_key`] calls it after
+    /// every change to a key but a use.
     pub async fn invalidate_resolution(&self, hashed_key: &str) {
         self.resolution_cache.invalidate(hashed_key).await;
     }
+
+    /// Bind a new key to the daemon it was made for.
+    pub async fn bind_to_daemon(
+        &self,
+        key_id: &Uuid,
+        daemon_id: Uuid,
+        authentication: AuthenticatedEntity,
+    ) -> Result<DaemonApiKey> {
+        self.change_key(
+            key_id,
+            authentication,
+            UpdateReason::EntityKeyBound,
+            |key| {
+                key.base.daemon_id = Some(daemon_id);
+                Ok(())
+            },
+        )
+        .await
+    }
 }
 
+#[async_trait]
 impl ApiKeyService for DaemonApiKeyService {
     type Key = DaemonApiKey;
+
+    async fn forget_key(&self, hashed_key: &str) {
+        self.invalidate_resolution(hashed_key).await;
+    }
 
     fn api_key_event_bus(&self) -> &Arc<EventBus> {
         &self.event_bus

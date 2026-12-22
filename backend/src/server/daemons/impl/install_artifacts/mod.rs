@@ -612,6 +612,15 @@ pub fn encode_msi_filename(
     )
 }
 
+/// Quote a value for the shell a user of this machine pastes a command into.
+pub(crate) fn quote_for_shell(value: &str) -> String {
+    if cfg!(windows) {
+        quote_powershell(value)
+    } else {
+        quote_posix(value)
+    }
+}
+
 /// Quote a value for a POSIX shell, leaving already-safe values bare so the common command
 /// stays readable. Values like a Windows log path or an interface name can contain spaces.
 fn quote_posix(value: &str) -> String {

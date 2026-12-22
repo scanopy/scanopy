@@ -20,6 +20,7 @@ import planStatusesJson from '#lib/data/plan-statuses.json';
 import emailCategoriesJson from '#lib/data/email-categories.json';
 import featuresJson from '#lib/data/features.json';
 import permissionsJson from '#lib/data/permissions.json';
+import apiKeyTypesJson from '#lib/data/api-key-types.json';
 import resourcesJson from '#lib/data/resources.json';
 import credentialTypesJson from '#lib/data/credential-types.json';
 import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
@@ -158,6 +159,7 @@ export interface MetadataRegistry {
 	email_categories: TypeMetadata[];
 	features: TypeMetadata[];
 	permissions: TypeMetadata[];
+	api_key_types: TypeMetadata[];
 	resources: TypeMetadata[];
 	concepts: EntityMetadata[];
 	credential_types: TypeMetadata[];
@@ -453,6 +455,7 @@ export const metadata = writable<MetadataRegistry>({
 	email_categories: emailCategoriesJson,
 	features: featuresJson,
 	permissions: permissionsJson,
+	api_key_types: apiKeyTypesJson,
 	resources: resourcesJson,
 	concepts: conceptsJson,
 	credential_types: credentialTypesJson,
@@ -859,6 +862,7 @@ export const emailCategories = createTypeMetadataHelpers<'email_categories', Ema
 	'email_categories'
 );
 export const features = createTypeMetadataHelpers<'features', FeatureMetadata>('features');
+export const apiKeyTypes = createTypeMetadataHelpers<'api_key_types', object>('api_key_types');
 export const permissions = createTypeMetadataHelpers<'permissions', PermissionsMetadata>(
 	'permissions'
 );

@@ -282,17 +282,43 @@ impl InstallStep<ServerDownload> for WriteSettings {
     }
 }
 
-/// Write `bytes` to a file only its owner can read: it holds the license key.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+/// Write `bytes` to a file only its owner can read: it holds a key. A file that already exists is
+/// made private before the key goes in.
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(
-        &mut options.open(path).map_err(|e| (path.to_path_buf(), e))?,
-        bytes,
-    )
-    .map_err(|e| (path.to_path_buf(), e))
+    let write = || {
+        let mut file = options.open(path)?;
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        std::io::Write::write_all(&mut file, bytes)
+    };
+    write().map_err(|e| (path.to_path_buf(), e))
+}
+
+/// Replace `path` in one step, so an interrupted write can't leave half of it. The new file is
+/// private to its owner unless `permissions` says otherwise.
+pub(crate) fn replace_private(
+    path: &Path,
+    bytes: &[u8],
+    permissions: Option<std::fs::Permissions>,
+) -> std::io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".scanopy-new");
+    let new = path.with_file_name(name);
+    let written = write_private(&new, bytes)
+        .map_err(|(_, e)| e)
+        .and_then(|()| match permissions {
+            Some(permissions) => std::fs::set_permissions(&new, permissions),
+            None => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&new, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// The license key a download wrote into `folder`.

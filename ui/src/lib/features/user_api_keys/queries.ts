@@ -9,11 +9,20 @@ import { queryKeys } from '#lib/api/query-client.ts';
 import { apiClient } from '#lib/api/client.ts';
 import { requireSuccess, unwrapData } from '#lib/api/query-helpers.ts';
 import type { components } from '#lib/api/schema';
+import { features } from '#lib/shared/stores/metadata.ts';
 import { utcTimeZoneSentinel, uuidv4Sentinel } from '#lib/shared/utils/formatting.ts';
 
 export type UserApiKey = components['schemas']['UserApiKey'];
 export type UserApiKeyBase = components['schemas']['UserApiKeyBase'];
 export type UserOrgPermissions = components['schemas']['UserOrgPermissions'];
+
+/** The key types a person creates. The third, `daemon`, belongs to a daemon. */
+export const USER_KEY_TYPES: NonNullable<UserApiKeyBase['key_type']>[] = ['user', 'mcp'];
+
+/** Whether the MCP server has shipped, so MCP keys can exist. */
+export function mcpShipped(): boolean {
+	return !features.getMetadata('mcp_server').is_coming_soon;
+}
 
 /** One page of the signed-in user's API keys. Nothing else lists them, so the page is the only
  * cache: every write refetches it. */
@@ -132,6 +141,7 @@ export function createEmptyUserApiKeyFormData(): UserApiKey {
 		expires_at: null,
 		last_used: null,
 		key: '',
+		key_type: 'user',
 		is_enabled: true,
 		tags: [],
 		user_id: uuidv4Sentinel,

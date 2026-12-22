@@ -516,6 +516,7 @@ async fn test_user_api_key_crud(ctx: &TestContext) -> Result<(), String> {
     println!("Testing User API Key CRUD...");
 
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Test User API Key".to_string(),
         user_id: Uuid::nil(), // Will be set by server
@@ -572,6 +573,7 @@ async fn test_user_api_key_authentication(ctx: &TestContext) -> Result<(), Strin
 
     // Create a user API key with Viewer permissions
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Auth Test Key".to_string(),
         user_id: Uuid::nil(),
@@ -678,6 +680,7 @@ async fn test_user_api_key_permission_escalation(ctx: &TestContext) -> Result<()
 
     // Try to create a key with Admin permissions (should fail)
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Escalation Test Key".to_string(),
         user_id: Uuid::nil(),
@@ -707,6 +710,7 @@ async fn test_user_api_key_permission_escalation(ctx: &TestContext) -> Result<()
 
     // Now test that Owner CAN create Admin keys
     let api_key_admin = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Admin Key By Owner".to_string(),
         user_id: Uuid::nil(),
@@ -741,6 +745,7 @@ async fn test_user_api_key_rotation(ctx: &TestContext) -> Result<(), String> {
 
     // Create a key to rotate
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Rotation Test Key".to_string(),
         user_id: Uuid::nil(),
@@ -824,6 +829,7 @@ async fn test_user_api_key_expired_disabled(ctx: &TestContext) -> Result<(), Str
 
     // Create a key that will be disabled
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Disable Test Key".to_string(),
         user_id: Uuid::nil(),
@@ -950,6 +956,7 @@ async fn test_user_api_key_site_access(ctx: &TestContext) -> Result<(), String> 
 
     // Create API key with access ONLY to ctx.site_id (not other_site.id)
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Limited Site Key".to_string(),
         user_id: Uuid::nil(),
@@ -1005,6 +1012,7 @@ async fn test_user_api_key_site_access(ctx: &TestContext) -> Result<(), String> 
     set_user_access(ctx.organization_id, "Member", Some(ctx.site_id))?;
 
     let restricted_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Overreach Key".to_string(),
         user_id: Uuid::nil(),
@@ -1055,6 +1063,7 @@ async fn test_user_api_key_owner_isolation(ctx: &TestContext) -> Result<(), Stri
 
     // Create an API key for the current user
     let api_key = UserApiKey::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: String::new(),
         name: "Owner Isolation Test Key".to_string(),
         user_id: Uuid::nil(),
@@ -1076,6 +1085,7 @@ async fn test_user_api_key_owner_isolation(ctx: &TestContext) -> Result<(), Stri
     other_user.base.organization_id = ctx.organization_id;
     let created_other_user = ctx.insert_entity(&other_user).await.unwrap();
     let other_key = UserApiKeyEntity::new(UserApiKeyBase {
+        key_type: Default::default(),
         key: "other_user_hash".to_string(),
         name: "Other User Key".to_string(),
         user_id: created_other_user.id,

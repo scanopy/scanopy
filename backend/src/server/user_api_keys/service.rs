@@ -7,7 +7,7 @@ use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     shared::{
         api_key_common::ApiKeyService,
-        events::bus::EventBus,
+        events::{bus::EventBus, types::UpdateReason},
         services::traits::{CrudService, EventBusService},
         storage::generic::GenericPostgresStorage,
     },
@@ -46,6 +46,23 @@ impl CrudService<UserApiKey> for UserApiKeyService {
 
     fn entity_tag_service(&self) -> Option<&Arc<EntityTagService>> {
         Some(&self.entity_tag_service)
+    }
+
+    async fn update(
+        &self,
+        entity: &mut UserApiKey,
+        authentication: AuthenticatedEntity,
+        reason: UpdateReason,
+    ) -> Result<UserApiKey> {
+        self.update_key(entity, authentication, reason).await
+    }
+
+    async fn update_in_tx(
+        &self,
+        entity: &mut UserApiKey,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<()> {
+        self.update_key_in_tx(entity, tx).await.map(|_| ())
     }
 }
 

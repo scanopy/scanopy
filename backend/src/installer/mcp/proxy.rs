@@ -1,0 +1,173 @@
+//! Serves MCP on stdin and stdout. Nothing else may print to stdout here: the client reads it as
+//! protocol.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, anyhow};
+use directories_next::UserDirs;
+use rmcp::{
+    ErrorData, RoleServer, ServerHandler, ServiceExt,
+    model::{
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+        ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    },
+    service::RequestContext,
+};
+use serde_json::{Value, json};
+
+use super::connection::{Connection, Server};
+use crate::server::mcp::tools::{EXPORT_TOOL, INSTRUCTIONS};
+
+pub async fn run() -> anyhow::Result<()> {
+    let server = Connection::load()?.open()?;
+    eprintln!("scanopy mcp reads {}", server.connection.server_url);
+    let service = Proxy { server }.serve(rmcp::transport::io::stdio()).await?;
+    service.waiting().await?;
+    Ok(())
+}
+
+struct Proxy {
+    server: Server,
+}
+
+impl ServerHandler for Proxy {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("scanopy", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        self.server
+            .call("tools/list", json!({}))
+            .await
+            .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))
+    }
+
+    /// A failed call is a tool error, which the agent can read and act on.
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let result = self
+            .forward(request)
+            .await
+            .unwrap_or_else(|e| CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]));
+        Ok(result.into())
+    }
+}
+
+impl Proxy {
+    async fn forward(&self, request: CallToolRequestParams) -> anyhow::Result<CallToolResult> {
+        let is_export = request.name == EXPORT_TOOL;
+        let params = json!({ "name": request.name, "arguments": request.arguments });
+        let result: Value = self.server.call("tools/call", params).await?;
+        if is_export && result["isError"] != json!(true) {
+            let saved = self.save_export(&result).await?;
+            let answer = json!({ "saved_to": saved });
+            return Ok(CallToolResult::success(vec![ContentBlock::text(
+                answer.to_string(),
+            )]));
+        }
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Saves the export the server named in the user's Downloads folder.
+    async fn save_export(&self, result: &Value) -> anyhow::Result<PathBuf> {
+        let answer: Value =
+            serde_json::from_str(result["content"][0]["text"].as_str().unwrap_or_default())?;
+        let path = answer["path"]
+            .as_str()
+            .ok_or_else(|| anyhow!("The server named no export"))?;
+        let mut response = self.server.download(path).await?;
+
+        let dirs = UserDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
+        let folder = dirs.download_dir().unwrap_or(dirs.home_dir());
+        let file = folder.join(file_name(path, chrono::Local::now()));
+        write_body(&file, &mut response)
+            .await
+            .with_context(|| format!("Can't write {}", file.display()))?;
+        Ok(file)
+    }
+}
+
+/// Writes the whole body to a new file. A download that breaks off leaves no file, so a partial
+/// export never passes for a whole one.
+async fn write_body(file: &Path, response: &mut reqwest::Response) -> anyhow::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let mut out = tokio::fs::File::create_new(file).await?;
+    let copied = async {
+        while let Some(chunk) = response.chunk().await? {
+            out.write_all(&chunk).await?;
+        }
+        out.flush().await?;
+        anyhow::Ok(())
+    }
+    .await;
+    if copied.is_err() {
+        drop(out);
+        let _ = tokio::fs::remove_file(file).await;
+    }
+    copied
+}
+
+/// `/api/v1/hosts/export/csv?…` becomes `scanopy-hosts-20261222-140500-123.csv`. Only letters,
+/// digits and dashes are kept, so a server can't place the file elsewhere.
+fn file_name(path: &str, at: chrono::DateTime<chrono::Local>) -> String {
+    let clean = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect()
+    };
+    let route = path.split('?').next().unwrap_or_default();
+    let segments: Vec<&str> = route.trim_start_matches("/api/v1/").split('/').collect();
+    format!(
+        "scanopy-{}-{}.{}",
+        clean(segments.first().copied().unwrap_or_default()),
+        at.format("%Y%m%d-%H%M%S-%3f"),
+        clean(segments.last().copied().unwrap_or_default()),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The server promises 100 bytes, sends 4 and hangs up.
+    #[tokio::test]
+    async fn a_download_that_breaks_off_leaves_no_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await;
+            let part = "HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\npart";
+            socket.write_all(part.as_bytes()).await.unwrap();
+        });
+        let client = crate::server::shared::outbound::local_client();
+        let mut response = client.build().unwrap().get(url).send().await.unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("export.csv");
+        assert!(write_body(&file, &mut response).await.is_err());
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn an_export_is_always_one_file_in_the_folder() {
+        for path in [
+            "/api/v1/hosts/export/csv?site_ids=1/2",
+            "/api/v1/../../etc/export/csv",
+            "/api/v1/..%2f/export/..",
+        ] {
+            let name = file_name(path, chrono::Local::now());
+            assert_eq!(Path::new(&name).components().count(), 1, "{name}");
+            assert!(name.starts_with("scanopy-"), "{name}");
+        }
+    }
+}

@@ -189,6 +189,7 @@ pub enum MetadataFixture {
     DiscoveryProtocols,
     Permissions,
     CredentialTypes,
+    ApiKeyTypes,
 }
 
 impl MetadataFixture {
@@ -205,7 +206,8 @@ impl MetadataFixture {
             | MetadataFixture::DiscoveryTypes
             | MetadataFixture::DiscoveryProtocols
             | MetadataFixture::Permissions
-            | MetadataFixture::CredentialTypes => false,
+            | MetadataFixture::CredentialTypes
+            | MetadataFixture::ApiKeyTypes => false,
         }
     }
 }
@@ -546,6 +548,14 @@ impl EntityField {
     /// site by the names of its subnets).
     pub fn has_sql(&self) -> bool {
         !self.computed || matches!(self.path, [Hop::Children { .. }])
+    }
+
+    /// Whether the child rows are matched by a value worked out for each of them, such as a host's
+    /// upstream host. No column holds it, so whoever works it out supplies the rows too, under this
+    /// field's id (`CrudHandlers::csv_roots`).
+    pub fn has_computed_children(&self) -> bool {
+        matches!(self.path, [Hop::Children { entity, key }]
+            if entity.fields().iter().any(|f| f.id == *key && f.computed))
     }
 
     /// Whether search reads this field unless it says otherwise: a surface shows it, its value reads

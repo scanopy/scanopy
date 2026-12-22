@@ -128,7 +128,9 @@ impl ChangeTriggersTopologyStaleness<DaemonApiKey> for DaemonApiKey {
 }
 
 impl ApiKeyCommon for DaemonApiKey {
-    const KEY_TYPE: ApiKeyType = ApiKeyType::Daemon;
+    fn key_type(&self) -> ApiKeyType {
+        ApiKeyType::Daemon
+    }
 
     fn key(&self) -> &str {
         &self.base.key
@@ -164,6 +166,13 @@ impl ApiKeyCommon for DaemonApiKey {
 
     fn set_last_used(&mut self, time: Option<DateTime<Utc>>) {
         self.base.last_used = time;
+    }
+
+    fn keep_stored_fields(&mut self, stored: &Self) {
+        self.base.key = stored.base.key.clone();
+        self.base.last_used = stored.base.last_used;
+        self.base.plaintext = stored.base.plaintext.clone();
+        self.base.daemon_id = stored.base.daemon_id;
     }
 
     fn refresh_stored_plaintext(&mut self, plaintext: &str) {

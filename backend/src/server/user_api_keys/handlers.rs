@@ -7,7 +7,7 @@ use crate::server::shared::validation::validate_site_ids_access;
 use crate::server::{
     auth::access::{Action, Assignment, Resource},
     auth::middleware::{
-        features::{ApiKeyFeature, RequireFeature},
+        features::{ApiKeyFeature, McpServerFeature, RequireFeature},
         permissions::{
             And, Authorized, Can, Delete, IsUser, PermissionRequirement, Read, RequireVerified,
             Write,
@@ -68,6 +68,7 @@ pub enum UserApiKeyOrderField {
     CreatedAt,
     Name,
     UpdatedAt,
+    KeyType,
     Permissions,
     IsEnabled,
     /// Keys never used sort last in both directions.
@@ -82,6 +83,7 @@ impl OrderField for UserApiKeyOrderField {
             Self::CreatedAt => "user_api_keys.created_at",
             Self::Name => "user_api_keys.name",
             Self::UpdatedAt => "user_api_keys.updated_at",
+            Self::KeyType => "user_api_keys.key_type",
             Self::Permissions => "user_api_keys.permissions",
             Self::IsEnabled => "user_api_keys.is_enabled",
             Self::LastUsed => "user_api_keys.last_used",
@@ -101,6 +103,8 @@ impl OrderField for UserApiKeyOrderField {
 /// Query parameters for filtering and ordering the signed-in user's API keys.
 #[derive(Deserialize, Default, Debug, Clone, IntoParams)]
 pub struct UserApiKeyFilterQuery {
+    /// Only keys of one of these types. Repeat for several.
+    pub key_types: Option<Vec<ApiKeyType>>,
     /// Only keys limited to one of these roles. Repeat for several.
     pub permissions: Option<Vec<UserOrgPermissions>>,
     /// Only keys with access to one of these sites. Repeat for several.
@@ -143,6 +147,16 @@ impl FilterQueryExtractor for UserApiKeyFilterQuery {
         _user_site_ids: &[Uuid],
         _user_organization_id: Uuid,
     ) -> StorableFilter<T> {
+        let filter = match &self.key_types {
+            Some(types) if !types.is_empty() => filter.text_column_in(
+                "key_type",
+                &types
+                    .iter()
+                    .map(|t| <&str>::from(t).to_string())
+                    .collect::<Vec<_>>(),
+            ),
+            _ => filter,
+        };
         let filter = match &self.permissions {
             Some(roles) if !roles.is_empty() => filter.text_column_in(
                 "permissions",
@@ -269,12 +283,23 @@ async fn refuse_key_escalation<P: PermissionRequirement>(
 pub async fn create_user_api_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
-    _feature: RequireFeature<ApiKeyFeature>,
+    feature: RequireFeature<ApiKeyFeature>,
     ApiJson(mut api_key): ApiJson<UserApiKey>,
 ) -> ApiResult<Json<ApiResponse<UserApiKeyResponse>>> {
     let user_id = auth.require_user_id()?;
     let organization_id = auth.require_organization_id()?;
     let entity = auth.entity.clone();
+
+    let key_type = api_key.base.key_type;
+    match key_type {
+        ApiKeyType::User => {}
+        ApiKeyType::Mcp => feature.also_requires::<McpServerFeature>(&state).await?,
+        ApiKeyType::Daemon => {
+            return Err(ApiError::bad_request(
+                "Create daemon keys with /api/v1/daemon-api-keys",
+            ));
+        }
+    }
 
     refuse_unreachable_key_sites(&auth, &api_key)?;
     refuse_key_escalation(&state, &auth, organization_id, &api_key).await?;
@@ -283,7 +308,7 @@ pub async fn create_user_api_key(
     api_key.base.user_id = user_id;
     api_key.base.organization_id = organization_id;
 
-    let (plaintext, hashed) = generate_api_key_for_storage(ApiKeyType::User);
+    let (plaintext, hashed) = generate_api_key_for_storage(key_type);
     api_key.base.key = hashed;
 
     let site_ids = api_key.base.site_ids.clone();
@@ -326,7 +351,7 @@ pub async fn create_user_api_key(
 pub async fn update_user_api_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
-    _feature: RequireFeature<ApiKeyFeature>,
+    feature: RequireFeature<ApiKeyFeature>,
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<UserApiKey>,
 ) -> ApiResult<Json<ApiResponse<UserApiKey>>> {
@@ -344,6 +369,11 @@ pub async fn update_user_api_key(
     // Verify the user owns this key
     if existing.base.user_id != user_id {
         return Err(ApiError::entity_access_denied::<UserApiKey>(id));
+    }
+
+    let revived = request.base.is_enabled && !existing.base.is_enabled;
+    if revived && existing.base.key_type == ApiKeyType::Mcp {
+        feature.also_requires::<McpServerFeature>(&state).await?;
     }
 
     refuse_unreachable_key_sites(&auth, &request)?;
@@ -397,7 +427,7 @@ pub async fn update_user_api_key(
 pub async fn rotate_key_handler(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
-    _feature: RequireFeature<ApiKeyFeature>,
+    feature: RequireFeature<ApiKeyFeature>,
     ClientIp(ip): ClientIp,
     user_agent: Option<TypedHeader<UserAgent>>,
     Path(api_key_id): Path<Uuid>,
@@ -412,6 +442,9 @@ pub async fn rotate_key_handler(
         .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(api_key_id))?;
     if existing.base.user_id != user_id {
         return Err(ApiError::entity_access_denied::<UserApiKey>(api_key_id));
+    }
+    if existing.base.key_type == ApiKeyType::Mcp {
+        feature.also_requires::<McpServerFeature>(&state).await?;
     }
 
     let key = service

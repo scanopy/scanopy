@@ -4680,10 +4680,15 @@ export interface components {
             success: boolean;
         };
         /**
+         * @description The type of API key, which sets its prefix and the routes it opens.
+         * @enum {string}
+         */
+        ApiKeyType: "daemon" | "user" | "mcp";
+        /**
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.5"
+         *       "server_version": "0.20.6"
          *     }
          */
         ApiMeta: {
@@ -4694,7 +4699,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.5
+             * @example 0.20.6
              */
             server_version: string;
         };
@@ -4723,19 +4728,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-20T16:15:52.176080Z",
+             *       "created_at": "2026-12-22T16:32:57.051983Z",
              *       "first_discovery_id": null,
-             *       "id": "0c87dcfa-a780-480c-971e-aefef104ad8b",
+             *       "id": "72ddfbef-aaa5-4c8a-9fc9-bdc47fdca62c",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-20T16:15:52.176080Z",
+             *       "last_seen_at": "2026-12-22T16:32:57.051983Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-20T16:15:52.176080Z",
-             *       "valid_from": "2026-12-20T16:15:52.176080Z",
+             *       "updated_at": "2026-12-22T16:32:57.051983Z",
+             *       "valid_from": "2026-12-22T16:32:57.051983Z",
              *       "valid_to": null
              *     }
              */
@@ -5663,19 +5668,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-20T16:15:52.129462Z",
+             *               "created_at": "2026-12-22T16:32:57.008390Z",
              *               "first_discovery_id": null,
-             *               "id": "675ff76f-99c3-4ddf-8240-193cb653be28",
+             *               "id": "2a122681-f681-4b2f-86e4-2d9a468a6638",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-20T16:15:52.129462Z",
+             *               "last_seen_at": "2026-12-22T16:32:57.008390Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-20T16:15:52.129462Z",
-             *               "valid_from": "2026-12-20T16:15:52.129462Z",
+             *               "updated_at": "2026-12-22T16:32:57.008390Z",
+             *               "valid_from": "2026-12-22T16:32:57.008390Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5693,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Ghost",
+             *           "service_definition": "Redmine",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6990,19 +6995,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-20T16:15:52.167410Z",
+             *           "created_at": "2026-12-22T16:32:57.044051Z",
              *           "first_discovery_id": null,
-             *           "id": "72b898f2-89de-41e1-a15d-e40f602e1416",
+             *           "id": "90802bad-751a-416a-910d-c3f48e1f9934",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-20T16:15:52.167410Z",
+             *           "last_seen_at": "2026-12-22T16:32:57.044051Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-20T16:15:52.167410Z",
-             *           "valid_from": "2026-12-20T16:15:52.167410Z",
+             *           "updated_at": "2026-12-22T16:32:57.044051Z",
+             *           "valid_from": "2026-12-22T16:32:57.044051Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7015,7 +7020,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Ghost",
+             *       "service_definition": "Redmine",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8454,7 +8459,7 @@ export interface components {
                  * @description Fields the user API key list can be ordered and grouped by.
                  * @enum {string}
                  */
-                field: "created_at" | "name" | "updated_at" | "permissions" | "is_enabled" | "last_used" | "expires_at";
+                field: "created_at" | "name" | "updated_at" | "key_type" | "permissions" | "is_enabled" | "last_used" | "expires_at";
                 /** @description Each distinct value of the field and how many rows hold it. */
                 values: components["schemas"]["GroupCount"][];
             }[];
@@ -9109,19 +9114,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-20T16:15:52.130314Z",
+         *       "created_at": "2026-12-22T16:32:57.009201Z",
          *       "first_discovery_id": null,
-         *       "id": "b2abcc6e-61ab-48c8-ae8c-f6cf8910a879",
+         *       "id": "da28450a-4e76-42c1-a297-f9c6c0532409",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-20T16:15:52.130314Z",
+         *       "last_seen_at": "2026-12-22T16:32:57.009201Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-20T16:15:52.130314Z",
-         *       "valid_from": "2026-12-20T16:15:52.130314Z",
+         *       "updated_at": "2026-12-22T16:32:57.009201Z",
+         *       "valid_from": "2026-12-22T16:32:57.009201Z",
          *       "valid_to": null
          *     }
          */
@@ -9621,7 +9626,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "Redmine",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13189,19 +13194,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-20T16:15:52.128447Z",
+         *               "created_at": "2026-12-22T16:32:57.007444Z",
          *               "first_discovery_id": null,
-         *               "id": "ae30549a-ef33-4d30-a3d1-11c3ac0c92ea",
+         *               "id": "49769430-3adf-49a9-b025-e42d91656996",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-20T16:15:52.128447Z",
+         *               "last_seen_at": "2026-12-22T16:32:57.007444Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-20T16:15:52.128447Z",
-         *               "valid_from": "2026-12-20T16:15:52.128447Z",
+         *               "updated_at": "2026-12-22T16:32:57.007444Z",
+         *               "valid_from": "2026-12-22T16:32:57.007444Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13214,7 +13219,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "Redmine",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -15342,7 +15347,7 @@ export interface components {
          *     come from this one declaration.
          * @enum {string}
          */
-        LicenseHomeTab: "setup" | "issues" | "users" | "servers";
+        LicenseHomeTab: "setup" | "issues" | "users" | "servers" | "api-keys";
         LicenseKeyResponse: {
             /** @description Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server. */
             key: string;
@@ -15717,7 +15722,7 @@ export interface components {
          *     name for the raw value. Serializes to the fixture key.
          * @enum {string}
          */
-        MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types";
+        MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types" | "api_key_types";
         /**
          * @description One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
          *     wizard and the website's docs table read.
@@ -16103,7 +16108,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.5"
+         *       "server_version": "0.20.6"
          *     }
          */
         PaginatedApiMeta: {
@@ -16116,7 +16121,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.5
+             * @example 0.20.6
              */
             server_version: string;
         };
@@ -18225,19 +18230,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-20T16:15:52.129989Z",
+         *           "created_at": "2026-12-22T16:32:57.008899Z",
          *           "first_discovery_id": null,
-         *           "id": "e0683388-68a8-48b5-9869-12de3ce9b9f7",
+         *           "id": "3034a0bf-6447-4288-844f-2ebc5c53c3fc",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-20T16:15:52.129989Z",
+         *           "last_seen_at": "2026-12-22T16:32:57.008899Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-20T16:15:52.129989Z",
-         *           "valid_from": "2026-12-20T16:15:52.129989Z",
+         *           "updated_at": "2026-12-22T16:32:57.008899Z",
+         *           "valid_from": "2026-12-22T16:32:57.008899Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18250,7 +18255,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Ghost",
+         *       "service_definition": "Redmine",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19736,7 +19741,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "ccaa5363-1245-4af4-9856-4f612c9ce694",
+             *           "id": "b3760a3e-f77a-45b7-82c3-aef5ecd48d1d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19746,23 +19751,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "41497e3b-d097-4a8c-898c-3ebfbdf79087",
+             *           "id": "21b7ca9d-e034-49d5-ace8-cdd74dc0eb49",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "81db98bd-899d-4fde-a51f-25d5d809f665",
+             *           "id": "9a748e6e-de52-4721-b839-e35bb6ebec1b",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19776,19 +19781,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "d1f7662c-dc2b-4259-9623-6e56a7d39c50",
+             *         "id": "df9040c9-ec81-49a4-85da-cac0f7e29cce",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "691fb77c-8016-4009-97d2-1524f3d81ec2",
+             *         "id": "dd613032-659e-4181-a13b-4f363fb2d77a",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f3dbb66d-2f6c-4cb6-90af-cded666a19e1",
+             *         "id": "04196e9e-77ac-464d-8ed6-58f8fd892949",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "ed5ad63f-edfc-4bd1-93d2-2e26561f4441",
+             *         "id": "c4928a35-5c81-4425-8488-a928aed634b8",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19809,7 +19814,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f9bb666f-b717-4e18-8b78-97be125653b0",
+             *         "id": "8ccb66e5-07de-47f9-af9c-fb3c9e482755",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19818,19 +19823,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "67c6b37b-f46b-4413-9059-7dca6715e607",
+             *         "id": "a12a1b88-1481-4e25-a066-9257ae6494ba",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fb3ec367-ff36-42a5-ab6c-032a33d8b232",
+             *         "id": "f9969eff-aa4b-4ca0-87f9-44292a2959e7",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "17d269d1-49aa-468d-8657-15460de390f5",
+             *         "id": "092dbdf2-e74d-448b-b88b-39356f468ee7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "a184b004-2470-4e38-b866-4feddb3a5356",
+             *         "id": "18a9503a-ee19-428a-93ac-4911993e933f",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20238,6 +20243,11 @@ export interface components {
             /** @description The stored key. Returned redacted except on creation and rotation. */
             readonly key: string;
             /**
+             * @description What the key is for: `user` calls the REST API, `mcp` connects an MCP client. Set on
+             *     creation.
+             */
+            key_type?: components["schemas"]["ApiKeyType"];
+            /**
              * Format: date-time
              * @description When this key was last used to authenticate.
              */
@@ -20270,7 +20280,7 @@ export interface components {
          * @description Fields the user API key list can be ordered and grouped by.
          * @enum {string}
          */
-        UserApiKeyOrderField: "created_at" | "name" | "updated_at" | "permissions" | "is_enabled" | "last_used" | "expires_at";
+        UserApiKeyOrderField: "created_at" | "name" | "updated_at" | "key_type" | "permissions" | "is_enabled" | "last_used" | "expires_at";
         /**
          * @description Response for user API key creation/rotation
          *     Contains the full API key record plus the plaintext key (shown only once)
@@ -25083,6 +25093,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25439,6 +25453,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25557,6 +25575,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25677,6 +25699,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -28394,6 +28420,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -28550,6 +28580,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -28650,6 +28684,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -31388,6 +31426,8 @@ export interface operations {
     list_user_api_keys: {
         parameters: {
             query?: {
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */
@@ -31538,6 +31578,8 @@ export interface operations {
     export_user_api_keys_csv: {
         parameters: {
             query?: {
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */
@@ -31596,6 +31638,8 @@ export interface operations {
             query: {
                 /** @description The fields whose values to count. Repeat the parameter to pass several. */
                 fields: components["schemas"]["UserApiKeyOrderField"][];
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */

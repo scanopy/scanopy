@@ -460,6 +460,46 @@ where
         rows.into_iter().map(|r| T::from_row(&r)).collect()
     }
 
+    /// Read one row in `tx` and lock it until the transaction ends, waiting for a transaction
+    /// that already holds it.
+    pub async fn get_by_id_for_update_in_tx(
+        id: &Uuid,
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+    ) -> Result<Option<T>, anyhow::Error> {
+        Self::lock_row(id, "FOR NO KEY UPDATE", tx).await
+    }
+
+    /// [`Self::get_by_id_for_update_in_tx`] without the wait: `None` when another transaction
+    /// holds the row.
+    pub async fn get_by_id_if_unlocked_in_tx(
+        id: &Uuid,
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+    ) -> Result<Option<T>, anyhow::Error> {
+        Self::lock_row(id, "FOR NO KEY UPDATE SKIP LOCKED", tx).await
+    }
+
+    /// `NO KEY`: writers of the row wait for each other, and another transaction can still insert a
+    /// row whose foreign key names this one.
+    async fn lock_row(
+        id: &Uuid,
+        lock: &str,
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+    ) -> Result<Option<T>, anyhow::Error> {
+        let filter = StorableFilter::<T>::new_from_entity_id(id);
+        let query_str = format!(
+            "SELECT {} FROM {} {} {lock}",
+            Self::select_list(),
+            T::table_name(),
+            filter.to_where_clause()
+        );
+        let mut query = sqlx::query(&query_str);
+        for value in filter.values() {
+            query = Self::bind_value(query, value)?;
+        }
+        let row = query.fetch_optional(&mut **tx).await?;
+        row.map(|r| T::from_row(&r)).transpose()
+    }
+
     /// Bulk INSERT mirroring `create_many_with_executor`'s shape but bound
     /// to an externally-owned `sqlx::Transaction`. Same chunking around
     /// `MAX_BIND_PARAMS`. Used by `SnapshotService` so close-and-clone is
@@ -629,24 +669,12 @@ where
     }
 
     /// Get entity by ID within the transaction, taking a row-level
-    /// `FOR UPDATE` lock: concurrent readers of the same row block until
+    /// `FOR NO KEY UPDATE` lock: concurrent readers of the same row block until
     /// this transaction commits/rolls back, then re-read the updated row.
     /// Use for single-row read-modify-writes (counter increments, SCD2
     /// close-and-clone).
     pub async fn get_by_id_for_update(&mut self, id: &Uuid) -> Result<Option<T>, anyhow::Error> {
-        let filter = StorableFilter::<T>::new_from_entity_id(id);
-        let query_str = format!(
-            "SELECT {} FROM {} {} FOR UPDATE",
-            GenericPostgresStorage::<T>::select_list(),
-            T::table_name(),
-            filter.to_where_clause()
-        );
-        let mut query = sqlx::query(&query_str);
-        for value in filter.values() {
-            query = GenericPostgresStorage::<T>::bind_value(query, value)?;
-        }
-        let row = query.fetch_optional(&mut *self.tx).await?;
-        row.map(|r| T::from_row(&r)).transpose()
+        GenericPostgresStorage::<T>::get_by_id_for_update_in_tx(id, &mut self.tx).await
     }
 
     /// Get all entities matching the filter within the transaction (sees
