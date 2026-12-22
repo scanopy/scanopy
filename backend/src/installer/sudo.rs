@@ -50,7 +50,6 @@ fn is_carried(name: &str) -> bool {
 
 /// Replaces this process with the same command under `sudo` when it needs root. Returns when it
 /// doesn't, or when there is no `sudo`: the command's own check then stops it with the fix.
-#[cfg(unix)]
 pub fn rerun_if_needed(target: &Target) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -90,11 +89,6 @@ pub fn rerun_if_needed(target: &Target) {
         .exec();
     eprintln!("Couldn't run sudo: {error}");
 }
-
-/// Windows has no `sudo` to rely on. The command's own check says to open an Administrator
-/// terminal.
-#[cfg(not(unix))]
-pub fn rerun_if_needed(_target: &Target) {}
 
 #[cfg(test)]
 mod tests {
