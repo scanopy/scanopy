@@ -10,7 +10,6 @@
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import EntityMetadataSection from '#lib/shared/components/forms/EntityMetadataSection.svelte';
@@ -47,7 +46,6 @@
 		common_save,
 		common_saving,
 		common_type,
-		userApiKeys_mcpConsent,
 		userApiKeys_createApiKey,
 		userApiKeys_enableHelp,
 		userApiKeys_namePlaceholder,
@@ -306,10 +304,6 @@
 								/>
 							{/snippet}
 						</form.Field>
-					{/if}
-
-					{#if keyTypeValue === 'mcp'}
-						<InlineInfo title={userApiKeys_mcpConsent()} />
 					{/if}
 
 					<form.Field name="permissions">

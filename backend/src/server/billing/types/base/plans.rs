@@ -410,11 +410,17 @@ impl BillingPlan {
     /// The app tabs the org opens on Scanopy Cloud, when it is locked to a few of them: `Some` for
     /// a license plan, whose app runs on its own server, whatever its subscription status. `None`
     /// opens the whole app (subject to the plan's other gates). The billing middleware opens
-    /// these tabs' routes and the app's sidebar shows these tabs, both from this list.
+    /// these tabs' routes and the app's sidebar shows these tabs, both from this list. API Keys waits
+    /// for the MCP server: until then a key reaches almost nothing for these orgs.
     pub fn license_home_tabs(&self) -> Option<Vec<LicenseHomeTab>> {
         use strum::IntoEnumIterator;
-        self.license_plan()
-            .map(|_| LicenseHomeTab::iter().collect())
+        self.license_plan().map(|_| {
+            LicenseHomeTab::iter()
+                .filter(|tab| {
+                    *tab != LicenseHomeTab::ApiKeys || !Feature::McpServer.is_coming_soon()
+                })
+                .collect()
+        })
     }
 
     /// Whether the org works with sites. A license plan on Scanopy Cloud has none (its sites live
