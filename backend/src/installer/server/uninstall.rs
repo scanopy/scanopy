@@ -18,7 +18,8 @@ use crate::installer::daemon::uninstall::{
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password, quote_bash,
+    COMPOSE_FILE, PG_HBA_RULE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password,
+    quote_bash,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -313,8 +314,24 @@ fn created_by_install(env: &str) -> bool {
 }
 
 /// Drop the database and its role as the postgres superuser, from `/` since postgres can't open
-/// root's home.
+/// root's home, with the lines the install added to `pg_hba.conf` for them.
 fn drop_linux_database() -> Result<()> {
+    let hba = Command::new("sudo")
+        .args(["-u", "postgres", "psql", "-Atc", "SHOW hba_file"])
+        .current_dir("/")
+        .output()
+        .context("Failed to run psql")?;
+    let hba = PathBuf::from(String::from_utf8_lossy(&hba.stdout).trim());
+    if let Ok(text) = std::fs::read_to_string(&hba)
+        && text.lines().any(|line| line.starts_with(PG_HBA_RULE))
+    {
+        let kept: String = text
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with(PG_HBA_RULE))
+            .collect();
+        std::fs::write(&hba, kept).with_context(|| format!("Failed to write {}", hba.display()))?;
+        println!("Login lines for 'scanopy' in {}: Removed", hba.display());
+    }
     for (program, what) in [("dropdb", "database"), ("dropuser", "role")] {
         let status = Command::new("sudo")
             .args(["-u", "postgres", program, "--if-exists", DATABASE])

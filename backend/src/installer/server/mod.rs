@@ -1054,13 +1054,18 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
                 &format!("{DAEMON_BUNDLE_FOLDER}/{}", daemon_asset()?),
             )?;
         }
-        if fetched.settings.external_database.is_some() || postgresql_installed() {
+        if fetched.settings.external_database.is_some() {
             return Ok(());
         }
         let release = std::fs::read_to_string("/etc/os-release")
             .ok()
             .and_then(|text| os_release_id(&text));
-        require_file(&folder, &postgresql_file(release.as_deref())?)
+        let packages = postgresql_file(release.as_deref());
+        if !postgresql_installed() {
+            return require_file(&folder, &packages?);
+        }
+        // The packaged releases ship PostgreSQL with all the server needs. Others may not.
+        packages.map_or_else(|_| postgresql_ready(), |_| Ok(()))
     }
 }
 
@@ -1109,6 +1114,40 @@ fn postgresql_installed() -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+/// The PostgreSQL the user installed runs, and has the extension the server's migrations create.
+/// Rocky, RHEL and Fedora start it only once it is initialized, and package its extensions apart.
+fn postgresql_ready() -> Result<(), StepError> {
+    let stop = |fix: &str| {
+        Err(StepError::new(
+            InstallFailure::PostgresqlMissing,
+            format!("{fix}, then run this again. Nothing was changed"),
+        ))
+    };
+    let running = Command::new("systemctl")
+        .args(["is-active", "--quiet", "postgresql"])
+        .status()
+        .is_ok_and(|status| status.success());
+    if !running {
+        return stop(
+            "PostgreSQL isn't running. Start it with `sudo systemctl enable --now postgresql` (on \
+             Rocky, RHEL and Fedora, run `sudo postgresql-setup --initdb` first)",
+        );
+    }
+    let has_pgcrypto = Command::new("sudo")
+        .args(["-u", "postgres", "psql", "-Atc"])
+        .arg("SELECT count(*) FROM pg_available_extensions WHERE name = 'pgcrypto'")
+        .current_dir("/")
+        .output()
+        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "1");
+    if !has_pgcrypto {
+        return stop(
+            "PostgreSQL lacks the pgcrypto extension the server needs. Install your distribution's \
+             postgresql-contrib package",
+        );
+    }
+    Ok(())
 }
 
 /// Stops the install when the copied folder has no `name`.

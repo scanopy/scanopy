@@ -142,17 +142,34 @@ sudo systemctl restart scanopy-server
     )
 }
 
-/// Starts PostgreSQL and creates the scanopy database and its user, with `password`.
+/// Starts each line the install adds to PostgreSQL's `pg_hba.conf`, which a purge removes.
+pub(crate) const PG_HBA_RULE: &str = "host scanopy scanopy ";
+
+/// Starts PostgreSQL and creates the scanopy database and its user, with `password`. The password
+/// goes to psql on its input, since other users can read a running command's arguments.
 fn local_database(password: &str) -> String {
-    // Inside an SQL string, in a shell variable.
-    let password = quote_bash(&password.replace('\'', "''"));
+    let sql_password = quote_bash(&password.replace('\'', "''"));
+    let password = quote_bash(password);
     format!(
         r#"# Start PostgreSQL, then create the scanopy database and its user
 sudo systemctl enable --now postgresql
-DB_PASSWORD={password}
+SQL_PASSWORD={sql_password}
 ## From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
+(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
+DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$;
+ALTER ROLE scanopy PASSWORD '$SQL_PASSWORD';
+EOF
+)
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
+HBA="$(cd / && sudo -u postgres psql -Atc 'SHOW hba_file')"
+if ! PGPASSWORD={password} psql -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1 && ! sudo grep -q '^{PG_HBA_RULE}' "$HBA"; then
+# Let the scanopy user log in to PostgreSQL with its password, from this server only
+## Rocky, RHEL and Fedora set PostgreSQL up to refuse every password. PostgreSQL uses the first line that matches
+sudo cp -p "$HBA" "$HBA.before-scanopy"
+sudo sed -i '1i {PG_HBA_RULE}127.0.0.1/32 md5\n{PG_HBA_RULE}::1/128 md5' "$HBA"
+(cd / && sudo -u postgres psql -Atc 'SELECT pg_reload_conf()' >/dev/null)
+echo "    Changed $HBA. The file as it was is $HBA.before-scanopy"
+fi
 "#
     )
 }
