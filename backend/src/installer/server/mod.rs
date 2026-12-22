@@ -259,13 +259,14 @@ impl ServerInstall {
             Box::new(OsVersionSupported {
                 target: InstallTarget::Server,
             }),
+            // Before the method's own needs, so nobody installs Docker for a command that then stops.
+            Box::new(FindExistingServer),
         ];
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {
             steps.push(Box::new(ServiceManagerPresent));
         }
-        steps.push(Box::new(FindExistingServer));
         steps.push(Box::new(ServerPortFree));
         if self.offline_folder().is_some() {
             steps.push(Box::new(LoadSettings));
@@ -573,18 +574,6 @@ fn instance_ids(env_file: &std::path::Path) -> Vec<uuid::Uuid> {
     ids
 }
 
-/// Stops an install whose setup is for another server than the installed one.
-fn another_server(setup: &str) -> StepError {
-    StepError::new(
-        InstallFailure::ServerInstalled,
-        format!(
-            "a Scanopy server is installed here, and {setup} for another one. Nothing was changed. \
-             Install that one on its own host. To give the server here the new settings, run \
-             `scanopy server uninstall`, which keeps its data, then run this again"
-        ),
-    )
-}
-
 impl ServerInstall {
     /// The folder this install's Compose files go in: the installed server's, else the copied
     /// folder, else a new `scanopy` folder.
@@ -616,7 +605,7 @@ impl ServerInstall {
             .await;
             match fetched {
                 Ok(fetched) if self.existing.accepts(&fetched) => return Ok(fetched),
-                Ok(_) => missing = Some(another_server("the setup saved in Scanopy Cloud is")),
+                Ok(_) => missing = Some(self.existing.refuse("the setup saved in Scanopy Cloud")),
                 Err(e) if e.failure == InstallFailure::SettingsMissing => {
                     missing.get_or_insert(e);
                 }
@@ -630,6 +619,30 @@ impl ServerInstall {
 }
 
 impl ExistingServer {
+    /// Stops an install whose `setup` isn't known to be the installed server's.
+    fn refuse(&self, setup: &str) -> StepError {
+        let why = if self.instance_ids.is_empty() {
+            // Installed by hand, or air-gapped by v0.20.6 or earlier.
+            format!(
+                "a Scanopy server is installed here whose settings don't say which one it is, so \
+                 {setup} could be for another. Nothing was changed. To upgrade the server, run \
+                 `scanopy server upgrade`"
+            )
+        } else {
+            format!(
+                "a Scanopy server is installed here, and {setup} is for another one. Nothing was \
+                 changed. Install that one on its own host"
+            )
+        };
+        StepError::new(
+            InstallFailure::ServerInstalled,
+            format!(
+                "{why}. To give the server here the new settings, run `scanopy server uninstall`, \
+                 which keeps its data, then run this again"
+            ),
+        )
+    }
+
     /// Whether `fetched` can be installed here: on an installed server, only its own setup.
     fn accepts(&self, fetched: &FetchedInstall) -> bool {
         self.installed.is_none()
@@ -870,7 +883,7 @@ impl InstallStep<ServerInstall> for LoadSettings {
         if settings.existing.installed.is_some()
             && settings.existing.instance_ids.first() != setup.instance_id.as_ref()
         {
-            return Err(another_server("the folder is"));
+            return Err(settings.existing.refuse("the folder"));
         }
         settings.fetched = Some(FetchedInstall {
             instance_id: setup.instance_id,
