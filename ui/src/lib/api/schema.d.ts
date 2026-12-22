@@ -3181,6 +3181,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/servers/setup/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview server setup
+         * @description What setting up a server changes in the organization's plan, trial and license key, or `null`
+         *     when it changes none of them. Changes nothing itself. Refuses a setup that couldn't finish, such
+         *     as one past the license key's server limit.
+         */
+        post: operations["preview_server_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/servers/usage": {
         parameters: {
             query?: never;
@@ -4728,19 +4750,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-22T16:32:57.051983Z",
+             *       "created_at": "2026-12-22T20:43:39.939908Z",
              *       "first_discovery_id": null,
-             *       "id": "72ddfbef-aaa5-4c8a-9fc9-bdc47fdca62c",
+             *       "id": "263ef59d-ffc6-4ded-b17f-26a9410187be",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-22T16:32:57.051983Z",
+             *       "last_seen_at": "2026-12-22T20:43:39.939908Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-22T16:32:57.051983Z",
-             *       "valid_from": "2026-12-22T16:32:57.051983Z",
+             *       "updated_at": "2026-12-22T20:43:39.939908Z",
+             *       "valid_from": "2026-12-22T20:43:39.939908Z",
              *       "valid_to": null
              *     }
              */
@@ -5668,19 +5690,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-22T16:32:57.008390Z",
+             *               "created_at": "2026-12-22T20:43:39.890258Z",
              *               "first_discovery_id": null,
-             *               "id": "2a122681-f681-4b2f-86e4-2d9a468a6638",
+             *               "id": "0cc1535c-9891-489d-83a9-4557b2d5ac6d",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-22T16:32:57.008390Z",
+             *               "last_seen_at": "2026-12-22T20:43:39.890258Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-22T16:32:57.008390Z",
-             *               "valid_from": "2026-12-22T16:32:57.008390Z",
+             *               "updated_at": "2026-12-22T20:43:39.890258Z",
+             *               "valid_from": "2026-12-22T20:43:39.890258Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5693,7 +5715,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Redmine",
+             *           "service_definition": "Gogs",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6475,6 +6497,29 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Option_ServerSetupChange: {
+            /** @description The result payload. Omitted on failure. */
+            data?: null | {
+                /** @description Each effect, as a sentence for the user. */
+                effects: string[];
+                /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
+                name: string;
+                plan?: components["schemas"]["BillingPlan"] | null;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_OrganizationResponse: {
             /** @description The signed-in user's organization, with what the server derives about it. */
             data?: components["schemas"]["Organization"] & {
@@ -6995,19 +7040,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-22T16:32:57.044051Z",
+             *           "created_at": "2026-12-22T20:43:39.929708Z",
              *           "first_discovery_id": null,
-             *           "id": "90802bad-751a-416a-910d-c3f48e1f9934",
+             *           "id": "c4bf6483-bca3-489e-88d8-0f000e420ff6",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-22T16:32:57.044051Z",
+             *           "last_seen_at": "2026-12-22T20:43:39.929708Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-22T16:32:57.044051Z",
-             *           "valid_from": "2026-12-22T16:32:57.044051Z",
+             *           "updated_at": "2026-12-22T20:43:39.929708Z",
+             *           "valid_from": "2026-12-22T20:43:39.929708Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7020,7 +7065,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Redmine",
+             *       "service_definition": "Gogs",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7959,6 +8004,7 @@ export interface components {
                  * @description The plaintext API key - only returned once during creation or rotation
                  */
                 readonly key: string;
+                mcp_install?: components["schemas"]["McpInstallCommands"] | null;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -9114,19 +9160,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-22T16:32:57.009201Z",
+         *       "created_at": "2026-12-22T20:43:39.891147Z",
          *       "first_discovery_id": null,
-         *       "id": "da28450a-4e76-42c1-a297-f9c6c0532409",
+         *       "id": "129c007a-6519-4df2-9e79-ecf50334d871",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-22T16:32:57.009201Z",
+         *       "last_seen_at": "2026-12-22T20:43:39.891147Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-22T16:32:57.009201Z",
-         *       "valid_from": "2026-12-22T16:32:57.009201Z",
+         *       "updated_at": "2026-12-22T20:43:39.891147Z",
+         *       "valid_from": "2026-12-22T20:43:39.891147Z",
          *       "valid_to": null
          *     }
          */
@@ -9626,7 +9672,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Redmine",
+         *           "service_definition": "Gogs",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13194,19 +13240,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-22T16:32:57.007444Z",
+         *               "created_at": "2026-12-22T20:43:39.889177Z",
          *               "first_discovery_id": null,
-         *               "id": "49769430-3adf-49a9-b025-e42d91656996",
+         *               "id": "10ffa6f0-e986-4b49-b9a3-01347f3da9d1",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-22T16:32:57.007444Z",
+         *               "last_seen_at": "2026-12-22T20:43:39.889177Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-22T16:32:57.007444Z",
-         *               "valid_from": "2026-12-22T16:32:57.007444Z",
+         *               "updated_at": "2026-12-22T20:43:39.889177Z",
+         *               "valid_from": "2026-12-22T20:43:39.889177Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13219,7 +13265,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Redmine",
+         *           "service_definition": "Gogs",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -15635,6 +15681,13 @@ export interface components {
             ];
             /** @enum {string} */
             type: "container";
+        };
+        /** @description The command that adds Scanopy to the AI agents on a machine, with the key in it. */
+        McpInstallCommands: {
+            /** @description For a terminal on Linux, macOS or FreeBSD. */
+            unix: string;
+            /** @description For PowerShell on Windows, as an administrator. */
+            windows: string;
         };
         /** @description One row of the members list: a user, or an invite still waiting to be accepted. */
         Member: {
@@ -18208,6 +18261,26 @@ export interface components {
          * @enum {string}
          */
         ServerOs: "linux" | "windows";
+        /** @description What the user must agree to before the setup. */
+        ServerSetupChange: {
+            /** @description Each effect, as a sentence for the user. */
+            effects: string[];
+            /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
+            name: string;
+            plan?: components["schemas"]["BillingPlan"] | null;
+        };
+        /** @description The server someone is about to set up. */
+        ServerSetupPreviewRequest: {
+            /** @description `Offline` for an air-gapped server. */
+            key_type: components["schemas"]["LicenseKeyType"];
+            /** @description The server is for staging, testing or recovery. */
+            non_production?: boolean;
+            /**
+             * @description The self-hosted plan to run it on, by id. Unset keeps the organization's own, or takes the
+             *     cheapest that fits.
+             */
+            plan?: string | null;
+        };
         /** @description The setup form: the settings the install carries, and the server's name in the Servers list. */
         ServerSetupRequest: components["schemas"]["ServerInstallSettings"] & {
             /** @description The server's name. Unset or blank keeps the name the server has. */
@@ -18230,19 +18303,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-22T16:32:57.008899Z",
+         *           "created_at": "2026-12-22T20:43:39.890807Z",
          *           "first_discovery_id": null,
-         *           "id": "3034a0bf-6447-4288-844f-2ebc5c53c3fc",
+         *           "id": "8f9b4496-ce60-421e-ade2-fc5c27cd9b6b",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-22T16:32:57.008899Z",
+         *           "last_seen_at": "2026-12-22T20:43:39.890807Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-22T16:32:57.008899Z",
-         *           "valid_from": "2026-12-22T16:32:57.008899Z",
+         *           "updated_at": "2026-12-22T20:43:39.890807Z",
+         *           "valid_from": "2026-12-22T20:43:39.890807Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18255,7 +18328,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Redmine",
+         *       "service_definition": "Gogs",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19741,7 +19814,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "b3760a3e-f77a-45b7-82c3-aef5ecd48d1d",
+             *           "id": "046f45f0-351b-4721-bc22-e46e5b991478",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19751,23 +19824,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
+             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "21b7ca9d-e034-49d5-ace8-cdd74dc0eb49",
+             *           "id": "b0785431-df2c-44bf-a8c2-0e6895ea7edf",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "9a748e6e-de52-4721-b839-e35bb6ebec1b",
+             *           "id": "49609ac3-9a0e-4bd7-833c-549b4cdf55f9",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "622dbe10-1e57-42ba-b783-a45742300767",
+             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19781,19 +19854,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "df9040c9-ec81-49a4-85da-cac0f7e29cce",
+             *         "id": "bbbc6f35-f98c-4038-a166-1b778e51ff54",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "dd613032-659e-4181-a13b-4f363fb2d77a",
+             *         "id": "d1b87aa7-fa59-4cdc-a0cb-e4e23129831d",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "04196e9e-77ac-464d-8ed6-58f8fd892949",
+             *         "id": "192a2829-873b-4bea-82c4-cf1df0b8134f",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "c4928a35-5c81-4425-8488-a928aed634b8",
+             *         "id": "b049e6ee-09b8-4d44-9bb7-79c9f2485990",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19814,7 +19887,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "8ccb66e5-07de-47f9-af9c-fb3c9e482755",
+             *         "id": "70106f26-1a6f-4f5c-9f50-1a15f7b4cb4c",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19823,19 +19896,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a12a1b88-1481-4e25-a066-9257ae6494ba",
+             *         "id": "5dd3fc7d-972d-40d9-8074-08274044e9aa",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f9969eff-aa4b-4ca0-87f9-44292a2959e7",
+             *         "id": "58e9433e-c731-4005-9eb4-622300181f81",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "092dbdf2-e74d-448b-b88b-39356f468ee7",
+             *         "id": "37fbe442-ed78-44e9-bb43-dfb8e65a6c42",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "18a9503a-ee19-428a-93ac-4911993e933f",
+             *         "id": "843ed88e-415b-4a0f-a5eb-b78d759d81be",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20293,6 +20366,7 @@ export interface components {
              * @description The plaintext API key - only returned once during creation or rotation
              */
             readonly key: string;
+            mcp_install?: components["schemas"]["McpInstallCommands"] | null;
         };
         UserBase: {
             /** @description Per-user date and time display preferences */
@@ -28119,6 +28193,48 @@ export interface operations {
                 };
             };
             /** @description Not an owner, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_server_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSetupPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The change to agree to, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Option_ServerSetupChange"];
+                };
+            };
+            /** @description The setup couldn't finish, or this server doesn't set up others */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not an owner */
             403: {
                 headers: {
                     [name: string]: unknown;
