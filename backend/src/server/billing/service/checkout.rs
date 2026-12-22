@@ -774,6 +774,15 @@ fn unfinished_payment(invoice: &Invoice) -> Error {
     if was_declined(invoice) {
         return ApiError::card_declined().into();
     }
+    if every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::Processing,
+            PaymentIntentStatus::Succeeded,
+        ],
+    ) {
+        return ApiError::payment_processing().into();
+    }
     match &invoice.hosted_invoice_url {
         Some(url) => ApiError::payment_unfinished(url.clone()).into(),
         None => anyhow!("The unpaid invoice has no payment page"),

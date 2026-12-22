@@ -298,7 +298,9 @@ pub enum ErrorCode {
     BillingTrialStartFailed,
     /// The first payment of a plan was declined, so the plan was not bought.
     BillingCardDeclined,
-    /// The first payment of a plan is processing or waits for the customer's bank. `url` is
+    /// The first payment of a plan is going through. The customer has nothing left to do.
+    BillingPaymentProcessing,
+    /// The first payment of a plan waits for the customer's bank. `url` is
     /// Stripe's page where they finish it. Buying again before then would charge twice.
     BillingPaymentUnfinished { url: String },
     /// The plan has no sites (a license plan on Scanopy Cloud), so a person on it takes a role
@@ -557,6 +559,9 @@ impl ErrorCode {
             }
             Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
             Self::BillingCardDeclined => "Your card was declined. Try again, or use another card.",
+            Self::BillingPaymentProcessing => {
+                "Your payment is being processed. Try again when it's done."
+            }
             Self::BillingPaymentUnfinished { .. } => {
                 "Your payment isn't finished. Your bank may ask you to approve it."
             }
@@ -639,6 +644,7 @@ impl ErrorCode {
             | Self::BillingAirGappedKeyStillCurrent
             | Self::BillingTrialStartFailed
             | Self::BillingCardDeclined
+            | Self::BillingPaymentProcessing
             | Self::BillingRoleNeedsAllSites
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired

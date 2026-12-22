@@ -156,40 +156,47 @@ impl BillingService {
     }
 
     /// Cancels a subscription that a newer one replaced. What was paid for the rest of its period
-    /// stays with us until a person refunds it, so that is logged as an error.
+    /// stays with us until a person refunds it, so one that may have been paid for is logged as an
+    /// error. Its latest invoice can be a small add-on, and a bank debit can still be on its way, so
+    /// a plan charged automatically is logged whatever that invoice says.
     async fn cancel_replaced(
         &self,
         organization_id: Uuid,
         sub: &Subscription,
     ) -> Result<(), Error> {
+        let is_paid_plan =
+            sub.status == SubscriptionStatus::Active && is_running_paid_plan(sub, organization_id);
         // Read first: once the subscription is canceled, a redelivered event has nothing to log.
-        let latest = sub.latest_invoice.as_ref().and_then(|i| i.id().clone());
-        let paid = match latest {
-            Some(id) if is_running_paid_plan(sub, organization_id) => Some(
-                RetrieveInvoice::new(id)
-                    .customize()
-                    .timeout(std::time::Duration::from_secs(10))
-                    .send(&self.stripe)
-                    .await?,
-            )
-            .filter(|i| i.status == Some(InvoiceStatus::Paid) && i.amount_paid > 0),
+        let latest = match sub.latest_invoice.as_ref().and_then(|i| i.id().clone()) {
+            Some(id) if is_paid_plan => RetrieveInvoice::new(id)
+                .customize()
+                .timeout(std::time::Duration::from_secs(10))
+                .send(&self.stripe)
+                .await
+                .ok(),
             _ => None,
         };
         CancelSubscription::new(&sub.id).send(&self.stripe).await?;
-        match paid {
-            Some(invoice) => tracing::error!(
+
+        let charged_automatically =
+            sub.collection_method == SubscriptionCollectionMethod::ChargeAutomatically;
+        let was_paid = latest.as_ref().is_some_and(|i| i.amount_paid > 0);
+        if is_paid_plan && (charged_automatically || was_paid) {
+            tracing::error!(
                 %organization_id,
                 subscription_id = %sub.id,
                 stripe_customer_id = %sub.customer.id(),
-                invoice_id = ?invoice.id,
-                amount_paid_cents = invoice.amount_paid,
-                "Canceled a paid subscription that a newer one replaced. Check whether to refund it"
-            ),
-            None => tracing::info!(
+                invoice_id = ?latest.as_ref().and_then(|i| i.id.as_ref()),
+                invoice_status = ?latest.as_ref().and_then(|i| i.status.as_ref()),
+                invoice_paid_cents = ?latest.as_ref().map(|i| i.amount_paid),
+                "Canceled a paid plan that a newer one replaced. Check its payments for a refund"
+            );
+        } else {
+            tracing::info!(
                 %organization_id,
                 subscription_id = %sub.id,
                 "Canceled a subscription that a newer one replaced"
-            ),
+            );
         }
         Ok(())
     }

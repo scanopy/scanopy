@@ -606,6 +606,14 @@ impl ApiError {
         Self::coded(StatusCode::PAYMENT_REQUIRED, ErrorCode::BillingCardDeclined)
     }
 
+    /// Payment Required (402) - a payment is on its way, and nothing is bought until it lands
+    pub fn payment_processing() -> Self {
+        Self::coded(
+            StatusCode::PAYMENT_REQUIRED,
+            ErrorCode::BillingPaymentProcessing,
+        )
+    }
+
     /// Payment Required (402) - the customer finishes the payment on Stripe's page at `url`.
     pub fn payment_unfinished(url: String) -> Self {
         Self::coded(
