@@ -21,6 +21,7 @@ impl InstallStep<ServerInstall> for RunInstall {
                 "the setup's operating system offers no install by this method",
             )
         })?;
+        curl_for(&script)?;
         let mut command = script_command();
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
@@ -103,6 +104,26 @@ pub(super) fn script_command() -> Command {
     command
 }
 
+/// Checks that `script` finds the `curl` it downloads with. The script would stop halfway without it.
+/// An npm install of this CLI doesn't need `curl`, so the host can lack it.
+pub(super) fn curl_for(script: &str) -> Result<(), StepError> {
+    let missing = cfg!(unix)
+        && script.contains("curl ")
+        && Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_err();
+    if missing {
+        return Err(StepError::new(
+            InstallFailure::CurlMissing,
+            "the install downloads with curl, and this machine doesn't have it",
+        ));
+    }
+    Ok(())
+}
+
 /// Gives `child`, started from [`script_command`], its script. Bash reads all of a `{ }` group before
 /// it runs any of it, and the group's commands get no input, so none of them can read the script.
 pub(super) fn send_script(child: &mut std::process::Child, script: &str) -> std::io::Result<()> {
@@ -118,11 +139,13 @@ pub(super) fn send_script(child: &mut std::process::Child, script: &str) -> std:
 }
 
 /// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
-/// database. Otherwise the compose script's work after its downloads is starting the containers,
+/// database, and a settings step writing a file. Otherwise the compose script's work after its downloads is starting the containers,
 /// and the binary script's is placing and registering services.
 pub(super) fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
     if last_step.is_some_and(|step| step.contains("PostgreSQL")) {
         InstallFailure::DatabaseInstallFailed
+    } else if last_step.is_some_and(|step| step.contains("settings")) {
+        InstallFailure::WriteFailed
     } else if docker {
         InstallFailure::Crashed
     } else {

@@ -180,14 +180,14 @@ fn local_database(password: &str) -> String {
 if systemctl cat postgresql >/dev/null 2>&1; then sudo systemctl enable --now postgresql; fi
 SQL_PASSWORD={sql_password}
 ## From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<EOF
+(cd / && sudo -u postgres psql -Xv ON_ERROR_STOP=1 <<EOF
 DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$;
 ALTER ROLE scanopy PASSWORD '$SQL_PASSWORD';
 EOF
 )
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
-HBA="$(cd / && sudo -u postgres psql -Atc 'SHOW hba_file')"
-if ! PGPASSWORD={password} psql -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1; then
+HBA="$(cd / && sudo -u postgres psql -XAtc 'SHOW hba_file')"
+if ! PGPASSWORD={password} psql -X -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1; then
 # Let the scanopy user log in to PostgreSQL with its password, from this server only
 ## Rocky, RHEL and Fedora set PostgreSQL up to refuse every password. PostgreSQL uses the first line that matches
 if ! sudo grep -qF '{PG_HBA_MARK}' "$HBA"; then
@@ -196,7 +196,7 @@ sudo sed -i --follow-symlinks '1i host scanopy scanopy 127.0.0.1/32 md5 {PG_HBA_
 echo "    Changed $HBA. The file as it was is $HBA.before-scanopy"
 fi
 ## Also when an earlier run stopped before it
-(cd / && sudo -u postgres psql -Atc 'SELECT pg_reload_conf()' >/dev/null)
+(cd / && sudo -u postgres psql -XAtc 'SELECT pg_reload_conf()' >/dev/null)
 fi
 "#
     )

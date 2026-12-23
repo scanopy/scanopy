@@ -658,7 +658,7 @@ use linux::*;
 pub(crate) use linux::{PG_HBA_MARK, postgresql_packages_script};
 pub use requirements::*;
 pub use settings_file::SettingsFile;
-pub(crate) use windows::in_powershell;
+pub(crate) use windows::{POSTGRES_SETUP_FILE, in_powershell};
 
 #[cfg(test)]
 mod tests;
