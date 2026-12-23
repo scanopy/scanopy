@@ -15279,6 +15279,18 @@
               ],
               "format": "uuid"
             }
+          },
+          {
+            "name": "cli_version",
+            "in": "query",
+            "description": "The CLI's version. CLIs up to 0.20.7 send none.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
