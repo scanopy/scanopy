@@ -26,6 +26,10 @@ impl Email for OidcUnlinked<'_> {
         EmailCategory::Auth
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "oidc_unlinked"
     }

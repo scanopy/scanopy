@@ -138,6 +138,7 @@ mod pending_changes;
 mod plan_changes;
 mod setup;
 pub(crate) mod stripe_client;
+mod upcoming_invoice;
 pub(crate) mod webhook_envelope;
 mod webhooks;
 

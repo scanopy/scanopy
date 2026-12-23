@@ -1,6 +1,9 @@
-use super::{Body, Content, Email, EmailAttachment, EmailCategory, links};
+use chrono::{DateTime, Utc};
 
-/// Monthly billing summary. The authoritative amount lives in the Stripe
+use super::{Body, Content, Email, EmailAttachment, EmailCategory, links};
+use crate::server::email::service::{format_cents, format_timestamp};
+
+/// The receipt for a card charge: a first purchase, a plan change or a renewal. The authoritative amount lives in the Stripe
 /// invoice itself (attached as a PDF, or linked via its hosted URL when the
 /// PDF isn't ready) — we never re-render line items here, because a
 /// hand-built table doesn't reconcile once discounts, account credits, or
@@ -8,8 +11,12 @@ use super::{Body, Content, Email, EmailAttachment, EmailCategory, links};
 /// is `amount_paid`, which already reflects all of those.
 pub struct UsageSummary<'a> {
     pub period: &'a str,
-    pub invoice_date: &'a str,
-    pub total: &'a str,
+    pub invoice_date: DateTime<Utc>,
+    pub total_cents: i64,
+    pub currency: &'a str,
+    pub invoice_id: &'a str,
+    /// When the subscription next bills. `None` when it won't: a cancellation is scheduled.
+    pub next_charge_at: Option<DateTime<Utc>>,
     /// The invoice PDF, fetched before send. When present it's attached and
     /// the body points the reader at the attachment.
     pub attachment: Option<EmailAttachment>,
@@ -28,11 +35,26 @@ impl Email for UsageSummary<'_> {
     }
 
     fn preview(&self) -> String {
-        format!("You were charged {} on {}.", self.total, self.invoice_date)
+        format!(
+            "You were charged {} on {}.",
+            format_cents(self.total_cents, self.currency),
+            format_timestamp(self.invoice_date)
+        )
     }
 
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
+    }
+
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: None,
+            amount_cents: Some(self.total_cents),
+            plan_price_cents: None,
+            currency: Some(self.currency.to_string()),
+            charge_date: Some(self.invoice_date),
+            invoice_id: Some(self.invoice_id.to_string()),
+        }))
     }
 
     fn campaign(&self) -> &'static str {
@@ -46,15 +68,23 @@ impl Email for UsageSummary<'_> {
             "Your full itemized invoice is available from Stripe — use the button below to view it."
         };
 
-        let content = Content::new()
-            .heading("Monthly Billing Summary")
+        let mut content = Content::new()
+            .heading("Billing summary")
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "You were charged {} on {} for your Scanopy subscription ({}).",
-                self.total, self.invoice_date, self.period
+                format_cents(self.total_cents, self.currency),
+                format_timestamp(self.invoice_date),
+                self.period
             ))
-            .paragraph(invoice_pointer)
-            .raw(
+            .paragraph(invoice_pointer);
+        if let Some(next_charge_at) = self.next_charge_at {
+            let date = format_timestamp(next_charge_at);
+            content = content.paragraph(&format!(
+                "Your next charge is on {date}. To change plans or cancel, open Billing in Settings before then."
+            ));
+        }
+        content = content.raw(
 r#"                            <p style="margin: 0; font-size: 14px; line-height: 20px; color: #6b7280;">Questions? Please reach out to <a href="mailto:billing@scanopy.net" style="color: #2563eb; text-decoration: none;">billing@scanopy.net</a></p>
 "#,
             );

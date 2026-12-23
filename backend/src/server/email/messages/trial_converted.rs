@@ -1,12 +1,13 @@
 use super::{BILLING_DETAILS_TAGLINE, Body, Content, Email, EmailCategory, links};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent when a trial converts to a paid subscription: confirms the active plan.
-pub struct TrialConverted<'a> {
-    pub plan_name: &'a str,
-    pub billing_period: &'a str,
+pub struct TrialConverted {
+    pub plan: BillingPlan,
 }
 
-impl Email for TrialConverted<'_> {
+impl Email for TrialConverted {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -18,12 +19,20 @@ impl Email for TrialConverted<'_> {
     fn preview(&self) -> String {
         format!(
             "Your {} {} plan is now billed to your payment method on file.",
-            self.plan_name, self.billing_period
+            self.plan.name(),
+            self.plan.billing_period()
         )
     }
 
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
+    }
+
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: Some(self.plan),
+            ..Default::default()
+        }))
     }
 
     fn campaign(&self) -> &'static str {
@@ -38,7 +47,8 @@ impl Email for TrialConverted<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "Your {} {} trial has ended and your subscription is now active.",
-                        self.plan_name, self.billing_period
+                        self.plan.name(),
+                        self.plan.billing_period()
                     ))
                     .paragraph(BILLING_DETAILS_TAGLINE),
             )

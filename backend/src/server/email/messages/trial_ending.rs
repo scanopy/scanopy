@@ -1,13 +1,13 @@
 use super::{
     BILLING_DETAILS_TAGLINE, Body, Content, Email, EmailCategory, links, trial_extension_offer,
 };
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
-/// Sent 3 days before a trial ends: recaps trial value and prompts the user to
-/// add a payment method (or confirms upcoming billing if one is on file).
-pub struct TrialEnding<'a> {
-    pub has_payment: bool,
-    pub plan_name: &'a str,
-    pub billing_period: &'a str,
+/// Sent 3 days before a cloud trial with no way to pay ends: recaps trial value and prompts the
+/// user to add a payment method. A trial that converts gets `TrialConverting` instead.
+pub struct TrialEnding {
+    pub plan: BillingPlan,
     pub hosts_count: u64,
     pub sites_count: u64,
     pub daemons_count: u64,
@@ -17,7 +17,7 @@ pub struct TrialEnding<'a> {
     pub can_extend: bool,
 }
 
-impl Email for TrialEnding<'_> {
+impl Email for TrialEnding {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -27,52 +27,37 @@ impl Email for TrialEnding<'_> {
     }
 
     fn preview(&self) -> String {
-        if self.has_payment {
-            format!(
-                "Your {} {} subscription starts then, billed to your payment method on file.",
-                self.plan_name, self.billing_period
-            )
-        } else {
-            format!(
-                "Add a payment method to keep {}. Without one you move to Free.",
-                self.plan_name
-            )
-        }
+        format!(
+            "Add a payment method to keep {}. Without one you move to Free.",
+            self.plan.name()
+        )
     }
 
     fn category(&self) -> EmailCategory {
         EmailCategory::TrialAndUsage
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: Some(self.plan),
+            ..Default::default()
+        }))
+    }
+
     fn campaign(&self) -> &'static str {
-        if self.has_payment {
-            "trial_ending_has_payment"
-        } else {
-            "trial_ending_no_payment"
-        }
+        "trial_ending_no_payment"
     }
 
     fn body_html(&self) -> String {
-        let main = if self.has_payment {
-            Content::new()
-                .heading("Your Trial Ends Soon")
-                .paragraph("Hi there,")
-                .paragraph(&format!(
-                    "Your {0} {1} trial ends in 3 days. At the end of the trial period, your {0} {1} subscription begins automatically.",
-                    self.plan_name, self.billing_period
-                ))
-                .paragraph(BILLING_DETAILS_TAGLINE)
-        } else {
-            Content::new()
+        let main = Content::new()
                 .heading("Your Trial Ends Soon")
                 .paragraph("Hi there,")
                 .paragraph(&format!(
                     "Your {} {} trial ends in 3 days. To keep all your features and data, add a payment method before the trial expires.",
-                    self.plan_name, self.billing_period
+                    self.plan.name(), self.plan.billing_period()
                 ))
                 .paragraph("If no payment method is added, your organization moves to Free when the trial ends.")
-                .paragraph(BILLING_DETAILS_TAGLINE)
-        };
+                .paragraph(BILLING_DETAILS_TAGLINE);
         let main = if self.can_extend {
             main.paragraph(&trial_extension_offer())
         } else {
@@ -101,12 +86,6 @@ impl Email for TrialEnding<'_> {
             days = self.days_into_trial,
         );
 
-        let (cta_href, cta_label) = if self.has_payment {
-            (links::SETTINGS_BILLING, "View Billing")
-        } else {
-            (links::ADD_PAYMENT_METHOD, "Add Payment Method")
-        };
-
         Body::new()
             .content(main)
             .content_named(
@@ -115,7 +94,7 @@ impl Email for TrialEnding<'_> {
                     .subheading("Here's what Scanopy found during your trial")
                     .raw(&recap_table),
             )
-            .cta(cta_href, cta_label)
+            .cta(links::ADD_PAYMENT_METHOD, "Add Payment Method")
             .render()
     }
 }

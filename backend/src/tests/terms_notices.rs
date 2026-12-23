@@ -163,7 +163,7 @@ async fn a_self_hosted_server_sends_no_notice() {
 }
 
 /// A relay that answers every send with a 451 (try again later), as SES does past its daily quota.
-struct DeferringRelay;
+pub(super) struct DeferringRelay;
 
 #[async_trait::async_trait]
 impl EmailTransport for DeferringRelay {

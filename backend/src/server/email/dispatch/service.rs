@@ -16,12 +16,13 @@ use super::render::{IssueLists, Rendered, RenderedIssue};
 use super::{Candidate, Covers, DispatchPass, LimitResource, ScheduledEmail, deferred, queue};
 use crate::server::{
     auth::{access_service::AccessService, middleware::auth::AuthenticatedEntity},
+    billing::{service::BillingService, types::base::PlanStatus},
     config::DeploymentType,
     daemons::service::DaemonService,
     email::{
-        messages::{InlineImage, SetupLine, links},
+        messages::{ChargeAmount, ConvertingLicense, InlineImage, SetupLine, links},
         rate_limit,
-        service::{EmailService, format_cents, format_timestamp, self_hosted_plan_locked},
+        service::{EmailService, format_timestamp, self_hosted_plan_locked},
     },
     hosts::service::HostService,
     issues::{
@@ -31,8 +32,9 @@ use crate::server::{
         sweep::{Account, deadlines, listed, record_stuck, stuck},
         types::{IssueEntry, IssueKey, IssuePriority},
     },
+    license::types::LicenseKeyType,
     organizations::{
-        r#impl::base::{LimitNotificationLevel, Organization},
+        r#impl::base::{LimitNotificationLevel, OrgNotifications, Organization},
         service::OrganizationService,
     },
     release_notes::terms::TermsCatalog,
@@ -59,11 +61,16 @@ use crate::server::{
     },
 };
 
+/// How long a notice waits for Stripe before it names the plan's price instead.
+const PREVIEW_TIMEOUT: StdDuration = StdDuration::from_secs(10);
+
 /// Sends the scheduled emails ([`ScheduledEmail`]).
 pub struct EmailDispatchService {
     /// `None` on a server without email: the pass still claims what is due, so the markers and
     /// the Stuck reports move as they would with email.
     email_service: Option<Arc<EmailService>>,
+    /// `None` on a server without Stripe: a notice of a coming charge names the plan's price.
+    billing_service: Option<Arc<BillingService>>,
     organization_service: Arc<OrganizationService>,
     user_service: Arc<UserService>,
     daemon_service: Arc<DaemonService>,
@@ -131,6 +138,7 @@ impl EmailDispatchService {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         email_service: Option<Arc<EmailService>>,
+        billing_service: Option<Arc<BillingService>>,
         organization_service: Arc<OrganizationService>,
         user_service: Arc<UserService>,
         daemon_service: Arc<DaemonService>,
@@ -144,6 +152,7 @@ impl EmailDispatchService {
     ) -> Self {
         Self {
             email_service,
+            billing_service,
             organization_service,
             user_service,
             daemon_service,
@@ -197,8 +206,8 @@ impl EmailDispatchService {
             match self.dispatch_org(org, &mut pass, now).await {
                 Ok(count) => sent += count,
                 // A relay that keeps refusing (a daily quota, an outage) stops the pass, and the
-                // next one sends what is still due. The email in flight stays claimed and is lost, apart from a
-                // terms notice, which goes back to due.
+                // next one sends what is still due. The email in flight
+                // is lost unless `release` puts it back to due.
                 Err(e) if rate_limit::is_transient(&e) => {
                     tracing::error!(error = %e, sent, "The relay keeps refusing; the next dispatch pass sends the rest");
                     break;
@@ -226,13 +235,18 @@ impl EmailDispatchService {
             if self.email_service.is_some() && deferred(&candidate, &pass.served) {
                 continue;
             }
+            // Read before the claim: a charge that isn't coming leaves the notice due, so one that
+            // comes back (a resumed subscription) still gets it.
+            let Some(charge) = self.charge_amount(&snapshot.org, &candidate).await else {
+                continue;
+            };
             let Some(claimed) = self.claim(&snapshot, &candidate, now).await? else {
                 continue;
             };
             let Some(email_service) = &self.email_service else {
                 continue;
             };
-            let rendered = self.render(&snapshot, &candidate, &claimed)?;
+            let rendered = self.render(&snapshot, &candidate, &claimed, charge)?;
             for recipient in &candidate.recipients {
                 let Some(user) = snapshot.user(recipient) else {
                     continue;
@@ -251,18 +265,9 @@ impl EmailDispatchService {
                         pass.served.insert(user.id);
                     }
                     Ok(false) => {}
-                    // The relay may take it later. A terms notice goes back to due, so the next
-                    // pass sends it; a legal notice can't be dropped the way a digest can.
+                    // The relay may take it later.
                     Err(e) if rate_limit::is_transient(&e) => {
-                        if let Covers::TermsVersion(version) = candidate.covers {
-                            self.user_service
-                                .release_terms_notice(
-                                    &user.id,
-                                    version,
-                                    user.base.terms_notice_version,
-                                )
-                                .await?;
-                        }
+                        self.release(&snapshot, user, &candidate.covers).await?;
                         return Err(e);
                     }
                     // Not retried: the claim stands, as a failed Issue email always has.
@@ -276,6 +281,123 @@ impl EmailDispatchService {
             }
         }
         Ok(sent)
+    }
+
+    /// The amount `candidate` names, read from Stripe for a notice of a coming charge. `None` when
+    /// Stripe bills nothing that day, so the notice would announce a charge that doesn't happen.
+    async fn charge_amount(
+        &self,
+        org: &Organization,
+        candidate: &Candidate,
+    ) -> Option<ChargeAmount> {
+        let plan_price = ChargeAmount::PlanPrice(org.base.plan.list_price_cents());
+        let (Some(charge_date), Some(billing_service), Some(_)) = (
+            candidate.covers.charge_date(),
+            &self.billing_service,
+            &self.email_service,
+        ) else {
+            return Some(plan_price);
+        };
+        let upcoming =
+            tokio::time::timeout(PREVIEW_TIMEOUT, billing_service.upcoming_invoice(org)).await;
+        match upcoming.map_err(anyhow::Error::from).and_then(|read| read) {
+            Ok(Some(invoice)) => {
+                if invoice.bills_at.date_naive() != charge_date.date_naive() {
+                    tracing::warn!(
+                        organization_id = %org.id,
+                        email = ?candidate.email,
+                        %charge_date,
+                        bills_at = %invoice.bills_at,
+                        "Stripe bills on another date than the organization's row; the notice names Stripe's"
+                    );
+                }
+                Some(ChargeAmount::Upcoming(invoice))
+            }
+            Ok(None) => {
+                tracing::info!(
+                    organization_id = %org.id,
+                    email = ?candidate.email,
+                    %charge_date,
+                    "Stripe has no charge ahead; notice not sent"
+                );
+                None
+            }
+            // The plan's price can't say whether a paused subscription is charged. The next pass
+            // asks again.
+            Err(e) if org.base.plan_status == Some(PlanStatus::Paused) => {
+                tracing::warn!(
+                    organization_id = %org.id,
+                    email = ?candidate.email,
+                    error = %e,
+                    "Could not read a paused subscription's next invoice from Stripe; notice not sent"
+                );
+                None
+            }
+            Err(e) => {
+                tracing::warn!(
+                    organization_id = %org.id,
+                    email = ?candidate.email,
+                    error = %e,
+                    "Could not read the next invoice from Stripe; the notice names the plan's price"
+                );
+                Some(plan_price)
+            }
+        }
+    }
+
+    /// Put an unsent notice back to due, so the next pass sends it: a terms notice, or a notice
+    /// of a coming charge, which can't be dropped the way a digest can. Any other email stays
+    /// claimed. A marker something else has moved since the claim is left alone.
+    async fn release(&self, snapshot: &OrgSnapshot, user: &User, covers: &Covers) -> Result<()> {
+        let previous = &snapshot.org.base.notifications;
+        let (marker, claimed, previous): (
+            fn(&mut OrgNotifications) -> &mut Option<DateTime<Utc>>,
+            _,
+            _,
+        ) = match covers {
+            Covers::TermsVersion(version) => {
+                return self
+                    .user_service
+                    .release_terms_notice(&user.id, *version, user.base.terms_notice_version)
+                    .await;
+            }
+            Covers::PaidThrough(at) => (
+                |n| &mut n.airgap_expiry_notified_through,
+                *at,
+                previous.airgap_expiry_notified_through,
+            ),
+            Covers::RenewalDate(at) => (
+                |n| &mut n.renewal_reminder_sent_for,
+                *at,
+                previous.renewal_reminder_sent_for,
+            ),
+            Covers::TrialEnd(at) => (
+                |n| &mut n.trial_notice_sent_for,
+                *at,
+                previous.trial_notice_sent_for,
+            ),
+            Covers::Issues { .. } | Covers::SetupDigest | Covers::PlanLimit(..) => return Ok(()),
+        };
+        let Some(mut locked) = self
+            .organization_service
+            .lock_for_update(snapshot.org.id)
+            .await?
+        else {
+            return Ok(());
+        };
+        let marker = marker(&mut locked.org.base.notifications);
+        if *marker != Some(claimed) {
+            locked.release().await?;
+            return Ok(());
+        }
+        *marker = previous;
+        locked
+            .save(
+                AuthenticatedEntity::System,
+                UpdateReason::OrganizationNotificationRecorded,
+            )
+            .await?;
+        Ok(())
     }
 
     /// The Issues `user` may read of `rendered`, by the access a session of theirs holds: their
@@ -534,6 +656,23 @@ impl EmailDispatchService {
                         });
                     }
                 }
+                // Scanopy Cloud only, as the renewal reminder.
+                ScheduledEmail::TrialConverting => {
+                    if self.deployment_type.is_self_hosted() {
+                        continue;
+                    }
+                    if let Some(converts_at) = org.trial_converting(now)
+                        && notifications.trial_notice_sent_for != Some(converts_at)
+                        && let Some(owner) = snapshot.owner
+                    {
+                        due.push(Candidate {
+                            email,
+                            organization_id: org.id,
+                            recipients: vec![owner],
+                            covers: Covers::TrialEnd(converts_at),
+                        });
+                    }
+                }
                 ScheduledEmail::PlanLimitReached | ScheduledEmail::PlanLimitApproaching => {
                     let target = if email == ScheduledEmail::PlanLimitReached {
                         LimitNotificationLevel::Reached
@@ -646,6 +785,12 @@ impl EmailDispatchService {
                     candidate.covers.clone()
                 })
             }
+            Covers::TrialEnd(converts_at) => {
+                (notifications.trial_notice_sent_for != Some(*converts_at)).then(|| {
+                    notifications.trial_notice_sent_for = Some(*converts_at);
+                    candidate.covers.clone()
+                })
+            }
             Covers::PlanLimit(resource, level) => {
                 let marker = resource.marker(notifications);
                 (*marker < *level).then(|| {
@@ -691,6 +836,7 @@ impl EmailDispatchService {
         snapshot: &'a OrgSnapshot,
         candidate: &Candidate,
         claimed: &Covers,
+        charge: ChargeAmount,
     ) -> Result<Rendered<'a>> {
         let plan = snapshot.org.base.plan;
         Ok(match (candidate.email, claimed) {
@@ -718,17 +864,33 @@ impl EmailDispatchService {
             ),
             (ScheduledEmail::AirGapKeyExpiring, Covers::PaidThrough(paid_through)) => {
                 Rendered::AirGap {
-                    plan_name: plan.name(),
+                    plan,
                     key_expires: format_timestamp(*paid_through),
-                    amount: format_cents(plan.config().base_cents, "usd"),
+                    renews_at: charge.bills_at(*paid_through),
+                    charge,
                     bills_by_invoice: snapshot.org.base.bills_by_invoice,
                 }
             }
             (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(renews_at)) => {
                 Rendered::Renewal {
-                    plan_name: plan.name(),
-                    renews_at: format_timestamp(*renews_at),
-                    amount: format_cents(plan.config().base_cents, "usd"),
+                    plan,
+                    renews_at: charge.bills_at(*renews_at),
+                    charge,
+                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
+                }
+            }
+            (ScheduledEmail::TrialConverting, Covers::TrialEnd(converts_at)) => {
+                Rendered::TrialConverting {
+                    plan,
+                    converts_at: charge.bills_at(*converts_at),
+                    charge,
+                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
+                    can_extend: !snapshot.org.base.trial_extended_used,
+                    license: plan.license_plan().map(|_| ConvertingLicense {
+                        server_connected: snapshot.org.runs_a_licensed_server(),
+                        air_gapped: snapshot.org.base.license_key_type
+                            == Some(LicenseKeyType::Offline),
+                    }),
                 }
             }
             (
@@ -745,7 +907,7 @@ impl EmailDispatchService {
                     resource: *resource,
                     count: limit.count,
                     limit: limit.limit.unwrap_or_default(),
-                    plan_name: plan.to_string(),
+                    plan,
                     has_overage: limit.has_overage,
                 }
             }

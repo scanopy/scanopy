@@ -115,6 +115,10 @@ mod tests {
         fn category(&self) -> EmailCategory {
             EmailCategory::Auth
         }
+        fn record(&self) -> Option<crate::server::email::messages::EmailRecord> {
+            None
+        }
+
         fn campaign(&self) -> &'static str {
             "probe"
         }

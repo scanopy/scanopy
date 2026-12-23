@@ -66,6 +66,10 @@ impl Email for SetupDigest<'_> {
         }
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "setup_digest"
     }

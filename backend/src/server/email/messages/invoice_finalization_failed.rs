@@ -1,4 +1,6 @@
 use super::{Body, Content, Email, EmailCategory};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Stripe refused to finalize a licence invoice, so it was never issued.
 ///
@@ -11,7 +13,7 @@ use super::{Body, Content, Email, EmailCategory};
 /// guessing. A tax ID is *not* a likely cause: Stripe validates those
 /// asynchronously for display and does not block finalization on them.
 pub struct InvoiceFinalizationFailed<'a> {
-    pub plan_name: &'a str,
+    pub plan: BillingPlan,
     /// Stripe's own reason, shown verbatim: it names the field at fault.
     pub reason: &'a str,
 }
@@ -33,6 +35,13 @@ impl Email for InvoiceFinalizationFailed<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: Some(self.plan),
+            ..Default::default()
+        }))
+    }
+
     fn campaign(&self) -> &'static str {
         "invoice_finalization_failed"
     }
@@ -43,7 +52,7 @@ impl Email for InvoiceFinalizationFailed<'_> {
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "Your invoice for {} could not be issued, so nothing has been sent and nothing has been charged.",
-                self.plan_name
+                self.plan.name()
             ))
             .paragraph(&format!("Stripe reported: {}", self.reason))
             .paragraph(

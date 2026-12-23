@@ -1,11 +1,18 @@
-use super::{BILLING_DETAILS_TAGLINE, Body, Content, Email, EmailCategory, links};
-use crate::server::shared::events::types::TrialExtensionSource;
+use chrono::{DateTime, Utc};
+
+use super::{BILLING_DETAILS_TAGLINE, Body, ChargeAmount, Content, Email, EmailCategory, links};
+use crate::server::{
+    billing::types::base::BillingPlan,
+    email::service::format_timestamp,
+    shared::{events::types::TrialExtensionSource, types::metadata::TypeMetadataProvider},
+};
 
 /// What happens when the extended trial ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtendedTrialEnd {
-    /// The subscription starts, paid by the card or invoice on file.
-    Converts,
+    /// The subscription starts, charged to the payment method on file, or billed by a sent
+    /// invoice.
+    Converts { bills_by_invoice: bool },
     /// Nothing can pay for the subscription, so the trial ends without it.
     NoPaymentMethod,
     /// A cancellation is scheduled, so the trial ends without a charge.
@@ -18,15 +25,21 @@ pub enum ExtendedTrialEnd {
 /// none for a `PlanSwitch`, which the wording below treats as staff.
 pub struct TrialExtended<'a> {
     pub source: TrialExtensionSource,
-    pub plan_name: &'a str,
-    pub billing_period: &'a str,
+    pub plan: BillingPlan,
     pub days_added: u32,
-    /// Formatted new trial end date.
-    pub new_trial_end: &'a str,
+    pub new_trial_end: DateTime<Utc>,
     pub end: ExtendedTrialEnd,
     /// For a self-hosted plan, the formatted date the key stops working if
     /// the license lapses. `None` for a cloud plan.
     pub key_expires: Option<&'a str>,
+}
+
+impl TrialExtended<'_> {
+    /// The first charge, which `TrialConverting` names exactly 7 days before it.
+    fn charge(&self, bills_by_invoice: bool) -> String {
+        ChargeAmount::PlanPrice(self.plan.list_price_cents())
+            .notice(self.new_trial_end, bills_by_invoice)
+    }
 }
 
 impl Email for TrialExtended<'_> {
@@ -36,22 +49,25 @@ impl Email for TrialExtended<'_> {
 
     fn subject(&self) -> String {
         match self.source {
-            TrialExtensionSource::User => format!("Your trial now ends on {}", self.new_trial_end),
+            TrialExtensionSource::User => format!(
+                "Your trial now ends on {}",
+                format_timestamp(self.new_trial_end)
+            ),
             TrialExtensionSource::Staff | TrialExtensionSource::PlanSwitch => {
-                format!("We've extended your trial to {}", self.new_trial_end)
+                format!(
+                    "We've extended your trial to {}",
+                    format_timestamp(self.new_trial_end)
+                )
             }
         }
     }
 
     fn preview(&self) -> String {
         match (self.end, self.key_expires) {
-            (ExtendedTrialEnd::Converts, _) => format!(
-                "Your {} {} subscription starts then, billed to your payment method on file.",
-                self.plan_name, self.billing_period
-            ),
+            (ExtendedTrialEnd::Converts { bills_by_invoice }, _) => self.charge(bills_by_invoice),
             (ExtendedTrialEnd::NoPaymentMethod, None) => format!(
                 "Add a payment method before then to keep {}.",
-                self.plan_name
+                self.plan.name()
             ),
             (ExtendedTrialEnd::NoPaymentMethod, Some(_)) => {
                 "Add a payment method before then to keep your license key working.".to_string()
@@ -69,6 +85,20 @@ impl Email for TrialExtended<'_> {
         // It moves the date a card is charged or a license lapses, and it
         // goes to self-hosted plans too.
         EmailCategory::Billing
+    }
+
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(match self.end {
+            ExtendedTrialEnd::Converts { .. } => {
+                super::BillingFacts::plan_charge(&self.plan, Some(self.new_trial_end))
+            }
+            ExtendedTrialEnd::NoPaymentMethod | ExtendedTrialEnd::CancellationScheduled => {
+                super::BillingFacts {
+                    plan: Some(self.plan),
+                    ..Default::default()
+                }
+            }
+        }))
     }
 
     fn campaign(&self) -> &'static str {
@@ -98,14 +128,17 @@ impl Email for TrialExtended<'_> {
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "{who} added {days} to your {} {} trial. It now ends on {}.",
-                self.plan_name, self.billing_period, self.new_trial_end
+                self.plan.name(),
+                self.plan.billing_period(),
+                format_timestamp(self.new_trial_end)
             ));
 
         let content = match (self.end, self.key_expires) {
-            (ExtendedTrialEnd::Converts, key_expires) => {
+            (ExtendedTrialEnd::Converts { bills_by_invoice }, key_expires) => {
                 let content = content.paragraph(&format!(
-                    "When the trial ends, your {0} {1} subscription starts, billed to the payment method on file.",
-                    self.plan_name, self.billing_period
+                    "When the trial ends, your {} subscription starts. {}",
+                    self.plan.name(),
+                    self.charge(bills_by_invoice)
                 ));
                 if key_expires.is_some() {
                     content.paragraph(

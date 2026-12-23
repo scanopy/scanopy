@@ -1,31 +1,91 @@
 use anyhow::Error;
 use async_trait::async_trait;
 use email_address::EmailAddress;
-use uuid::Uuid;
 
-use super::messages::Email;
-use crate::server::shared::types::metadata::HasId;
+use super::messages::{BillingFacts, Email, EmailRecord};
+use crate::server::{
+    shared::types::metadata::{HasId, TypeMetadataProvider},
+    users::r#impl::base::User,
+};
 
 /// The header SES reads message tags from. SES strips it before delivery.
 pub const SES_MESSAGE_TAGS: &str = "X-SES-MESSAGE-TAGS";
 
-/// The `X-SES-MESSAGE-TAGS` value for one send: the email's category and
-/// campaign, the recipient's user id when they have an account, then the
-/// email's own tags. SES publishes them with each event, so the event archive
-/// can say who was sent what.
-pub fn ses_message_tags(email: &dyn Email, user_id: Option<Uuid>) -> String {
+/// The `X-SES-MESSAGE-TAGS` value for one send. SES publishes the tags with each event, so the
+/// event archive can say who was sent what. Every email carries its category, its campaign and
+/// this build's version, which together name the template it was rendered from, and the
+/// recipient's user and org ids when they have an account. An email with a lasting record
+/// ([`Email::record`]) adds what the record holds; `customer` is the Stripe customer a billing
+/// record is found by.
+pub fn ses_message_tags(
+    email: &dyn Email,
+    recipient: Option<&User>,
+    customer: Option<&str>,
+) -> String {
     let mut tags = vec![
         ("category", email.category().id().to_string()),
         ("campaign", email.campaign().to_string()),
+        ("app_version", env!("CARGO_PKG_VERSION").to_string()),
     ];
-    if let Some(user_id) = user_id {
-        tags.push(("user_id", user_id.to_string()));
+    if let Some(user) = recipient {
+        tags.push(("user_id", user.id.to_string()));
+        tags.push(("org_id", user.base.organization_id.to_string()));
     }
-    tags.extend(email.ses_message_tags());
+    match email.record() {
+        Some(EmailRecord::Billing(facts)) => {
+            let BillingFacts {
+                plan,
+                amount_cents,
+                plan_price_cents,
+                currency,
+                charge_date,
+                invoice_id,
+            } = facts;
+            // The Firehose query keeps an event by this tag.
+            tags.push(("record", "billing".to_string()));
+            let optional = [
+                ("customer", customer.map(str::to_string)),
+                ("plan", plan.map(|plan| plan.name().to_string())),
+                ("amount_cents", amount_cents.map(|cents| cents.to_string())),
+                (
+                    "plan_price_cents",
+                    plan_price_cents.map(|cents| cents.to_string()),
+                ),
+                ("currency", currency),
+                (
+                    "charge_date",
+                    charge_date.map(|at| at.format("%Y-%m-%d").to_string()),
+                ),
+                ("invoice_id", invoice_id),
+            ];
+            tags.extend(
+                optional
+                    .into_iter()
+                    .filter_map(|(name, value)| Some((name, value?))),
+            );
+        }
+        Some(EmailRecord::Legal { terms_version }) => tags.push((
+            "terms_version",
+            terms_version.format("%Y-%m-%d").to_string(),
+        )),
+        None => {}
+    }
     tags.iter()
-        .map(|(name, value)| format!("{name}={value}"))
+        .map(|(name, value)| format!("{name}={}", tag_value(value)))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// `value` with every character SES refuses in a tag replaced by `-`: a tag holds ASCII letters,
+/// digits, `_` and `-` only.
+fn tag_value(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-' => c,
+            _ => '-',
+        })
+        .collect()
 }
 
 /// Delivers a rendered email to a recipient.

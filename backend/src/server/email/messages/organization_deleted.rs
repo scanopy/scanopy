@@ -21,6 +21,10 @@ impl Email for OrganizationDeleted {
         EmailCategory::Account
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "organization_deleted"
     }

@@ -1,4 +1,9 @@
-use super::{Body, Content, Email, EmailCategory, links};
+use chrono::{DateTime, Utc};
+
+use super::{Body, Content, Email, EmailCategory, links, price_and_renewal};
+use crate::server::{
+    billing::types::base::BillingPlan, shared::types::metadata::TypeMetadataProvider,
+};
 
 const COMMERCIAL_DOCS_URL: &str =
     "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial";
@@ -8,22 +13,22 @@ const BOOK_DEMO_URL: &str = "https://cal.com/mferrandiz/scanopy-demo";
 /// server: points to the server setup, whose install command carries the
 /// license key, and (on plans that include an onboarding call) to booking time
 /// with the team.
-pub struct SelfHostedWelcome<'a> {
-    pub plan_name: &'a str,
+pub struct SelfHostedWelcome {
+    pub plan: BillingPlan,
     /// Trial length when the plan started as a trial; `None` when it was
     /// bought outright or switched to from a cloud plan.
     pub trial_days: Option<u32>,
-    /// Whether the plan includes an onboarding call, which adds the booking link.
-    pub onboarding_call: bool,
+    /// When a plan bought outright renews.
+    pub renews_at: Option<DateTime<Utc>>,
 }
 
-impl Email for SelfHostedWelcome<'_> {
+impl Email for SelfHostedWelcome {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
 
     fn subject(&self) -> String {
-        format!("Your Scanopy {} license", self.plan_name)
+        format!("Your Scanopy {} license", self.plan.name())
     }
 
     fn preview(&self) -> String {
@@ -41,13 +46,23 @@ impl Email for SelfHostedWelcome<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(match self.trial_days {
+            Some(_) => super::BillingFacts {
+                plan: Some(self.plan),
+                ..Default::default()
+            },
+            None => super::BillingFacts::plan_charge(&self.plan, self.renews_at),
+        }))
+    }
+
     fn campaign(&self) -> &'static str {
         "self_hosted_welcome"
     }
 
     fn body_html(&self) -> String {
         let mut content = Content::new()
-            .heading(&format!("Welcome to Scanopy {}", self.plan_name))
+            .heading(&format!("Welcome to Scanopy {}", self.plan.name()))
             .paragraph("Hi there,")
             .paragraph(
                 "Your license is ready. Set up your server from Scanopy Cloud: pick the features you want, and the setup gives you one command that installs the server with your license key and shows when it connects.",
@@ -62,7 +77,13 @@ impl Email for SelfHostedWelcome<'_> {
             ),
         };
 
-        if self.onboarding_call {
+        if self.trial_days.is_none()
+            && let Some(price) = price_and_renewal(&self.plan, self.renews_at)
+        {
+            content = content.paragraph(&price);
+        }
+
+        if self.plan.features().onboarding_call {
             content = content.paragraph(&format!(
                 r#"Your plan includes an onboarding call. <a href="{}">Book time with us</a> and we will help you get it running."#,
                 self.with_utm(BOOK_DEMO_URL)
@@ -84,6 +105,7 @@ impl Email for SelfHostedWelcome<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_standard_plan};
 
     fn rendered_link(html: &str, prefix: &str) -> url::Url {
         html.split("href=\"")
@@ -103,9 +125,9 @@ mod tests {
     #[test]
     fn the_button_opens_the_server_setup() {
         let email = SelfHostedWelcome {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             trial_days: Some(14),
-            onboarding_call: false,
+            renews_at: None,
         };
         let html = email.render_html("https://app.example.test", false);
 
@@ -117,9 +139,9 @@ mod tests {
     #[test]
     fn the_install_link_opens_the_commercial_edition_with_its_utm_params() {
         let email = SelfHostedWelcome {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_plus_plan(),
             trial_days: Some(30),
-            onboarding_call: true,
+            renews_at: None,
         };
         let html = email.render_html("https://app.example.test", false);
 

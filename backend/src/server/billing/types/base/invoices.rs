@@ -152,6 +152,29 @@ impl From<stripe_shared::InvoiceCollectionMethod> for InvoiceCollection {
 /// add their own buffer and grace window on top.
 pub const INVOICE_PAYMENT_GRACE_DAYS: i64 = 30;
 
+/// The next invoice of a subscription, as Stripe previewed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpcomingInvoice {
+    /// What Stripe would collect: after discounts, account credit and tax.
+    pub amount_cents: i64,
+    pub currency: String,
+    pub bills_at: DateTime<Utc>,
+}
+
+impl TryFrom<&stripe_billing::Invoice> for UpcomingInvoice {
+    type Error = anyhow::Error;
+
+    fn try_from(preview: &stripe_billing::Invoice) -> Result<Self, Self::Error> {
+        Ok(Self {
+            amount_cents: preview.amount_due,
+            currency: preview.currency.to_string(),
+            // A previewed invoice covers usage up to the moment it bills.
+            bills_at: DateTime::from_timestamp(preview.period_end, 0)
+                .ok_or_else(|| anyhow::anyhow!("The previewed invoice has no valid date"))?,
+        })
+    }
+}
+
 impl BillingInvoice {
     /// The invoice came to nothing and nothing was taken: a $0 price or a
     /// 100%-off coupon. An invoice that the customer's account credit paid in
@@ -160,6 +183,30 @@ impl BillingInvoice {
     /// still counts as charged when money was paid.
     pub fn charged_nothing(&self) -> bool {
         self.amount_paid_cents == 0 && self.total_cents <= 0
+    }
+
+    /// Whether the customer is emailed our receipt for this paid invoice: every card charge, and
+    /// a cloud renewal however it is paid, unless it charged nothing.
+    pub fn sends_receipt(&self) -> bool {
+        let cloud_renewal = self.billing_reason == BillingReason::SubscriptionCycle
+            && self.license_paid_through().is_none();
+        if cloud_renewal {
+            !self.charged_nothing()
+        } else {
+            self.collection == InvoiceCollection::ChargeAutomatically && self.amount_paid_cents > 0
+        }
+    }
+
+    /// When the subscription next bills after this paid invoice: the latest period end among the
+    /// lines it charges for. Credit lines are left out, since a plan change credits the old
+    /// plan's period, which can end later. `None` when no charged period runs past the invoice.
+    pub fn next_charge_at(&self) -> Option<DateTime<Utc>> {
+        self.line_items
+            .iter()
+            .filter(|line| line.amount_cents > 0)
+            .map(|line| line.period_end)
+            .max()
+            .filter(|end| *end > self.created_at)
     }
 
     /// End of the latest service period this invoice pays for on a

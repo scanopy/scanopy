@@ -199,6 +199,10 @@ impl Email for IssueAlert<'_> {
         EmailCategory::IssueAlerts
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "issue_alert"
     }

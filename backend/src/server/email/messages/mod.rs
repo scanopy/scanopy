@@ -54,6 +54,7 @@ mod subscription_reactivated;
 mod subscription_resumed;
 mod terms_update;
 mod trial_converted;
+mod trial_converting;
 mod trial_ending;
 mod trial_expired;
 mod trial_extended;
@@ -62,7 +63,9 @@ mod usage_summary;
 mod verification;
 
 use super::logos::{CHROME_LOGOS, LogoSize};
+use crate::server::billing::types::base::BillingPlan;
 use crate::server::shared::logos::Logo;
+use chrono::{DateTime, NaiveDate, Utc};
 use strum::{EnumIter, IntoStaticStr};
 
 pub use super::dispatch::{Delivery, ScheduledEmail};
@@ -80,7 +83,9 @@ pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 #[cfg(test)]
 pub(crate) use compose::html_escape;
-pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
+pub use compose::{
+    BILLING_DETAILS_TAGLINE, Body, ChargeAmount, Content, price_and_renewal, trial_extension_offer,
+};
 pub use discovery_digest::DiscoveryDigest;
 pub use email_changed_old::EmailChangedOld;
 pub use inactive_organization_deleted::InactiveOrganizationDeleted;
@@ -121,6 +126,7 @@ pub use subscription_reactivated::SubscriptionReactivated;
 pub use subscription_resumed::SubscriptionResumed;
 pub use terms_update::TermsUpdate;
 pub use trial_converted::TrialConverted;
+pub use trial_converting::{ConvertingLicense, TrialConverting};
 pub use trial_ending::TrialEnding;
 pub use trial_expired::TrialExpired;
 pub use trial_extended::{ExtendedTrialEnd, TrialExtended};
@@ -291,6 +297,47 @@ impl TypeMetadataProvider for EmailCategory {
     }
 }
 
+/// The record kept of an email, which names what a customer was told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmailRecord {
+    /// It says what a customer is charged, when billing starts, changes or stops, or that a
+    /// payment failed or is owed. Kept to answer a chargeback.
+    Billing(BillingFacts),
+    /// Notice of the terms taking effect on `terms_version`.
+    Legal { terms_version: NaiveDate },
+}
+
+/// What a billing email says about a charge. Each field is set only when the email states it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BillingFacts {
+    pub plan: Option<BillingPlan>,
+    /// What is or was charged, tax included. For a charge still to come, as of the day the email
+    /// was sent. Negative for a credit.
+    pub amount_cents: Option<i64>,
+    /// The plan's price, when the email names it in place of what is charged.
+    pub plan_price_cents: Option<i64>,
+    pub currency: Option<String>,
+    /// The date the money is or was taken, or a sent invoice is due.
+    pub charge_date: Option<DateTime<Utc>>,
+    pub invoice_id: Option<String>,
+}
+
+impl BillingFacts {
+    /// An email naming `plan`'s price and the date it next bills. A plan priced by hand names no
+    /// price.
+    pub fn plan_charge(plan: &BillingPlan, charge_date: Option<DateTime<Utc>>) -> Self {
+        let plan_price_cents = plan.list_price_cents();
+        Self {
+            plan: Some(*plan),
+            amount_cents: None,
+            plan_price_cents,
+            currency: plan_price_cents.map(|_| "usd".to_string()),
+            charge_date,
+            invoice_id: None,
+        }
+    }
+}
+
 /// A binary file delivered alongside an email body (e.g. a Stripe invoice
 /// PDF). Carried by value so the bytes are fetched before the email is
 /// constructed; the transports base64/MIME-encode them at send time.
@@ -433,6 +480,11 @@ pub trait Email: Send + Sync {
     /// a locked org gets it.
     fn category(&self) -> EmailCategory;
 
+    /// The lasting record Scanopy Cloud keeps of this email, or `None` for an email whose
+    /// delivery events are discarded after a day. No default, so a new email decides whether
+    /// it is evidence of what a customer was told.
+    fn record(&self) -> Option<EmailRecord>;
+
     /// The `utm_campaign` slug for this email's CTAs.
     fn campaign(&self) -> &'static str;
 
@@ -507,13 +559,6 @@ pub trait Email: Send + Sync {
     fn inline_images(&self) -> Vec<InlineImage> {
         let chrome = chrome_images();
         InlineImage::distinct(chrome.iter().chain(self.body_inline_images().iter()))
-    }
-
-    /// Tags this email adds to the SES message tags every cloud send carries
-    /// (`category`, `campaign`, `user_id`), as `(name, value)`. Values hold
-    /// only ASCII letters, digits, `_` and `-`. Default-empty.
-    fn ses_message_tags(&self) -> Vec<(&'static str, String)> {
-        Vec::new()
     }
 }
 

@@ -1,11 +1,15 @@
 //! A claimed email, built once per pass, and addressed to each recipient. An Issue email lists
 //! only the Issues its recipient may read, as the Issues tab does.
 
+use chrono::{DateTime, Utc};
+
 use super::LimitResource;
 use crate::server::{
+    billing::types::base::BillingPlan,
     email::messages::{
-        AirgapExpiring, AnnualRenewalReminder, Email, EmailCategory, IssueAlert, IssueDigest,
-        IssueLine, PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate,
+        AirgapExpiring, AnnualRenewalReminder, ChargeAmount, ConvertingLicense, Email,
+        EmailCategory, IssueAlert, IssueDigest, IssueLine, PlanLimitApproaching, PlanLimitReached,
+        SetupDigest, SetupLine, TermsUpdate, TrialConverting,
     },
     issues::types::Issue,
     release_notes::terms::TermsUpdate as Update,
@@ -28,22 +32,32 @@ pub(super) enum Rendered<'a> {
     },
     Terms(&'a Update),
     AirGap {
-        plan_name: &'static str,
+        plan: BillingPlan,
         key_expires: String,
-        amount: String,
+        renews_at: DateTime<Utc>,
+        charge: ChargeAmount,
         bills_by_invoice: bool,
     },
     Renewal {
-        plan_name: &'static str,
-        renews_at: String,
-        amount: String,
+        plan: BillingPlan,
+        renews_at: DateTime<Utc>,
+        charge: ChargeAmount,
+        bills_by_invoice: bool,
+    },
+    TrialConverting {
+        plan: BillingPlan,
+        converts_at: DateTime<Utc>,
+        charge: ChargeAmount,
+        bills_by_invoice: bool,
+        can_extend: bool,
+        license: Option<ConvertingLicense>,
     },
     Limit {
         reached: bool,
         resource: LimitResource,
         count: u64,
         limit: u64,
-        plan_name: String,
+        plan: BillingPlan,
         has_overage: bool,
     },
     Setup {
@@ -118,39 +132,57 @@ impl Rendered<'_> {
             }
             Self::Terms(update) => Box::new(TermsUpdate { update }),
             Self::AirGap {
-                plan_name,
+                plan,
                 key_expires,
-                amount,
+                renews_at,
+                charge,
                 bills_by_invoice,
             } => Box::new(AirgapExpiring {
-                plan_name,
+                plan: *plan,
                 key_expires,
-                renews_at: key_expires,
-                amount,
+                renews_at: *renews_at,
+                charge: charge.clone(),
                 bills_by_invoice: *bills_by_invoice,
             }),
             Self::Renewal {
-                plan_name,
+                plan,
                 renews_at,
-                amount,
+                charge,
+                bills_by_invoice,
             } => Box::new(AnnualRenewalReminder {
-                plan_name,
-                renews_at,
-                amount,
+                plan: *plan,
+                renews_at: *renews_at,
+                charge: charge.clone(),
+                bills_by_invoice: *bills_by_invoice,
+            }),
+            Self::TrialConverting {
+                plan,
+                converts_at,
+                charge,
+                bills_by_invoice,
+                can_extend,
+                license,
+            } => Box::new(TrialConverting {
+                plan: *plan,
+                converts_at: *converts_at,
+                charge: charge.clone(),
+                bills_by_invoice: *bills_by_invoice,
+                can_extend: *can_extend,
+                license: *license,
             }),
             Self::Limit {
                 reached: true,
                 resource,
                 count,
                 limit,
-                plan_name,
+                plan,
                 has_overage,
             } => Box::new(PlanLimitReached {
                 first_name: None,
-                limit_type: resource.as_str(),
+                resource: *resource,
                 current_count: *count,
                 limit: *limit,
-                plan_name,
+                plan: *plan,
                 has_overage: *has_overage,
             }),
             Self::Limit {
@@ -158,14 +190,14 @@ impl Rendered<'_> {
                 resource,
                 count,
                 limit,
-                plan_name,
+                plan,
                 has_overage,
             } => Box::new(PlanLimitApproaching {
                 first_name: None,
-                limit_type: resource.as_str(),
+                resource: *resource,
                 current_count: *count,
                 limit: *limit,
-                plan_name,
+                plan: *plan,
                 has_overage: *has_overage,
             }),
             Self::Setup {

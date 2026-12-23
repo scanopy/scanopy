@@ -22,9 +22,16 @@
 //!     .render()
 //! ```
 
-/// Shared closing line for the forward-looking billing emails. They no longer
-/// quote a dollar figure (a fixture list price ignores active discounts), so
-/// each one ends with this single consistent pointer to the Billing page.
+use chrono::{DateTime, Utc};
+
+use super::BillingFacts;
+use crate::server::{
+    billing::types::base::{BillingPlan, UpcomingInvoice},
+    email::service::{format_cents, format_plan_price, format_timestamp},
+};
+
+/// Closing line of the billing emails that name no amount, or only a list price, which leaves out
+/// any active discount.
 pub const BILLING_DETAILS_TAGLINE: &str = "Visit your Billing page for full details.";
 
 /// The trial-ending emails' offer of the org's one self-serve extension,
@@ -35,6 +42,108 @@ pub fn trial_extension_offer() -> String {
         super::links::SETTINGS_BILLING,
         crate::server::billing::plans::TRIAL_EXTENSION_DAYS
     )
+}
+
+/// The amount a notice of a coming charge names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChargeAmount {
+    /// What Stripe would bill today.
+    Upcoming(UpcomingInvoice),
+    /// The plan's price, which is not what the customer is charged once discounts, credit, extras
+    /// or tax apply. `None` for a plan priced by hand.
+    PlanPrice(Option<i64>),
+}
+
+impl ChargeAmount {
+    /// The day the charge comes: Stripe's own date, or `expected` when Stripe wasn't read.
+    pub fn bills_at(&self, expected: DateTime<Utc>) -> DateTime<Utc> {
+        match self {
+            Self::Upcoming(invoice) => invoice.bills_at,
+            Self::PlanPrice(_) => expected,
+        }
+    }
+
+    /// What is billed on `on`, and how.
+    pub fn notice(&self, on: DateTime<Utc>, bills_by_invoice: bool) -> String {
+        let on = format_timestamp(on);
+        match (self, bills_by_invoice) {
+            (Self::Upcoming(invoice), false) => {
+                format!("We'll charge {} on {on}.", invoice.amount())
+            }
+            (Self::Upcoming(invoice), true) => {
+                format!("We'll send an invoice for {} on {on}.", invoice.amount())
+            }
+            (Self::PlanPrice(cents), false) => format!(
+                "We'll charge your payment method on {on}.{}",
+                plan_price_sentence(*cents)
+            ),
+            (Self::PlanPrice(cents), true) => format!(
+                "We'll send an invoice on {on}.{}",
+                plan_price_sentence(*cents)
+            ),
+        }
+    }
+
+    /// [`Self::notice`], with what the amount includes and what can still move it, for the body of
+    /// the email.
+    pub fn explained(&self, on: DateTime<Utc>, bills_by_invoice: bool) -> String {
+        let basis = match self {
+            Self::Upcoming(_) => {
+                "That is the amount as of today, with any discounts, credit, extras and tax. It changes if your plan, seats, sites or discounts change before then."
+            }
+            Self::PlanPrice(_) => "Settings > Billing shows your plan and extras.",
+        };
+        format!("{} {basis}", self.notice(on, bills_by_invoice))
+    }
+
+    /// The record of a notice that names this amount for `plan` on `charge_date`.
+    pub fn facts(&self, plan: BillingPlan, charge_date: DateTime<Utc>) -> BillingFacts {
+        let (amount_cents, plan_price_cents, currency) = match self {
+            Self::Upcoming(invoice) => (
+                Some(invoice.amount_cents),
+                None,
+                Some(invoice.currency.clone()),
+            ),
+            Self::PlanPrice(cents) => (None, *cents, cents.map(|_| "usd".to_string())),
+        };
+        BillingFacts {
+            plan: Some(plan),
+            amount_cents,
+            plan_price_cents,
+            currency,
+            charge_date: Some(charge_date),
+            invoice_id: None,
+        }
+    }
+}
+
+impl UpcomingInvoice {
+    fn amount(&self) -> String {
+        format_cents(self.amount_cents, &self.currency)
+    }
+}
+
+/// The plan's price and what it leaves out, with a leading space, or nothing for a plan priced by
+/// hand.
+fn plan_price_sentence(cents: Option<i64>) -> String {
+    cents.map_or_else(String::new, |cents| {
+        format!(
+            " Your plan's price is {}, before discounts, extras and tax.",
+            format_cents(cents, "usd")
+        )
+    })
+}
+
+/// What a plan just bought costs and when it renews, or `None` for a plan with no list price.
+pub fn price_and_renewal(plan: &BillingPlan, renews_at: Option<DateTime<Utc>>) -> Option<String> {
+    plan.list_price_cents()?;
+    let renewal = renews_at.map_or_else(String::new, |at| {
+        format!(" It renews on {}.", format_timestamp(at))
+    });
+    Some(format!(
+        "Your plan's price is {}, before discounts, extras and tax.{renewal} Change or cancel it in Settings > Billing.",
+        format_plan_price(plan)
+    ))
 }
 
 /// The title icon of [`Content::checklist`], as the app's `InlineCallout` draws it.

@@ -1,15 +1,20 @@
+use chrono::{DateTime, Utc};
+
 use super::{Body, Content, Email, EmailCategory};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::email::service::{format_cents, format_timestamp};
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Confirms that a self-hosted licence invoice has been sent, and that the
 /// licence key keeps working while the buyer's finance team pays it. Stripe
 /// mails the invoice document itself; this one carries the licence context and
 /// links to the same hosted invoice.
 pub struct InvoiceIssued<'a> {
-    pub plan_name: &'a str,
-    /// Formatted invoice total, e.g. "$4,000.00".
-    pub amount: &'a str,
-    /// Formatted due date, e.g. "October 18, 2026".
-    pub due_date: &'a str,
+    pub plan: BillingPlan,
+    pub amount_cents: i64,
+    pub currency: &'a str,
+    pub invoice_id: &'a str,
+    pub due_date: Option<DateTime<Utc>>,
     /// Purchase order number printed on the invoice, when the buyer gave one.
     pub po_number: Option<&'a str>,
     /// Stripe's hosted invoice page, or the billing tab as a fallback.
@@ -24,7 +29,8 @@ impl Email for InvoiceIssued<'_> {
     fn subject(&self) -> String {
         format!(
             "Your Scanopy invoice: {} due {}",
-            self.amount, self.due_date
+            format_cents(self.amount_cents, self.currency),
+            self.due_date.map(format_timestamp).unwrap_or_default()
         )
     }
 
@@ -34,12 +40,23 @@ impl Email for InvoiceIssued<'_> {
             .map_or_else(String::new, |po| format!(" for purchase order {po}"));
         format!(
             "{} invoice{po}. Your license key keeps working while payment is pending.",
-            self.plan_name
+            self.plan.name()
         )
     }
 
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
+    }
+
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: Some(self.plan),
+            amount_cents: Some(self.amount_cents),
+            plan_price_cents: None,
+            currency: Some(self.currency.to_string()),
+            charge_date: self.due_date,
+            invoice_id: Some(self.invoice_id.to_string()),
+        }))
     }
 
     fn campaign(&self) -> &'static str {
@@ -52,7 +69,9 @@ impl Email for InvoiceIssued<'_> {
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "We've sent an invoice for {} of {}, payable by {}.",
-                self.plan_name, self.amount, self.due_date
+                self.plan.name(),
+                format_cents(self.amount_cents, self.currency),
+                self.due_date.map(format_timestamp).unwrap_or_default()
             ));
 
         if let Some(po_number) = self.po_number {

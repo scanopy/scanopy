@@ -113,6 +113,35 @@ async fn a_renewal_receipt_goes_out_only_when_the_invoice_came_to_something() {
     }
 }
 
+/// Every card charge gets a receipt: a first purchase, a plan change and a license renewal. An
+/// invoice the customer was sent, or one that charged nothing, gets none.
+#[tokio::test]
+async fn every_card_charge_gets_a_receipt() {
+    let invoice = |plan, reason, paid_cents, collection| BillingInvoice {
+        billing_reason: reason,
+        collection,
+        ..renewal(plan, paid_cents, paid_cents)
+    };
+    let plus = get_self_hosted_plus_plan();
+    use BillingReason::*;
+    use InvoiceCollection::*;
+    for (plan, reason, cents, collection, expected) in [
+        (pro(), SubscriptionCreate, 10_000, ChargeAutomatically, true),
+        (pro(), SubscriptionUpdate, 5_000, ChargeAutomatically, true),
+        (plus, SubscriptionCycle, 600_000, ChargeAutomatically, true),
+        (pro(), SubscriptionCreate, 0, ChargeAutomatically, false),
+        (plus, SubscriptionCycle, 600_000, SendInvoice, false),
+        (plus, SubscriptionCreate, 600_000, SendInvoice, false),
+    ] {
+        let sent = emails_for(plan, paid(invoice(plan, reason, cents, collection))).await;
+        assert_eq!(
+            sent.contains(&campaign("usage_summary")),
+            expected,
+            "{reason:?} {cents} {collection:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_welcome_email_goes_out_only_for_a_priced_plan() {
     let free = emails_for(get_free_plan(), checkout(get_free_plan())).await;
