@@ -8,7 +8,6 @@
 	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
-	import type { PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {
 		createEmptyUserApiKeyFormData,
@@ -48,8 +47,6 @@
 		level: UserOrgPermissions;
 		/** The sites the key reaches. `null` is all of them. */
 		siteIds: string[] | null;
-		/** The plans an organization without the MCP server is shown. */
-		hosting?: PlanPickerHosting;
 		waitingTitle: string;
 		waitingDescription: string;
 		onKeyCreated: (key: UserApiKey) => void;
@@ -63,7 +60,6 @@
 		prompt,
 		level,
 		siteIds,
-		hosting,
 		waitingTitle,
 		waitingDescription,
 		onKeyCreated,
@@ -88,8 +84,7 @@
 			triggerUpgrade({
 				feature: 'mcp_server',
 				source: 'setup_with_ai',
-				surface: target === 'server' ? 'server_setup' : 'daemon_setup',
-				hosting
+				surface: target === 'server' ? 'server_setup' : 'daemon_setup'
 			});
 			return;
 		}

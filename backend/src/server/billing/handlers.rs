@@ -7,7 +7,8 @@ use crate::server::billing::types::api::{
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
-use crate::server::servers::handlers::server_setup_change;
+use crate::server::servers::handlers::require_agreed;
+use crate::server::servers::r#impl::setup_change::AgreedServerSetup;
 use crate::server::shared::types::ErrorCode;
 use crate::server::shared::types::api::{ApiError, ApiJson, ApiResult};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, EmptyApiResponse};
@@ -77,6 +78,7 @@ async fn get_billing_plans(
     responses(
         (status = 200, description = "What changed, for the user", body = ApiResponse<String>),
         (status = 400, description = "Invalid plan, no payment method, or billing not enabled", body = ApiErrorResponse),
+        (status = 409, description = "The setup does more than the user agreed to", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -120,22 +122,19 @@ async fn choose_plan(
             ));
         }
 
-        if let Some(agreed) = &request.agreed {
-            let change =
-                server_setup_change(&state, &billing_service, organization_id, &agreed.setup)
-                    .await?;
-            if !change.is_some_and(|change| {
-                change.name == agreed.change && change.plan == Some(request.plan)
-            }) {
-                return Err(ApiError::conflict(
-                    "What this setup changes is different from what the user agreed to. Nothing has changed. Set up the server again to see the new change.",
-                ));
-            }
+        let agreed = request.agreed.as_ref();
+        let change = require_agreed(&state, &auth.entity, agreed, |_| true).await?;
+        if agreed.is_some() && change.and_then(|change| change.plan) != Some(request.plan) {
+            return Err(AgreedServerSetup::refusal());
         }
 
         let result = billing_service
             .choose_plan(organization_id, request.plan, auth.into_entity())
             .await?;
+        // The setup goes on to a license key, which works only once the plan is paid.
+        if request.agreed.is_some() {
+            billing_service.require_paid(organization_id).await?;
+        }
         Ok(Json(ApiResponse::success(result)))
     } else {
         Err(ApiError::billing_setup_incomplete())

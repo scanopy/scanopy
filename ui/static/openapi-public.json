@@ -16591,15 +16591,17 @@
       },
       "AgreedServerSetup": {
         "type": "object",
-        "description": "A change the user agreed to, sent with it so that nothing else happens in its place.",
+        "description": "A change the user agreed to, sent with each step of its setup so that nothing else happens.",
         "required": [
-          "setup",
-          "change"
+          "setup"
         ],
         "properties": {
           "change": {
-            "type": "string",
-            "description": "The change's name."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change's name. Unset when the preview named none."
           },
           "setup": {
             "$ref": "#/components/schemas/ServerSetupPreviewRequest",
@@ -16813,19 +16815,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-23T00:40:34.073889Z",
+              "created_at": "2026-12-23T01:09:14.728793Z",
               "first_discovery_id": null,
-              "id": "1299188a-b591-4231-bca4-bbcb8c6e87c4",
+              "id": "fa9f5264-a2cc-4abe-a34a-677339e2f3c4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T00:40:34.073889Z",
+              "last_seen_at": "2026-12-23T01:09:14.728793Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T00:40:34.073889Z",
-              "valid_from": "2026-12-23T00:40:34.073889Z",
+              "updated_at": "2026-12-23T01:09:14.728793Z",
+              "valid_from": "2026-12-23T01:09:14.728793Z",
               "valid_to": null
             }
           },
@@ -18610,7 +18612,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "NetworkManagementDevice",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18743,19 +18745,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-23T00:40:33.975124Z",
+                      "created_at": "2026-12-23T01:09:14.673167Z",
                       "first_discovery_id": null,
-                      "id": "fbad51f9-f96d-4762-a129-d003a0447702",
+                      "id": "0002d21f-f6be-4a0d-992a-52efc0b42045",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-23T00:40:33.975124Z",
+                      "last_seen_at": "2026-12-23T01:09:14.673167Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-23T00:40:33.975124Z",
-                      "valid_from": "2026-12-23T00:40:33.975124Z",
+                      "updated_at": "2026-12-23T01:09:14.673167Z",
+                      "valid_from": "2026-12-23T01:09:14.673167Z",
                       "valid_to": null
                     }
                   ],
@@ -18768,7 +18770,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Cisco APIC",
+                  "service_definition": "Drone",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20826,19 +20828,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T00:40:34.054814Z",
+                  "created_at": "2026-12-23T01:09:14.717593Z",
                   "first_discovery_id": null,
-                  "id": "c3195930-dc10-4a9d-8312-2ab443a78349",
+                  "id": "55d1a151-dda8-4391-8176-3761d6172063",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T00:40:34.054814Z",
+                  "last_seen_at": "2026-12-23T01:09:14.717593Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T00:40:34.054814Z",
-                  "valid_from": "2026-12-23T00:40:34.054814Z",
+                  "updated_at": "2026-12-23T01:09:14.717593Z",
+                  "valid_from": "2026-12-23T01:09:14.717593Z",
                   "valid_to": null
                 }
               ],
@@ -20851,7 +20853,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cisco APIC",
+              "service_definition": "Drone",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24292,7 +24294,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "NetworkManagementDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24425,19 +24427,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T00:40:33.970442Z",
+                        "created_at": "2026-12-23T01:09:14.668210Z",
                         "first_discovery_id": null,
-                        "id": "c0e95c42-2574-4795-b510-bcb450e591de",
+                        "id": "0e6e47e5-16da-489d-8294-300cc8d2bae6",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T00:40:33.970442Z",
+                        "last_seen_at": "2026-12-23T01:09:14.668210Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T00:40:33.970442Z",
-                        "valid_from": "2026-12-23T00:40:33.970442Z",
+                        "updated_at": "2026-12-23T01:09:14.668210Z",
+                        "valid_from": "2026-12-23T01:09:14.668210Z",
                         "valid_to": null
                       }
                     ],
@@ -24450,7 +24452,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Cisco APIC",
+                    "service_definition": "Drone",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25752,19 +25754,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-23T00:40:33.977015Z",
+          "created_at": "2026-12-23T01:09:14.674316Z",
           "first_discovery_id": null,
-          "id": "2588d26f-126c-4507-b7dc-23c7d84eb130",
+          "id": "05ab5fdb-b99a-4564-9d79-6da698ae76ea",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-23T00:40:33.977015Z",
+          "last_seen_at": "2026-12-23T01:09:14.674316Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-23T00:40:33.977015Z",
-          "valid_from": "2026-12-23T00:40:33.977015Z",
+          "updated_at": "2026-12-23T01:09:14.674316Z",
+          "valid_from": "2026-12-23T01:09:14.674316Z",
           "valid_to": null
         }
       },
@@ -26262,7 +26264,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AgreedServerSetup",
-                "description": "The server setup this belongs to and the change its user agreed to. The plan changes only\nwhile the setup still brings that change."
+                "description": "The server setup this belongs to and the change its user agreed to. The plan changes only\nwhile the setup still brings that change. An MCP key has to send it."
               },
               {
                 "type": "null"
@@ -26962,7 +26964,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cisco APIC",
+              "service_definition": "Drone",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27018,6 +27020,17 @@
           "key_type"
         ],
         "properties": {
+          "agreed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgreedServerSetup",
+                "description": "The server setup this belongs to and the change its user agreed to. An MCP key has to send\nit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key_type": {
             "$ref": "#/components/schemas/LicenseKeyType"
           }
@@ -36162,7 +36175,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "NetworkManagementDevice",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36295,19 +36308,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T00:40:33.973118Z",
+                  "created_at": "2026-12-23T01:09:14.671796Z",
                   "first_discovery_id": null,
-                  "id": "313870ce-8044-4298-a16b-297bc85dfddc",
+                  "id": "a5041ca8-4d99-4c56-a06b-860443840868",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T00:40:33.973118Z",
+                  "last_seen_at": "2026-12-23T01:09:14.671796Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T00:40:33.973118Z",
-                  "valid_from": "2026-12-23T00:40:33.973118Z",
+                  "updated_at": "2026-12-23T01:09:14.671796Z",
+                  "valid_from": "2026-12-23T01:09:14.671796Z",
                   "valid_to": null
                 }
               ],
@@ -36320,7 +36333,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cisco APIC",
+              "service_definition": "Drone",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43859,7 +43872,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "NetworkManagementDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -43992,19 +44005,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T00:40:33.949316Z",
+                        "created_at": "2026-12-23T01:09:14.644173Z",
                         "first_discovery_id": null,
-                        "id": "4091125c-1189-4965-aa23-e547121d186e",
+                        "id": "cc19e1be-e268-401e-9948-88ada82f2ff8",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T00:40:33.949316Z",
+                        "last_seen_at": "2026-12-23T01:09:14.644173Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T00:40:33.949316Z",
-                        "valid_from": "2026-12-23T00:40:33.949316Z",
+                        "updated_at": "2026-12-23T01:09:14.644173Z",
+                        "valid_from": "2026-12-23T01:09:14.644173Z",
                         "valid_to": null
                       }
                     ],
@@ -44017,7 +44030,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Cisco APIC",
+                    "service_definition": "Drone",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44354,19 +44367,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-23T00:40:34.052378Z",
+                    "created_at": "2026-12-23T01:09:14.716137Z",
                     "first_discovery_id": null,
-                    "id": "2e518f6f-8f7d-4257-8175-309f581e484f",
+                    "id": "028cca38-780c-4a2b-a0dc-cd8fe70f1c8d",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-23T00:40:34.052378Z",
+                    "last_seen_at": "2026-12-23T01:09:14.716137Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-23T00:40:34.052378Z",
-                    "valid_from": "2026-12-23T00:40:34.052378Z",
+                    "updated_at": "2026-12-23T01:09:14.716137Z",
+                    "valid_from": "2026-12-23T01:09:14.716137Z",
                     "valid_to": null
                   }
                 ],
@@ -44379,7 +44392,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Cisco APIC",
+                "service_definition": "Drone",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47622,6 +47635,17 @@
           {
             "type": "object",
             "properties": {
+              "agreed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AgreedServerSetup",
+                    "description": "The change the user agreed to. An MCP key has to send it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "name": {
                 "type": [
                   "string",
@@ -47761,19 +47785,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-23T00:40:33.976286Z",
+              "created_at": "2026-12-23T01:09:14.673868Z",
               "first_discovery_id": null,
-              "id": "7509a735-af9b-4b6c-9b1d-2d65b71c0564",
+              "id": "985899d5-b7ab-4bb9-81a5-aa3d019872f1",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T00:40:33.976286Z",
+              "last_seen_at": "2026-12-23T01:09:14.673868Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T00:40:33.976286Z",
-              "valid_from": "2026-12-23T00:40:33.976286Z",
+              "updated_at": "2026-12-23T01:09:14.673868Z",
+              "valid_from": "2026-12-23T01:09:14.673868Z",
               "valid_to": null
             }
           ],
@@ -47786,7 +47810,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Cisco APIC",
+          "service_definition": "Drone",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50986,7 +51010,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "d2ee1705-2846-4f8f-aa1b-08329c3260c0",
+                  "id": "cc6b8c79-f0f2-4eca-85a3-dc22472104d0",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50996,23 +51020,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c3a27ac3-6e5b-43f4-a0f2-71c1fe4637ce",
+                  "id": "a362a862-c4d5-457f-a482-edb62880966a",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "59076f54-a4a2-455d-a7e0-8e00a059fd79",
+                  "id": "41c5e168-65d7-460b-98f3-b9cadfbdd216",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "e2744ecc-5d47-492c-8505-7e94bdb0bb16",
+                  "id": "0410041d-f848-4196-8187-b643daa6797d",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c3a27ac3-6e5b-43f4-a0f2-71c1fe4637ce",
+                  "id": "a362a862-c4d5-457f-a482-edb62880966a",
                   "rule": "ByHost"
                 }
               ]
@@ -51042,19 +51066,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8ed68a96-4714-45ce-ac39-065fdde264e4",
+                "id": "17643237-8e27-4167-9233-a8c9da78883d",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "66b08824-7946-42ab-91fb-5f33a5decd15",
+                "id": "c0a18439-7150-4202-bb55-47034e001af9",
                 "rule": "ByVLAN"
               },
               {
-                "id": "2089fde0-bf44-4ffc-a543-f2255cf48c9b",
+                "id": "47b1ce4a-9815-43a3-8a76-3720aeaa979c",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c6751995-79d1-429d-b2d1-f9de49d014fd",
+                "id": "5cae4eb0-93c8-4898-ba28-7f56d34f9a80",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51075,7 +51099,7 @@
                 }
               },
               {
-                "id": "7311a680-022c-472d-97d3-706af1076cac",
+                "id": "a4e1e149-282f-4325-94c9-b8ecc761d586",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51084,19 +51108,19 @@
                 }
               },
               {
-                "id": "af510800-448f-4548-8e9d-564f675cebc5",
+                "id": "73708031-9ef6-4ab9-a219-ae83864aa3af",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f61e5da8-65bc-49f9-8326-509b310379d5",
+                "id": "ec3c2f3d-d5b4-4a48-9ddd-4ee8265e5acb",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "bc1d40be-f2d8-4f33-a87c-202dd6276c1a",
+                "id": "f7df8460-3e68-4331-81cc-f13b3104f41a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e7dcf754-eba9-4d2f-8208-6bf28bfc5e83",
+                "id": "898aedb1-6392-4cb0-91b3-eff44ebaf5c0",
                 "rule": "ByStack"
               }
             ]

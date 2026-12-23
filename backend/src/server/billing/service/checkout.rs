@@ -61,6 +61,23 @@ impl BillingService {
         }
     }
 
+    /// Fails while Stripe waits for money on the organization's subscription. A plan change whose
+    /// payment was declined still changes the plan.
+    pub async fn require_paid(&self, organization_id: Uuid) -> Result<(), Error> {
+        let organization = self.get_organization(organization_id).await?;
+        match self.current_subscription(&organization).await? {
+            Some(sub)
+                if !matches!(
+                    sub.status,
+                    SubscriptionStatus::Active | SubscriptionStatus::Trialing
+                ) =>
+            {
+                Err(unfinished_payment(&self.first_invoice(&sub).await?))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Create a trial subscription directly via the Stripe API. A plan whose trial needs a
     /// payment method ([`BillingPlan::trial_needs_payment_method`]) refuses without one on file.
     async fn create_trial_subscription(

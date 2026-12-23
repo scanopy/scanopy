@@ -1064,20 +1064,30 @@ impl BillingService {
             .map(|field| field.value))
     }
 
-    async fn customer_custom_fields(
+    /// The customer, or `None` once Stripe has deleted it.
+    pub(super) async fn customer(
         &self,
         customer_id: &CustomerId,
-    ) -> Result<Vec<stripe_shared::InvoiceSettingCustomField>, Error> {
+    ) -> Result<Option<stripe_shared::Customer>, Error> {
         match RetrieveCustomer::new(customer_id.clone())
             .send(&self.stripe)
             .await?
         {
-            RetrieveCustomerReturned::Customer(customer) => Ok(customer
-                .invoice_settings
-                .and_then(|settings| settings.custom_fields)
-                .unwrap_or_default()),
-            RetrieveCustomerReturned::DeletedCustomer(_) => Ok(Vec::new()),
+            RetrieveCustomerReturned::Customer(customer) => Ok(Some(customer)),
+            RetrieveCustomerReturned::DeletedCustomer(_) => Ok(None),
         }
+    }
+
+    async fn customer_custom_fields(
+        &self,
+        customer_id: &CustomerId,
+    ) -> Result<Vec<stripe_shared::InvoiceSettingCustomField>, Error> {
+        Ok(self
+            .customer(customer_id)
+            .await?
+            .and_then(|customer| customer.invoice_settings)
+            .and_then(|settings| settings.custom_fields)
+            .unwrap_or_default())
     }
 
     async fn customer_id(&self, organization_id: Uuid) -> Result<CustomerId, Error> {

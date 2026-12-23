@@ -143,8 +143,18 @@ pub fn over_ssh(host: &str, command: &str, file: &Path) -> String {
     )
 }
 
-/// What the SSH user needs, for the answer that carries the command.
-pub const SSH_NEEDS: &str = "The SSH user must be root or run sudo without a password. If neither is true, the user runs the install on that machine themselves.";
+/// What the command needs over SSH, for the answer that carries it. `compose` starts containers
+/// without sudo. Every other install uses it.
+pub fn ssh_needs(compose: bool) -> String {
+    let user = if compose {
+        "The SSH user must be root or in the docker group."
+    } else {
+        "The SSH user must be root or run sudo without a password."
+    };
+    format!(
+        "{user} The machine must already be in known_hosts, because the command can't answer a question from ssh. If either is missing, the user fixes it or runs the install on that machine themselves."
+    )
+}
 
 /// Refuses an SSH destination that `ssh` would read as an option. The command hands the key over
 /// with a redirect PowerShell doesn't have, so it can't start on Windows.

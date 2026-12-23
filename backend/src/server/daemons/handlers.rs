@@ -487,14 +487,13 @@ async fn get_install_command(
     Query(query): Query<InstallCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<crate::server::daemons::r#impl::install_artifacts::InstallArtifacts>>>
 {
+    // A daemon on a site the caller has no access to reads as missing.
     let site_ids = auth.site_ids();
-
     let daemon = Daemon::get_service(&state)
         .get_by_id(&id)
         .await?
+        .filter(|daemon| site_ids.contains(&daemon.base.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    validate_site_access(Some(daemon.base.site_id), &site_ids, "get install command")?;
 
     let install_config = query.install_config();
     let artifacts = crate::server::daemons::r#impl::install_artifacts::build_install_artifacts(

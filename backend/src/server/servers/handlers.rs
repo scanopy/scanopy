@@ -10,8 +10,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::installer::report::InstallReportRequest;
-// Install reports paused: `AuthenticatedEntity` comes back with `report_server_install`'s store.
-// use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
@@ -31,7 +30,7 @@ use crate::server::organizations::r#impl::base::Organization;
 use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::servers::r#impl::setup_change::{
-    ServerSetupChange, ServerSetupPreviewRequest, setup_change, target_plan,
+    AgreedServerSetup, ServerSetupChange, ServerSetupPreviewRequest, setup_change, target_plan,
 };
 use crate::server::servers::r#impl::slots::usage;
 use crate::server::shared::handlers::ordering::OrderField;
@@ -320,6 +319,39 @@ pub(crate) async fn server_setup_change(
     )?)
 }
 
+/// Refuses a step of a server setup that does more than its user agreed to. An agent has to send
+/// the agreement. The app shows the user each step itself, and sends none.
+pub(crate) async fn require_agreed(
+    state: &AppState,
+    caller: &AuthenticatedEntity,
+    agreed: Option<&AgreedServerSetup>,
+    // Whether the step is for the setup agreed to.
+    is_same_setup: impl Fn(&ServerSetupPreviewRequest) -> bool,
+) -> Result<Option<ServerSetupChange>, ApiError> {
+    let Some(agreed) = agreed else {
+        if caller.is_mcp_key() {
+            return Err(ApiError::bad_request(
+                "An MCP key changes the plan, the license key and the servers only in a server setup its user agreed to. Upgrade scanopy and set up the server again.",
+            ));
+        }
+        return Ok(None);
+    };
+    let billing = state
+        .services
+        .billing_service
+        .as_ref()
+        .ok_or_else(ApiError::billing_setup_incomplete)?;
+    let organization_id = caller
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+    let change = server_setup_change(state, billing, organization_id, &agreed.setup).await?;
+    let is_covered = change.as_ref().is_none_or(|change| agreed.covers(change));
+    if !is_same_setup(&agreed.setup) || !is_covered {
+        return Err(AgreedServerSetup::refusal());
+    }
+    Ok(change)
+}
+
 /// Save server setup
 ///
 /// Store the setup form's settings on the server the install will create, and return that
@@ -336,6 +368,7 @@ pub(crate) async fn server_setup_change(
         (status = 200, description = "The server the install will create", body = ApiResponse<Server>),
         (status = 400, description = "A setting the install can't carry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 409, description = "The setup does more than the user agreed to", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -345,6 +378,12 @@ pub async fn save_server_setup(
     ApiJson(request): ApiJson<ServerSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<Server>>> {
     let organization_id = auth.require_organization_id()?;
+    let settings = &request.settings;
+    require_agreed(&state, &auth.entity, request.agreed.as_ref(), |setup| {
+        (setup.key_type == LicenseKeyType::Offline) == settings.air_gapped
+            && setup.non_production == settings.non_production
+    })
+    .await?;
     load_licensed_organization(&state, organization_id).await?;
     request.settings.validate()?;
     let name = request
@@ -354,7 +393,13 @@ pub async fn save_server_setup(
     let server = state
         .services
         .server_service
-        .save_setup(organization_id, request.settings, name, auth.into_entity())
+        .save_setup(
+            organization_id,
+            request.settings,
+            name,
+            request.agreed.as_ref(),
+            auth.into_entity(),
+        )
         .await?;
     Ok(Json(ApiResponse::success(server)))
 }
@@ -469,6 +514,9 @@ pub struct ServerSetupRequest {
     /// The server's name. Unset or blank keeps the name the server has.
     #[serde(default)]
     pub name: Option<String>,
+    /// The change the user agreed to. An MCP key has to send it.
+    #[serde(default)]
+    pub agreed: Option<AgreedServerSetup>,
     #[serde(flatten)]
     pub settings: ServerInstallSettings,
 }

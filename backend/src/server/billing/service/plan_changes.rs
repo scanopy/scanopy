@@ -498,11 +498,15 @@ impl BillingService {
         organization: &Organization,
         target: BillingPlan,
     ) -> Result<Option<DateTime<Utc>>, Error> {
-        let has_quote = match &organization.base.stripe_customer_id {
-            Some(id) => self
-                .open_quote(&CustomerId::from(id.clone()))
-                .await?
-                .is_some(),
+        let has_quote_or_discount = match &organization.base.stripe_customer_id {
+            Some(id) => {
+                let id = CustomerId::from(id.clone());
+                self.open_quote(&id).await?.is_some()
+                    || self
+                        .customer(&id)
+                        .await?
+                        .is_some_and(|customer| customer.discount.is_some())
+            }
             None => false,
         };
         let sub = self.current_subscription(organization).await?;
@@ -515,11 +519,17 @@ impl BillingService {
                 && sub.cancel_at.is_none()
                 && sub.pause_collection.is_none()
                 && sub.discounts.is_empty()
+                // A price without a lookup key was negotiated, and the change removes it.
+                && sub
+                    .items
+                    .data
+                    .iter()
+                    .all(|item| item.price.lookup_key.is_some())
                 && !is_tier_downgrade(Some(organization.base.plan), target)
         });
-        if has_quote || organization.base.bills_by_invoice || !is_plain {
+        if has_quote_or_discount || organization.base.bills_by_invoice || !is_plain {
             return Err(ValidationError::new(format!(
-                "Server setup can't change this organization's plan. It has an open quote, invoice billing, an overdue payment, a scheduled cancellation, a pause or a discount, or {} is a lower plan. The user changes the plan in Settings > Billing in Scanopy first.",
+                "Server setup can't change this organization's plan. It has an open quote, invoice billing, an overdue payment, a scheduled cancellation, a pause, a discount or a negotiated price, or {} is a lower plan. The user changes the plan in Settings > Billing in Scanopy first.",
                 target.name()
             ))
             .into());

@@ -25,6 +25,7 @@ use crate::server::config::AppState;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::types::api::ApiError;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 const CUSTOMER_ID: &str = "cus_PlanChoice";
@@ -209,6 +210,9 @@ fn stand_in(account: Account, log: Log) -> Router {
                     } else {
                         list(vec![])
                     }
+                }
+                ("GET", p) if p.starts_with("/v1/invoices/") => {
+                    open_invoice(account.org_id, "open").to_string()
                 }
                 ("POST", p) if p.starts_with("/v1/invoices/") && p.ends_with("/pay") => {
                     open_invoice(account.org_id, "paid").to_string()
@@ -832,6 +836,105 @@ async fn server_setup_states_what_the_plan_change_does() {
                 Some("always_invoice"),
                 "{sent:?}"
             ),
+        }
+    }
+}
+
+/// An MCP key buys the plan in the change its user agreed to. Without an agreement, for another
+/// plan, or on a subscription server setup can't change, Stripe receives nothing to change.
+#[tokio::test]
+async fn an_mcp_key_buys_only_the_plan_its_user_agreed_to() {
+    use super::api_key_site_access::{send, serve};
+    use super::mcp_keys::{mcp_key, owner_of};
+    use super::self_hosted_licensing::cloud_test_state;
+
+    const CHECKOUT: &str = "/api/billing/checkout";
+    let mut agreed = Value::Null;
+    for (status, quote, is_allowed) in [
+        ("active", None, true),
+        ("past_due", None, false),
+        ("active", Some(get_self_hosted_standard_plan()), false),
+    ] {
+        let (state, _db) = cloud_test_state().await;
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: true,
+            live: Some((pro(), status)),
+            quote,
+        };
+        let (billing, org, log) = org_on_stand_in(&state, account, |org| {
+            org.base.plan = pro();
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+            org.base.has_payment_method = true;
+            org.base.plan_status = Some(status.parse().unwrap());
+        })
+        .await;
+        billing.plans.set(get_purchasable_plans()).unwrap();
+        let mut state = Arc::try_unwrap(state)
+            .ok()
+            .expect("state is not shared yet");
+        state.services.billing_service = Some(Arc::new(billing));
+        let state = Arc::new(state);
+        let owner = owner_of(&state, org.id).await;
+        let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+        let addr = serve(&state).await;
+        let post =
+            async |path: &str, body: Value| send(addr, Method::POST, path, &key, Some(&body)).await;
+        let changes = || {
+            let log = log.lock().unwrap();
+            log.iter()
+                .filter(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions"))
+                .count()
+        };
+
+        let plan = get_self_hosted_standard_plan();
+        if is_allowed {
+            let setup = json!({ "key_type": "Online" });
+            for (path, body) in [
+                (CHECKOUT, json!({ "plan": plan })),
+                ("/api/v1/licenses/keys", setup.clone()),
+                ("/api/v1/servers/setup", json!({})),
+            ] {
+                let (status, answer) = post(path, body).await;
+                assert_eq!(status, 400, "{path}: {answer}");
+                assert!(answer.to_string().contains("agreed to"), "{path}: {answer}");
+            }
+            let (_, answer) = post("/api/v1/servers/setup/preview", setup.clone()).await;
+            agreed = json!({ "setup": setup, "change": answer["data"]["name"] });
+            let other = json!({ "plan": get_self_hosted_plus_plan(), "agreed": agreed });
+            let (status, answer) = post(CHECKOUT, other).await;
+            assert_eq!(status, 409, "{answer}");
+        }
+        assert_eq!(changes(), 0);
+
+        let (status, answer) = post(CHECKOUT, json!({ "plan": plan, "agreed": agreed })).await;
+        assert_eq!(status == 200, is_allowed, "{status} {answer}");
+        assert!(status < 500, "{answer}");
+        assert_eq!(changes(), usize::from(is_allowed));
+    }
+}
+
+/// A plan change whose payment is declined still changes the plan in Stripe. A server setup stops
+/// there with the payment error, before it asks for a license key.
+#[tokio::test]
+async fn a_plan_with_an_open_payment_is_not_paid() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    for (status, is_paid) in [("active", true), ("trialing", true), ("past_due", false)] {
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: true,
+            live: Some((pro(), status)),
+            quote: None,
+        };
+        let (billing, org, _log) = org_on_stand_in(&state, account, |org| {
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        })
+        .await;
+        let paid = billing.require_paid(org.id).await;
+        assert_eq!(paid.is_ok(), is_paid, "{status}: {paid:?}");
+        if let Err(error) = paid {
+            let error = error.downcast::<ApiError>().unwrap();
+            assert_eq!(error.status, StatusCode::PAYMENT_REQUIRED, "{error}");
         }
     }
 }
