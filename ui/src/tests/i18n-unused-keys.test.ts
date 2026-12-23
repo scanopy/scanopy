@@ -57,28 +57,18 @@ function isDynamicKey(key: string): boolean {
 	return DYNAMIC_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
-function isKeyUsed(key: string, sourceFiles: string[], fileContents: Map<string, string>): boolean {
-	// Check for both namespace imports (m.key) and named imports (key directly)
-	const namespacePattern = `m.${key}(`;
-	const namedPattern = `${key}(`;
+/** Every message the source files call, as `m.key(` or, with a named import, `key(`. */
+function findUsedKeys(sourceFiles: string[]): Set<string> {
 	const importPattern = /from\s+['"]#lib\/paraglide\/messages\.js['"]/;
+	const used = new Set<string>();
 
 	for (const file of sourceFiles) {
-		const content = fileContents.get(file);
-		if (!content) continue;
-
-		// Check namespace import pattern
-		if (content.includes(namespacePattern)) {
-			return true;
-		}
-
-		// Check named import pattern (only if file imports from paraglide)
-		if (content.includes(namedPattern) && importPattern.test(content)) {
-			return true;
-		}
+		const content = fs.readFileSync(file, 'utf8');
+		const calls = importPattern.test(content) ? /(\w+)\(/g : /\bm\.(\w+)\(/g;
+		for (const [, key] of content.matchAll(calls)) used.add(key);
 	}
 
-	return false;
+	return used;
 }
 
 describe('i18n', () => {
@@ -91,11 +81,7 @@ describe('i18n', () => {
 
 		const sourceFiles = findFilesRecursively(srcPath, ['.svelte', '.ts']);
 
-		// Pre-load all file contents for faster searching
-		const fileContents = new Map<string, string>();
-		for (const file of sourceFiles) {
-			fileContents.set(file, fs.readFileSync(file, 'utf8'));
-		}
+		const usedKeys = findUsedKeys(sourceFiles);
 
 		const unusedKeys: string[] = [];
 
@@ -105,7 +91,7 @@ describe('i18n', () => {
 				continue;
 			}
 
-			if (!isKeyUsed(key, sourceFiles, fileContents)) {
+			if (!usedKeys.has(key)) {
 				unusedKeys.push(key);
 			}
 		}

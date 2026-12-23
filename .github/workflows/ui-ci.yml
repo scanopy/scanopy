@@ -74,6 +74,12 @@ jobs:
       
       - name: Type check
         run: npm run check
+
+      # Skips the two suites that fetch pages from the live website, so an outage there can't fail CI.
+      - name: Test
+        env:
+          SCANOPY_SKIP_ONLINE_TESTS: 1
+        run: npm test
       
       - name: Build
         run: npm run build
