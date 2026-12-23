@@ -332,6 +332,50 @@ impl BillingService {
                 })
                 .ok_or_else(|| anyhow!("No subscription items found"))?;
 
+            // Everything that asks Stripe first, so a failed lookup leaves nothing half done.
+            let mut items = vec![UpdateSubscriptionItems {
+                id: Some(base_item.id.to_string()),
+                price: Some(base_price.id.to_string()),
+                quantity: Some(1),
+                ..Default::default()
+            }];
+            // Add-ons are priced per plan and billing period, so they move with the base price.
+            // Stripe accepts a monthly add-on on a yearly plan and keeps charging it. A plan with
+            // no add-on prices (the self-hosted tiers, Starter) drops every other item.
+            let target_config = target_plan.config();
+            if target_config.seat_cents.is_none() && target_config.site_cents.is_none() {
+                items.extend(
+                    sub.items
+                        .data
+                        .iter()
+                        .filter(|item| item.id != base_item.id)
+                        .inspect(|item| {
+                            // Every price of ours has a lookup key.
+                            if item.price.lookup_key.is_none() {
+                                tracing::error!(
+                                    %organization_id,
+                                    item_id = %item.id,
+                                    price_id = %item.price.id,
+                                    unit_amount = ?item.price.unit_amount,
+                                    quantity = ?item.quantity,
+                                    "Removing an item at a negotiated price with a plan change"
+                                );
+                            }
+                        })
+                        .map(|item| UpdateSubscriptionItems {
+                            id: Some(item.id.to_string()),
+                            deleted: Some(true),
+                            ..Default::default()
+                        }),
+                );
+            } else {
+                let (site_count, seat_count) = self.site_and_seat_counts(organization_id).await?;
+                items.extend(
+                    self.addon_items(sub, target_plan, site_count, seat_count)
+                        .await?,
+                );
+            }
+
             // A subscription billed by invoice with money still owed is a
             // special case: the buyer's finance team holds one invoice for the
             // old plan that nobody has paid. Void it and restart the term, so
@@ -360,36 +404,6 @@ impl BillingService {
             } else {
                 UpdateSubscriptionProrationBehavior::AlwaysInvoice
             };
-
-            let mut items = vec![UpdateSubscriptionItems {
-                id: Some(base_item.id.to_string()),
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }];
-            // Add-ons are priced per plan and billing period, so they move with the base price.
-            // Stripe accepts a monthly add-on on a yearly plan and keeps charging it. A plan with
-            // no add-on prices (the self-hosted tiers, Starter) drops every other item.
-            let target_config = target_plan.config();
-            if target_config.seat_cents.is_none() && target_config.site_cents.is_none() {
-                items.extend(
-                    sub.items
-                        .data
-                        .iter()
-                        .filter(|item| item.id != base_item.id)
-                        .map(|item| UpdateSubscriptionItems {
-                            id: Some(item.id.to_string()),
-                            deleted: Some(true),
-                            ..Default::default()
-                        }),
-                );
-            } else {
-                let (site_count, seat_count) = self.site_and_seat_counts(organization_id).await?;
-                items.extend(
-                    self.addon_items(sub, target_plan, site_count, seat_count)
-                        .await?,
-                );
-            }
 
             let is_trialing = sub.status == SubscriptionStatus::Trialing;
             let mut metadata = StripeSubscriptionMetadata::identity(organization_id, target_plan);
