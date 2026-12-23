@@ -20,7 +20,7 @@ use super::stripe_webhooks::{billing_with, checked_out_org, subscription_for};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_standard_plan};
 use crate::server::billing::service::BillingService;
-use crate::server::billing::types::base::{BillingPlan, PlanStatus};
+use crate::server::billing::types::base::{BillingInvoice, BillingPlan, PlanStatus};
 use crate::server::config::AppState;
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::test_decoding_key;
@@ -96,6 +96,13 @@ impl Stripe {
     fn overdue(&mut self) {
         self.add_invoice(RENEWAL, "subscription_cycle", "open");
         self.subscription["status"] = "past_due".into();
+    }
+
+    /// Makes the first line of invoice `id` a Self-Hosted Plus license.
+    fn sell_plus(&mut self, id: &str) {
+        let line = &mut self.invoice(id)["lines"]["data"][0];
+        line["pricing"]["price_details"]["product"] =
+            get_self_hosted_plus_plan().stripe_product_id().into();
     }
 
     fn invoice(&mut self, id: &str) -> &mut Value {
@@ -322,6 +329,10 @@ impl Setup {
         (org.base.plan, org.base.plan_status)
     }
 
+    async fn unpaid_from(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.billing.license_unpaid_from(self.org_id).await.unwrap()
+    }
+
     async fn add_sites(&self, count: u64) {
         for _ in 0..count {
             let sites = &self.state.services.site_service;
@@ -335,6 +346,22 @@ impl Setup {
     async fn send_counts(&self) {
         let org = reload(&self.state, self.org_id).await;
         self.billing.update_addon_prices(org).await.unwrap();
+    }
+
+    async fn save_a_new_card(&self) {
+        let details = json!({
+            "name": "Buyer",
+            "address": { "line1": "1 Main St", "city": "Oakland", "postal_code": "94601", "country": "US" }
+        });
+        self.billing
+            .finalize_payment_method(
+                self.org_id,
+                "seti_1".to_string(),
+                serde_json::from_value(details).unwrap(),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
     }
 
     fn status(&self, id: &str) -> String {
@@ -502,17 +529,53 @@ async fn a_change_paid_after_the_subscription_ended_is_logged() {
     }
 }
 
+/// A failed card retry or a new card can reach the renewal before `invoice.paid` is handled.
+#[tokio::test]
+async fn a_replaced_renewal_is_not_owed_while_it_is_still_open() {
+    let org = org_on_pro(PlanStatus::Active, |stripe| {
+        stripe.overdue();
+        stripe.sell_plus(RENEWAL);
+        stripe.card_works = true;
+    })
+    .await;
+    assert!(org.unpaid_from().await.is_some());
+    org.go_yearly().await.unwrap();
+    org.report_subscription().await;
+    assert_eq!(org.status(RENEWAL), "open");
+
+    org.billing
+        .handle_invoice_payment_failed(org.read(RENEWAL))
+        .await
+        .unwrap();
+    assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
+    assert!(org.unpaid_from().await.is_none());
+    org.stripe.lock().unwrap().subscription["status"] = "past_due".into();
+    org.save_a_new_card().await;
+    assert!(org.stripe.lock().unwrap().retried.is_empty());
+}
+
 /// `report_paid` fails when the event would be sent again.
 #[tokio::test]
 async fn a_payment_is_recorded_when_stripe_refuses_the_new_counts() {
-    let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+    let org = org_on_pro(PlanStatus::PastDue, |_| {}).await;
     let included = pro(YEARLY).config().included_sites.unwrap();
     org.go_yearly().await.unwrap_err();
     org.add_sites(included + 1).await;
-    org.stripe.lock().unwrap().refuses_updates = true;
+    {
+        let mut stripe = org.stripe.lock().unwrap();
+        stripe.sell_plus(CHANGE);
+        stripe.refuses_updates = true;
+    }
 
     let ((), log) = logged(tracing::Level::ERROR, org.pay(CHANGE)).await;
-    assert!(log.contains(&org.org_id.to_string()), "{log}");
+    for named in [org.org_id.to_string(), format!("Some({})", included + 1)] {
+        assert!(log.contains(&named), "{named}: {log}");
+    }
+    let paid_through = BillingInvoice::from(&org.read(CHANGE)).license_paid_through();
+    assert!(paid_through.is_some());
+    let row = reload(&org.state, org.org_id).await;
+    assert_eq!(row.base.license_paid_through, paid_through);
+    assert_eq!(row.base.plan_status, Some(PlanStatus::Active));
 }
 
 #[tokio::test]
@@ -640,19 +703,7 @@ async fn a_new_card_is_charged_for_the_overdue_renewal_only() {
     org.go_yearly().await.unwrap_err();
     org.stripe.lock().unwrap().subscription["status"] = "past_due".into();
 
-    let details = json!({
-        "name": "Buyer",
-        "address": { "line1": "1 Main St", "city": "Oakland", "postal_code": "94601", "country": "US" }
-    });
-    org.billing
-        .finalize_payment_method(
-            org.org_id,
-            "seti_1".to_string(),
-            serde_json::from_value(details).unwrap(),
-            AuthenticatedEntity::System,
-        )
-        .await
-        .unwrap();
+    org.save_a_new_card().await;
     assert_eq!(org.stripe.lock().unwrap().retried, [RENEWAL]);
 }
 
@@ -663,16 +714,14 @@ async fn a_waiting_license_change_leaves_the_paid_license_as_it_is() {
         let org = org_on_pro(PlanStatus::Active, |stripe| {
             let id = if is_change { CHANGE } else { RENEWAL };
             stripe.add_invoice(id, reason, "open");
-            let line = &mut stripe.invoice(id)["lines"]["data"][0];
-            line["pricing"]["price_details"]["product"] =
-                get_self_hosted_plus_plan().stripe_product_id().into();
+            stripe.sell_plus(id);
             if is_change {
                 stripe.subscription["pending_update"] = json!({ "expires_at": 1_900_000_000 });
             }
         })
         .await;
 
-        let unpaid_from = org.billing.license_unpaid_from(org.org_id).await.unwrap();
+        let unpaid_from = org.unpaid_from().await;
         assert_eq!(unpaid_from.is_none(), is_change, "{reason}");
 
         // The Billing tab offers to pay only what the org owes.

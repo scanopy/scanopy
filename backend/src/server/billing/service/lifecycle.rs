@@ -727,9 +727,13 @@ impl BillingService {
         // Takes the lock itself. The payment is recorded by now, so an error here must not have
         // Stripe send the event again. The next added or removed seat or site sends the counts.
         if let Err(error) = self.sync_addons_after_plan_change(&invoice).await {
+            // Named with the counts, so they can be set by hand in Stripe.
+            let counts = self.site_and_seat_counts(organization.id).await.ok();
             tracing::error!(
                 organization_id = %organization.id,
                 invoice_id = ?invoice.id,
+                site_count = ?counts.map(|(sites, _)| sites),
+                seat_count = ?counts.map(|(_, seats)| seats),
                 error = %error,
                 "Could not send the seat and site counts after a plan change was paid"
             );

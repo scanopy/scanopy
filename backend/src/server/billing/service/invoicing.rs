@@ -1,7 +1,7 @@
 //! Paying for a self-hosted license by invoice: billing details, sent
 //! invoices, quotes, and the purchase order number printed on them.
 use super::checkout::{Purchase, is_running_paid_plan};
-use super::pending_changes::{is_for_pending_change, is_for_plan_change};
+use super::pending_changes::is_owed;
 use super::*;
 use crate::server::billing::types::api::{
     CardBillingDetails, InvoiceBillingAddress, InvoiceBillingDetails, InvoiceBillingMode,
@@ -331,8 +331,7 @@ impl BillingService {
             .min())
     }
 
-    /// The open license invoices the org owes. The invoice of a plan change that
-    /// waits for its payment is left out: the org keeps the license it paid for.
+    /// The open license invoices the org owes, see [`is_owed`].
     async fn owed_license_invoices(
         &self,
         organization: &Organization,
@@ -342,10 +341,10 @@ impl BillingService {
         };
         let mut open =
             license_invoices(&self.stripe, &customer_id.into(), InvoiceStatus::Open).await?;
-        if open.iter().any(is_for_plan_change)
+        if !open.is_empty()
             && let Some(sub) = self.current_subscription(organization).await?
         {
-            open.retain(|invoice| !is_for_pending_change(invoice, &sub));
+            open.retain(|invoice| is_owed(invoice, &sub));
         }
         Ok(open)
     }

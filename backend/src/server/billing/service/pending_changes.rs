@@ -7,9 +7,7 @@ use stripe_billing::invoice::{ListInvoice, RetrieveInvoice};
 use stripe_shared::{InvoiceBillingReason, InvoiceStatus, PaymentMethodType};
 
 impl BillingService {
-    /// The open invoices of `sub` the customer owes. A plan change that waits for its payment is
-    /// left out: unpaid, it is dropped. So is a renewal that a paid change replaced, until
-    /// [`Self::settle_replaced_renewals`] voids it.
+    /// The open invoices of `sub` that the customer owes.
     pub(super) async fn owed_invoices(&self, sub: &Subscription) -> Result<Vec<Invoice>, Error> {
         let mut open = ListInvoice::new()
             .subscription(sub.id.to_string())
@@ -17,14 +15,7 @@ impl BillingService {
             .send(&self.stripe)
             .await?
             .data;
-        let replaced = replaced_invoices(&sub.metadata);
-        let is_replaced = |invoice: &Invoice| {
-            invoice
-                .id
-                .as_ref()
-                .is_some_and(|id| replaced.iter().any(|replaced| id == replaced.as_str()))
-        };
-        open.retain(|invoice| !is_for_pending_change(invoice, sub) && !is_replaced(invoice));
+        open.retain(|invoice| is_owed(invoice, sub));
         Ok(open)
     }
 
@@ -159,6 +150,17 @@ impl BillingService {
             .await?;
         Ok(())
     }
+}
+
+/// Whether the customer owes `invoice`, open and for `sub`. Two are never owed:
+///
+/// - A plan change that waits for its payment. Unpaid, it is dropped.
+/// - A renewal that a paid change replaced, which stays open until
+///   [`BillingService::settle_replaced_renewals`] voids it.
+pub(super) fn is_owed(invoice: &Invoice, sub: &Subscription) -> bool {
+    let replaced = replaced_invoices(&sub.metadata);
+    let id = invoice.id.as_ref().map(|id| id.to_string());
+    !is_for_pending_change(invoice, sub) && !id.is_some_and(|id| replaced.contains(&id))
 }
 
 /// The renewals that a plan change replaced, by the metadata it wrote.

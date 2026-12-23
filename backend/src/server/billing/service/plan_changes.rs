@@ -1,6 +1,6 @@
 //! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
 use super::checkout::{open_payment, unfinished_payment};
-use super::pending_changes::{is_for_pending_change, is_for_plan_change, replaced_invoices};
+use super::pending_changes::{is_owed, replaced_invoices};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
@@ -627,11 +627,10 @@ impl BillingService {
             return Ok(None);
         }
         // The org keeps the plan it paid for, so it owes nothing.
-        if is_for_plan_change(&invoice)
-            && let Some(sub) = self.current_subscription(org).await?
-            && is_for_pending_change(&invoice, &sub)
+        if let Some(sub) = self.current_subscription(org).await?
+            && !is_owed(&invoice, &sub)
         {
-            ignored("the invoice is for a plan change that waits for its payment");
+            ignored("the invoice is for a waiting plan change, or a paid change replaced it");
             return Ok(None);
         }
         Ok(Some((locked, invoice)))
