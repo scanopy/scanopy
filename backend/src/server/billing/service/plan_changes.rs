@@ -412,14 +412,7 @@ impl BillingService {
             // A switch mid-trial never shortens the trial, and runs it to the
             // target plan's full length when that is later. The metadata
             // tells the webhook the new end is this switch, not an extension.
-            let switch_end = match (is_trialing, sub.trial_start, sub.trial_end) {
-                (true, Some(start), Some(end)) => switched_trial_end(
-                    ts_to_chrono(start),
-                    ts_to_chrono(end),
-                    target_plan.current_trial_days(),
-                ),
-                _ => None,
-            };
+            let switch_end = trial_switch_end(sub, target_plan);
             if let Some(end) = switch_end {
                 metadata.scanopy_trial_switch_end = Some(end.timestamp());
                 update = update.trial_end(UpdateSubscriptionTrialEnd::Timestamp(end.timestamp()));
@@ -492,6 +485,48 @@ impl BillingService {
         } else {
             Err(anyhow!("No active subscription found to modify"))
         }
+    }
+
+    /// Checks that server setup can move the organization to `target` on its own, and returns the
+    /// end its running trial has after the move. `None` when no trial is running.
+    ///
+    /// Setup states a move's effects before the user agrees. It makes only the moves it can state
+    /// in full: during a trial, or from a plain card subscription. Every other subscription is
+    /// changed in Settings > Billing.
+    pub async fn setup_move(
+        &self,
+        organization: &Organization,
+        target: BillingPlan,
+    ) -> Result<Option<DateTime<Utc>>, Error> {
+        let has_quote = match &organization.base.stripe_customer_id {
+            Some(id) => self
+                .open_quote(&CustomerId::from(id.clone()))
+                .await?
+                .is_some(),
+            None => false,
+        };
+        let sub = self.current_subscription(organization).await?;
+        let is_plain = sub.as_ref().is_none_or(|sub| {
+            matches!(
+                sub.status,
+                SubscriptionStatus::Active | SubscriptionStatus::Trialing
+            ) && sub.collection_method
+                == stripe_shared::SubscriptionCollectionMethod::ChargeAutomatically
+                && sub.cancel_at.is_none()
+                && sub.pause_collection.is_none()
+                && sub.discounts.is_empty()
+                && !is_tier_downgrade(Some(organization.base.plan), target)
+        });
+        if has_quote || organization.base.bills_by_invoice || !is_plain {
+            return Err(ValidationError::new(format!(
+                "Server setup can't change this organization's plan. It has an open quote, invoice billing, an overdue payment, a scheduled cancellation, a pause or a discount, or {} is a lower plan. The user changes the plan in Settings > Billing in Scanopy first.",
+                target.name()
+            ))
+            .into());
+        }
+        Ok(sub
+            .filter(|sub| sub.status == SubscriptionStatus::Trialing)
+            .and_then(|sub| trial_switch_end(&sub, target).or(sub.trial_end.map(ts_to_chrono))))
     }
 
     pub(crate) async fn get_org_from_invoice(
@@ -712,6 +747,19 @@ fn switched_trial_end(
 ) -> Option<DateTime<Utc>> {
     let target_end = trial_start + chrono::Duration::days(target_trial_days.into());
     (target_end > current_end).then_some(target_end)
+}
+
+/// The later end a move to `target` gives `sub`'s running trial. `None` when the trial keeps its
+/// end, or there is none.
+fn trial_switch_end(sub: &Subscription, target: BillingPlan) -> Option<DateTime<Utc>> {
+    match (&sub.status, sub.trial_start, sub.trial_end) {
+        (SubscriptionStatus::Trialing, Some(start), Some(end)) => switched_trial_end(
+            ts_to_chrono(start),
+            ts_to_chrono(end),
+            target.current_trial_days(),
+        ),
+        _ => None,
+    }
 }
 
 fn is_tier_downgrade(current: Option<BillingPlan>, target: BillingPlan) -> bool {

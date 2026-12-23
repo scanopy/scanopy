@@ -8,8 +8,6 @@
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
-	import { useCan } from '#lib/features/auth/access.ts';
-	import type { UserOrgPermissions } from '#lib/features/user_api_keys/queries.ts';
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
@@ -751,11 +749,6 @@
 	// server's.
 	let aiOpen = $state(false);
 	let aiKeyCreatedAt = $state<string | null>(null);
-	const can = useCan();
-	// Admin, so the agent can create credentials too, unless the user can't.
-	let aiKeyLevel = $derived<UserOrgPermissions>(
-		can('Credential', 'Write', selectedSiteId) ? 'Admin' : 'Member'
-	);
 	const daemonsQuery = useDaemonsQuery({ enabled: () => aiKeyCreatedAt != null });
 	let aiDaemon = $derived.by(() => {
 		const since = aiKeyCreatedAt;
@@ -1066,7 +1059,7 @@
 										site: sitesData.find((s) => s.id === selectedSiteId)?.name ?? '',
 										id: selectedSiteId
 									})}
-									level={aiKeyLevel}
+									level="Admin"
 									siteIds={selectedSiteId ? [selectedSiteId] : []}
 									waitingTitle={setupWithAi_daemonWaitingTitle()}
 									waitingDescription={setupWithAi_daemonWaitingDesc()}

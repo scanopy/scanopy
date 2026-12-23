@@ -1,4 +1,5 @@
 use crate::server::billing::types::base::{BillingPlan, BillingRate, CancelReason, SaveOffer};
+use crate::server::servers::r#impl::setup_change::AgreedServerSetup;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde::Serialize;
@@ -8,6 +9,10 @@ use utoipa::ToSchema;
 pub struct ChoosePlanRequest {
     /// Plan to move to.
     pub plan: BillingPlan,
+    /// The server setup this belongs to and the change its user agreed to. The plan changes only
+    /// while the setup still brings that change.
+    #[serde(default)]
+    pub agreed: Option<AgreedServerSetup>,
 }
 
 /// Pause subscription duration. The cancel modal's `RadioGroup` posts

@@ -7,6 +7,7 @@ use crate::server::billing::types::api::{
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
+use crate::server::servers::handlers::server_setup_change;
 use crate::server::shared::types::ErrorCode;
 use crate::server::shared::types::api::{ApiError, ApiJson, ApiResult};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, EmptyApiResponse};
@@ -117,6 +118,19 @@ async fn choose_plan(
             return Err(ApiError::bad_request(
                 "Free can't be chosen. Cancel your subscription to move to Free when it ends.",
             ));
+        }
+
+        if let Some(agreed) = &request.agreed {
+            let change =
+                server_setup_change(&state, &billing_service, organization_id, &agreed.setup)
+                    .await?;
+            if !change.is_some_and(|change| {
+                change.name == agreed.change && change.plan == Some(request.plan)
+            }) {
+                return Err(ApiError::conflict(
+                    "What this setup changes is different from what the user agreed to. Nothing has changed. Set up the server again to see the new change.",
+                ));
+            }
         }
 
         let result = billing_service

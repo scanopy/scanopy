@@ -868,6 +868,8 @@
 		method = null;
 		advancing = false;
 		staleReportAt = null;
+		// The last setup's server may have connected, which would end this one's wait at once.
+		setupServerId = null;
 		resetProgress();
 		resetCopied();
 		serverName = '';

@@ -867,7 +867,10 @@ impl BillingService {
         Ok(quote)
     }
 
-    async fn open_quote(&self, customer_id: &CustomerId) -> Result<Option<Quote>, Error> {
+    pub(crate) async fn open_quote(
+        &self,
+        customer_id: &CustomerId,
+    ) -> Result<Option<Quote>, Error> {
         Ok(ListQuote::new()
             .customer(customer_id.to_string())
             .status(QuoteStatus::Open)

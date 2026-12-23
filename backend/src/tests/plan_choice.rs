@@ -77,7 +77,10 @@ fn subscription(org_id: Uuid, plan: BillingPlan, status: &str) -> Value {
     sub["metadata"]["plan"] = serde_json::to_string(&plan).unwrap().into();
     sub["status"] = status.into();
     sub["trial_start"] = now.timestamp().into();
-    sub["trial_end"] = (now + chrono::Duration::days(30)).timestamp().into();
+    let trial_days = i64::from(plan.current_trial_days());
+    sub["trial_end"] = (now + chrono::Duration::days(trial_days))
+        .timestamp()
+        .into();
     sub
 }
 
@@ -744,4 +747,91 @@ async fn a_move_to_a_cloud_plan_withdraws_the_open_quote() {
         1
     );
     assert!(requests(&log, Method::POST, "/v1/quotes").is_empty());
+}
+
+/// What server setup tells the user to agree to is what choosing the plan then does, and it
+/// refuses the subscriptions it can't state the effects for.
+#[tokio::test]
+async fn server_setup_states_what_the_plan_change_does() {
+    use crate::server::license::online::InstanceUsage;
+    use crate::server::license::types::LicenseKeyType;
+    use crate::server::servers::r#impl::setup_change::{ServerSetupPreviewRequest, setup_change};
+
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let target = get_self_hosted_standard_plan();
+    let quote = Some(get_self_hosted_standard_plan());
+    for (live, quote, stated) in [
+        (None, None, Some("start-trial")),
+        (Some((pro(), "trialing")), None, Some("trial-until")),
+        (Some((pro(), "active")), None, Some("pay-now")),
+        (Some((pro(), "past_due")), None, None),
+        (Some((pro(), "active")), quote, None),
+    ] {
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: true,
+            live,
+            quote,
+        };
+        let now = crate::server::shared::clock::now();
+        let (billing, org, log) = org_on_stand_in(&state, account.clone(), |org| {
+            org.base.plan = live.map_or_else(get_free_plan, |(plan, _)| plan);
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+            org.base.has_payment_method = true;
+            org.base.plan_status = live.map(|(_, status)| status.parse().unwrap());
+            let trial = live.filter(|(_, status)| *status == "trialing");
+            org.base.trial_end_date = trial.map(|_| now + chrono::Duration::days(14));
+        })
+        .await;
+
+        let moved = billing.setup_move(&org, target).await;
+        let Some(stated) = stated else {
+            assert!(moved.is_err(), "{live:?}");
+            continue;
+        };
+        let request = ServerSetupPreviewRequest {
+            key_type: LicenseKeyType::Online,
+            non_production: false,
+            plan: None,
+        };
+        let usage = InstanceUsage {
+            active: 0,
+            limit: Some(1),
+            non_production_active: 0,
+            non_production_limit: Some(1),
+        };
+        let trial_end = moved.unwrap();
+        let change = setup_change(&org, target, trial_end, None, &usage, &request, now)
+            .unwrap()
+            .unwrap();
+        assert!(change.name.contains(stated), "{}", change.name);
+
+        billing
+            .choose_plan(account.org_id, target, AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        let sent: Vec<_> = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions"))
+            .cloned()
+            .collect();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        let date = |end: chrono::DateTime<chrono::Utc>| end.format("%Y-%m-%d").to_string();
+        let ends = match sent[0].field("trial_period_days") {
+            Some(days) => Some(now + chrono::Duration::days(days.parse().unwrap())),
+            None => sent[0]
+                .field("trial_end")
+                .and_then(|end| chrono::DateTime::from_timestamp(end.parse().unwrap(), 0)),
+        };
+        match ends {
+            Some(end) => assert!(change.name.contains(&date(end)), "{}", change.name),
+            None => assert_eq!(
+                sent[0].field("proration_behavior"),
+                Some("always_invoice"),
+                "{sent:?}"
+            ),
+        }
+    }
 }
