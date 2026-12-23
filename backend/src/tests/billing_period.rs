@@ -21,10 +21,10 @@ use crate::server::config::AppState;
 use crate::server::shared::events::types::{BillingOperation, UpdateReason};
 use crate::server::shared::services::traits::CrudService;
 
-const MONTHLY: BillingRate = BillingRate::Month;
-const YEARLY: BillingRate = BillingRate::Year;
+pub(super) const MONTHLY: BillingRate = BillingRate::Month;
+pub(super) const YEARLY: BillingRate = BillingRate::Year;
 
-fn pro(rate: BillingRate) -> BillingPlan {
+pub(super) fn pro(rate: BillingRate) -> BillingPlan {
     get_purchasable_plans()
         .into_iter()
         .find(|plan| matches!(plan, BillingPlan::Pro(_)) && plan.config().rate == rate)
@@ -67,6 +67,7 @@ fn stripe(subscription: Value, updates: Updates) -> Router {
     })
     .to_string();
     let updated = subscription.to_string();
+    let retrieved = updated.clone();
     Router::new()
         .route("/v1/subscriptions", get(move || async move { list }))
         .route(
@@ -78,6 +79,14 @@ fn stripe(subscription: Value, updates: Updates) -> Router {
                     .collect();
                 updates.lock().unwrap().push(form);
                 updated
+            })
+            .get(move || async move { retrieved }),
+        )
+        .route(
+            "/v1/invoices",
+            get(|| async {
+                json!({ "object": "list", "data": [], "has_more": false, "url": "/v1/invoices" })
+                    .to_string()
             }),
         )
         .route(

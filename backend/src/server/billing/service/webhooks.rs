@@ -1144,7 +1144,7 @@ fn still_exists<T>(
 }
 
 /// Whether a subscription in this status gives the org its plan.
-fn is_running(status: &SubscriptionStatus) -> bool {
+pub(super) fn is_running(status: &SubscriptionStatus) -> bool {
     matches!(
         status,
         SubscriptionStatus::Active | SubscriptionStatus::Trialing

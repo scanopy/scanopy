@@ -1,11 +1,13 @@
 //! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
+use super::checkout::{open_payment, unfinished_payment};
+use super::pending_changes::{is_for_pending_change, is_for_plan_change};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
 use crate::server::organizations::service::LockedOrganization;
 use crate::server::shared::types::api::ValidationError;
 use stripe_billing::Invoice;
-use stripe_billing::invoice::{ListInvoice, PayInvoice, RetrieveInvoice};
+use stripe_billing::invoice::{PayInvoice, RetrieveInvoice};
 use stripe_shared::InvoiceStatus;
 use strum::IntoDiscriminant;
 
@@ -126,7 +128,7 @@ impl BillingService {
                     "Subscription switched from invoice billing to card"
                 );
             } else if sub.status == SubscriptionStatus::PastDue {
-                self.retry_open_invoices(organization_id, &sub.id).await?;
+                self.retry_open_invoices(organization_id, &sub).await?;
             }
         }
 
@@ -141,19 +143,14 @@ impl BillingService {
     /// saved, instead of waiting for Stripe's next scheduled retry. Each is Stripe's own payment
     /// attempt: it counts against the invoice, and `invoice.paid` or `invoice.payment_failed`
     /// moves the org's status as a scheduled retry would. A decline leaves the card saved and
-    /// the org past due, so it is logged rather than returned.
+    /// the org past due, so it is logged rather than returned. The invoice of a plan change that
+    /// waits for its payment is left out: it replaces the overdue one, and both would be paid.
     async fn retry_open_invoices(
         &self,
         organization_id: Uuid,
-        subscription_id: &stripe_billing::SubscriptionId,
+        subscription: &Subscription,
     ) -> Result<(), Error> {
-        let open = ListInvoice::new()
-            .subscription(subscription_id.to_string())
-            .status(InvoiceStatus::Open)
-            .send(&self.stripe)
-            .await?
-            .data;
-        for invoice in open {
+        for invoice in self.owed_invoices(subscription).await? {
             let Some(invoice_id) = invoice.id else {
                 continue;
             };
@@ -269,6 +266,14 @@ impl BillingService {
     ///
     /// Updates the Stripe subscription to the target plan's price.
     /// The webhook handles setting the plan in our database.
+    ///
+    /// A change paid by card applies once its payment goes through. Until then the org keeps its
+    /// plan and this returns the error a first purchase does. Stripe drops a change that stays
+    /// unpaid for about a day. It holds no change back for a US bank debit, so that one applies at
+    /// once.
+    ///
+    /// While a renewal paid by card is overdue, the new plan starts a fresh term at full price and
+    /// replaces that renewal, see [`Self::settle_replaced_renewals`]. By bank debit it is refused.
     pub async fn change_plan(
         &self,
         organization_id: Uuid,
@@ -322,6 +327,21 @@ impl BillingService {
         // gate and then failed on this lookup alone.
         if let Ok(sub) = self.find_current_subscription(&organization).await {
             let sub = &sub;
+            let bills_by_invoice =
+                sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice;
+            let is_trialing = sub.status == SubscriptionStatus::Trialing;
+            let is_charged_now = !bills_by_invoice && !is_trialing;
+            // A sent invoice is voided below, before the change.
+            let (by_bank_debit, overdue_renewals) = if is_charged_now {
+                tokio::try_join!(self.pays_by_bank_debit(sub), self.overdue_renewals(sub))?
+            } else {
+                (false, vec![])
+            };
+            let waits_for_payment = is_charged_now && !by_bank_debit;
+            if by_bank_debit && let Some(renewal) = overdue_renewals.first() {
+                return Err(open_payment(renewal));
+            }
+
             // Find the base price item to replace
             let base_item = sub
                 .items
@@ -384,8 +404,6 @@ impl BillingService {
             // invoice was ever paid, which would hand back money that never
             // arrived. Once the invoice is paid, proration is right: it credits
             // the unused part and bills the difference.
-            let bills_by_invoice =
-                sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice;
             let voided_unpaid = if bills_by_invoice {
                 self.void_open_license_invoices(&organization).await?
             } else {
@@ -396,17 +414,25 @@ impl BillingService {
             // credits none of it and the cloud plan bills from now on a fresh term.
             let keeps_air_gapped_term = organization.keeps_air_gapped_term_on_move(target_plan);
 
-            let proration = if sub.status == SubscriptionStatus::Trialing
-                || voided_unpaid
-                || keeps_air_gapped_term
-            {
+            // Nothing was paid for the old term, or the air-gapped key keeps it, so the new plan
+            // starts a fresh one rather than inheriting its stub.
+            let starts_fresh_term =
+                voided_unpaid || keeps_air_gapped_term || !overdue_renewals.is_empty();
+
+            let proration = if is_trialing || starts_fresh_term {
                 UpdateSubscriptionProrationBehavior::None
             } else {
                 UpdateSubscriptionProrationBehavior::AlwaysInvoice
             };
 
-            let is_trialing = sub.status == SubscriptionStatus::Trialing;
             let mut metadata = StripeSubscriptionMetadata::identity(organization_id, target_plan);
+            // Sent empty too, so a change never keeps the renewals an earlier one replaced.
+            metadata.scanopy_replaced_invoices = Some(
+                overdue_renewals
+                    .iter()
+                    .filter_map(|renewal| renewal.id.as_ref().map(|id| id.to_string()))
+                    .collect(),
+            );
             let mut update = UpdateSubscription::new(&sub.id);
 
             // A switch mid-trial never shortens the trial, and runs it to the
@@ -425,11 +451,14 @@ impl BillingService {
                 update = update.trial_end(UpdateSubscriptionTrialEnd::Timestamp(end.timestamp()));
             }
 
-            if voided_unpaid || keeps_air_gapped_term {
-                // Nothing was paid for the old term, or the air-gapped key keeps
-                // it, so the new plan starts a fresh one rather than inheriting
-                // its stub.
+            if starts_fresh_term {
                 update = update.billing_cycle_anchor(UpdateSubscriptionBillingCycleAnchor::Now);
+            }
+            // Stripe holds the items and the metadata back together, so the webhook moves the plan
+            // when the payment lands.
+            if waits_for_payment {
+                update =
+                    update.payment_behavior(UpdateSubscriptionPaymentBehavior::PendingIfIncomplete);
             }
             let updated = update
                 .items(items)
@@ -446,6 +475,10 @@ impl BillingService {
                 .cancel_at_period_end(false)
                 .send(&self.stripe)
                 .await?;
+
+            if updated.pending_update.is_some() {
+                return Err(unfinished_payment(&self.latest_invoice(&updated).await?));
+            }
 
             // Sent invoices otherwise sit in Stripe's hour-long draft window;
             // the buyer needs the document now, whether it is the replacement
@@ -562,6 +595,14 @@ impl BillingService {
             .await?;
         if invoice.status != Some(InvoiceStatus::Open) {
             ignored("the invoice is no longer open");
+            return Ok(None);
+        }
+        // The org keeps the plan it paid for, so it owes nothing.
+        if is_for_plan_change(&invoice)
+            && let Some(sub) = self.current_subscription(org).await?
+            && is_for_pending_change(&invoice, &sub)
+        {
+            ignored("the invoice is for a plan change that waits for its payment");
             return Ok(None);
         }
         Ok(Some((locked, invoice)))

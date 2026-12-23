@@ -1,5 +1,7 @@
 //! Plan choice, trial creation, paid subscriptions, addon pricing, and customer teardown.
 use super::*;
+use crate::server::billing::service::pending_changes::{is_for_pending_change, is_for_plan_change};
+use crate::server::billing::service::webhooks::is_running;
 use crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT;
 use crate::server::shared::types::api::ValidationError;
 use crate::server::users::r#impl::base::User;
@@ -239,11 +241,11 @@ impl BillingService {
                     .iter()
                     .filter(|sub| is_unpaid_purchase(sub, organization_id))
                 {
-                    let invoice = billing.first_invoice(unpaid).await?;
+                    let invoice = billing.latest_invoice(unpaid).await?;
                     if !was_declined(&invoice) {
                         return Err(unfinished_payment(&invoice));
                     }
-                    billing.void_first_invoice(invoice).await?;
+                    billing.void_unpaid_invoice(invoice).await?;
                 }
                 let made = CreateSubscription::new()
                     .customer(customer_id.clone())
@@ -290,7 +292,7 @@ impl BillingService {
 
         if subscription.status == SubscriptionStatus::Incomplete {
             return Err(unfinished_payment(
-                &self.first_invoice(&subscription).await?,
+                &self.latest_invoice(&subscription).await?,
             ));
         }
         self.record_subscription(subscription).await?;
@@ -355,31 +357,41 @@ impl BillingService {
             .iter()
             .filter(|sub| is_unpaid_purchase(sub, organization_id))
         {
-            let invoice = self.first_invoice(unpaid).await?;
+            let invoice = self.latest_invoice(unpaid).await?;
             if !waits_for_customer(&invoice) {
                 return Err(unfinished_payment(&invoice));
             }
-            self.void_first_invoice(invoice).await?;
+            self.void_unpaid_invoice(invoice).await?;
         }
         Ok(())
     }
 
     /// Stripe refuses to void a paid invoice, so a payment that went through since the invoice was
     /// read stops the caller instead of being lost.
-    async fn void_first_invoice(&self, invoice: Invoice) -> Result<(), Error> {
+    pub(super) async fn void_unpaid_invoice(&self, invoice: Invoice) -> Result<(), Error> {
         if let Some(id) = invoice.id {
             VoidInvoiceInvoice::new(id).send(&self.stripe).await?;
         }
         Ok(())
     }
 
-    /// The invoice of a subscription that was never paid, with its payment.
-    async fn first_invoice(&self, subscription: &Subscription) -> Result<Invoice, Error> {
+    /// The newest invoice of a subscription, with its payment.
+    pub(super) async fn latest_invoice(
+        &self,
+        subscription: &Subscription,
+    ) -> Result<Invoice, Error> {
         let id = subscription
             .latest_invoice
             .as_ref()
             .and_then(|invoice| invoice.id().clone())
             .ok_or_else(|| anyhow!("Subscription {} has no invoice", subscription.id))?;
+        self.invoice_with_payment(id).await
+    }
+
+    pub(super) async fn invoice_with_payment(
+        &self,
+        id: stripe_shared::InvoiceId,
+    ) -> Result<Invoice, Error> {
         Ok(RetrieveInvoice::new(id)
             .expand(vec!["payments.data.payment.payment_intent".to_string()])
             .send(&self.stripe)
@@ -480,6 +492,17 @@ impl BillingService {
             })
             .ok_or_else(|| anyhow!("No active or trialing subscription found"))?;
 
+        // Stripe drops a plan change that waits for its payment when the items change. The counts
+        // follow once it is paid or dropped, see `sync_addons_after_plan_change`.
+        if subscription.pending_update.is_some() {
+            tracing::info!(
+                organization_id = %organization.id,
+                subscription_id = %subscription.id,
+                "Left the add-on quantities as they are while a plan change waits for its payment"
+            );
+            return Ok(());
+        }
+
         // The subscription names its plan as soon as it changes, and the org a webhook later.
         let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
             .plan
@@ -504,6 +527,36 @@ impl BillingService {
         }
 
         Ok(())
+    }
+
+    /// Sends Stripe the seat and site counts of now, once `invoice`, for a plan change, is paid or
+    /// void. [`Self::update_addon_prices`] sends none while the change waits.
+    pub(super) async fn sync_addons_after_plan_change(
+        &self,
+        invoice: &Invoice,
+    ) -> Result<(), Error> {
+        if !is_for_plan_change(invoice) {
+            return Ok(());
+        }
+        let Some(organization) = self.get_org_from_invoice(invoice).await? else {
+            return Ok(());
+        };
+        let Some(sub) = self.current_subscription(&organization).await? else {
+            return Ok(());
+        };
+        // An error, so Stripe sends the event again.
+        if is_for_pending_change(invoice, &sub) {
+            return Err(anyhow!(
+                "Stripe has not finished the plan change of subscription {}",
+                sub.id
+            ));
+        }
+        if !is_running(&sub.status) {
+            return Ok(());
+        }
+        let (site_count, seat_count) = self.site_and_seat_counts(organization.id).await?;
+        self.update_addon_prices(organization, site_count, seat_count)
+            .await
     }
 
     /// The subscription items that charge for `plan`'s extra seats and sites, each on one item at
@@ -802,18 +855,28 @@ fn every_payment_is(invoice: &Invoice, statuses: &[PaymentIntentStatus]) -> bool
         })
 }
 
-/// What to tell a customer whose first payment is still open.
-fn unfinished_payment(invoice: &Invoice) -> Error {
+/// What to tell a customer whose payment for a plan is still open.
+pub(super) fn unfinished_payment(invoice: &Invoice) -> Error {
     if was_declined(invoice) {
         return ApiError::card_declined().into();
     }
-    if every_payment_is(
+    open_payment(invoice)
+}
+
+/// Whether `invoice` is paid already, or will be without the customer: a bank debit takes days.
+pub(super) fn payment_is_on_its_way(invoice: &Invoice) -> bool {
+    every_payment_is(
         invoice,
         &[
             PaymentIntentStatus::Processing,
             PaymentIntentStatus::Succeeded,
         ],
-    ) {
+    )
+}
+
+/// Where a customer pays `invoice`, or that its payment is on the way.
+pub(super) fn open_payment(invoice: &Invoice) -> Error {
+    if payment_is_on_its_way(invoice) {
         return ApiError::payment_processing().into();
     }
     match &invoice.hosted_invoice_url {

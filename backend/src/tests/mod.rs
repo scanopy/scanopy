@@ -129,6 +129,7 @@ pub mod terms_acceptances;
 pub mod terms_notices;
 pub mod tier_search;
 pub mod topology_starting_view;
+pub mod unpaid_plan_change;
 pub mod updated_at;
 pub mod virtualization_tree;
 pub mod virtualizer_cascade;

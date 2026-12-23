@@ -1,0 +1,600 @@
+//! Changing the plan of a subscription paid by card while the payment fails, waits, or a renewal is
+//! overdue, against a stand-in Stripe that holds a change back until its invoice is paid.
+
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::http::{Method, StatusCode, Uri};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::TestDb;
+use super::billing_period::{MONTHLY, YEARLY, pro};
+use super::paid_subscription::{logged, save};
+use super::self_hosted_licensing::{reload, test_state_with_email_dir};
+use super::site;
+use super::stripe_webhooks::{billing_with, checked_out_org, subscription_for};
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_standard_plan};
+use crate::server::billing::service::BillingService;
+use crate::server::billing::types::base::{BillingPlan, PlanStatus};
+use crate::server::config::AppState;
+use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::types::api::ApiError;
+use crate::server::shared::types::error_codes::ErrorCode;
+
+const INVOICE: &str = include_str!("../server/billing/service/fixtures/invoice.dahlia.json");
+const INVOICE_PAYMENT: &str =
+    include_str!("../server/billing/service/fixtures/invoice_payment.dahlia.json");
+const PAYMENT_METHOD: &str =
+    include_str!("../server/billing/service/fixtures/payment_method_attached.dahlia.json");
+const SETUP_INTENT: &str =
+    include_str!("../server/billing/service/fixtures/setup_intent_succeeded.dahlia.json");
+const PAY_PAGE: &str = "https://invoice.stripe.test/";
+
+const RENEWAL: &str = "in_renewal";
+const CHANGE: &str = "in_change";
+const EARLIER_CHANGE: &str = "in_earlier_change";
+
+type Form = Vec<(String, String)>;
+
+struct Stripe {
+    subscription: Value,
+    invoices: Vec<Value>,
+    card_works: bool,
+    /// The type of the default payment method.
+    pays_with: &'static str,
+    /// The form of each subscription update.
+    updates: Vec<Form>,
+    /// The invoices asked to be paid.
+    retried: Vec<String>,
+}
+
+impl Stripe {
+    fn new(org_id: Uuid) -> Self {
+        let mut subscription: Value = serde_json::from_str(&subscription_for(org_id)).unwrap();
+        subscription["status"] = "active".into();
+        subscription["latest_invoice"] = "in_paid".into();
+        subscription["metadata"]["plan"] = serde_json::to_string(&pro(MONTHLY)).unwrap().into();
+        Self {
+            subscription,
+            invoices: vec![],
+            card_works: false,
+            pays_with: "card",
+            updates: vec![],
+            retried: vec![],
+        }
+    }
+
+    fn add_invoice(&mut self, id: &str, reason: &str, status: &str) {
+        let mut payment: Value = serde_json::from_str(INVOICE_PAYMENT).unwrap();
+        payment["payment"]["payment_intent"]["status"] = "requires_payment_method".into();
+        let mut invoice: Value = serde_json::from_str(INVOICE).unwrap();
+        invoice["id"] = id.into();
+        invoice["status"] = status.into();
+        invoice["billing_reason"] = reason.into();
+        invoice["customer"] = self.subscription["customer"].clone();
+        invoice["hosted_invoice_url"] = format!("{PAY_PAGE}{id}").into();
+        invoice["parent"]["subscription_details"]["subscription"] = self.subscription["id"].clone();
+        invoice["payments"] = json!({
+            "object": "list", "data": [payment], "has_more": false, "url": "/v1/payments"
+        });
+        self.invoices.insert(0, invoice);
+        self.subscription["latest_invoice"] = id.into();
+    }
+
+    fn overdue(&mut self) {
+        self.add_invoice(RENEWAL, "subscription_cycle", "open");
+        self.subscription["status"] = "past_due".into();
+    }
+
+    fn invoice(&mut self, id: &str) -> &mut Value {
+        let mut all = self.invoices.iter_mut();
+        all.find(|invoice| invoice["id"] == id).unwrap()
+    }
+
+    /// An empty value removes its key.
+    fn write_metadata(&mut self, changes: &Value) {
+        let metadata = self.subscription["metadata"].as_object_mut().unwrap();
+        for (key, value) in changes.as_object().unwrap() {
+            metadata.insert(key.clone(), value.clone());
+        }
+        metadata.retain(|_, value| value != "");
+    }
+
+    fn update(&mut self, form: Form) {
+        self.updates.push(form.clone());
+        if !form.iter().any(|(key, _)| key.starts_with("items[")) {
+            return self.write_metadata(&metadata_of(&form));
+        }
+        if !self.subscription["pending_update"].is_null() {
+            self.void(CHANGE);
+        }
+        let waits = form.contains(&("payment_behavior".into(), "pending_if_incomplete".into()));
+        self.add_invoice(CHANGE, "subscription_update", "open");
+        self.subscription["pending_update"] =
+            json!({ "expires_at": 1_900_000_000, "metadata": metadata_of(&form) });
+        if self.card_works || !waits {
+            self.pay(CHANGE);
+        }
+    }
+
+    fn pay(&mut self, id: &str) {
+        self.invoice(id)["status"] = "paid".into();
+        let pending = self.subscription["pending_update"].clone();
+        if self.subscription["latest_invoice"] == id && !pending.is_null() {
+            self.write_metadata(&pending["metadata"]);
+            self.subscription["pending_update"] = Value::Null;
+            self.subscription["status"] = "active".into();
+        }
+    }
+
+    fn void(&mut self, id: &str) {
+        assert_eq!(
+            self.invoice(id)["status"],
+            "open",
+            "Stripe refuses to void {id}"
+        );
+        self.invoice(id)["status"] = "void".into();
+        if self.subscription["latest_invoice"] == id {
+            self.subscription["pending_update"] = Value::Null;
+            self.subscription["status"] = "active".into();
+        }
+    }
+
+    fn status(&mut self, id: &str) -> String {
+        self.invoice(id)["status"].as_str().unwrap().to_string()
+    }
+
+    fn subscription_with_payment_method(&self) -> Value {
+        let mut attached: Value = serde_json::from_str(PAYMENT_METHOD).unwrap();
+        let method = &mut attached["data"]["object"];
+        method["type"] = self.pays_with.into();
+        let mut subscription = self.subscription.clone();
+        subscription["default_payment_method"] = method.clone();
+        subscription
+    }
+
+    fn answer(&mut self, method: Method, uri: &Uri, form: Form) -> Value {
+        let list = |data: Vec<Value>| json!({ "object": "list", "data": data, "has_more": false, "url": "/v1/list" });
+        let path: Vec<&str> = uri.path().trim_start_matches("/v1/").split('/').collect();
+        match (method, path.as_slice()) {
+            (Method::GET, ["subscriptions"]) => list(vec![self.subscription.clone()]),
+            (Method::GET, ["subscriptions", _]) => self.subscription_with_payment_method(),
+            (Method::POST, ["subscriptions", _]) => {
+                self.update(form);
+                self.subscription.clone()
+            }
+            (Method::GET, ["invoices"]) => {
+                let status = form.iter().find(|(key, _)| key == "status");
+                let mut invoices = self.invoices.clone();
+                invoices.retain(|i| status.is_none_or(|(_, status)| i["status"] == **status));
+                list(invoices)
+            }
+            (Method::GET, ["invoices", id]) => self.invoice(id).clone(),
+            (Method::POST, ["invoices", id, "void"]) => {
+                self.void(id);
+                self.invoice(id).clone()
+            }
+            (Method::POST, ["invoices", id, "pay"]) => {
+                self.retried.push(id.to_string());
+                self.pay(id);
+                self.invoice(id).clone()
+            }
+            (Method::GET, ["prices", "search"]) => {
+                let key = form.iter().find(|(key, _)| key == "query").unwrap();
+                let mut price = self.subscription["items"]["data"][0]["price"].clone();
+                price["id"] = key.1.split('"').nth(1).unwrap().into();
+                json!({ "object": "search_result", "data": [price], "has_more": false, "next_page": null, "url": "/v1/prices/search" })
+            }
+            (Method::GET, ["quotes"]) => list(vec![]),
+            (Method::GET, ["setup_intents", _]) => {
+                let mut intent: Value = serde_json::from_str(SETUP_INTENT).unwrap();
+                intent["customer"] = self.subscription["customer"].clone();
+                intent
+            }
+            (_, ["customers", id]) => {
+                json!({ "id": id, "object": "customer", "created": 1_790_000_000, "livemode": false })
+            }
+            (method, path) => panic!("the stand-in Stripe has no {method} {path:?}"),
+        }
+    }
+
+    fn last_update(&self, key: &str) -> Option<&str> {
+        let form = self.updates.last().unwrap();
+        form.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+fn metadata_of(form: &Form) -> Value {
+    form.iter()
+        .filter_map(|(key, value)| {
+            let key = key.strip_prefix("metadata[")?.strip_suffix(']')?;
+            Some((key.to_string(), Value::from(value.clone())))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+struct Setup {
+    state: Arc<AppState>,
+    billing: BillingService,
+    stripe: Arc<Mutex<Stripe>>,
+    org_id: Uuid,
+    _db: TestDb,
+}
+
+/// An org on monthly Pro, with `prepare` applied to its Stripe side.
+async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup {
+    let (state, db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let mut org = checked_out_org(&state, org_id).await;
+    org.base.plan = pro(MONTHLY);
+    org.base.plan_status = Some(status);
+    org.base.has_payment_method = true;
+    let mut stripe = Stripe::new(org_id);
+    stripe.subscription["customer"] = org.base.stripe_customer_id.clone().into();
+    prepare(&mut stripe);
+    save(&state, &mut org).await;
+
+    let stripe = Arc::new(Mutex::new(stripe));
+    let served = stripe.clone();
+    let router = Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| {
+        let query = uri.query().unwrap_or_default();
+        let form = [&body[..], query.as_bytes()]
+            .into_iter()
+            .flat_map(|encoded| url::form_urlencoded::parse(encoded).into_owned())
+            .collect();
+        let answer = served.lock().unwrap().answer(method, &uri, form);
+        async move { (StatusCode::OK, answer.to_string()) }
+    });
+    let billing = billing_with(&state, router).await;
+    Setup {
+        state,
+        billing,
+        stripe,
+        org_id,
+        _db: db,
+    }
+}
+
+impl Setup {
+    async fn go_yearly(&self) -> Result<String, anyhow::Error> {
+        self.billing
+            .change_plan(self.org_id, pro(YEARLY), AuthenticatedEntity::System)
+            .await
+    }
+
+    fn read(&self, id: &str) -> stripe_billing::Invoice {
+        serde_json::from_value(self.stripe.lock().unwrap().invoice(id).clone()).unwrap()
+    }
+
+    /// The customer pays `id`, and Stripe reports it.
+    async fn pay(&self, id: &str) {
+        self.stripe.lock().unwrap().pay(id);
+        self.report_paid(id).await;
+    }
+
+    async fn report_paid(&self, id: &str) {
+        self.billing
+            .handle_invoice_paid(self.read(id))
+            .await
+            .unwrap();
+    }
+
+    async fn report_subscription(&self) {
+        let sub = self.stripe.lock().unwrap().subscription.clone();
+        let now = crate::server::shared::clock::now().timestamp();
+        self.billing
+            .handle_subscription_update(serde_json::from_value(sub).unwrap(), false, now)
+            .await
+            .unwrap();
+    }
+
+    async fn plan(&self) -> (BillingPlan, Option<PlanStatus>) {
+        let org = reload(&self.state, self.org_id).await;
+        (org.base.plan, org.base.plan_status)
+    }
+
+    async fn add_sites(&self, count: u64) {
+        for _ in 0..count {
+            let sites = &self.state.services.site_service;
+            sites
+                .create(site(&self.org_id), AuthenticatedEntity::System)
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn send_counts(&self) {
+        let org = reload(&self.state, self.org_id).await;
+        let (sites, seats) = self
+            .billing
+            .site_and_seat_counts(self.org_id)
+            .await
+            .unwrap();
+        self.billing
+            .update_addon_prices(org, sites, seats)
+            .await
+            .unwrap();
+    }
+
+    fn status(&self, id: &str) -> String {
+        self.stripe.lock().unwrap().status(id)
+    }
+}
+
+fn code(error: anyhow::Error) -> Option<ErrorCode> {
+    error.downcast::<ApiError>().unwrap().error_code
+}
+
+#[tokio::test]
+async fn a_declined_plan_change_leaves_the_org_as_it_was() {
+    let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+
+    let error = org.go_yearly().await.unwrap_err();
+    assert!(matches!(code(error), Some(ErrorCode::BillingCardDeclined)));
+    org.report_subscription().await;
+    let failed = org.read(CHANGE);
+    org.billing
+        .handle_invoice_payment_failed(failed.clone())
+        .await
+        .unwrap();
+    org.billing
+        .handle_invoice_payment_action_required(failed)
+        .await
+        .unwrap();
+    assert_eq!(org.plan().await, (pro(MONTHLY), Some(PlanStatus::Active)));
+
+    // Paid later on Stripe's page, with the app closed.
+    org.pay(CHANGE).await;
+    org.report_subscription().await;
+    assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
+}
+
+#[tokio::test]
+async fn a_failed_renewal_makes_the_org_past_due_beside_a_waiting_change() {
+    let org = org_on_pro(PlanStatus::Active, |stripe| stripe.overdue()).await;
+    org.go_yearly().await.unwrap_err();
+
+    org.billing
+        .handle_invoice_payment_failed(org.read(CHANGE))
+        .await
+        .unwrap();
+    assert_eq!(org.plan().await.1, Some(PlanStatus::Active));
+    org.billing
+        .handle_invoice_payment_failed(org.read(RENEWAL))
+        .await
+        .unwrap();
+    assert_eq!(org.plan().await.1, Some(PlanStatus::PastDue));
+}
+
+#[tokio::test]
+async fn a_change_during_an_overdue_renewal_is_charged_in_full_with_the_sites_of_now() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| stripe.overdue()).await;
+    let included = pro(YEARLY).config().included_sites.unwrap();
+    org.add_sites(included + 1).await;
+
+    org.go_yearly().await.unwrap_err();
+    let stripe = org.stripe.lock().unwrap();
+    assert_eq!(stripe.last_update("proration_behavior"), Some("none"));
+    assert_eq!(stripe.last_update("billing_cycle_anchor"), Some("now"));
+    let price = pro(YEARLY).stripe_site_addon_price_lookup_key();
+    assert_eq!(stripe.last_update("items[1][price]"), price.as_deref());
+    assert_eq!(stripe.last_update("items[1][quantity]"), Some("1"));
+}
+
+#[tokio::test]
+async fn paying_the_change_voids_the_renewal_it_replaces() {
+    for card_works in [true, false] {
+        let org = org_on_pro(PlanStatus::PastDue, |stripe| {
+            stripe.overdue();
+            stripe.card_works = card_works;
+        })
+        .await;
+        assert_eq!(org.go_yearly().await.is_ok(), card_works);
+        assert_eq!(org.status(RENEWAL), "open");
+
+        if card_works {
+            org.report_paid(CHANGE).await;
+        } else {
+            org.pay(CHANGE).await;
+        }
+        assert_eq!(org.status(RENEWAL), "void");
+        org.report_subscription().await;
+        assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
+
+        // A second delivery, and a later change, find nothing left to void.
+        org.report_paid(CHANGE).await;
+        let stripe = org.stripe.lock().unwrap();
+        let left = &stripe.subscription["metadata"]["scanopy_replaced_invoices"];
+        assert!(left.is_null(), "{left}");
+    }
+}
+
+#[tokio::test]
+async fn paying_the_renewal_drops_the_change_that_would_replace_it() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| stripe.overdue()).await;
+    org.go_yearly().await.unwrap_err();
+
+    org.pay(RENEWAL).await;
+    assert_eq!(org.status(CHANGE), "void");
+    org.report_subscription().await;
+    assert_eq!(org.plan().await, (pro(MONTHLY), Some(PlanStatus::Active)));
+}
+
+#[tokio::test]
+async fn a_renewal_paid_together_with_the_change_is_kept_and_logged() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| stripe.overdue()).await;
+    org.go_yearly().await.unwrap_err();
+
+    org.stripe.lock().unwrap().pay(RENEWAL);
+    let ((), log) = logged(tracing::Level::ERROR, org.pay(CHANGE)).await;
+    for named in [RENEWAL, CHANGE, &org.org_id.to_string()] {
+        assert!(log.contains(named), "{named}: {log}");
+    }
+    org.report_paid(RENEWAL).await;
+    assert_eq!(org.status(RENEWAL), "paid");
+    assert_eq!(org.status(CHANGE), "paid");
+}
+
+#[tokio::test]
+async fn an_unpaid_earlier_change_is_paid_before_the_next_one() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| {
+        stripe.add_invoice(EARLIER_CHANGE, "subscription_update", "open");
+        stripe.overdue();
+    })
+    .await;
+
+    let Some(ErrorCode::BillingPaymentUnfinished { url }) =
+        code(org.go_yearly().await.unwrap_err())
+    else {
+        panic!("the change was not refused with a payment page");
+    };
+    assert_eq!(url, format!("{PAY_PAGE}{EARLIER_CHANGE}"));
+    assert!(org.stripe.lock().unwrap().updates.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_site_reaches_stripe_once_the_waiting_change_is_over() {
+    for is_paid in [true, false] {
+        let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+        let included = pro(YEARLY).config().included_sites.unwrap();
+        org.go_yearly().await.unwrap_err();
+        org.add_sites(included + 1).await;
+
+        org.send_counts().await;
+        assert_eq!(org.status(CHANGE), "open");
+        assert_eq!(org.stripe.lock().unwrap().updates.len(), 1);
+
+        if is_paid {
+            org.pay(CHANGE).await;
+        } else {
+            org.stripe.lock().unwrap().void(CHANGE);
+            org.billing
+                .handle_invoice_voided(org.read(CHANGE))
+                .await
+                .unwrap();
+        }
+        let plan = pro(if is_paid { YEARLY } else { MONTHLY });
+        let stripe = org.stripe.lock().unwrap();
+        let price = plan.stripe_site_addon_price_lookup_key();
+        assert_eq!(stripe.last_update("items[0][price]"), price.as_deref());
+        assert_eq!(stripe.last_update("items[0][quantity]"), Some("1"));
+        assert_eq!(stripe.last_update("payment_behavior"), None);
+    }
+}
+
+/// Stripe holds no change back for a bank debit.
+#[tokio::test]
+async fn a_change_by_bank_debit_applies_at_once_unless_a_renewal_is_overdue() {
+    let by_debit = |stripe: &mut Stripe| stripe.pays_with = "us_bank_account";
+    let org = org_on_pro(PlanStatus::Active, by_debit).await;
+    org.go_yearly().await.unwrap();
+    let update = org.stripe.lock().unwrap().updates[0].clone();
+    assert!(!update.iter().any(|(key, _)| key == "payment_behavior"));
+
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| {
+        by_debit(stripe);
+        stripe.overdue();
+    })
+    .await;
+    let error = code(org.go_yearly().await.unwrap_err());
+    let renewal = format!("{PAY_PAGE}{RENEWAL}");
+    assert!(
+        matches!(&error, Some(ErrorCode::BillingPaymentUnfinished { url }) if *url == renewal),
+        "{error:?}"
+    );
+    assert!(org.stripe.lock().unwrap().updates.is_empty());
+}
+
+#[tokio::test]
+async fn a_renewal_whose_debit_is_processing_is_not_overdue() {
+    for pays_with in ["us_bank_account", "card"] {
+        let org = org_on_pro(PlanStatus::Active, |stripe| {
+            stripe.pays_with = pays_with;
+            stripe.card_works = true;
+            stripe.add_invoice(RENEWAL, "subscription_cycle", "open");
+            let payment = &mut stripe.invoice(RENEWAL)["payments"]["data"][0]["payment"];
+            payment["payment_intent"]["status"] = "processing".into();
+        })
+        .await;
+
+        org.go_yearly().await.unwrap();
+        let stripe = org.stripe.lock().unwrap();
+        let proration = stripe.last_update("proration_behavior");
+        assert_eq!(proration, Some("always_invoice"), "{pays_with}");
+        assert_eq!(
+            stripe.last_update("metadata[scanopy_replaced_invoices]"),
+            Some("")
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_new_card_is_charged_for_the_overdue_renewal_only() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| stripe.overdue()).await;
+    org.go_yearly().await.unwrap_err();
+    org.stripe.lock().unwrap().subscription["status"] = "past_due".into();
+
+    let details = json!({
+        "name": "Buyer",
+        "address": { "line1": "1 Main St", "city": "Oakland", "postal_code": "94601", "country": "US" }
+    });
+    org.billing
+        .finalize_payment_method(
+            org.org_id,
+            "seti_1".to_string(),
+            serde_json::from_value(details).unwrap(),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    assert_eq!(org.stripe.lock().unwrap().retried, [RENEWAL]);
+}
+
+#[tokio::test]
+async fn a_waiting_license_change_leaves_the_paid_license_as_it_is() {
+    for reason in ["subscription_update", "subscription_cycle"] {
+        let is_change = reason == "subscription_update";
+        let org = org_on_pro(PlanStatus::Active, |stripe| {
+            let id = if is_change { CHANGE } else { RENEWAL };
+            stripe.add_invoice(id, reason, "open");
+            let line = &mut stripe.invoice(id)["lines"]["data"][0];
+            line["pricing"]["price_details"]["product"] =
+                get_self_hosted_plus_plan().stripe_product_id().into();
+            if is_change {
+                stripe.subscription["pending_update"] = json!({ "expires_at": 1_900_000_000 });
+            }
+        })
+        .await;
+
+        let unpaid_from = org.billing.license_unpaid_from(org.org_id).await.unwrap();
+        assert_eq!(unpaid_from.is_none(), is_change, "{reason}");
+
+        // The Billing tab offers to pay only what the org owes.
+        let mut row = reload(&org.state, org.org_id).await;
+        row.base.plan = get_self_hosted_standard_plan();
+        save(&org.state, &mut row).await;
+        let billing = org.billing.invoice_billing_status(org.org_id).await;
+        let open_invoice = billing.unwrap().open_invoice;
+        assert_eq!(open_invoice.is_none(), is_change, "{reason}");
+    }
+}
+
+/// Stripe refuses to hold a change back for a sent invoice, and a trial charges nothing.
+#[tokio::test]
+async fn a_change_with_nothing_to_charge_now_is_not_held_back() {
+    for (key, value, status) in [
+        ("status", "trialing", PlanStatus::Trialing),
+        ("collection_method", "send_invoice", PlanStatus::Active),
+    ] {
+        let org = org_on_pro(status, |stripe| stripe.subscription[key] = value.into()).await;
+        org.go_yearly().await.unwrap();
+        let stripe = org.stripe.lock().unwrap();
+        assert_eq!(stripe.last_update("payment_behavior"), None, "{value}");
+    }
+}

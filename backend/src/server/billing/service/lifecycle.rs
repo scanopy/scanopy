@@ -646,6 +646,9 @@ impl BillingService {
         };
         let organization = locked.org.clone();
 
+        self.settle_replaced_renewals(&organization, &invoice)
+            .await?;
+        self.sync_addons_after_plan_change(&invoice).await?;
         let resume = self.prepare_license_resume(&organization, &invoice).await?;
 
         let was_past_due = organization.base.plan_status == Some(PlanStatus::PastDue);
