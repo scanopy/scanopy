@@ -71,7 +71,7 @@ fn the_cli_renders_the_real_values_into_the_server_s_flags() {
     assert_eq!(get("license_key"), "key");
     assert_eq!(get("instance_id"), uuid::Uuid::from_u128(7).to_string());
     assert_eq!(get("smtp_password"), "it's $mtp");
-    let url = url::Url::parse(&get("database_url")).unwrap();
+    let url = url::Url::parse(get("database_url")).unwrap();
     assert_eq!(
         urlencoding::decode(url.password().unwrap()).unwrap(),
         "p@ss word"
