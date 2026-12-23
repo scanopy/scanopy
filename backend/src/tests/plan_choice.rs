@@ -847,9 +847,17 @@ async fn server_setup_states_what_the_plan_change_does() {
             non_production_limit: Some(1),
         };
         let trial_end = moved.unwrap();
-        let change = setup_change(&org, target, trial_end, None, &usage, &request, now)
-            .unwrap()
-            .unwrap();
+        let change = setup_change(
+            &org,
+            target,
+            trial_end,
+            None,
+            &usage,
+            &request,
+            "https://app.scanopy.test",
+        )
+        .unwrap()
+        .unwrap();
         assert!(change.name.contains(stated), "{}", change.name);
 
         billing

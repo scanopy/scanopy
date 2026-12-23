@@ -25,11 +25,9 @@ pub async fn run() -> anyhow::Result<()> {
     let server = Arc::new(Connection::load()?.open()?);
     setup::key_file::clean_up();
     eprintln!("scanopy mcp reads {}", server.connection.server_url);
-    let proxy = Proxy {
-        server,
-        setup_tools: Proxy::setup_tools(),
-    };
-    let service = proxy.serve(rmcp::transport::io::stdio()).await?;
+    let service = Proxy::new(server)
+        .serve(rmcp::transport::io::stdio())
+        .await?;
     service.waiting().await?;
     Ok(())
 }
@@ -80,6 +78,13 @@ impl ServerHandler for Proxy {
 }
 
 impl Proxy {
+    pub(super) fn new(server: Arc<Server>) -> Self {
+        Self {
+            server,
+            setup_tools: Self::setup_tools(),
+        }
+    }
+
     async fn forward(&self, request: CallToolRequestParams) -> anyhow::Result<CallToolResult> {
         let is_export = request.name == EXPORT_TOOL;
         let params = json!({ "name": request.name, "arguments": request.arguments });

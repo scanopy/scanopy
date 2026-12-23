@@ -16815,19 +16815,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-23T01:09:14.728793Z",
+              "created_at": "2026-12-23T18:57:11.551628Z",
               "first_discovery_id": null,
-              "id": "fa9f5264-a2cc-4abe-a34a-677339e2f3c4",
+              "id": "e9c5ab5e-bb6a-435d-be68-cd6eb68ba1fd",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T01:09:14.728793Z",
+              "last_seen_at": "2026-12-23T18:57:11.551628Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T01:09:14.728793Z",
-              "valid_from": "2026-12-23T01:09:14.728793Z",
+              "updated_at": "2026-12-23T18:57:11.551628Z",
+              "valid_from": "2026-12-23T18:57:11.551628Z",
               "valid_to": null
             }
           },
@@ -18745,19 +18745,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-23T01:09:14.673167Z",
+                      "created_at": "2026-12-23T18:57:11.477236Z",
                       "first_discovery_id": null,
-                      "id": "0002d21f-f6be-4a0d-992a-52efc0b42045",
+                      "id": "5624f336-e783-4228-9d78-a79119ec3e17",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-23T01:09:14.673167Z",
+                      "last_seen_at": "2026-12-23T18:57:11.477236Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-23T01:09:14.673167Z",
-                      "valid_from": "2026-12-23T01:09:14.673167Z",
+                      "updated_at": "2026-12-23T18:57:11.477236Z",
+                      "valid_from": "2026-12-23T18:57:11.477236Z",
                       "valid_to": null
                     }
                   ],
@@ -18770,7 +18770,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Drone",
+                  "service_definition": "Jenkins",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19817,7 +19817,8 @@
                 "description": "What the user must agree to before the setup.",
                 "required": [
                   "name",
-                  "effects"
+                  "effects",
+                  "link"
                 ],
                 "properties": {
                   "effects": {
@@ -19825,7 +19826,11 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Each effect, as a sentence for the user."
+                    "description": "Each effect, as a sentence to the user."
+                  },
+                  "link": {
+                    "type": "string",
+                    "description": "The page in the app where the user can make the change themselves."
                   },
                   "name": {
                     "type": "string",
@@ -20828,19 +20833,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T01:09:14.717593Z",
+                  "created_at": "2026-12-23T18:57:11.536200Z",
                   "first_discovery_id": null,
-                  "id": "55d1a151-dda8-4391-8176-3761d6172063",
+                  "id": "8bcd9e0e-a26c-4807-bf6c-fe4dd1b4c3d1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T01:09:14.717593Z",
+                  "last_seen_at": "2026-12-23T18:57:11.536200Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T01:09:14.717593Z",
-                  "valid_from": "2026-12-23T01:09:14.717593Z",
+                  "updated_at": "2026-12-23T18:57:11.536200Z",
+                  "valid_from": "2026-12-23T18:57:11.536200Z",
                   "valid_to": null
                 }
               ],
@@ -20853,7 +20858,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Drone",
+              "service_definition": "Jenkins",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24427,19 +24432,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T01:09:14.668210Z",
+                        "created_at": "2026-12-23T18:57:11.471492Z",
                         "first_discovery_id": null,
-                        "id": "0e6e47e5-16da-489d-8294-300cc8d2bae6",
+                        "id": "3b3469b9-7fbf-4215-82d4-15833c0faaee",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T01:09:14.668210Z",
+                        "last_seen_at": "2026-12-23T18:57:11.471492Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T01:09:14.668210Z",
-                        "valid_from": "2026-12-23T01:09:14.668210Z",
+                        "updated_at": "2026-12-23T18:57:11.471492Z",
+                        "valid_from": "2026-12-23T18:57:11.471492Z",
                         "valid_to": null
                       }
                     ],
@@ -24452,7 +24457,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Drone",
+                    "service_definition": "Jenkins",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25754,19 +25759,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-23T01:09:14.674316Z",
+          "created_at": "2026-12-23T18:57:11.478598Z",
           "first_discovery_id": null,
-          "id": "05ab5fdb-b99a-4564-9d79-6da698ae76ea",
+          "id": "b8b64aff-b98b-44bd-9c15-bc136164233c",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-23T01:09:14.674316Z",
+          "last_seen_at": "2026-12-23T18:57:11.478598Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-23T01:09:14.674316Z",
-          "valid_from": "2026-12-23T01:09:14.674316Z",
+          "updated_at": "2026-12-23T18:57:11.478598Z",
+          "valid_from": "2026-12-23T18:57:11.478598Z",
           "valid_to": null
         }
       },
@@ -26964,7 +26969,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Drone",
+              "service_definition": "Jenkins",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27125,6 +27130,30 @@
             "description": "The share to create or replace."
           }
         }
+      },
+      "CreateUserApiKeyRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserApiKey"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "set_up": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InstallTarget",
+                    "description": "For an MCP key, what `mcp_install` starts the AI agent on. Unset only connects the agent."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A key to create."
       },
       "Credential": {
         "allOf": [
@@ -36308,19 +36337,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T01:09:14.671796Z",
+                  "created_at": "2026-12-23T18:57:11.475578Z",
                   "first_discovery_id": null,
-                  "id": "a5041ca8-4d99-4c56-a06b-860443840868",
+                  "id": "4c1335a4-f197-44dd-a7ee-2dc43589531b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T01:09:14.671796Z",
+                  "last_seen_at": "2026-12-23T18:57:11.475578Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T01:09:14.671796Z",
-                  "valid_from": "2026-12-23T01:09:14.671796Z",
+                  "updated_at": "2026-12-23T18:57:11.475578Z",
+                  "valid_from": "2026-12-23T18:57:11.475578Z",
                   "valid_to": null
                 }
               ],
@@ -36333,7 +36362,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Drone",
+              "service_definition": "Jenkins",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -42003,7 +42032,7 @@
       },
       "McpInstallCommands": {
         "type": "object",
-        "description": "The command that adds Scanopy to the AI agents on a machine, with the key in it.",
+        "description": "The command that connects an AI agent on a machine, with the key in it.",
         "required": [
           "unix",
           "windows"
@@ -44007,19 +44036,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T01:09:14.644173Z",
+                        "created_at": "2026-12-23T18:57:11.436317Z",
                         "first_discovery_id": null,
-                        "id": "cc19e1be-e268-401e-9948-88ada82f2ff8",
+                        "id": "c889d2f7-a3ac-45c8-971e-9c951589acff",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T01:09:14.644173Z",
+                        "last_seen_at": "2026-12-23T18:57:11.436317Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T01:09:14.644173Z",
-                        "valid_from": "2026-12-23T01:09:14.644173Z",
+                        "updated_at": "2026-12-23T18:57:11.436317Z",
+                        "valid_from": "2026-12-23T18:57:11.436317Z",
                         "valid_to": null
                       }
                     ],
@@ -44032,7 +44061,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Drone",
+                    "service_definition": "Jenkins",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44369,19 +44398,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-23T01:09:14.716137Z",
+                    "created_at": "2026-12-23T18:57:11.533493Z",
                     "first_discovery_id": null,
-                    "id": "028cca38-780c-4a2b-a0dc-cd8fe70f1c8d",
+                    "id": "508833ff-ba78-4ec9-8d1b-02c9197773a4",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-23T01:09:14.716137Z",
+                    "last_seen_at": "2026-12-23T18:57:11.533493Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-23T01:09:14.716137Z",
-                    "valid_from": "2026-12-23T01:09:14.716137Z",
+                    "updated_at": "2026-12-23T18:57:11.533493Z",
+                    "valid_from": "2026-12-23T18:57:11.533493Z",
                     "valid_to": null
                   }
                 ],
@@ -44394,7 +44423,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Drone",
+                "service_definition": "Jenkins",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47578,7 +47607,8 @@
         "description": "What the user must agree to before the setup.",
         "required": [
           "name",
-          "effects"
+          "effects",
+          "link"
         ],
         "properties": {
           "effects": {
@@ -47586,7 +47616,11 @@
             "items": {
               "type": "string"
             },
-            "description": "Each effect, as a sentence for the user."
+            "description": "Each effect, as a sentence to the user."
+          },
+          "link": {
+            "type": "string",
+            "description": "The page in the app where the user can make the change themselves."
           },
           "name": {
             "type": "string",
@@ -47787,19 +47821,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-23T01:09:14.673868Z",
+              "created_at": "2026-12-23T18:57:11.478088Z",
               "first_discovery_id": null,
-              "id": "985899d5-b7ab-4bb9-81a5-aa3d019872f1",
+              "id": "a8627cef-39f4-4e3b-8b68-e518eab3458e",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T01:09:14.673868Z",
+              "last_seen_at": "2026-12-23T18:57:11.478088Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T01:09:14.673868Z",
-              "valid_from": "2026-12-23T01:09:14.673868Z",
+              "updated_at": "2026-12-23T18:57:11.478088Z",
+              "valid_from": "2026-12-23T18:57:11.478088Z",
               "valid_to": null
             }
           ],
@@ -47812,7 +47846,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Drone",
+          "service_definition": "Jenkins",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51012,7 +51046,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "cc6b8c79-f0f2-4eca-85a3-dc22472104d0",
+                  "id": "8965bf39-09cd-4e0a-ae34-141349d3aa3b",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51022,23 +51056,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "a362a862-c4d5-457f-a482-edb62880966a",
+                  "id": "984e63c1-bf6c-46f3-a4b6-918479a96ee2",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "41c5e168-65d7-460b-98f3-b9cadfbdd216",
+                  "id": "a622ca83-ce54-4580-b905-34ea026fa772",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "0410041d-f848-4196-8187-b643daa6797d",
+                  "id": "4d283cb9-abac-49da-8ded-0b6832c0746b",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "a362a862-c4d5-457f-a482-edb62880966a",
+                  "id": "984e63c1-bf6c-46f3-a4b6-918479a96ee2",
                   "rule": "ByHost"
                 }
               ]
@@ -51068,19 +51102,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "17643237-8e27-4167-9233-a8c9da78883d",
+                "id": "e2b6c111-a12a-4d65-b7d8-380a04f212b3",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "c0a18439-7150-4202-bb55-47034e001af9",
+                "id": "4358ae96-f200-45d1-b856-7d7d2f08d5e6",
                 "rule": "ByVLAN"
               },
               {
-                "id": "47b1ce4a-9815-43a3-8a76-3720aeaa979c",
+                "id": "8ab708c7-3a40-4683-b66f-0d201df82664",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "5cae4eb0-93c8-4898-ba28-7f56d34f9a80",
+                "id": "b427f9b8-5c02-4753-93bc-c69f721ab3ec",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51101,7 +51135,7 @@
                 }
               },
               {
-                "id": "a4e1e149-282f-4325-94c9-b8ecc761d586",
+                "id": "01d9f100-2ad8-4f26-b7eb-d8e0b8abbd73",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51110,19 +51144,19 @@
                 }
               },
               {
-                "id": "73708031-9ef6-4ab9-a219-ae83864aa3af",
+                "id": "3151d84d-c9dd-4ca5-a62a-a2e82bee027c",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ec3c2f3d-d5b4-4a48-9ddd-4ee8265e5acb",
+                "id": "3d6c9bbf-b856-4c9c-847d-c8786007f74b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "f7df8460-3e68-4331-81cc-f13b3104f41a",
+                "id": "bd717028-afd2-4bfd-b669-99f976f8ad0f",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "898aedb1-6392-4cb0-91b3-eff44ebaf5c0",
+                "id": "1949f026-3e6e-4697-85a9-d3292d5a05ba",
                 "rule": "ByStack"
               }
             ]

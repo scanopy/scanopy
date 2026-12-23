@@ -316,7 +316,7 @@ pub(crate) async fn server_setup_change(
         waiting,
         &usage,
         request,
-        now,
+        &state.config.public_url,
     )?)
 }
 

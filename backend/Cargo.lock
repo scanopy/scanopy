@@ -6577,6 +6577,7 @@ dependencies = [
  "schemars 1.1.0",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sse-stream",
  "thiserror 2.0.18",
  "tokio",
@@ -6586,6 +6587,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "unicode-normalization",
+ "url",
  "uuid",
 ]
 

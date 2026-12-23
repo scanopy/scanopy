@@ -35,10 +35,33 @@ pub struct ServerSetupPreviewRequest {
 pub struct ServerSetupChange {
     /// Names this change. A setup agreed to under one name isn't agreed to under another.
     pub name: String,
-    /// Each effect, as a sentence for the user.
+    /// Each effect, as a sentence to the user.
     pub effects: Vec<String>,
+    /// The page in the app where the user can make the change themselves.
+    pub link: String,
     /// The plan to choose first. Unset when the organization keeps its plan.
     pub plan: Option<BillingPlan>,
+}
+
+impl ServerSetupChange {
+    /// The question the user answers. Scanopy writes it, so no agent words what the user pays.
+    pub fn question(&self) -> String {
+        let asks = if self.plan.is_some() {
+            "change your plan?"
+        } else {
+            "go on with this server setup?"
+        };
+        let effects: Vec<String> = self.effects.iter().map(|e| format!("- {e}")).collect();
+        format!("Scanopy asks: {asks}\n\n{}", effects.join("\n"))
+    }
+}
+
+fn plan_page(app_url: &str, plan: &BillingPlan) -> String {
+    format!("{app_url}/?modal=billing-plan&plan={}", plan.id())
+}
+
+fn billing_page(app_url: &str) -> String {
+    format!("{app_url}/?modal=settings&tab=billing")
 }
 
 /// Joins the effects a change's name lists. No effect holds it. A name also holds the organization
@@ -103,8 +126,10 @@ pub fn setup_change(
     waiting: Option<&Server>,
     usage: &InstanceUsage,
     request: &ServerSetupPreviewRequest,
-    now: DateTime<Utc>,
+    app_url: &str,
 ) -> Result<Option<ServerSetupChange>, ValidationError> {
+    let now = crate::server::shared::clock::now();
+    let app_url = app_url.trim_end_matches('/');
     let current = organization.base.plan;
     let air_gapped = request.key_type == LicenseKeyType::Offline;
     let held = organization
@@ -129,19 +154,22 @@ pub fn setup_change(
     if !moves {
         if organization.base.plan_status == Some(PlanStatus::PastDue) {
             bail_validation!(
-                "The payment for this organization's plan is overdue. The user pays it in Settings > Billing in Scanopy first."
+                "The payment for this organization's plan is overdue. The user pays it first, here: {}",
+                billing_page(app_url)
             );
         }
         if organization.is_lapsed() || (organization.base.plan_status.is_none() && !starts_trial) {
             bail_validation!(
-                "This organization has no running subscription. The user chooses a plan in Settings > Billing in Scanopy first."
+                "This organization has no running subscription. The user chooses a plan first, here: {}",
+                plan_page(app_url, &target)
             );
         }
         let paid_through =
             organization.air_gapped_key_paid_through(organization.base.license_unpaid_from);
         if air_gapped && !starts_trial && !covers_offline_key(organization, paid_through) {
             bail_validation!(
-                "An air-gapped license key needs a trial or a paid subscription with a payment method and no overdue invoice. The user settles this in Settings > Billing in Scanopy first."
+                "An air-gapped license key needs a trial or a paid subscription with a payment method and no overdue invoice. The user settles this first, here: {}",
+                billing_page(app_url)
             );
         }
     }
@@ -150,8 +178,9 @@ pub fn setup_change(
     }
     if moves && !keeps_trial && !starts_trial && !organization.can_pay() {
         bail_validation!(
-            "{} needs a payment method, because this organization has used its trial. The user adds one in Settings > Billing in Scanopy first.",
-            target.name()
+            "{} needs a payment method, because this organization has used its trial. The user adds one and confirms the plan first, here: {}",
+            target.name(),
+            plan_page(app_url, &target)
         );
     }
 
@@ -197,7 +226,7 @@ pub fn setup_change(
     } else if moves {
         name.push("pay-now".to_string());
         effects.push(format!(
-            "Charges the user now: {} costs {price} plus tax, less the unused part of a paid plan that is still running.",
+            "Charges you now: {} costs {price} plus tax, less the unused part of a paid plan that is still running.",
             target.name()
         ));
     }
@@ -228,6 +257,14 @@ pub fn setup_change(
                 .to_string(),
         );
     }
+    // The page for the first change to make. The next call names the page for what is left.
+    let link = if moves {
+        plan_page(app_url, &target)
+    } else if !effects.is_empty() {
+        format!("{app_url}/?modal=server-setup&tab=deployment")
+    } else {
+        format!("{app_url}/#servers")
+    };
     if let Some(waiting) = waiting {
         name.push(taking_over(waiting));
         let called = waiting.base.name.as_deref().unwrap_or("without a name");
@@ -238,6 +275,7 @@ pub fn setup_change(
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
         name: name.join(&AND.to_string()),
         effects,
+        link,
         plan: moves.then_some(target),
     }))
 }
@@ -296,7 +334,18 @@ fn price(plan: &BillingPlan) -> String {
         BillingRate::Month => "month",
         BillingRate::Year => "year",
     };
-    format!("${} a {per}", config.base_cents / 100)
+    let dollars = (config.base_cents / 100).to_string();
+    let cents = match config.base_cents % 100 {
+        0 => String::new(),
+        cents => format!(".{cents:02}"),
+    };
+    let groups: Vec<&str> = dollars
+        .as_bytes()
+        .rchunks(3)
+        .rev()
+        .filter_map(|group| std::str::from_utf8(group).ok())
+        .collect();
+    format!("${}{cents} a {per}", groups.join(","))
 }
 
 #[cfg(test)]
@@ -304,6 +353,8 @@ mod tests {
     use super::*;
     use crate::server::billing::plans::get_purchasable_plans;
     use LicenseKeyType::{Offline, Online};
+
+    const APP: &str = "https://app.scanopy.test";
 
     fn organization(plan_id: &str, plan_status: Option<PlanStatus>) -> Organization {
         let mut organization = Organization::default();
@@ -333,7 +384,7 @@ mod tests {
             None,
             &usage,
             &request,
-            crate::server::shared::clock::now(),
+            APP,
         )
     }
 
@@ -377,6 +428,8 @@ mod tests {
         let change = change(&paid, Online).unwrap().unwrap();
         assert_eq!(change.plan.unwrap().id(), "SelfHostedStandard");
         assert!(change.name.contains("pay-now"));
+        assert!(change.effects.iter().any(|e| e.contains("$4,000 a year")));
+        assert!(change.link.contains("plan=SelfHostedStandard"));
         assert!(change.effects.iter().any(|e| e.contains("inventory")));
     }
 
@@ -409,7 +462,7 @@ mod tests {
                 Some(waiting),
                 &usage(0),
                 &request,
-                crate::server::shared::clock::now(),
+                APP,
             )
             .unwrap()
             .unwrap()

@@ -4,6 +4,7 @@
 
 mod credential;
 mod daemon;
+mod dialog;
 pub mod key_file;
 mod server;
 #[cfg(test)]
@@ -13,29 +14,47 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rmcp::{
-    handler::server::wrapper::Parameters,
-    model::{CallToolResult, ContentBlock},
+    RoleServer,
+    handler::server::{
+        tool::{InputResponses, RequestState},
+        wrapper::Parameters,
+    },
+    model::{CallToolResponse, CallToolResult, ContentBlock},
     schemars::{self, JsonSchema},
+    service::RequestContext,
     tool, tool_router,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use self::dialog::{Answer, Dialog};
+use self::server::Progress;
 use super::connection::Server;
 use super::proxy::Proxy;
 use crate::server::mcp::setup_routes::SetupRoute;
 
 pub const INSTRUCTIONS: &str = "\n\n\
 Setting up daemons and servers:\n\
-- Do what the user asked for with the defaults. Ask only for a required value you can't find out.\n\
+- Settle the choices in one message before the first setup call. Offer a default for each, leave \
+out what the user already told you, and look up what you can.\n\
+- For a daemon, ask which site it scans, when there are several, and which devices it should read \
+with a credential, such as SNMP switches or a UniFi controller. Create those credentials before the \
+daemon.\n\
+- For a server, ask whether it goes on this machine or another, the address people will reach it \
+at, Docker Compose or a system service, whether it is behind HTTPS, whether it sends email, whether \
+it uses a database they already run, and whether a daemon should run beside it.\n\
 - A setup tool returns a command. Run it, or give it to the user when it needs a password you \
 can't type. Setup is finished when the daemon or server has connected, not when the tool returns.\n\
 - The key is in a file the command reads. Never open that file or print its contents.\n\
 - When the install stops, it prints the failure's name. Find it with scanopy_describe and \
 install_failures, apply its fix, and run the command again.\n\
-- scanopy_setup_server may answer with a change to the plan or trial instead of a command. Tell the \
-user every effect it lists, and repeat the call only after they agree.";
+- When a server setup changes the plan, the trial or a license key, Scanopy asks the user itself. \
+Never describe the price or agree for them. When the tool answers with a link instead, give them \
+the link.";
+
+/// The end of a setup's last step.
+const WHAT_ELSE: &str = "Then tell the user in a sentence that you can now also answer questions about their network, such as what is on it and what depends on a device.";
 
 #[derive(Deserialize, JsonSchema)]
 pub struct CreateSiteArgs {
@@ -132,7 +151,7 @@ impl Proxy {
 
     #[tool(
         name = "scanopy_setup_server",
-        description = "Sets up a self-hosted Scanopy server and returns the command that installs it. Creates the license key when there is none. When that starts a trial, changes the plan or replaces the key, it changes nothing and answers with the change instead: tell the user, then repeat the call with confirm_change. Needs an Owner key from Scanopy Cloud.",
+        description = "Sets up a self-hosted Scanopy server and returns the command that installs it. Creates the license key when there is none. When that starts a trial, changes the plan or replaces the key, Scanopy asks the user first. Needs an Owner key from Scanopy Cloud.",
         annotations(
             title = "Set up a server",
             read_only_hint = false,
@@ -142,7 +161,21 @@ impl Proxy {
     async fn setup_server(
         &self,
         Parameters(args): Parameters<server::SetupServerArgs>,
-    ) -> CallToolResult {
-        reply(server::set_up(self.server.clone(), args).await)
+        RequestState(shown): RequestState,
+        InputResponses(answers): InputResponses,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResponse {
+        let mut dialog = Dialog::new(context, answers, shown);
+        let mut agreed = dialog.accepted();
+        loop {
+            match server::set_up(self.server.clone(), &args, agreed).await {
+                Ok(Progress::Ready(answer)) => return reply(Ok(answer)).into(),
+                Ok(Progress::NeedsAgreement(change)) => match dialog.ask(&change).await {
+                    Answer::Agreed => agreed = Some(change.name),
+                    Answer::End(response) => return response,
+                },
+                Err(e) => return reply(Err(e)).into(),
+            }
+        }
     }
 }

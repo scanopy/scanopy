@@ -41,7 +41,10 @@ use crate::server::{
     },
     site_assignments::r#impl::base::Principal,
     sites::r#impl::Site,
-    user_api_keys::r#impl::{api::UserApiKeyResponse, base::UserApiKey},
+    user_api_keys::r#impl::{
+        api::{CreateUserApiKeyRequest, UserApiKeyResponse},
+        base::UserApiKey,
+    },
     users::r#impl::permissions::UserOrgPermissions,
 };
 use axum::{
@@ -273,7 +276,7 @@ async fn refuse_key_escalation<P: PermissionRequirement>(
     path = "",
     tags = [UserApiKey::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
     operation_id = "create_user_api_key",
-    request_body = UserApiKey,
+    request_body = CreateUserApiKeyRequest,
     responses(
         (status = 200, description = "API key created", body = ApiResponse<UserApiKeyResponse>),
         (status = 400, description = "Bad request", body = ApiErrorResponse),
@@ -286,8 +289,12 @@ pub async fn create_user_api_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<And<IsUser, Can<UserApiKey, Write>>>>,
     feature: RequireFeature<ApiKeyFeature>,
-    ApiJson(mut api_key): ApiJson<UserApiKey>,
+    ApiJson(request): ApiJson<CreateUserApiKeyRequest>,
 ) -> ApiResult<Json<ApiResponse<UserApiKeyResponse>>> {
+    let CreateUserApiKeyRequest {
+        mut api_key,
+        set_up,
+    } = request;
     let user_id = auth.require_user_id()?;
     let organization_id = auth.require_organization_id()?;
     let entity = auth.entity.clone();
@@ -320,6 +327,7 @@ pub async fn create_user_api_key(
             DownloadSource::for_server(&state).await,
             &state.config.public_url,
             &plaintext,
+            set_up,
         )),
         ApiKeyType::User | ApiKeyType::Daemon => None,
     };
