@@ -18,8 +18,8 @@ use crate::installer::daemon::uninstall::{
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, CREATED_DATABASE, PG_HBA_MARK, SettingsFile, WINDOWS_POSTGRES_SERVICE,
-    local_database_password, quote_bash,
+    COMPOSE_FILE, CREATED_DATABASE, PG_HBA_MARK, POSTGRES_SETUP_FILE, SettingsFile,
+    WINDOWS_POSTGRES_SERVICE, local_database_password, quote_bash,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -342,7 +342,7 @@ fn print_kept_database(env: &str, delete: &str) {
 
 fn drop_linux_database() -> Result<()> {
     let hba = Command::new("sudo")
-        .args(["-u", "postgres", "psql", "-Atc", "SHOW hba_file"])
+        .args(["-u", "postgres", "psql", "-XAtc", "SHOW hba_file"])
         .current_dir("/")
         .output()
         .context("Failed to run psql")?;
@@ -415,19 +415,23 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
     if created_by_install(&env) {
         // The install adds PostgreSQL only where none is installed, so a database it created means it
         // put PostgreSQL here. Purge removes it unless it has gained other databases.
-        let others = if purge {
+        let postgres = windows_postgres_dir();
+        // An install that stopped before the database was there left nothing to ask PostgreSQL for.
+        let has_database = postgres.exists() && !data.join(POSTGRES_SETUP_FILE).exists();
+        let others = if purge && has_database {
             other_windows_databases(&env)?
         } else {
             Vec::new()
         };
-        if purge {
-            drop_windows_database(&env)?;
+        if has_database {
+            if purge {
+                drop_windows_database(&env)?;
+            }
+            tally.item(
+                &format!("Database '{DATABASE}' in the local PostgreSQL"),
+                purge,
+            );
         }
-        tally.item(
-            &format!("Database '{DATABASE}' in the local PostgreSQL"),
-            purge,
-        );
-        let postgres = windows_postgres_dir();
         if postgres.exists() {
             let label = format!("PostgreSQL 17 at {}", postgres.display());
             if !purge {
@@ -509,6 +513,7 @@ fn windows_psql(env: &str, sql: &str) -> Result<Command> {
         .context("The settings file has no database URL")?;
     let mut psql = Command::new(windows_postgres_dir().join(r"bin\psql.exe"));
     psql.args([
+        "-X",
         "-U",
         DATABASE,
         "-h",

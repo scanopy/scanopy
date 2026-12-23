@@ -1106,6 +1106,58 @@ fn an_interrupted_wrapped_script_leaves_no_file() {
     }
 }
 
+/// On a new host nothing has made the folder yet. On Windows the settings also come before
+/// PostgreSQL, whose password only they keep, so an install that stops there can be repeated.
+#[test]
+fn the_settings_go_into_a_folder_the_script_made_before_postgresql() {
+    let folders = [
+        (
+            ServerOs::Linux,
+            "sudo mkdir -p /opt/scanopy /etc/scanopy",
+            "NEW_SETTINGS=",
+        ),
+        (
+            ServerOs::Windows,
+            r#"New-Item -ItemType Directory -Force "$env:ProgramData\Scanopy""#,
+            r#"New-Item -ItemType File "$env:ProgramData\Scanopy\server.env.new""#,
+        ),
+    ];
+    for (os, make_folder, write_file) in folders {
+        for air_gapped in [false, true] {
+            let chosen = ServerInstallSettings {
+                os,
+                air_gapped,
+                ..settings()
+            };
+            let script = render_server_install(
+                &chosen,
+                DownloadSource::Scarf,
+                None,
+                &ServerInstallValues::placeholders(),
+            )
+            .command(InstallMethod::Binary)
+            .unwrap()
+            .install
+            .clone();
+            let at = |text: &str| {
+                script
+                    .find(text)
+                    .unwrap_or_else(|| panic!("{os:?} air_gapped={air_gapped}: no {text}"))
+            };
+            assert!(
+                at(make_folder) < at(write_file),
+                "{os:?} air_gapped={air_gapped}"
+            );
+            if os == ServerOs::Windows {
+                assert!(
+                    at(write_file) < at("Install PostgreSQL 17"),
+                    "air_gapped={air_gapped}"
+                );
+            }
+        }
+    }
+}
+
 /// The integrated daemon waits for its server to answer, so every script that installs one
 /// starts the server and waits for it first.
 #[test]

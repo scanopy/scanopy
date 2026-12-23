@@ -139,11 +139,13 @@ pub(super) fn send_script(child: &mut std::process::Child, script: &str) -> std:
 }
 
 /// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
-/// database. Otherwise the compose script's work after its downloads is starting the containers,
+/// database, and a settings step writing a file. Otherwise the compose script's work after its downloads is starting the containers,
 /// and the binary script's is placing and registering services.
 pub(super) fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
     if last_step.is_some_and(|step| step.contains("PostgreSQL")) {
         InstallFailure::DatabaseInstallFailed
+    } else if last_step.is_some_and(|step| step.contains("settings")) {
+        InstallFailure::WriteFailed
     } else if docker {
         InstallFailure::Crashed
     } else {
