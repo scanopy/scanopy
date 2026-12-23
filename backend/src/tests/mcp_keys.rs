@@ -513,6 +513,35 @@ async fn setup_needs_the_level_the_tool_names() {
             );
             assert!(status < 500, "{level:?} {path}: {status} {answer}");
         }
+        // The key can't look its organization up, so the tool leaves it out.
+        let community = |path: &str| {
+            json!({
+                "name": format!("{level:?}"),
+                "daemon_os": "Unix",
+                "credential_type": {
+                    "type": "SnmpCommunity",
+                    "community": { "mode": "FilePath", "path": path }
+                }
+            })
+        };
+        let path = "/api/v1/credentials";
+        let body = community(&format!("/etc/scanopy/{level:?}"));
+        let (status, answer) = send(addr, Method::POST, path, &key, Some(&body)).await;
+        assert_eq!(status == 200, creates_site, "{level:?}: {status} {answer}");
+        if creates_site {
+            let created = &answer["data"];
+            assert_eq!(created["organization_id"], json!(org.id));
+
+            // An update that leaves it out is refused, and the credential keeps its organization.
+            let path = format!("{path}/{}", created["id"].as_str().unwrap());
+            let (_, user_key) = user_key_of(&state, owner, org.id, level, None).await;
+            let changed = community("/etc/scanopy/changed");
+            let (status, answer) = send(addr, Method::PUT, &path, &user_key, Some(&changed)).await;
+            assert_eq!(status, 403, "{answer}");
+            let (_, now) = send(addr, Method::GET, &path, &user_key, None).await;
+            assert_eq!(now["data"]["organization_id"], json!(org.id));
+            assert_eq!(now["data"]["credential_type"], created["credential_type"]);
+        }
     }
 
     let foreign_org = create_org(&state, get_enterprise_plan(), None).await;

@@ -27294,7 +27294,7 @@
           "organization_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The organization that owns this record."
+            "description": "The organization that owns this record. Left out on create, it is the caller's."
           },
           "source": {
             "$ref": "#/components/schemas/EntitySource",

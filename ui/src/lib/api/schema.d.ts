@@ -9887,7 +9887,7 @@ export interface components {
             name: string;
             /**
              * Format: uuid
-             * @description The organization that owns this record.
+             * @description The organization that owns this record. Left out on create, it is the caller's.
              */
             organization_id: string;
             /**

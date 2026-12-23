@@ -710,8 +710,11 @@ async fn get_all_credentials(
 pub async fn create_credential(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Credential, Write>>,
-    ApiJson(credential): ApiJson<Credential>,
+    ApiJson(mut credential): ApiJson<Credential>,
 ) -> ApiResult<Json<ApiResponse<Credential>>> {
+    if credential.base.organization_id.is_nil() {
+        credential.base.organization_id = auth.require_organization_id()?;
+    }
     let assigned_site_ids = credential.base.assigned_site_ids.clone();
     let host_assignments = credential.base.host_assignments.clone();
     let site_ids = assignable_site_ids(&auth.entity);
