@@ -9,8 +9,13 @@
 
 use crate::server::shared::events::types::UpdateReason;
 use chrono::{DateTime, Utc};
+use email_address::EmailAddress;
+use std::sync::{Arc, Mutex};
 
-use super::self_hosted_license_emails::{campaign, create_owner, handle_billing, sent};
+use super::paid_subscription::save;
+use super::self_hosted_license_emails::{
+    campaign, create_owner, email_service_with, handle_billing, sent,
+};
 use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
@@ -18,8 +23,14 @@ use crate::server::billing::plans::{
 };
 use crate::server::billing::types::base::{
     BillingInvoice, BillingInvoiceLineItem, BillingPlan, BillingReason, InvoiceCollection,
+    PlanStatus,
 };
+use crate::server::config::DeploymentType;
+use crate::server::email::messages::Email;
+use crate::server::email::transport::EmailTransport;
 use crate::server::license::types::LicenseKeyType;
+use crate::server::organizations::r#impl::base::Organization;
+use crate::server::shared::events::traits::{Event, OrgScope, Subscriber};
 use crate::server::shared::events::types::BillingOperation;
 use crate::server::shared::services::traits::CrudService;
 
@@ -37,6 +48,7 @@ fn renewal(plan: BillingPlan, total_cents: i64, amount_paid_cents: i64) -> Billi
     let now: DateTime<Utc> = crate::server::shared::clock::now();
     let period_end = now + chrono::Duration::days(30);
     BillingInvoice {
+        paid_at: None,
         stripe_invoice_id: "in_renewal".to_string().into(),
         amount_paid_cents,
         currency: "usd".to_string().into(),
@@ -82,10 +94,21 @@ fn checkout(plan: BillingPlan) -> BillingOperation {
 /// Sends `operation` to the email subscriber for an org with an owner on
 /// `plan`, and returns everything sent.
 async fn emails_for(plan: BillingPlan, operation: BillingOperation) -> String {
+    emails_for_org(plan, |_| {}, operation).await
+}
+
+/// [`emails_for`] an org shaped by `shape`.
+async fn emails_for_org(
+    plan: BillingPlan,
+    shape: impl Fn(&mut Organization),
+    operation: BillingOperation,
+) -> String {
     let dir = tempfile::tempdir().unwrap();
     let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
-    let org = create_org(&state, plan, None).await;
+    let mut org = create_org(&state, plan, None).await;
     create_owner(&state, org.id).await;
+    shape(&mut org);
+    save(&state, &mut org).await;
     handle_billing(&state, org.id, operation).await;
     sent(dir.path())
 }
@@ -281,5 +304,144 @@ fn analytics_drop_only_the_zero_dollar_notices() {
     ];
     for (operation, expected) in cases {
         assert_eq!(operation.is_zero_dollar_notice(), expected, "{operation:?}");
+    }
+}
+
+/// A receipt names the day the money was taken, not the day Stripe made the invoice.
+#[tokio::test]
+async fn a_receipt_names_the_day_a_retried_payment_went_through() {
+    let created_at = DateTime::from_timestamp(1_798_761_600, 0).unwrap(); // January 1, 2027
+    let invoice = BillingInvoice {
+        created_at,
+        paid_at: Some(created_at + chrono::Duration::days(7)),
+        ..renewal(pro(), 9_999, 9_999)
+    };
+    let sent = emails_for(pro(), paid(invoice)).await;
+    assert!(sent.contains("on January 8, 2027"), "{sent}");
+    assert!(!sent.contains("on January 1, 2027"), "{sent}");
+}
+
+/// A receipt names a next charge only for a subscription that goes on to one.
+#[tokio::test]
+async fn a_receipt_names_a_next_charge_only_when_one_is_coming() {
+    use BillingReason::*;
+    for (status, reason, named) in [
+        (Some(PlanStatus::Active), SubscriptionCycle, true),
+        (Some(PlanStatus::PastDue), SubscriptionCycle, true),
+        // The trial's first charge can arrive before the status moves on.
+        (Some(PlanStatus::Trialing), SubscriptionCycle, true),
+        (
+            Some(PlanStatus::PendingCancellation),
+            SubscriptionCycle,
+            false,
+        ),
+        // Ended, and an old open invoice is paid.
+        (None, SubscriptionCycle, false),
+        // The first purchase, before the subscription webhook sets a status.
+        (None, SubscriptionCreate, true),
+    ] {
+        let invoice = BillingInvoice {
+            billing_reason: reason,
+            ..renewal(pro(), 9_999, 9_999)
+        };
+        let shape = |org: &mut Organization| org.base.plan_status = status;
+        let sent = emails_for_org(pro(), shape, paid(invoice)).await;
+        assert!(sent.contains(&campaign("usage_summary")), "{sent}");
+        assert_eq!(
+            sent.contains("Your next charge is on"),
+            named,
+            "{status:?} {reason:?}"
+        );
+    }
+}
+
+/// An org that moves onto a license during its trial isn't told the license renews at a price on
+/// the day the trial ends.
+#[tokio::test]
+async fn a_license_switched_to_during_a_trial_reads_as_a_trial() {
+    let trial_end = crate::server::shared::clock::now() + chrono::Duration::days(6);
+    let plus = get_self_hosted_plus_plan();
+    let switched = || BillingOperation::PlanChanged {
+        from: pro(),
+        to: plus,
+        is_downgrade: false,
+        next_renewal_at: Some(trial_end),
+        license_key_type: None,
+    };
+    for (status, trialing) in [(PlanStatus::Trialing, true), (PlanStatus::Active, false)] {
+        let shape = |org: &mut Organization| {
+            org.base.plan_status = Some(status);
+            org.base.trial_end_date = Some(trial_end);
+        };
+        let sent = emails_for_org(plus, shape, switched()).await;
+        assert!(sent.contains(&campaign("self_hosted_welcome")), "{sent}");
+        assert_eq!(sent.contains("Your trial continues until"), trialing);
+        assert_eq!(sent.contains("It renews on"), !trialing);
+    }
+}
+
+/// A paid air-gapped renewal sends a receipt and a new-key email. Each is tried whatever happens
+/// to the other, and the event is retried only when neither went out.
+#[tokio::test]
+async fn one_failed_email_for_a_renewal_does_not_repeat_or_block_the_other() {
+    let receipt = "usage_summary";
+    let new_key = "airgap_renewal";
+    let plus = get_self_hosted_plus_plan();
+    for failing in [vec![receipt], vec![new_key], vec![receipt, new_key]] {
+        let (state, _container) = test_state_with_email_dir(None).await;
+        let mut org = create_org(&state, plus, None).await;
+        create_owner(&state, org.id).await;
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        save(&state, &mut org).await;
+
+        let delivered = Arc::new(Mutex::new(Vec::new()));
+        let service = email_service_with(
+            &state,
+            Box::new(FailingFor {
+                campaigns: failing.clone(),
+                delivered: delivered.clone(),
+            }),
+            DeploymentType::Cloud,
+        );
+        let handled = service
+            .handle(vec![Event::new(
+                OrgScope {
+                    organization_id: org.id,
+                },
+                paid(renewal(plus, 600_000, 600_000)),
+                AuthenticatedEntity::System,
+            )])
+            .await;
+        let expected: Vec<_> = [receipt, new_key]
+            .into_iter()
+            .filter(|campaign| !failing.contains(campaign))
+            .collect();
+        assert_eq!(handled.is_err(), expected.is_empty(), "{failing:?}");
+        assert_eq!(*delivered.lock().unwrap(), expected, "{failing:?}");
+    }
+}
+
+/// A relay that drops the connection on `campaigns` and takes any other email.
+struct FailingFor {
+    campaigns: Vec<&'static str>,
+    delivered: Arc<Mutex<Vec<&'static str>>>,
+}
+
+#[async_trait::async_trait]
+impl EmailTransport for FailingFor {
+    async fn send(
+        &self,
+        _to: EmailAddress,
+        email: &dyn Email,
+        _base_url: &str,
+        _self_hosted: bool,
+        _unsubscribe_url: Option<&str>,
+        _ses_tags: Option<&str>,
+    ) -> Result<(), anyhow::Error> {
+        if self.campaigns.contains(&email.campaign()) {
+            anyhow::bail!("connection dropped");
+        }
+        self.delivered.lock().unwrap().push(email.campaign());
+        Ok(())
     }
 }

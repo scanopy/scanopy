@@ -69,9 +69,19 @@ impl ComingCharge {
         format_timestamp(self.bills_at())
     }
 
+    /// Discounts or credit cover all of it, as of today.
+    pub fn is_free(&self) -> bool {
+        self.upcoming
+            .as_ref()
+            .is_some_and(|invoice| invoice.amount_cents <= 0)
+    }
+
     /// What is billed, when and how.
     pub fn notice(&self) -> String {
         let on = self.date();
+        if self.is_free() {
+            return format!("You won't be charged on {on}.");
+        }
         let amount = self
             .upcoming
             .as_ref()
@@ -90,7 +100,9 @@ impl ComingCharge {
     /// [`Self::notice`], with what the amount includes and what can still move it, for the body of
     /// the email.
     pub fn explained(&self) -> String {
-        let basis = if self.upcoming.is_some() {
+        let basis = if self.is_free() {
+            "Your discounts or credit cover the full amount as of today. That changes if your plan, seats, sites or discounts change before then."
+        } else if self.upcoming.is_some() {
             "That is the amount as of today, with any discounts, credit, extras and tax. It changes if your plan, seats, sites or discounts change before then."
         } else {
             "Settings > Billing shows your plan and extras."

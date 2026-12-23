@@ -176,14 +176,47 @@ impl EmailTransport for DeferringRelay {
         _unsubscribe_url: Option<&str>,
         _ses_tags: Option<&str>,
     ) -> Result<(), anyhow::Error> {
-        Err(deferred_smtp_error().await.into())
+        let error = smtp_error(451).await;
+        assert!(error.is_transient(), "{error}");
+        Err(error.into())
     }
 }
 
-/// A real transient SMTP error, from a listener that greets, accepts EHLO and refuses MAIL with
-/// 451. lettre builds its errors only from a relay's replies.
-async fn deferred_smtp_error() -> lettre::transport::smtp::Error {
-    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+/// A relay that fails every send in a way that isn't "try again later".
+pub(super) enum RefusingRelay {
+    /// Nothing listens on its port.
+    Unreachable,
+    /// It answers MAIL with this SMTP code.
+    Reply(u16),
+}
+
+#[async_trait::async_trait]
+impl EmailTransport for RefusingRelay {
+    async fn send(
+        &self,
+        _to: EmailAddress,
+        _email: &dyn Email,
+        _base_url: &str,
+        _self_hosted: bool,
+        _unsubscribe_url: Option<&str>,
+        _ses_tags: Option<&str>,
+    ) -> Result<(), anyhow::Error> {
+        Err(match self {
+            Self::Unreachable => {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+                let port = listener.local_addr()?.port();
+                drop(listener);
+                send_through(port).await
+            }
+            Self::Reply(code) => smtp_error(*code).await,
+        }
+        .into())
+    }
+}
+
+/// A real SMTP error, from a listener that greets, accepts EHLO and refuses MAIL with `code`.
+/// lettre builds its errors only from a relay's replies.
+async fn smtp_error(code: u16) -> lettre::transport::smtp::Error {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -194,14 +227,20 @@ async fn deferred_smtp_error() -> lettre::transport::smtp::Error {
         let mut lines = BufReader::new(read).lines();
         write.write_all(b"220 relay.test ESMTP\r\n").await.unwrap();
         while let Ok(Some(line)) = lines.next_line().await {
-            let reply: &[u8] = match line.get(..4).map(str::to_ascii_uppercase).as_deref() {
-                Some("EHLO") => b"250 relay.test\r\n",
-                Some("QUIT") => b"221 bye\r\n",
-                _ => b"451 4.3.0 Try again later\r\n",
+            let reply = match line.get(..4).map(str::to_ascii_uppercase).as_deref() {
+                Some("EHLO") => "250 relay.test\r\n".to_string(),
+                Some("QUIT") => "221 bye\r\n".to_string(),
+                _ => format!("{code} refused\r\n"),
             };
-            write.write_all(reply).await.unwrap();
+            write.write_all(reply.as_bytes()).await.unwrap();
         }
     });
+    send_through(port).await
+}
+
+/// The error of sending through the local relay on `port`.
+async fn send_through(port: u16) -> lettre::transport::smtp::Error {
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
     #[allow(clippy::disallowed_methods)] // a local listener, not an outbound connection
     let mailer = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
@@ -212,12 +251,7 @@ async fn deferred_smtp_error() -> lettre::transport::smtp::Error {
         .to("to@example.test".parse().unwrap())
         .body(String::new())
         .unwrap();
-    let error = mailer.send(message).await.unwrap_err();
-    assert!(
-        error.is_transient(),
-        "expected a transient error, got {error}"
-    );
-    error
+    mailer.send(message).await.unwrap_err()
 }
 
 /// A notice the relay defers is sent by the next pass: the pass stops, and the user it was

@@ -21,6 +21,14 @@ pub fn is_transient(error: &Error) -> bool {
         .is_some_and(|e| e.is_transient())
 }
 
+/// Whether `error` is a permanent SMTP reply: the relay refuses this email for good. Any other failure
+/// (a dropped connection, a timeout, our database) can pass.
+pub fn is_permanent(error: &Error) -> bool {
+    error
+        .downcast_ref::<lettre::transport::smtp::Error>()
+        .is_some_and(|e| e.is_permanent())
+}
+
 /// A per-second quota of `per_second`, at least one.
 pub fn per_second(per_second: u32) -> Quota {
     Quota::per_second(NonZeroU32::new(per_second.max(1)).expect("at least one"))

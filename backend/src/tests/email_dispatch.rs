@@ -20,6 +20,7 @@ use super::{daemon, host, site, user};
 use crate::server::auth::access::Assignment;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_plus_plan};
+use crate::server::billing::service::BillingService;
 use crate::server::billing::types::base::{BillingPlan, PlanConfig, PlanStatus};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
@@ -46,11 +47,20 @@ pub(super) fn dispatch_for(
 
 /// A dispatcher over the state's own services, sending through `email_service`.
 pub(super) fn dispatch_with(state: &AppState, email_service: EmailService) -> EmailDispatchService {
+    dispatch_billed(state, email_service, None)
+}
+
+/// [`dispatch_with`], reading what Stripe will charge from `billing_service`.
+pub(super) fn dispatch_billed(
+    state: &AppState,
+    email_service: EmailService,
+    billing_service: Option<Arc<BillingService>>,
+) -> EmailDispatchService {
     let services = &state.services;
     let deployment_type = email_service.deployment_type;
     EmailDispatchService::new(
         Some(Arc::new(email_service)),
-        None,
+        billing_service,
         services.organization_service.clone(),
         services.user_service.clone(),
         services.daemon_service.clone(),
@@ -390,7 +400,7 @@ async fn the_setup_digest_goes_weekly_from_day_two() {
 }
 
 /// An org on a trial that ends at `trial_end`, with a card on file and a Stripe customer.
-async fn converting_org(state: &AppState, trial_end: DateTime<Utc>) -> Organization {
+pub(super) async fn converting_org(state: &AppState, trial_end: DateTime<Utc>) -> Organization {
     let mut org = create_org(state, get_self_hosted_plus_plan(), None).await;
     create_owner(state, org.id).await;
     org.base.plan_status = Some(PlanStatus::Trialing);
@@ -493,12 +503,12 @@ async fn a_self_hosted_server_sends_no_first_charge_notice() {
 /// The warning names a charge only when one is coming.
 #[tokio::test]
 async fn an_air_gapped_key_notice_names_a_charge_only_when_one_is_coming() {
-    let (state, _container) = test_state_with_email_dir(None).await;
     for (status, has_payment_method, renews) in [
         (PlanStatus::Active, true, true),
         (PlanStatus::PendingCancellation, true, false),
         (PlanStatus::Trialing, false, false),
     ] {
+        let (state, _container) = test_state_with_email_dir(None).await;
         let dir = tempfile::tempdir().unwrap();
         let mut org = create_org(&state, get_self_hosted_plus_plan(), None).await;
         create_owner(&state, org.id).await;

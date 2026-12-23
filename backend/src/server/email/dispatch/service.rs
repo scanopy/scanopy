@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
@@ -67,6 +67,10 @@ use crate::server::{
 /// How long a notice waits for Stripe before it names the plan's price instead.
 const PREVIEW_TIMEOUT: StdDuration = StdDuration::from_secs(10);
 
+/// How many days before the charge a notice stops waiting for Stripe's amount and names the plan's
+/// price.
+const PREVIEW_RETRY_UNTIL_DAYS: i64 = 3;
+
 /// Sends the scheduled emails ([`ScheduledEmail`]).
 pub struct EmailDispatchService {
     /// `None` on a server without email: the pass still claims what is due, so the markers and
@@ -87,6 +91,14 @@ pub struct EmailDispatchService {
     terms: &'static TermsCatalog,
     /// Paces the pass's sends at half the relay's rate, so other email keeps the rest.
     bulk_limiter: DefaultDirectRateLimiter,
+}
+
+/// What Stripe says of the charge a notice would announce.
+enum ChargeAhead {
+    Coming(ComingCharge),
+    Nothing,
+    /// Stripe couldn't be read, and the notice can wait for a pass that reads it.
+    Unknown,
 }
 
 /// A count a plan limits, read for the plan-limit emails.
@@ -238,16 +250,19 @@ impl EmailDispatchService {
             if self.email_service.is_some() && deferred(&candidate, &pass.served) {
                 continue;
             }
-            // Read before the claim: a charge that isn't coming leaves the notice due, so one that
-            // comes back (a resumed subscription) still gets it.
+            // Read before the claim: a notice skipped here stays due, so a charge that comes back (a
+            // resumed subscription, a discount that ends) still gets one.
             let charge = match candidate.covers.charge_date() {
                 Some(expected_at) => {
-                    let charge = self.coming_charge(&snapshot.org, expected_at).await;
-                    // The air-gapped key stops either way, so its owner is told without a charge.
-                    if charge.is_none() && !matches!(candidate.covers, Covers::PaidThrough(_)) {
-                        continue;
+                    // An air-gapped key stops with or without a charge, so its owner is always told.
+                    let key_stops = matches!(candidate.covers, Covers::PaidThrough(_));
+                    match self.charge_ahead(&snapshot.org, expected_at, now).await {
+                        ChargeAhead::Coming(charge) if key_stops || !charge.is_free() => {
+                            Some(charge)
+                        }
+                        ChargeAhead::Nothing if key_stops => None,
+                        _ => continue,
                     }
-                    charge
                 }
                 None => None,
             };
@@ -281,28 +296,38 @@ impl EmailDispatchService {
                         self.release(&snapshot, user, &candidate.covers).await?;
                         return Err(e);
                     }
-                    // Not retried: the claim stands, as a failed Issue email always has.
-                    Err(e) => tracing::warn!(
-                        user_id = %user.id,
-                        email = ?candidate.email,
-                        error = %e,
-                        "Scheduled email not sent"
-                    ),
+                    // A notice of a charge is sent on a later pass, even when a timeout leaves it unknown
+                    // whether the relay took it: two notices are better than none. Any other email
+                    // is not retried: its claim stands.
+                    Err(e) => {
+                        let retried = candidate.covers.charge_date().is_some()
+                            && !rate_limit::is_permanent(&e);
+                        tracing::warn!(
+                            user_id = %user.id,
+                            email = ?candidate.email,
+                            retried,
+                            error = %e,
+                            "Scheduled email not sent"
+                        );
+                        if retried {
+                            self.release(&snapshot, user, &candidate.covers).await?;
+                        }
+                    }
                 }
             }
         }
         Ok(sent)
     }
 
-    /// The charge a notice announces for `expected_at`, with what Stripe would bill. `None` when
-    /// no charge is ahead, or a paused subscription's can't be read.
-    async fn coming_charge(
+    /// The charge a notice announces for `expected_at`, with what Stripe would bill.
+    async fn charge_ahead(
         &self,
         org: &Organization,
         expected_at: DateTime<Utc>,
-    ) -> Option<ComingCharge> {
+        now: DateTime<Utc>,
+    ) -> ChargeAhead {
         if !org.expects_renewal() {
-            return None;
+            return ChargeAhead::Nothing;
         }
         let charge = ComingCharge {
             plan: org.base.plan,
@@ -311,7 +336,7 @@ impl EmailDispatchService {
             upcoming: None,
         };
         let (Some(billing_service), Some(_)) = (&self.billing_service, &self.email_service) else {
-            return Some(charge);
+            return ChargeAhead::Coming(charge);
         };
         let upcoming =
             tokio::time::timeout(PREVIEW_TIMEOUT, billing_service.upcoming_invoice(org)).await;
@@ -325,7 +350,7 @@ impl EmailDispatchService {
                         "Stripe bills on another date than the organization's row; the notice names Stripe's"
                     );
                 }
-                Some(ComingCharge {
+                ChargeAhead::Coming(ComingCharge {
                     upcoming: Some(invoice),
                     ..charge
                 })
@@ -336,20 +361,26 @@ impl EmailDispatchService {
                     %expected_at,
                     "Stripe has no charge ahead"
                 );
-                None
+                ChargeAhead::Nothing
             }
-            // The row can't say whether a paused subscription is charged, so its notice waits for
-            // a pass that reads Stripe. Any other names the plan's price.
+            // A later pass may read the amount, until the notice can't wait and names the plan's
+            // price. The row can't say whether a paused subscription is charged, so its notice
+            // waits for Stripe however long that takes.
             Err(e) => {
-                let paused = org.base.plan_status == Some(PlanStatus::Paused);
+                let waits = org.base.plan_status == Some(PlanStatus::Paused)
+                    || expected_at - now > Duration::days(PREVIEW_RETRY_UNTIL_DAYS);
                 tracing::warn!(
                     organization_id = %org.id,
                     %expected_at,
-                    paused,
+                    waits,
                     error = %e,
                     "Could not read the next invoice from Stripe"
                 );
-                (!paused).then_some(charge)
+                if waits {
+                    ChargeAhead::Unknown
+                } else {
+                    ChargeAhead::Coming(charge)
+                }
             }
         }
     }

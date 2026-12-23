@@ -593,16 +593,25 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "self_hosted_welcome_trial",
         &SelfHostedWelcome {
             plan: get_self_hosted_standard_plan(),
-            trial_days: Some(14),
-            renews_at: None,
+            start: LicenseStart::Trial { days: 14 },
         },
     );
     f(
         "self_hosted_welcome_onboarding_call",
         &SelfHostedWelcome {
             plan: get_self_hosted_plus_plan(),
-            trial_days: None,
-            renews_at: Some(date(2027, 1, 5)),
+            start: LicenseStart::Paid {
+                renews_at: Some(date(2027, 1, 5)),
+            },
+        },
+    );
+    f(
+        "self_hosted_welcome_trial_continues",
+        &SelfHostedWelcome {
+            plan: get_self_hosted_plus_plan(),
+            start: LicenseStart::TrialContinues {
+                ends_at: Some(date(2026, 10, 1)),
+            },
         },
     );
     f(

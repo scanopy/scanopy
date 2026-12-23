@@ -13,7 +13,7 @@ use super::messages::{
     AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest, Email,
     EmailAttachment, EmailCategory, EmailChangedOld, EmailRecord, InactiveOrganizationDeleted,
     InactiveOrganizationNotice, InstallCommand, Invite, InvoiceCredited, InvoiceFinalizationFailed,
-    InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
+    InvoiceIssued, InvoiceOverdue, LicenseStart, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
     OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed,
     PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged, ReleaseNotes,
     SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
@@ -636,18 +636,9 @@ impl EmailService {
         &self,
         to: EmailAddress,
         plan: BillingPlan,
-        trial_days: Option<u32>,
-        renews_at: Option<DateTime<Utc>>,
+        start: LicenseStart,
     ) -> Result<()> {
-        self.send(
-            to,
-            &SelfHostedWelcome {
-                plan,
-                trial_days,
-                renews_at,
-            },
-        )
-        .await
+        self.send(to, &SelfHostedWelcome { plan, start }).await
     }
 
     pub async fn send_payment_failed_email(&self, to: EmailAddress) -> Result<()> {

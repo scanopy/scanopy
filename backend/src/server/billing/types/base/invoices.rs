@@ -111,6 +111,10 @@ pub struct BillingInvoice {
     /// beside a charge line, and Stripe applies its own rounding.
     #[serde(default)]
     pub total_cents: i64,
+    /// When Stripe took the payment, which a retry makes later than `created_at`. `None` before it
+    /// is paid, and for events published before this field existed.
+    #[serde(default)]
+    pub paid_at: Option<DateTime<Utc>>,
 }
 
 /// Name of the invoice custom field carrying the buyer's purchase order.
@@ -201,16 +205,21 @@ impl BillingInvoice {
         }
     }
 
+    /// The day the customer was charged.
+    pub fn charged_at(&self) -> DateTime<Utc> {
+        self.paid_at.unwrap_or(self.created_at)
+    }
+
     /// When the subscription next bills after this paid invoice: the latest period end among the
     /// lines it charges for. Credit lines are left out, since a plan change credits the old
-    /// plan's period, which can end later. `None` when no charged period runs past the invoice.
+    /// plan's period, which can end later. `None` when no charged period runs past the payment.
     pub fn next_charge_at(&self) -> Option<DateTime<Utc>> {
         self.line_items
             .iter()
             .filter(|line| line.amount_cents > 0)
             .map(|line| line.period_end)
             .max()
-            .filter(|end| *end > self.created_at)
+            .filter(|end| *end > self.charged_at())
     }
 
     /// End of the latest service period this invoice pays for on a
@@ -314,6 +323,7 @@ impl From<&stripe_billing::Invoice> for BillingInvoice {
                 .into(),
             amount_due_cents: inv.amount_due,
             total_cents: inv.total,
+            paid_at: inv.status_transitions.paid_at.map(ts_to_chrono),
         }
     }
 }
@@ -366,6 +376,7 @@ mod tests {
     fn invoice(line_items: Vec<BillingInvoiceLineItem>) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
+            paid_at: None,
             stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
             currency: "usd".to_string().into(),

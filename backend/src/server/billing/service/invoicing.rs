@@ -1309,6 +1309,7 @@ mod tests {
     fn licensed_invoice(collection: InvoiceCollection, licensed: bool) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
+            paid_at: None,
             stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
             currency: "usd".to_string().into(),
@@ -1388,6 +1389,7 @@ mod tests {
         // what the caller passes: every timestamp here is one Stripe reported.
         let cancelled_at = crate::server::shared::clock::now();
         let with = |id: &str, due: Option<DateTime<Utc>>| BillingInvoice {
+            paid_at: None,
             stripe_invoice_id: id.to_string().into(),
             due_date: due,
             ..licensed_invoice(InvoiceCollection::SendInvoice, true)

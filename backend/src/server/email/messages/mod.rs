@@ -118,7 +118,7 @@ pub use self_hosted_license_resumed::SelfHostedLicenseResumed;
 pub use self_hosted_payment_failed::SelfHostedPaymentFailed;
 pub use self_hosted_plan_changed::SelfHostedPlanChanged;
 pub use self_hosted_trial_ending::SelfHostedTrialEnding;
-pub use self_hosted_welcome::SelfHostedWelcome;
+pub use self_hosted_welcome::{LicenseStart, SelfHostedWelcome};
 pub use setup_digest::{SetupDigest, SetupLine};
 pub use subscription_cancelled::SubscriptionCancelled;
 pub use subscription_paused::SubscriptionPaused;
