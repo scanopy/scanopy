@@ -27,9 +27,9 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// The folder `scanopy mcp` keeps its keys in.
+    /// The folder `scanopy mcp` keeps its keys in. Linux names it after the last part only.
     pub fn folder() -> anyhow::Result<PathBuf> {
-        let dirs = ProjectDirs::from("com", "scanopy", "cli")
+        let dirs = ProjectDirs::from("com", "scanopy", "scanopy")
             .ok_or_else(|| anyhow!("This user has no home directory to save the key in"))?;
         Ok(dirs.config_dir().to_path_buf())
     }

@@ -250,11 +250,11 @@ fn refuse_without_slot(usage: &InstanceUsage, non_production: bool) -> Result<()
     }
     if non_production {
         bail_validation!(
-            "The license key already runs {active} non-production servers, its limit."
+            "The license key already runs its limit of non-production servers ({active}). The user can delete one they no longer run under Settings > License."
         );
     }
     bail_validation!(
-        "The license key already runs {active} production servers, its limit. A staging, testing or recovery server can be set up as non-production."
+        "The license key already runs its limit of production servers ({active}). The user can delete one they no longer run under Settings > License. A staging, testing or recovery server can be set up as non-production."
     );
 }
 
