@@ -173,12 +173,18 @@ function restoreSaved(data) {
   data.tests.forEach(t => {
     const s = saved[t.id];
     if (!s) return;
-    t.status = s.status; t.feedback = s.feedback; t.fix_on = s.fix_on;
-    if (t.questions && s.answers) {
-      t.questions.forEach((q, i) => {
-        if (s.answers[i]) { q.answer = s.answers[i].answer; q.feedback = s.answers[i].feedback; }
-      });
+    if (!t.questions) {
+      t.status = s.status; t.feedback = s.feedback; t.fix_on = s.fix_on;
+      return;
     }
+    // By wording: an answer to a question the worker has since rewritten or removed is dropped.
+    let kept = false;
+    t.questions.forEach(q => {
+      const a = (s.answers || []).find(a => a.ask === q.ask);
+      if (a) { q.answer = a.answer; q.feedback = a.feedback; kept = true; }
+    });
+    if (kept) { t.feedback = s.feedback; t.fix_on = s.fix_on; }
+    deriveStatus(t);
   });
 }
 
@@ -241,7 +247,7 @@ function save(branch) {
   plans[branch].tests.forEach(t => {
     results[t.id] = { status: t.status, feedback: t.feedback, fix_on: t.fix_on };
     if (t.questions) {
-      results[t.id].answers = t.questions.map(q => ({ answer: q.answer || null, feedback: q.feedback || null }));
+      results[t.id].answers = t.questions.map(q => ({ ask: q.ask, answer: q.answer || null, feedback: q.feedback || null }));
     }
   });
   localStorage.setItem(`test-results-${branch}`, JSON.stringify(results));
