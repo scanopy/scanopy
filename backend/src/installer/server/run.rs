@@ -21,6 +21,7 @@ impl InstallStep<ServerInstall> for RunInstall {
                 "the setup's operating system offers no install by this method",
             )
         })?;
+        curl_for(&script)?;
         let mut command = script_command();
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
@@ -101,6 +102,26 @@ pub(super) fn script_command() -> Command {
     };
     command.stdin(Stdio::piped());
     command
+}
+
+/// Checks that `script` finds the `curl` it downloads with. The script would stop halfway without it.
+/// An npm install of this CLI doesn't need `curl`, so the host can lack it.
+pub(super) fn curl_for(script: &str) -> Result<(), StepError> {
+    let missing = cfg!(unix)
+        && script.contains("curl ")
+        && Command::new("curl")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_err();
+    if missing {
+        return Err(StepError::new(
+            InstallFailure::CurlMissing,
+            "the install downloads with curl, and this machine doesn't have it",
+        ));
+    }
+    Ok(())
 }
 
 /// Gives `child`, started from [`script_command`], its script. Bash reads all of a `{ }` group before

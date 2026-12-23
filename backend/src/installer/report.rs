@@ -146,6 +146,9 @@ pub enum InstallFailure {
     /// systemd, launchd, rc.d or the Windows service manager isn't available.
     #[schema(title = "ServiceManagerMissing")]
     ServiceManagerMissing,
+    /// curl, which the server's script downloads with, isn't installed.
+    #[schema(title = "CurlMissing")]
+    CurlMissing,
     /// Docker isn't installed.
     #[schema(title = "DockerMissing")]
     DockerMissing,
@@ -237,6 +240,7 @@ impl InstallFailure {
             UnsupportedPlatform,
             PortInUse,
             ServiceManagerMissing,
+            CurlMissing,
             DockerMissing,
             ComposeMissing,
             DockerPermission,
@@ -278,6 +282,7 @@ impl InstallFailure {
             | PortInUse
             | ServerInstalled
             | ServiceManagerMissing
+            | CurlMissing
             | DockerMissing
             | ComposeMissing
             | DockerPermission
@@ -304,9 +309,8 @@ impl InstallFailure {
         use InstallFailure::*;
         match self {
             VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[InstallTarget::Daemon],
-            ServerInstalled | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
-                &[InstallTarget::Server]
-            }
+            ServerInstalled | CurlMissing | DatabaseAuth | DatabaseUnreachable
+            | MigrationFailed => &[InstallTarget::Server],
             _ => self.stage().targets(),
         }
     }
@@ -511,7 +515,7 @@ impl EntityMetadataProvider for InstallFailure {
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
             Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
-            DownloadFailed(_) | ChecksumMismatch => Icon::Download,
+            CurlMissing | DownloadFailed(_) | ChecksumMismatch => Icon::Download,
             SettingsMissing | FolderMismatch | ConfigInvalid => Icon::FileX,
             PostgresqlMissing
             | DatabaseInstallFailed
@@ -534,6 +538,7 @@ impl TypeMetadataProvider for InstallFailure {
             UnsupportedPlatform => "Unsupported platform",
             PortInUse => "Port already in use",
             ServiceManagerMissing => "No service manager",
+            CurlMissing => "curl not installed",
             DockerMissing => "Docker not installed",
             ComposeMissing => "Docker Compose not installed",
             DockerPermission => "No access to Docker",
@@ -580,6 +585,7 @@ impl TypeMetadataProvider for InstallFailure {
             ServiceManagerMissing => {
                 "Install on a host with systemd, launchd or the Windows service manager, or run the binary yourself."
             }
+            CurlMissing => "Install curl, then run the command again.",
             DockerMissing => "Install Docker, then run the install command again.",
             ComposeMissing => {
                 "Install the Docker Compose plugin (docker compose), then run the install command again."

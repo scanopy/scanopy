@@ -209,6 +209,7 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
                 )
             })?;
         let assets = settings.air_gapped_assets(method);
+        super::curl_for(&prepare)?;
         run_script(&prepare, Path::new("."))?;
         // The server's script takes the server from `latest`, so the daemon bundle and the
         // files the setup names are for the same release.
