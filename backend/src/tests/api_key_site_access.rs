@@ -663,9 +663,15 @@ async fn lost_changes<S: ApiKeyService + Sync>(
 
     let mut expired = after;
     expired.set_is_enabled(true);
-    set_expiry(&mut expired, Some(Utc::now() - TimeDelta::hours(1)));
+    set_expiry(
+        &mut expired,
+        Some(crate::server::shared::clock::now() - TimeDelta::hours(1)),
+    );
     let read = edit(expired.clone()).await;
-    set_expiry(&mut expired, Some(Utc::now() + TimeDelta::hours(1)));
+    set_expiry(
+        &mut expired,
+        Some(crate::server::shared::clock::now() + TimeDelta::hours(1)),
+    );
     edit(expired).await;
     let extended = stored().await;
     keys.disable_expired(&read).await.unwrap();
@@ -677,7 +683,10 @@ async fn lost_changes<S: ApiKeyService + Sync>(
 
     let read = edit({
         let mut expired = after;
-        set_expiry(&mut expired, Some(Utc::now() - TimeDelta::hours(1)));
+        set_expiry(
+            &mut expired,
+            Some(crate::server::shared::clock::now() - TimeDelta::hours(1)),
+        );
         expired
     })
     .await;

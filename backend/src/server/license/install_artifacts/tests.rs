@@ -834,10 +834,7 @@ fn the_windows_install_lines_parse_back() {
         };
         assert_eq!(args.env_file.to_str(), Some(windows::WINDOWS_ENV_FILE));
         assert_eq!(args.depends_on.as_deref(), depends_on);
-        assert!(install.contains(&format!(
-            "WriteAllText(\"{}\"",
-            windows::WINDOWS_ENV_FILE
-        )));
+        assert!(install.contains(&format!("WriteAllText(\"{}\"", windows::WINDOWS_ENV_FILE)));
 
         let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
         let cli = DaemonCli::try_parse_from(invocation(install, &daemon_exe)).unwrap();

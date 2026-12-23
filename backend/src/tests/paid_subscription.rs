@@ -490,6 +490,7 @@ async fn a_replaced_plan_is_canceled_without_moving_the_license_date() {
         .await
         .unwrap();
 
+    let org = reload(&state, org_id).await;
     let stripe = stripe.lock().unwrap();
     assert_eq!(stripe.subscriptions[0]["status"], "active");
     assert_eq!(stripe.subscriptions[1]["status"], "canceled");
@@ -497,8 +498,6 @@ async fn a_replaced_plan_is_canceled_without_moving_the_license_date() {
     for asked in ["prorate=true", "invoice_now=true"] {
         assert!(!stripe.cancellations[0].contains(asked));
     }
-    drop(stripe);
-    let org = reload(&state, org_id).await;
     assert_eq!(org.base.license_paid_through, paid_through);
     assert_eq!(org.base.plan_status, Some(PlanStatus::Active));
 }
@@ -619,10 +618,10 @@ async fn the_newest_subscription_stays_whichever_update_arrives_first() {
                     .unwrap();
             }
 
+            let org = reload(&state, org_id).await;
             let stripe = stripe.lock().unwrap();
             assert_eq!(stripe.subscriptions[0]["status"], "active", "{order:?}");
             assert_eq!(stripe.subscriptions[1]["status"], "canceled", "{order:?}");
-            let org = reload(&state, org_id).await;
             assert_eq!(org.base.plan_status, Some(PlanStatus::Active), "{order:?}");
         }
     }
