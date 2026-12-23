@@ -296,9 +296,7 @@ impl DaemonService {
     /// the polling endpoints (/api/status, /api/poll, /api/first-contact,
     /// /api/discovery/entities-created). Legacy daemons stay alive via their
     /// own heartbeat calls to the server's backward-compat endpoint.
-    async fn poll_daemon(&self, daemon: &Daemon) -> Result<()> {
-        Self::warn_if_insecure_daemon_url(&daemon.base.url);
-
+    pub(crate) async fn poll_daemon(&self, daemon: &Daemon) -> Result<()> {
         // Skip polling only for daemons KNOWN to predate the poll endpoints. A
         // daemon with no recorded version has never contacted the server yet —
         // it must be polled (first contact) precisely so it can report its
@@ -331,6 +329,7 @@ impl DaemonService {
                 return Err(e);
             }
         };
+        self.warn_if_insecure_daemon_url(daemon).await;
 
         // Check if this is first contact (last_seen was None)
         let is_first_contact = daemon.base.last_seen.is_none();

@@ -275,7 +275,7 @@ impl DaemonService {
         api_key: Option<&str>,
         request: DaemonDiscoveryRequest,
     ) -> Result<(), Error> {
-        Self::warn_if_insecure_daemon_url(&daemon.base.url);
+        self.warn_if_insecure_daemon_url(daemon).await;
 
         // Unified: serialize with credential_mappings via with_exposed_credentials().
         // Legacy: serialize with SNMP inline via with_exposed_snmp().

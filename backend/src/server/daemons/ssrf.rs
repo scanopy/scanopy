@@ -7,6 +7,7 @@
 use std::net::{IpAddr, SocketAddr};
 
 use crate::server::config::DeploymentType;
+use crate::server::shared::outbound::is_loopback;
 
 /// Check if an address is private/loopback/internal (SSRF protection).
 ///
@@ -110,6 +111,16 @@ impl DaemonUrlPolicy {
             || parsed
                 .as_ref()
                 .is_some_and(|parsed| parsed.scheme() == "https")
+    }
+
+    /// Whether a request to `url` leaves this machine unencrypted. Not for an address
+    /// [`guard_daemon_url`] refuses, since nothing is sent there.
+    pub(crate) async fn sends_unencrypted(self, url: &str) -> bool {
+        let Ok(parsed) = url::Url::parse(url) else {
+            return false;
+        };
+        let stays_here = parsed.host_str().is_none_or(is_loopback);
+        parsed.scheme() != "https" && !stays_here && guard_daemon_url(url, self).await.is_ok()
     }
 }
 
@@ -368,6 +379,22 @@ mod tests {
                 guard_daemon_url(url.as_str(), cloud).await.is_ok(),
                 is_public
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_the_server_will_not_send_is_not_unencrypted() {
+        for (url, on_cloud, self_hosted) in [
+            ("http://1.1.1.1:60073", true, true),
+            ("http://10.1.2.3:60073", false, true),
+            ("https://1.1.1.1:60073", false, false),
+            ("http://127.0.0.1:60073", false, false),
+            ("http://[::1]:60073", false, false),
+        ] {
+            let cloud = policy(DeploymentType::Cloud, false);
+            let community = policy(DeploymentType::Community, false);
+            assert_eq!(cloud.sends_unencrypted(url).await, on_cloud, "{url}");
+            assert_eq!(community.sends_unencrypted(url).await, self_hosted, "{url}");
         }
     }
 
