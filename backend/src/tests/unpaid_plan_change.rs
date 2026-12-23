@@ -502,6 +502,19 @@ async fn a_change_paid_after_the_subscription_ended_is_logged() {
     }
 }
 
+/// `report_paid` fails when the event would be sent again.
+#[tokio::test]
+async fn a_payment_is_recorded_when_stripe_refuses_the_new_counts() {
+    let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+    let included = pro(YEARLY).config().included_sites.unwrap();
+    org.go_yearly().await.unwrap_err();
+    org.add_sites(included + 1).await;
+    org.stripe.lock().unwrap().refuses_updates = true;
+
+    let ((), log) = logged(tracing::Level::ERROR, org.pay(CHANGE)).await;
+    assert!(log.contains(&org.org_id.to_string()), "{log}");
+}
+
 #[tokio::test]
 async fn paying_the_renewal_drops_the_change_that_would_replace_it() {
     let org = org_on_pro(PlanStatus::PastDue, |stripe| stripe.overdue()).await;

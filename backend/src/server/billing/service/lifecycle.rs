@@ -626,9 +626,9 @@ impl BillingService {
 
     /// Webhook: an invoice was paid.
     ///
-    /// Every Stripe call is made before the first event is published. The
-    /// events send email, and a failure after them would have Stripe redeliver
-    /// this and send it again. The org is locked from the read to the write,
+    /// Every Stripe call whose failure should stop this is made before the
+    /// first event is published. The events send email, and a failure after
+    /// them would have Stripe redeliver this and send it again. The org is locked from the read to the write,
     /// and the events are applied in order in that one write, so the final
     /// `license_paid_through` is the resume's whatever order subscribers see
     /// them in.
@@ -647,7 +647,6 @@ impl BillingService {
 
         self.settle_replaced_renewals(&organization, &invoice)
             .await?;
-        self.sync_addons_after_plan_change(&invoice).await?;
         let resume = self.prepare_license_resume(&organization, &invoice).await?;
 
         let was_past_due = organization.base.plan_status == Some(PlanStatus::PastDue);
@@ -723,7 +722,19 @@ impl BillingService {
 
         self.organization_service
             .commit_billing(locked, events)
-            .await
+            .await?;
+
+        // Takes the lock itself. The payment is recorded by now, so an error here must not have
+        // Stripe send the event again. The next added or removed seat or site sends the counts.
+        if let Err(error) = self.sync_addons_after_plan_change(&invoice).await {
+            tracing::error!(
+                organization_id = %organization.id,
+                invoice_id = ?invoice.id,
+                error = %error,
+                "Could not send the seat and site counts after a plan change was paid"
+            );
+        }
+        Ok(())
     }
 
     /// The subscription that brings back an organization that lapsed for
