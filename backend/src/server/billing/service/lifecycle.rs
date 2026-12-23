@@ -364,11 +364,11 @@ impl BillingService {
             })?;
 
         // Period end: read back the cancel_at Stripe just set. Fall back to
-        // the first item's current_period_end in the unlikely event the API
+        // the plan item's current_period_end in the unlikely event the API
         // response omits cancel_at.
         let period_end_ts = updated
             .cancel_at
-            .or_else(|| updated.items.data.first().map(|i| i.current_period_end))
+            .or_else(|| base_plan_item(&updated).map(|i| i.current_period_end))
             .ok_or_else(|| anyhow!("Stripe did not return a period end"))?;
         let period_end = chrono::DateTime::<Utc>::from_timestamp(period_end_ts, 0)
             .ok_or_else(|| anyhow!("Invalid period_end timestamp from Stripe"))?;
@@ -452,14 +452,13 @@ impl BillingService {
         let sub = self.find_current_subscription(&organization).await?;
 
         // Stripe moved `current_period_end` from the top-level Subscription
-        // to per-item in newer API versions. Our subs are single-item
-        // (one base plan), so the first item carries the canonical
-        // next-invoice timestamp.
-        let Some(next_renewal_ts) = sub.items.data.first().map(|i| i.current_period_end) else {
+        // to per-item in newer API versions. The plan's own item carries the
+        // canonical next-invoice timestamp.
+        let Some(next_renewal_ts) = base_plan_item(&sub).map(|i| i.current_period_end) else {
             tracing::warn!(
                 organization_id = %organization_id,
                 subscription_id = %sub.id,
-                "Subscription has no items; cannot compute renewal date",
+                "Subscription has no plan item; cannot compute renewal date",
             );
             return Ok(None);
         };

@@ -252,6 +252,49 @@ async fn extra_sites_are_charged_once_at_the_plans_price() {
     }
 }
 
+/// Older subscriptions pay for extra sites with an item of the product from when sites were called
+/// networks. Stripe can list it before the plan's own item.
+#[tokio::test]
+async fn an_extra_networks_item_is_the_same_add_on_as_extra_sites() {
+    let kept = |n: &str| [text(n), Some(site_price(YEARLY)), text("2"), None];
+    let removed = |n: &str| [text(n), None, None, text("true")];
+    for (held, is_listed_first, expected) in [
+        (vec![MONTHLY], false, vec![kept("si_sites_0")]),
+        (vec![MONTHLY], true, vec![kept("si_sites_0")]),
+        (
+            vec![MONTHLY, YEARLY],
+            false,
+            vec![removed("si_sites_0"), kept("si_sites_1")],
+        ),
+    ] {
+        let (state, _db) = test_state_with_email_dir(None).await;
+        let org_id = Uuid::new_v4();
+        let updates = Updates::default();
+        let mut subscription = subscription(org_id, pro(MONTHLY), &held);
+        let items = subscription["items"]["data"].as_array_mut().unwrap();
+        let base = items[0]["id"].clone();
+        items[1]["price"]["product"] = "extra_networks".into();
+        items[1]["price"]["id"] = "price_networks".into();
+        items[1]["price"]["lookup_key"] = "pro_networks_2500_Month".into();
+        if is_listed_first {
+            items.swap(0, 1);
+        }
+        let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
+        org_on(&state, org_id, pro(MONTHLY)).await;
+
+        billing
+            .change_plan(org_id, pro(YEARLY), AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        assert_eq!(site_changes(&updates), expected);
+        let plan_item = (
+            "items[0][id]".to_string(),
+            base.as_str().unwrap().to_string(),
+        );
+        assert!(updates.lock().unwrap()[0].contains(&plan_item));
+    }
+}
+
 /// The plan of the subscription counts, also while the org row still has the one before it.
 #[tokio::test]
 async fn extra_sites_follow_the_subscriptions_plan() {

@@ -578,35 +578,35 @@ impl BillingService {
         };
         let addons = [
             (
-                SEAT_PRODUCT_ID,
-                "_seats_",
+                SEAT_PRODUCTS,
+                ["_seats_"].as_slice(),
                 plan.stripe_seat_addon_price_lookup_key(),
                 extra(seat_count, config.included_seats),
             ),
             (
-                SITE_PRODUCT_ID,
-                "_sites_",
+                SITE_PRODUCTS,
+                &["_sites_", "_networks_"],
                 plan.stripe_site_addon_price_lookup_key(),
                 extra(site_count, config.included_sites),
             ),
         ];
 
         let mut items = vec![];
-        for (product, key_part, lookup_key, quantity) in addons {
+        for (products, key_parts, lookup_key, quantity) in addons {
             let held: Vec<_> = subscription
                 .items
                 .data
                 .iter()
-                .filter(|item| item.price.product.id().as_str() == product)
+                .filter(|item| products.contains(&item.price.product.id().as_str()))
                 .collect();
             let is_ours = |price: &Price| {
                 let key = price.lookup_key.as_ref();
-                key.is_some_and(|key| key.contains(key_part))
+                key.is_some_and(|key| key_parts.iter().any(|part| key.contains(part)))
             };
             if !held.iter().all(|item| is_ours(&item.price)) {
                 tracing::info!(
                     subscription_id = %subscription.id,
-                    product,
+                    ?products,
                     "Left an add-on at a negotiated price as it is"
                 );
                 continue;

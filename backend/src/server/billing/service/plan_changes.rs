@@ -343,14 +343,8 @@ impl BillingService {
             }
 
             // Find the base price item to replace
-            let base_item = sub
-                .items
-                .data
-                .iter()
-                .find(|item| {
-                    ![SEAT_PRODUCT_ID, SITE_PRODUCT_ID].contains(&item.price.product.id().as_str())
-                })
-                .ok_or_else(|| anyhow!("No subscription items found"))?;
+            let base_item =
+                base_plan_item(sub).ok_or_else(|| anyhow!("No subscription items found"))?;
 
             // Everything that asks Stripe first, so a failed lookup leaves nothing half done.
             let mut items = vec![UpdateSubscriptionItems {

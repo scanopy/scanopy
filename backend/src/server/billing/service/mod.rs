@@ -104,6 +104,21 @@ const SEAT_PRODUCT_ID: &str = "extra_seats";
 const SEAT_PRODUCT_NAME: &str = "Extra Seats";
 const SITE_PRODUCT_ID: &str = "extra_sites";
 const SITE_PRODUCT_NAME: &str = "Extra Sites";
+/// The extra-sites product from when sites were called networks. Older subscriptions still have an
+/// item of it.
+const NETWORK_PRODUCT_ID: &str = "extra_networks";
+/// The products an item for extra seats, or for extra sites, can have.
+const SEAT_PRODUCTS: &[&str] = &[SEAT_PRODUCT_ID];
+const SITE_PRODUCTS: &[&str] = &[SITE_PRODUCT_ID, NETWORK_PRODUCT_ID];
+
+/// The item that charges for the plan itself. Stripe lists items in no useful order, and add-ons
+/// have their own.
+fn base_plan_item(sub: &Subscription) -> Option<&stripe_shared::SubscriptionItem> {
+    sub.items.data.iter().find(|item| {
+        let product = item.price.product.id().as_str();
+        !SEAT_PRODUCTS.contains(&product) && !SITE_PRODUCTS.contains(&product)
+    })
+}
 
 pub struct BillingServiceParams {
     pub stripe_secret: String,
@@ -164,14 +179,12 @@ fn mrr_from_subscription(sub: &stripe_billing::Subscription) -> i64 {
         .sum()
 }
 
-/// `sub.items.data[0].current_period_end` decoded to a chrono timestamp,
-/// or `None` if the subscription has no items / no period. This is the
+/// The base plan item's `current_period_end` decoded to a chrono timestamp,
+/// or `None` if the subscription has no such item. This is the
 /// canonical "next renewal" timestamp surfaced on `org.next_renewal_at`
 /// and on `BillingOperation::*::next_renewal_at` payload fields.
 fn next_renewal_from_subscription(sub: &stripe_billing::Subscription) -> Option<DateTime<Utc>> {
-    sub.items
-        .data
-        .first()
+    base_plan_item(sub)
         .map(|i| i.current_period_end)
         .and_then(|ts| DateTime::<Utc>::from_timestamp(ts, 0))
 }
@@ -223,7 +236,7 @@ fn compute_pause_credit(
 ) -> Option<PauseCredit> {
     let meta = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
     let paused_at_ts = meta.scanopy_paused_at?;
-    let item = sub.items.data.first()?;
+    let item = base_plan_item(sub)?;
 
     let resumed_ts = resumed_at.timestamp();
     let raw_elapsed = (resumed_ts - paused_at_ts).max(0);
