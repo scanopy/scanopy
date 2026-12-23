@@ -43,7 +43,7 @@ fn written(script: &str) -> SettingsFile {
     let marker = if cfg!(windows) {
         "FromBase64String('"
     } else {
-        "XXXXXX)\"\necho '"
+        "XXXXXX\")\"\necho '"
     };
     let start = script.find(marker).unwrap() + marker.len();
     let end = start + script[start..].find('\'').unwrap();
@@ -310,7 +310,7 @@ fn a_repeat_compose_install_goes_to_the_installed_folder() {
         install.existing.stack = Some(compose_stack("scanopy", &files));
         let script = install.script().unwrap();
         let enters = script.find("cd '/srv/its folder'").unwrap();
-        assert!(enters < script.find("mktemp .env").unwrap());
+        assert!(enters < script.find("readlink -f .env").unwrap());
     }
 }
 
@@ -394,11 +394,79 @@ fn an_older_compose_file_stops_only_what_it_cannot_run() {
     let before_external = "image: x/daemon:latest\nimage: x/server:latest\nenv_file: .env\n";
     assert!(compose_lacks(before_external, &external, true).is_some());
     assert!(compose_lacks(before_external, &plain, true).is_some());
+    let from_secret = format!(
+        "{before_external}scanopy-daemon SCANOPY_DATABASE_URL_FILE: /run/secrets/db {DAEMON_PROFILE}"
+    );
+    assert!(compose_lacks(&from_secret, &external, true).is_none());
     let old_image = "image: ghcr.io/scanopy/scanopy/server:latest\nenv_file: .env\n";
     assert!(compose_lacks(old_image, &plain, true).is_none());
     // The settings file staying doesn't bring the old image.
     assert!(compose_lacks(old_image, &air_gapped, false).is_some());
     assert!(compose_lacks(before_env_file, &external, false).is_none());
+}
+
+/// A server left behind by an uninstall, with `text` as its settings file.
+fn after_uninstall(text: &str, docker: bool) -> ServerInstall {
+    let mut install = fetched(ServerInstallSettings::default());
+    install.args.docker = docker;
+    let file = SettingsFile::parse(text);
+    install.existing.instance_ids = instance_ids(&file);
+    install.existing.file = "/srv/scanopy/.env".into();
+    if docker {
+        install.existing.stack = Some(ComposeStack::from_settings("/srv/scanopy".into(), &file));
+    }
+    install.existing.settings = Some(file);
+    install
+}
+
+/// A settings file the install may not write stops it until the file names this setup. The message
+/// lists everything at once: with its lines added, the next run leaves the file alone and goes on.
+#[test]
+fn a_kept_file_edited_as_told_passes_the_next_run() {
+    let edited = "SCANOPY_INSTANCE_ID=00000000-0000-0000-0000-000000000001\n\
+                  SCANOPY_LICENSE_KEY=old\nPOSTGRES_PASSWORD=p\nSCANOPY_METRICS_TOKEN=t\n";
+    // v0.20.6 recorded no id and no hash.
+    for text in [edited, "SCANOPY_LICENSE_KEY=old\n"] {
+        for docker in [true, false] {
+            let install = after_uninstall(text, docker);
+            let err = install.check_kept_file().unwrap_err();
+            assert_eq!(err.failure, InstallFailure::ServerInstalled);
+            let add = install.lines_to_add();
+            for (key, _) in &add {
+                assert!(err.detail.contains(key), "{}", err.detail);
+            }
+            let file = install.existing.settings.unwrap();
+            let changed = if cfg!(windows) {
+                format!("{}{text}", SettingsFile::default().with(&add).text())
+            } else {
+                file.with(&add).text().to_string()
+            };
+            let next = after_uninstall(&changed, docker);
+            assert!(next.check_kept_file().is_ok());
+            assert_eq!(next.lines_to_add(), []);
+            let (_, new) = next.new_settings().unwrap();
+            assert!(new.file.is_none());
+            assert!(!new.differs.contains(&"SCANOPY_LICENSE_KEY".to_string()));
+        }
+    }
+}
+
+/// A script reaches the shell on its input. Its commands can't read the rest of it, and its exit
+/// status is the install's.
+#[test]
+fn a_script_on_the_shells_input_runs_whole() {
+    let run = |script: &str| {
+        let mut child = script_command().stdout(Stdio::piped()).spawn().unwrap();
+        send_script(&mut child, script).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap())
+    };
+    if cfg!(unix) {
+        let (ok, out) = run("set -e\ncat\necho \"it's here\"");
+        assert!(ok && out == "it's here\n", "{out}");
+        let (ok, out) = run("set -e\necho one\nfalse\necho two");
+        assert!(!ok && out == "one\n", "{out}");
+    }
 }
 
 #[test]

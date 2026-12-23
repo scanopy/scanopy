@@ -132,6 +132,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
     use crate::daemon::shared::config::DaemonCommand as Engine;
     use crate::installer::daemon;
 
+    #[cfg(unix)]
     crate::installer::sudo::rerun_if_needed(&cli.target);
     match cli.target {
         Target::Mcp(args) => crate::installer::mcp::run(args).await,

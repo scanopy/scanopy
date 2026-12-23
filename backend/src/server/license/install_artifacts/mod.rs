@@ -651,13 +651,13 @@ pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
 pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub use commands::*;
 pub(crate) use commands::{
-    PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, local_database_password, quote_bash,
-    quote_powershell,
+    CREATED_DATABASE, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, in_bash, local_database_password,
+    quote_bash, quote_powershell,
 };
 use linux::*;
-pub(crate) use linux::{PG_HBA_RULE, postgresql_packages_script};
+pub(crate) use linux::{PG_HBA_MARK, postgresql_packages_script};
 pub use requirements::*;
-pub use settings_file::{SettingsFile, setting_lines};
+pub use settings_file::SettingsFile;
 pub(crate) use windows::in_powershell;
 
 #[cfg(test)]

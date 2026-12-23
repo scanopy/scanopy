@@ -28075,6 +28075,8 @@ export interface operations {
                  *     before one waiting to be installed.
                  */
                 instance_id?: string | null;
+                /** @description The CLI's version. CLIs up to 0.20.7 send none. */
+                cli_version?: string | null;
             };
             header?: never;
             path?: never;

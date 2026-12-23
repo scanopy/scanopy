@@ -13,11 +13,20 @@ use async_trait::async_trait;
 use clap::Args;
 use serde::{Deserialize, Serialize};
 
+mod database;
 pub mod diagnose;
 pub mod download;
+mod existing;
 pub mod package_postgresql;
+mod run;
+mod settings;
 pub mod uninstall;
 pub mod upgrade;
+
+use database::*;
+use existing::*;
+use run::*;
+use settings::*;
 
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
@@ -28,9 +37,7 @@ use crate::installer::preflight::{
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
-use crate::installer::runner::{
-    Install, InstallContext, InstallStep, Platform, StepError, StepResultExt,
-};
+use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::installer::server::upgrade::InstalledServer;
 use crate::server::config::env_var;
 use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
@@ -38,9 +45,10 @@ use crate::server::license::install_artifacts::{
     COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, DAEMON_PROFILE, EarlierInstall, InstallMethod,
     NewSettings, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ServerArch,
     ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile,
-    WINDOWS_SERVER_ASSET, quote_bash, quote_powershell, render_server_install,
+    WINDOWS_POSTGRES_SERVICE, WINDOWS_SERVER_ASSET, quote_bash, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
+use crate::server::license::types::{LicenseClaims, LicenseStatus};
 // Install reports paused: `ServerInstallReportRequest` comes back with `install_reporter`.
 use crate::server::shared::outbound::{self, OutboundConnection};
 
@@ -235,7 +243,6 @@ impl ServerInstall {
                 .settings
                 .as_ref()
                 .map(|settings| EarlierInstall {
-                    installed: self.existing.installed.is_some(),
                     settings: settings.clone(),
                     instance_ids: self.existing.instance_ids.clone(),
                     stack: self.existing.stack.clone(),
@@ -261,6 +268,154 @@ impl ServerInstall {
         Some((values, new))
     }
 
+    /// Whether a Compose server gets its database password from the compose file's default, because
+    /// its settings file has neither a password nor a database URL.
+    fn uses_default_password(&self) -> bool {
+        let has = |key: &str| {
+            let file = self.existing.settings.as_ref();
+            file.is_some_and(|file| file.get(key).is_some_and(|value| !value.is_empty()))
+        };
+        let url = env_var("database_url");
+        self.method() == InstallMethod::Compose
+            && !self.existing.read_from_files.contains(&url)
+            && ![
+                url.clone(),
+                format!("{url}_FILE"),
+                POSTGRES_PASSWORD_VAR.to_string(),
+            ]
+            .iter()
+            .any(|key| has(key))
+    }
+
+    /// The settings file, which the host may not have yet.
+    fn settings_path(&self) -> std::path::PathBuf {
+        if self.args.docker {
+            self.compose_folder().join(".env")
+        } else {
+            server_env_file().unwrap_or_default()
+        }
+    }
+
+    /// The lines that make a settings file someone else wrote this setup's: its id, and the
+    /// command's license key unless the file has it.
+    fn lines_to_add(&self) -> Vec<(String, String)> {
+        let Some((values, new)) = self.new_settings() else {
+            return Vec::new();
+        };
+        let key = env_var("license_key");
+        let has_key = self
+            .existing
+            .settings
+            .as_ref()
+            .is_some_and(|file| file.get(&key) == Some(values.license_key.as_str()));
+        let id = values
+            .instance_id
+            .filter(|id| !self.existing.instance_ids.contains(id))
+            .map(|id| (env_var("instance_id"), id.to_string()));
+        let license =
+            (!has_key && !new.from_files.contains(&key)).then(|| (key, values.license_key.clone()));
+        id.into_iter().chain(license).collect()
+    }
+
+    /// Stops when a settings file an uninstall left isn't the install's to write and doesn't name
+    /// this setup. The server would run, and Scanopy Cloud would never see the setup installed.
+    /// Everything to change is in one message, so the next run works.
+    fn check_kept_file(&self) -> Result<(), StepError> {
+        let Some(new) = self
+            .new_settings()
+            .map(|(_, new)| new)
+            .filter(|new| new.file.is_none() && self.existing.installed.is_none())
+        else {
+            return Ok(());
+        };
+        let add = self.lines_to_add();
+        if !add.iter().any(|(key, _)| *key == env_var("instance_id")) {
+            return Ok(());
+        }
+        let file = self.existing.file.display();
+        let mut keep = self.how_to_add(&add, &file.to_string());
+        let key = env_var("license_key");
+        if new.from_files.contains(&key) {
+            keep.push_str(&format!(
+                "\n      The server reads its license key from the file {key}_FILE names. Put this \
+                 command's key in that file."
+            ));
+        }
+        if let Some(lacks) = self.compose_problem() {
+            keep.push_str(&format!("\n      {lacks}"));
+        }
+        let others: Vec<_> = new
+            .differs
+            .into_iter()
+            .filter(|name| *name != key)
+            .collect();
+        if !others.is_empty() {
+            keep.push_str(&format!(
+                "\n      The setup also has other values for {}. Change the ones you want.",
+                others.join(", ")
+            ));
+        }
+        let organization = if self.existing.other_organization(&self.license_key) {
+            " Its license key is for another organization than the one in this command."
+        } else {
+            ""
+        };
+        Err(StepError::new(
+            InstallFailure::ServerInstalled,
+            format!(
+                "an uninstalled server left {file}, which was edited or written by an earlier \
+                 release, so the install doesn't change it. It isn't set up for the server in this \
+                 command.{organization} Nothing was changed.\n    \
+                 To keep that server's database, change the file, then run this again:\n      {keep}\n    \
+                 To start with an empty database, {}",
+                self.fresh_start()
+            ),
+        ))
+    }
+
+    /// Tells the user to add `lines` to `file`. The license key is only named.
+    fn how_to_add(&self, lines: &[(String, String)], file: &str) -> String {
+        let place = if cfg!(windows) { "start" } else { "end" };
+        let license_key = env_var("license_key");
+        let shown: String = lines
+            .iter()
+            .map(|(key, value)| {
+                if *key == license_key {
+                    format!("\n        {key}=<the license key in this command>")
+                } else {
+                    format!("\n        {key}={value}")
+                }
+            })
+            .collect();
+        format!("Add at the {place} of {file}:{shown}")
+    }
+
+    /// How to delete an earlier server's data. The settings file can hold the only copy of its
+    /// database's password.
+    fn fresh_start(&self) -> String {
+        let folder = self.compose_folder();
+        let own = "This deletes every host, scan and user the earlier server recorded.";
+        if self.args.docker {
+            let stack = self.existing.stack.clone().unwrap_or_else(|| {
+                ComposeStack::from_settings(
+                    folder.to_string_lossy().into_owned(),
+                    &SettingsFile::default(),
+                )
+            });
+            format!(
+                "delete its volume with `sudo docker volume rm {}` and move {} aside, then run this \
+                 again. {own}",
+                database_volume(&stack.project),
+                folder.display()
+            )
+        } else {
+            format!(
+                "run `scanopy server uninstall --purge`, then run this again. {own} Moving the file \
+                 aside instead also moves the only copy of the database's password"
+            )
+        }
+    }
+
     /// Says what happens to a settings file the host already has. It names settings, never their
     /// values.
     fn print_settings_change(&self) {
@@ -268,20 +423,51 @@ impl ServerInstall {
             return;
         };
         let file = self.existing.file.display();
-        let names = new.differs.join(", ");
+        if let Some(suffix) = &new.backup_suffix {
+            println!("    The earlier settings are saved as {file}.{suffix}.");
+        }
         if new.file.is_none() {
             println!(
                 "    {file} was edited, or written by an earlier release, so the install leaves it as it is."
             );
-            if !names.is_empty() {
-                println!("    The setup has other values for {names}. To use them, edit {file}.");
-            }
-        } else if let Some(suffix) = &new.backup_suffix {
-            println!("    The earlier settings are saved as {file}.{suffix}.");
-            if !names.is_empty() {
-                println!("    The new file leaves out {names}. Add the ones you still need.");
+            if !new.differs.is_empty() {
+                println!(
+                    "    The setup has other values for {}. To use them, edit {file}.",
+                    new.differs.join(", ")
+                );
             }
         }
+        if !new.from_files.is_empty() {
+            println!(
+                "    The server reads {} from a file of its own, so the install didn't set it. To \
+                 change it, edit the file that setting's _FILE variable names.",
+                new.from_files.join(", ")
+            );
+        }
+    }
+
+    /// Why the compose file an earlier install left can't start this server, and what to do.
+    fn compose_problem(&self) -> Option<String> {
+        let (fetched, stack) = (self.fetched.as_ref()?, self.existing.stack.as_ref()?);
+        let folder = std::path::Path::new(&stack.folder);
+        let own = stack
+            .files
+            .iter()
+            .map(|file| folder.join(file))
+            .find(|file| file.file_name().is_some_and(|name| name == COMPOSE_FILE));
+        // The install brings back a file that is gone, whatever overrides are still there.
+        if own.is_some_and(|file| !file.is_file()) {
+            return None;
+        }
+        let writes = self
+            .new_settings()
+            .is_some_and(|(_, new)| new.file.is_some());
+        let lacks = compose_lacks(&compose_text(stack), &fetched.settings, writes)?;
+        Some(format!(
+            "The compose file in {} is from an older release and {lacks}. Rename it, and the install \
+             gets the current one. Then copy your changes over.",
+            stack.folder
+        ))
     }
 
     /// The install script for the fetched setup and the chosen method, with the real values.
@@ -331,13 +517,18 @@ impl ServerInstall {
         steps.push(Box::new(ServerPortFree));
         if self.offline_folder().is_some() {
             steps.push(Box::new(LoadSettings));
-            steps.push(Box::new(FolderMatchesHost));
         } else {
             steps.push(Box::new(FetchSettings));
         }
         steps.push(Box::new(CheckSecrets));
-        steps.push(Box::new(DatabaseKept));
+        steps.push(Box::new(EarlierServerKept));
         steps.push(Box::new(ComposeFileFits));
+        if self.offline_folder().is_some() {
+            steps.push(Box::new(FolderMatchesHost));
+        }
+        if !self.args.docker {
+            steps.push(Box::new(PostgresqlReady));
+        }
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
         steps.push(Box::new(RunsThisRelease));
@@ -442,12 +633,22 @@ fn save_diagnostics(settings: &ServerInstall, err: &StepError) {
     if err.failure.stage() >= InstallStage::Service {
         diagnose::add_server(&mut diagnostics);
     }
-    let secrets = [
+    let own = settings.existing.settings.as_ref();
+    let secrets: Vec<String> = [
         Some(settings.license_key.as_str()),
         args.smtp_password.as_deref(),
         args.database_password.as_deref(),
-    ];
-    diagnostics.save_and_print(&secrets.into_iter().flatten().collect::<Vec<_>>());
+        Some(settings.new_database_password.as_str()),
+        own.and_then(|file| file.get(&env_var("smtp_password"))),
+        own.and_then(|file| file.get(POSTGRES_PASSWORD_VAR)),
+        own.and_then(|file| file.get(&env_var("database_url"))),
+    ]
+    .into_iter()
+    .flatten()
+    // A database URL holds the password percent-encoded.
+    .flat_map(|secret| [secret.to_string(), urlencoding::encode(secret).into_owned()])
+    .collect();
+    diagnostics.save_and_print(&secrets.iter().map(String::as_str).collect::<Vec<_>>());
 }
 
 // Install reports paused until the Terms of Service update that allows install reports. Restore
@@ -580,1010 +781,6 @@ impl InstallStep<ServerInstall> for ServerPortFree {
             InstallFailure::PortInUse,
             format!("another process listens on port {SERVER_PORT}"),
         ))
-    }
-}
-
-/// The server a host has before the install: the one installed, running or stopped, or the settings
-/// an uninstall kept.
-#[derive(Debug, Default)]
-pub(super) struct ExistingServer {
-    /// None after an uninstall, and when an install stopped before it wrote the settings.
-    installed: Option<InstalledServer>,
-    /// The ids in the settings file, the latest first. Reinstalled on its own data, a server is
-    /// listed in Scanopy Cloud by the id it was first installed with, not the latest.
-    instance_ids: Vec<uuid::Uuid>,
-    /// The settings file. None when there is none.
-    settings: Option<SettingsFile>,
-    /// The Compose stack in the folder that holds the settings file.
-    stack: Option<ComposeStack>,
-    /// The settings its compose files read from a file, such as a Docker secret.
-    read_from_files: Vec<String>,
-    /// Where the settings file is.
-    file: std::path::PathBuf,
-}
-
-impl ExistingServer {
-    /// The folder the installed Compose stack runs from.
-    fn compose_folder(&self) -> Option<std::path::PathBuf> {
-        match &self.installed {
-            Some(InstalledServer::Compose { files, .. }) => {
-                files.first()?.parent().map(std::path::Path::to_path_buf)
-            }
-            _ => None,
-        }
-    }
-
-    /// Reads the settings file and, for Compose, the stack it belongs to. An unreadable file stops
-    /// the install, which would otherwise replace it.
-    fn read_settings(
-        &mut self,
-        file: &std::path::Path,
-        method: InstallMethod,
-    ) -> Result<(), StepError> {
-        let text = match std::fs::read_to_string(file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => {
-                return Err(StepError::new(
-                    InstallFailure::WriteFailed,
-                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
-                ));
-            }
-        };
-        let settings = SettingsFile::parse(&text);
-        self.instance_ids = instance_ids(&settings);
-        if method == InstallMethod::Compose {
-            let stack = match &self.installed {
-                Some(InstalledServer::Compose { project, files }) => compose_stack(project, files),
-                _ => ComposeStack::from_settings(
-                    file.parent().unwrap_or(file).to_string_lossy().into_owned(),
-                    &settings,
-                ),
-            };
-            self.read_from_files = read_from_files(&compose_text(&stack));
-            self.stack = Some(stack);
-        }
-        self.file = file.to_path_buf();
-        self.settings = Some(settings);
-        Ok(())
-    }
-
-    /// The key to install: `key`, unless it came from a copied folder and the settings file has a
-    /// better one: valid where the folder's is damaged, or for the same organization and expiring
-    /// later. An air-gapped server's key is renewed in its settings file, and its folder keeps the
-    /// first one.
-    fn latest_key(&self, key: &str, from_command: bool) -> String {
-        use crate::server::license::key::LicenseKey;
-        use crate::server::license::types::LicenseStatus;
-        let claims = |key: &str| match LicenseKey::normalized(key)?.validate() {
-            LicenseStatus::Valid(claims) | LicenseStatus::Expired(claims) => Some(claims),
-            _ => None,
-        };
-        let own = self
-            .settings
-            .as_ref()
-            .and_then(|file| file.get(&env_var("license_key")))
-            .filter(|_| !from_command);
-        let keep = match (own.and_then(claims), claims(key)) {
-            (Some(own), Some(new)) => own.org_id == new.org_id && own.exp > new.exp,
-            (own, _) => own.is_some(),
-        };
-        own.filter(|_| keep).unwrap_or(key).to_string()
-    }
-
-    /// Stops an install by a method other than the installed server's. Both would run: two
-    /// servers, two databases, one port.
-    fn check_method(&self, method: InstallMethod) -> Result<(), StepError> {
-        let Some(installed) = self.installed.as_ref().filter(|s| s.method() != method) else {
-            return Ok(());
-        };
-        let (installed, wanted) = match installed.method() {
-            InstallMethod::Compose => ("with Docker Compose", "as a service"),
-            InstallMethod::Binary => ("as a service", "with Docker Compose"),
-        };
-        Err(StepError::new(
-            InstallFailure::ServerInstalled,
-            format!(
-                "a Scanopy server is installed here {installed}, and this command installs one \
-                 {wanted}. Nothing was changed. To repair the server, run its own install command. \
-                 To replace it with an empty one, run `scanopy server uninstall` first"
-            ),
-        ))
-    }
-}
-
-/// The stack's compose files, without their comments. A file that is gone adds nothing.
-fn compose_text(stack: &ComposeStack) -> String {
-    let folder = std::path::Path::new(&stack.folder);
-    stack
-        .files
-        .iter()
-        .filter_map(|file| std::fs::read_to_string(folder.join(file)).ok())
-        .flat_map(|text| {
-            text.lines()
-                .filter(|line| !line.trim_start().starts_with('#'))
-                .map(|line| format!("{line}\n"))
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
-/// The server settings a compose file gives as `SCANOPY_<NAME>_FILE`.
-fn read_from_files(compose: &str) -> Vec<String> {
-    compose
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .filter(|word| word.starts_with("SCANOPY_"))
-        .filter_map(|word| word.strip_suffix("_FILE"))
-        .map(str::to_string)
-        .collect()
-}
-
-/// The instance ids in a settings file, the latest first.
-fn instance_ids(settings: &SettingsFile) -> Vec<uuid::Uuid> {
-    let current = settings.get(&env_var("instance_id"));
-    let previous = settings.note(PREVIOUS_INSTANCE_IDS).unwrap_or_default();
-    current
-        .into_iter()
-        .chain(previous.split_whitespace())
-        .filter_map(|id| id.trim().parse().ok())
-        .collect()
-}
-
-/// The stack Docker lists as `project`, its files named from its folder where they are in it.
-pub(super) fn compose_stack(project: &str, files: &[std::path::PathBuf]) -> ComposeStack {
-    let folder = files.first().and_then(|f| f.parent());
-    ComposeStack {
-        folder: folder.map_or_else(String::new, |f| f.to_string_lossy().into_owned()),
-        project: project.to_string(),
-        files: files
-            .iter()
-            .map(|file| {
-                folder
-                    .and_then(|folder| file.strip_prefix(folder).ok())
-                    .unwrap_or(file)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect(),
-    }
-}
-
-impl ServerInstall {
-    /// The folder this install's Compose files go in: the installed server's, else the copied
-    /// folder, else a new `scanopy` folder. Absolute, since the script runs from the copied folder.
-    fn compose_folder(&self) -> std::path::PathBuf {
-        let folder = self
-            .existing
-            .compose_folder()
-            .or_else(|| self.offline_folder())
-            .unwrap_or_else(|| "scanopy".into());
-        std::path::absolute(&folder).unwrap_or(folder)
-    }
-
-    /// The setup for this host. An installed server gets its own, by one of the ids it was
-    /// installed with, so a setup waiting for another host stays there. A host without one gets
-    /// the setup waiting to be installed, else the one of the server whose data it kept.
-    async fn fetch_for_host(&self) -> Result<FetchedInstall, StepError> {
-        let installed = self.existing.installed.is_some();
-        if installed && self.existing.instance_ids.is_empty() {
-            return Err(self.existing.refuse("the setup saved in Scanopy Cloud"));
-        }
-        let ids = self.existing.instance_ids.iter().copied().map(Some);
-        let ask: Vec<_> = if installed {
-            ids.collect()
-        } else {
-            std::iter::once(None).chain(ids).collect()
-        };
-        let mut missing = None;
-        for id in ask {
-            let fetched = fetch_setup(
-                self.cloud_url(),
-                &self.license_key,
-                self.args.non_production,
-                id,
-            )
-            .await;
-            match fetched {
-                Ok(fetched) if self.existing.accepts(&fetched) => return Ok(fetched),
-                Ok(_) => missing = Some(self.existing.refuse("the setup saved in Scanopy Cloud")),
-                Err(e) if e.failure == InstallFailure::SettingsMissing => {
-                    missing.get_or_insert(e);
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        Err(missing.unwrap_or_else(|| {
-            StepError::new(InstallFailure::SettingsMissing, "no setup was fetched")
-        }))
-    }
-}
-
-impl ExistingServer {
-    /// Stops an install whose `setup` isn't known to be the installed server's.
-    fn refuse(&self, setup: &str) -> StepError {
-        let why = if self.instance_ids.is_empty() {
-            // Installed by hand, or air-gapped by v0.20.6 or earlier.
-            format!(
-                "a Scanopy server is installed here whose settings don't say which one it is, so \
-                 {setup} could be for another. Nothing was changed. To upgrade the server, run \
-                 `scanopy server upgrade`"
-            )
-        } else {
-            format!(
-                "a Scanopy server is installed here, and {setup} is for another one. Nothing was \
-                 changed. Install that one on its own host"
-            )
-        };
-        StepError::new(
-            InstallFailure::ServerInstalled,
-            format!(
-                "{why}. To give the server here the new settings, run `scanopy server uninstall`, \
-                 which keeps its data, then run this again"
-            ),
-        )
-    }
-
-    /// Whether `fetched` can be installed here: on an installed server, only its own setup.
-    fn accepts(&self, fetched: &FetchedInstall) -> bool {
-        self.installed.is_none()
-            || fetched
-                .instance_id
-                .is_some_and(|id| self.instance_ids.contains(&id))
-    }
-}
-
-/// Finds the server this host already has, and stops when it was installed by the other method.
-struct FindExistingServer;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for FindExistingServer {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Preflight
-    }
-    fn describe(&self) -> &'static str {
-        "Checking for a server on this host"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &mut ctx.settings;
-        // An install that stopped before it wrote the settings left nothing to protect.
-        settings.existing.installed = upgrade::find_installed()
-            .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
-        settings.existing.check_method(settings.method())?;
-        if settings.existing.installed.is_none() && compose_data_behind_stopped_docker() {
-            return Err(StepError::new(
-                InstallFailure::ServerInstalled,
-                "Docker isn't running, and it holds the database of a Scanopy server installed with \
-                 Docker Compose. Nothing was changed. Start Docker, then run this again",
-            ));
-        }
-        let env_file = match &settings.existing.installed {
-            Some(server) => server.env_file(),
-            None if settings.args.docker => Some(settings.compose_folder().join(".env")),
-            None => server_env_file(),
-        };
-        let method = settings.method();
-        env_file.map_or(Ok(()), |file| {
-            settings.existing.read_settings(&file, method)
-        })
-    }
-}
-
-/// The server keeps its database: a repeat doesn't move it to another one, and a Compose install
-/// has the password of the one an earlier install left. A new password would lock the server
-/// out, because PostgreSQL reads it only when it creates the volume.
-struct DatabaseKept;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for DatabaseKept {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Checking for an earlier install's database"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &ctx.settings;
-        let Some(fetched) = &settings.fetched else {
-            return Ok(());
-        };
-        let method = settings.method();
-        let values = settings.values(fetched);
-        if values.moves_database(&fetched.settings, method) {
-            let (from, to) = match &fetched.settings.external_database {
-                Some(_) => ("its own PostgreSQL database", "an existing one"),
-                None => ("an existing PostgreSQL database", "its own"),
-            };
-            return Err(StepError::new(
-                InstallFailure::ServerInstalled,
-                format!(
-                    "the server here runs on {from}, and the setup puts it on {to}, which would leave \
-                     its data behind. Nothing was changed. Move the data first, then set {} in {}",
-                    env_var("database_url"),
-                    settings.existing.file.display(),
-                ),
-            ));
-        }
-        let writes = settings
-            .new_settings()
-            .is_some_and(|(_, new)| new.file.is_some());
-        let has = |key: &str| {
-            let file = settings.existing.settings.as_ref();
-            file.is_some_and(|file| file.get(key).is_some_and(|value| !value.is_empty()))
-        };
-        let url = env_var("database_url");
-        if method != InstallMethod::Compose
-            || !writes
-            || fetched.settings.external_database.is_some()
-            || settings.existing.read_from_files.contains(&url)
-            || has(&url)
-            || has(&format!("{url}_FILE"))
-            || has(POSTGRES_PASSWORD_VAR)
-        {
-            return Ok(());
-        }
-        let volume = database_volume(
-            settings
-                .existing
-                .stack
-                .as_ref()
-                .map_or(COMPOSE_PROJECT, |stack| &stack.project),
-        );
-        // A settings file means an earlier install, whose database can be outside that volume.
-        if settings.existing.settings.is_none() && !docker_volume_exists(&volume) {
-            return Ok(());
-        }
-        let folder = settings.compose_folder();
-        let env_file = folder.join(".env");
-        let copy = if settings.existing.settings.is_none() {
-            format!(
-                "Copy .env and the data folder from the earlier install's folder into {}. If that \
-                 .env has no {POSTGRES_PASSWORD_VAR}, add",
-                folder.display()
-            )
-        } else {
-            "Add".to_string()
-        };
-        Err(StepError::new(
-            InstallFailure::ServerInstalled,
-            format!(
-                "an earlier install left its database here, and {} doesn't have its password. \
-                 Nothing was changed. {copy} {POSTGRES_PASSWORD_VAR}=<the database's password> to that \
-                 file. The compose file's default is `password`. Then run this again",
-                env_file.display(),
-            ),
-        ))
-    }
-}
-
-/// The compose file an earlier install left can start this server. An install never replaces it, and
-/// one from an older release ignores settings the setup needs.
-struct ComposeFileFits;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for ComposeFileFits {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Checking the compose file"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &ctx.settings;
-        let (Some(fetched), Some(stack)) = (&settings.fetched, &settings.existing.stack) else {
-            return Ok(());
-        };
-        let compose = compose_text(stack);
-        let writes = settings
-            .new_settings()
-            .is_some_and(|(_, new)| new.file.is_some());
-        let Some(lacks) = compose_lacks(&compose, &fetched.settings, writes) else {
-            return Ok(());
-        };
-        Err(StepError::new(
-            InstallFailure::ServerInstalled,
-            format!(
-                "the compose file in {} is from an older release and {lacks}. Nothing was changed. \
-                 Rename it, run this again to get the current one, then copy your changes over",
-                stack.folder
-            ),
-        ))
-    }
-}
-
-/// What `compose` can't do that the install needs, or None. An empty text is a file that is gone,
-/// which the install brings back. `writes` is false when the server keeps its settings file, so
-/// only what the images need counts.
-fn compose_lacks(
-    compose: &str,
-    settings: &ServerInstallSettings,
-    writes: bool,
-) -> Option<&'static str> {
-    let has = |text: &str| compose.contains(text);
-    if compose.is_empty() {
-        return None;
-    }
-    let settings_checks = [
-        // v0.17.12
-        (
-            !has("env_file"),
-            "doesn't pass the settings in .env to the server",
-        ),
-        // v0.20.2
-        (
-            settings.external_database.is_some() && !has("${SCANOPY_DATABASE_URL"),
-            "can't run the server on an existing PostgreSQL database",
-        ),
-        (
-            !settings.integrated_daemon && has("/daemon:") && !has(DAEMON_PROFILE),
-            "always starts a daemon, which the setup leaves out",
-        ),
-    ];
-    // v0.18.1. The copied folder's images carry the current name.
-    let old_image = settings.air_gapped && has("ghcr.io/scanopy/scanopy/server");
-    settings_checks
-        .into_iter()
-        .filter(|_| writes)
-        .chain([(old_image, "names images the copied folder doesn't have")])
-        .find_map(|(lacking, why)| lacking.then_some(why))
-}
-
-/// The volume of a Compose server's database.
-fn database_volume(project: &str) -> String {
-    format!("{project}_postgres_data")
-}
-
-/// Whether Docker is installed and doesn't answer, and its default data folder holds a Compose server's database.
-/// Compose lists its projects only through Docker, so the server would otherwise go unseen.
-fn compose_data_behind_stopped_docker() -> bool {
-    let volume =
-        std::path::Path::new("/var/lib/docker/volumes").join(database_volume(COMPOSE_PROJECT));
-    volume.is_dir()
-        && !Command::new("docker")
-            .arg("info")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_or(true, |status| status.success())
-}
-
-fn docker_volume_exists(name: &str) -> bool {
-    Command::new("docker")
-        .args(["volume", "inspect", name])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-/// The setup saved in Scanopy Cloud for the key and class.
-struct FetchSettings;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for FetchSettings {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Fetching the server setup from Scanopy Cloud"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &mut ctx.settings;
-        let fetched = settings.fetch_for_host().await?;
-        if (fetched.settings.os == ServerOs::Windows) != cfg!(windows) {
-            return Err(StepError::new(
-                InstallFailure::OsMismatch,
-                "the setup in Scanopy Cloud is for another operating system",
-            ));
-        }
-        // The online script installs PostgreSQL with apt.
-        if !settings.args.docker
-            && cfg!(target_os = "linux")
-            && fetched.settings.external_database.is_none()
-            && !std::path::Path::new("/etc/debian_version").exists()
-        {
-            return Err(StepError::new(
-                InstallFailure::UnsupportedPlatform,
-                "the install sets up PostgreSQL on Debian and Ubuntu only. Open the server's setup in \
-                 Scanopy and pick Docker Compose, or an existing PostgreSQL database",
-            ));
-        }
-        if let Some(id) = fetched.instance_id {
-            let _ = settings.instance_id.set(id);
-        }
-        settings.fetched = Some(fetched);
-        Ok(())
-    }
-}
-
-/// The setup saved in Scanopy Cloud at `cloud_url` for `license_key` and the class, which an
-/// online key or an air-gapped key can read. `installed` names a server this host has, whose own
-/// setup comes back before any other.
-pub(super) async fn fetch_setup(
-    cloud_url: &str,
-    license_key: &str,
-    non_production: bool,
-    installed: Option<uuid::Uuid>,
-) -> Result<FetchedInstall, StepError> {
-    let base = cloud_url.trim_end_matches('/');
-    let mut builder = outbound::client(OutboundConnection::InstallerSettings)
-        .with(|b| b.timeout(Duration::from_secs(30)));
-    if let Some(host) = reqwest::Url::parse(base)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-    {
-        builder = builder.allow_host(host);
-    }
-    let client = builder
-        .build()
-        .map_err(|e| StepError::new(InstallFailure::CommandInvalid, e))?;
-    let response = client
-        .get(format!("{base}/api/v1/servers/install"))
-        .query(&[("non_production", non_production)])
-        .query(&[("instance_id", installed)])
-        .bearer_auth(license_key)
-        .send()
-        .await
-        .map_err(|e| {
-            StepError::new(
-                InstallFailure::Unreachable(NetworkProblem::from_transport(&e)),
-                error_chain(&e),
-            )
-        })?;
-    let status = response.status();
-    let failure = match status.as_u16() {
-        200..=299 => None,
-        404 => Some(InstallFailure::SettingsMissing),
-        400 | 401 | 403 => Some(InstallFailure::KeyRejected),
-        _ => Some(InstallFailure::Unreachable(NetworkProblem::from_status(
-            status,
-        ))),
-    };
-    if let Some(failure) = failure {
-        return Err(StepError::new(
-            failure,
-            format!("Scanopy Cloud answered {status}"),
-        ));
-    }
-    response
-        .json::<Envelope<FetchedInstall>>()
-        .await
-        .ok()
-        .and_then(|envelope| envelope.data)
-        .ok_or_else(|| {
-            StepError::new(
-                InstallFailure::Unreachable(NetworkProblem::ServerError),
-                "Scanopy Cloud's answer carried no setup",
-            )
-        })
-}
-
-/// The setup `scanopy server download` wrote into the copied folder of an air-gapped server.
-struct LoadSettings;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for LoadSettings {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Reading the server setup from the copied folder"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &mut ctx.settings;
-        let path = settings
-            .offline_folder()
-            .map(|dir| dir.join(download::SETTINGS_FILE))
-            .ok_or_else(|| {
-                StepError::new(InstallFailure::SettingsMissing, "the folder holds no setup")
-            })?;
-        let setup = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<CopiedSetup>(&bytes).ok())
-            .filter(|setup| setup.settings.air_gapped)
-            .ok_or_else(|| {
-                StepError::new(
-                    InstallFailure::SettingsMissing,
-                    format!(
-                        "{} isn't an air-gapped setup. Run the download command again and copy its folder over.",
-                        path.display()
-                    ),
-                )
-            })?;
-        if (setup.settings.os == ServerOs::Windows) != cfg!(windows) {
-            return Err(StepError::new(
-                InstallFailure::OsMismatch,
-                "the folder was downloaded for another operating system",
-            ));
-        }
-        // An online server's id is first in the list too, so a folder can't replace that server.
-        if settings.existing.installed.is_some()
-            && settings.existing.instance_ids.first() != setup.instance_id.as_ref()
-        {
-            return Err(settings.existing.refuse("the folder"));
-        }
-        settings.fetched = Some(FetchedInstall {
-            instance_id: setup.instance_id,
-            settings: setup.settings,
-        });
-        Ok(())
-    }
-}
-
-/// The copied folder holds the files this host installs from, and PostgreSQL's packages for this
-/// host's release unless PostgreSQL is already installed. Runs before anything outside the folder
-/// changes.
-struct FolderMatchesHost;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for FolderMatchesHost {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Checking the folder has this server's files"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let install = &ctx.settings;
-        let (Some(fetched), Some(folder)) = (&install.fetched, install.offline_folder()) else {
-            return Ok(());
-        };
-        let method = install.method();
-        require_file(&folder, &server_file(method)?)?;
-        if cfg!(windows) || method == InstallMethod::Compose {
-            return Ok(());
-        }
-        if fetched.settings.integrated_daemon {
-            require_file(
-                &folder,
-                &format!("{DAEMON_BUNDLE_FOLDER}/{}", daemon_asset()?),
-            )?;
-        }
-        if fetched.settings.external_database.is_some() {
-            return Ok(());
-        }
-        let release = std::fs::read_to_string("/etc/os-release")
-            .ok()
-            .and_then(|text| os_release_id(&text));
-        let packages = postgresql_file(release.as_deref());
-        if !postgresql_installed() {
-            return require_file(&folder, &packages?);
-        }
-        // The packaged releases ship PostgreSQL with all the server needs. Others may not.
-        packages.map_or_else(|_| postgresql_ready(), |_| Ok(()))
-    }
-}
-
-/// The release file this host's server comes from: the Compose images or the server binary.
-fn server_file(method: InstallMethod) -> Result<String, StepError> {
-    let arch = ServerArch::current().ok_or_else(|| {
-        StepError::new(
-            InstallFailure::UnsupportedPlatform,
-            format!("no server release for {}", std::env::consts::ARCH),
-        )
-    })?;
-    Ok(match method {
-        InstallMethod::Compose => arch.compose_images_asset(),
-        InstallMethod::Binary if cfg!(windows) => WINDOWS_SERVER_ASSET.to_string(),
-        InstallMethod::Binary => arch.server_asset(),
-    })
-}
-
-/// The archive of PostgreSQL's packages for this host, whose `/etc/os-release` names `release`.
-fn postgresql_file(release: Option<&str>) -> Result<String, StepError> {
-    use crate::server::shared::types::metadata::TypeMetadataProvider;
-    use strum::IntoEnumIterator;
-    release
-        .and_then(ServerDistro::from_os_release)
-        .zip(ServerArch::current())
-        .map(|(distro, arch)| distro.postgresql_asset(arch))
-        .ok_or_else(|| {
-            let packaged: Vec<_> = ServerDistro::iter().map(|d| d.name()).collect();
-            StepError::new(
-                InstallFailure::PostgresqlMissing,
-                format!(
-                    "the folder has PostgreSQL for {}, and this server runs {}",
-                    packaged.join(", "),
-                    release.unwrap_or("another OS")
-                ),
-            )
-        })
-}
-
-/// Whether this host has PostgreSQL's service, which the install starts. A host with only the
-/// client has `psql` and no service.
-fn postgresql_installed() -> bool {
-    Command::new("systemctl")
-        .args(["cat", "postgresql"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-/// The PostgreSQL the user installed runs, and has the extension the server's migrations create.
-/// Rocky, RHEL and Fedora start it only once it is initialized, and package its extensions apart.
-fn postgresql_ready() -> Result<(), StepError> {
-    let stop = |fix: &str| {
-        Err(StepError::new(
-            InstallFailure::PostgresqlMissing,
-            format!("{fix}, then run this again. Nothing was changed"),
-        ))
-    };
-    let running = Command::new("systemctl")
-        .args(["is-active", "--quiet", "postgresql"])
-        .status()
-        .is_ok_and(|status| status.success());
-    if !running {
-        return stop(
-            "PostgreSQL isn't running. Start it with `sudo systemctl enable --now postgresql` (on \
-             Rocky, RHEL and Fedora, run `sudo postgresql-setup --initdb` first)",
-        );
-    }
-    let has_pgcrypto = Command::new("sudo")
-        .args(["-u", "postgres", "psql", "-Atc"])
-        .arg("SELECT count(*) FROM pg_available_extensions WHERE name = 'pgcrypto'")
-        .current_dir("/")
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "1");
-    if !has_pgcrypto {
-        return stop(
-            "PostgreSQL lacks the pgcrypto extension the server needs. Install your distribution's \
-             postgresql-contrib package",
-        );
-    }
-    Ok(())
-}
-
-/// Stops the install when the copied folder has no `name`.
-fn require_file(folder: &std::path::Path, name: &str) -> Result<(), StepError> {
-    if folder.join(name).is_file() {
-        return Ok(());
-    }
-    Err(StepError::new(
-        InstallFailure::FolderMismatch,
-        format!(
-            "{} has no {name}. Nothing was changed. Run the download command from the Scanopy \
-             setup again, and copy the whole folder over.",
-            folder.display()
-        ),
-    ))
-}
-
-/// `$ID $VERSION_ID` from the text of `/etc/os-release`.
-fn os_release_id(text: &str) -> Option<String> {
-    let field = |name: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
-            .map(|value| value.trim().trim_matches('"').to_string())
-    };
-    Some(format!("{} {}", field("ID")?, field("VERSION_ID")?))
-}
-
-/// The passwords the setup asks for, which stay off Scanopy Cloud, are on the command.
-struct CheckSecrets;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for CheckSecrets {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Settings
-    }
-    fn describe(&self) -> &'static str {
-        "Checking the command carries the passwords the setup needs"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let settings = &ctx.settings;
-        let Some(fetched) = &settings.fetched else {
-            return Ok(());
-        };
-        missing_secret(&fetched.settings, &settings.args).map_or(Ok(()), |flag| {
-            Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                format!("the setup needs {flag}"),
-            ))
-        })
-    }
-}
-
-/// The flag the setup needs and the command lacks, if any.
-fn missing_secret(
-    settings: &ServerInstallSettings,
-    args: &ServerInstallArgs,
-) -> Option<&'static str> {
-    if settings.external_database.is_some() && args.database_password.is_none() {
-        return Some("--database-password");
-    }
-    if settings.smtp_relay.is_some()
-        && settings.smtp_username.is_some()
-        && args.smtp_password.is_none()
-    {
-        return Some("--smtp-password");
-    }
-    None
-}
-
-/// The method's script: the compose file and `docker compose up`, or the binary, PostgreSQL and
-/// the service.
-struct RunInstall;
-
-#[async_trait]
-impl InstallStep<ServerInstall> for RunInstall {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Service
-    }
-    fn describe(&self) -> &'static str {
-        "Installing the server"
-    }
-    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
-        let script = ctx.settings.script().ok_or_else(|| {
-            StepError::new(
-                InstallFailure::UnsupportedPlatform,
-                "the setup's operating system offers no install by this method",
-            )
-        })?;
-        // The script holds the key and passwords, and other users can read a running command's
-        // arguments. The file is private to this user, and goes when it drops.
-        let file = script_file(&script).or_fail(InstallFailure::WriteFailed)?;
-        let mut command = if cfg!(windows) {
-            let mut command = Command::new("powershell");
-            // A policy that allows only signed scripts refuses `-File`, but not a command that reads
-            // the text.
-            let read = format!(
-                "& ([scriptblock]::Create([IO.File]::ReadAllText({})))",
-                quote_powershell(&file.path().to_string_lossy())
-            );
-            command.args([
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                &read,
-            ]);
-            command
-        } else {
-            let mut command = Command::new("bash");
-            command.arg(file.path());
-            command
-        };
-        if let Some(folder) = ctx.settings.offline_folder() {
-            command.current_dir(folder);
-        }
-        ctx.settings.print_settings_change();
-        let script_runner =
-            move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
-                use std::io::{BufRead, BufReader};
-                // The script runs unattended and its output goes through this pipe, so it gets no
-                // terminal input: a question inside it (the integrated daemon's install asking which
-                // daemon it replaces) would sit unseen behind the pipe, and Debian's `sudo use_pty`
-                // would leave this terminal in raw mode while it waited.
-                let mut child = command
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .spawn()?;
-                // The script announces each step as it starts. The last one announced is the one
-                // that stopped it, which the failure names.
-                let mut last_step = None;
-                if let Some(stdout) = child.stdout.take() {
-                    for line in BufReader::new(stdout).lines() {
-                        let line = line?;
-                        println!("{line}");
-                        if let Some(step) = line.strip_prefix(STEP_PREFIX) {
-                            last_step = Some(step.to_string());
-                        }
-                    }
-                }
-                Ok((child.wait()?, last_step))
-            };
-        let (status, last_step) = tokio::task::spawn_blocking(script_runner)
-            .await
-            .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?
-            .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?;
-        if status.success() {
-            return Ok(());
-        }
-        let failure = script_failure(last_step.as_deref(), ctx.settings.args.docker);
-        let details = match last_step {
-            Some(step) => {
-                format!("the install script stopped at \"{step}\" ({status}); its output is above")
-            }
-            None => format!("the install script stopped ({status}); its output is above"),
-        };
-        Err(StepError::new(failure, details))
-    }
-}
-
-/// `script` in a file only this user can read.
-fn script_file(script: &str) -> std::io::Result<tempfile::NamedTempFile> {
-    let mut file = tempfile::NamedTempFile::new()?;
-    std::io::Write::write_all(&mut file, format!("{script}\n").as_bytes())?;
-    std::io::Write::flush(&mut file)?;
-    Ok(file)
-}
-
-/// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
-/// database. Otherwise the compose script's work after its downloads is starting the containers,
-/// and the binary script's is placing and registering services.
-fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
-    if last_step.is_some_and(|step| step.contains("PostgreSQL")) {
-        InstallFailure::DatabaseInstallFailed
-    } else if docker {
-        InstallFailure::Crashed
-    } else {
-        InstallFailure::ServiceRegisterFailed
-    }
-}
-
-/// The server that answers is this CLI's release or a later one. Docker starts an old image it
-/// already has when a compose file names one, and the server then looks installed.
-pub(super) struct RunsThisRelease;
-
-#[async_trait]
-impl<S: Send> InstallStep<S> for RunsThisRelease {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Start
-    }
-    fn describe(&self) -> &'static str {
-        "Checking the server's release"
-    }
-    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
-        let expected = env!("CARGO_PKG_VERSION");
-        let running = upgrade::running_release().await.unwrap_or_default();
-        if !runs_older(&running, expected) {
-            return Ok(());
-        }
-        Err(StepError::warning(
-            InstallFailure::Crashed,
-            format!(
-                "it still runs {running}, and this install is for {expected}. Check the image \
-                 your compose file names, then run `scanopy server upgrade`"
-            ),
-        ))
-    }
-}
-
-/// Whether the release at the end of `running` (`Scanopy Server 0.20.6`) is older than `expected`.
-fn runs_older(running: &str, expected: &str) -> bool {
-    let version = |text: &str| semver::Version::parse(text.rsplit(' ').next()?).ok();
-    version(running)
-        .zip(version(expected))
-        .is_some_and(|(running, expected)| running < expected)
-}
-
-/// The server answers its health check.
-struct WaitHealthy;
-
-#[async_trait]
-impl<S: Send> InstallStep<S> for WaitHealthy {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Start
-    }
-    fn describe(&self) -> &'static str {
-        "Waiting for the server to start"
-    }
-    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
-        let client = outbound::local_client()
-            .timeout(HEALTH_POLL)
-            .build()
-            .map_err(|e| StepError::new(InstallFailure::Crashed, e))?;
-        let url = format!("http://127.0.0.1:{SERVER_PORT}/api/health");
-        let deadline = tokio::time::Instant::now() + HEALTH_WAIT;
-        loop {
-            if let Ok(response) = client.get(&url).send().await
-                && response.status().is_success()
-            {
-                return Ok(());
-            }
-            if tokio::time::Instant::now() >= deadline {
-                return Err(StepError::new(
-                    InstallFailure::Crashed,
-                    format!(
-                        "the server didn't answer on port {SERVER_PORT} within {} minutes; its \
-                         log says why",
-                        HEALTH_WAIT.as_secs() / 60
-                    ),
-                ));
-            }
-            tokio::time::sleep(HEALTH_POLL).await;
-        }
     }
 }
 

@@ -91,14 +91,18 @@ $DbPassword = {password}
 $Kept = {kept}
 if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
   $Superuser = New-Secret
+  ## In a file, since other users can read a running program's arguments
+  $Options = (New-TemporaryFile).FullName
+  Set-Content -Encoding ASCII $Options "superpassword=$Superuser"
   $Setup = New-Object System.Diagnostics.ProcessStartInfo
   $Setup.FileName = (Resolve-Path .\{POSTGRES_INSTALLER}).Path
-  $Setup.Arguments = "--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --superpassword $Superuser"
+  $Setup.Arguments = "--mode unattended --unattendedmodeui none --disable-components pgAdmin,stackbuilder --servicename {POSTGRES_SERVICE} --serverport 5432 --optionfile `"$Options`""
   $Setup.UseShellExecute = $false
   ## Over OpenSSH a workgroup machine's USERDOMAIN is WORKGROUP, which the installer can't resolve to an account, so it fails writing its temp files
   if (-not (Get-CimInstance Win32_ComputerSystem).PartOfDomain) {{ $Setup.EnvironmentVariables['USERDOMAIN'] = $env:COMPUTERNAME }}
   $Installer = [System.Diagnostics.Process]::Start($Setup)
   $Installer.WaitForExit()
+  Remove-Item -Force $Options
   if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
   ## On its input, since other users can read a running command's arguments
@@ -124,14 +128,15 @@ fn database_step(settings: &NewSettings, files: Files) -> String {
         })
 }
 
-/// Writes `file`, saving a copy of an edited file it replaces. It goes to a new file only
+/// Writes `file`, saving a copy of the file it replaces. It goes to a new file only
 /// administrators can read, which then takes the env file's place, so an interrupted write leaves the
 /// old one whole.
 fn write_settings(settings: &NewSettings, file: &SettingsFile) -> String {
     use base64ct::Encoding;
     let private = |path: &str| {
         format!(
-            r#"New-Item -ItemType File -Force "{path}" | Out-Null
+            r#"if (Test-Path "{path}") {{ Remove-Item -Force "{path}" }}
+New-Item -ItemType File "{path}" | Out-Null
 icacls "{path}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
 if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" }}"#
         )
@@ -149,10 +154,10 @@ if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" 
     let new = format!("{WINDOWS_ENV_FILE}.new");
     format!(
         r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
-New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 {}
 [IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
-Move-Item -Force "{new}" "{WINDOWS_ENV_FILE}"
+## In one step, which moving over an existing file is not
+if (Test-Path "{WINDOWS_ENV_FILE}") {{ [IO.File]::Replace("{new}", "{WINDOWS_ENV_FILE}", [NullString]::Value) }} else {{ Move-Item "{new}" "{WINDOWS_ENV_FILE}" }}
 "#,
         private(&new),
         base64ct::Base64::encode_string(file.text().as_bytes())
@@ -167,10 +172,16 @@ fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
         .file
         .as_ref()
         .map_or_else(String::new, |file| write_settings(settings, file));
-    let depends_on = if settings.local_password.is_some() {
-        format!(" --depends-on {POSTGRES_SERVICE}")
-    } else {
-        String::new()
+    let (find_postgres, depends_on) = match (&settings.local_password, &settings.file) {
+        (Some(_), _) => (String::new(), format!(" --depends-on {POSTGRES_SERVICE}")),
+        // The host's own file stays, and can name the database an earlier install put here.
+        (None, None) => (
+            format!(
+                "$Depends = @()\nif (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue) {{ $Depends = '--depends-on', '{POSTGRES_SERVICE}' }}\n"
+            ),
+            " @Depends".to_string(),
+        ),
+        (None, Some(_)) => Default::default(),
     };
     let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
     let daemon_step = match (daemon, files) {
@@ -187,7 +198,7 @@ fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
     };
     format!(
         r#"{write}# Install the server as a Windows service that starts at boot
-.\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
+{find_postgres}.\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # Let other machines reach the server on port {SERVER_PORT}
 if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
@@ -264,7 +275,6 @@ pub(super) fn windows_offline_install(settings: &NewSettings, daemon: bool) -> S
 # Check this runs inside the scanopy folder you copied over
 if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
 # Copy the daemon files the server gives daemon hosts, when the download fetched them
-New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,

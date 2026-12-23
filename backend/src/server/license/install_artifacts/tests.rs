@@ -115,7 +115,7 @@ fn pairs(file: &SettingsFile) -> Vec<(String, String)> {
 
 /// The settings a Linux command writes, as the server reads them.
 fn linux_env(command: &str) -> Vec<(String, String)> {
-    pairs(&written_settings(command, "XXXXXX)\"\necho '"))
+    pairs(&written_settings(command, "XXXXXX\")\"\necho '"))
 }
 
 /// Loads an env file the way the running server does: through `ServerConfig::load`, reading
@@ -368,12 +368,11 @@ fn email_settings_need_a_relay() {
 }
 
 /// An install on a host an earlier one left settings on, with `file` as they are now.
-fn repeat(file: &SettingsFile, installed: bool) -> ServerInstallValues {
+fn repeat(file: &SettingsFile) -> ServerInstallValues {
     ServerInstallValues {
         license_key: "new-key".into(),
         local_database_password: "generated".into(),
         earlier: Some(EarlierInstall {
-            installed,
             settings: file.clone(),
             stack: Some(ComposeStack::from_settings("/srv/scanopy".into(), file)),
             backup_suffix: "before".into(),
@@ -395,10 +394,11 @@ fn first_file(settings: &ServerInstallSettings, method: InstallMethod) -> Settin
     .unwrap()
 }
 
-/// A repeat on a file nobody edited, such as after a failed install, writes the setup as it is now
-/// and keeps the database's password. Once a line is edited, or without the hash, the file stays.
+/// An install on a file nobody edited, such as a repeat or a reinstall, writes the setup as it is now
+/// and keeps the server's own database, down to the bytes of its line. Once a line is edited, or
+/// without the hash, the file stays, and the settings the setup changed or turned off are named.
 #[test]
-fn a_repeat_install_writes_only_a_file_nobody_edited() {
+fn an_install_writes_only_a_file_nobody_edited() {
     let url_key = crate::server::config::env_var("database_url");
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let first = first_file(&settings(), method);
@@ -407,25 +407,35 @@ fn a_repeat_install_writes_only_a_file_nobody_edited() {
             disable_registration: false,
             ..settings()
         };
-        let new = repeat(&first, true).new_settings(&changed, None, method);
+        let new = repeat(&first).new_settings(&changed, None, method);
         let file = new.file.unwrap();
         assert!(file.unedited());
         assert_eq!(file.get("SCANOPY_LICENSE_KEY"), Some("new-key"));
         assert_eq!(file.get("SCANOPY_DISABLE_REGISTRATION"), None);
-        assert_eq!(
-            (file.get(POSTGRES_PASSWORD_VAR), file.get(&url_key)),
-            (first.get(POSTGRES_PASSWORD_VAR), first.get(&url_key))
-        );
-        assert_eq!(new.backup_suffix, None);
+        for key in [POSTGRES_PASSWORD_VAR, &url_key] {
+            assert_eq!(file.line(key), first.line(key));
+        }
+        assert_eq!(new.kept_password, method == InstallMethod::Binary);
+        // The content changes, so the old file is saved. The same content again changes nothing.
+        assert_eq!(new.backup_suffix.as_deref(), Some("before"));
+        let again = repeat(&file).new_settings(&changed, None, method);
+        assert_eq!(again.file.unwrap(), file);
+        assert_eq!(again.backup_suffix, None);
 
         let added = format!("{}SCANOPY_METRICS_TOKEN=t\n", first.text());
         let no_hash = first.text().lines().skip(1).collect::<Vec<_>>().join("\n");
         for edited in [added, no_hash] {
             let edited = SettingsFile::parse(&edited);
-            let new = repeat(&edited, true).new_settings(&settings(), None, method);
-            assert!(new.file.is_none(), "{method:?}");
-            assert_eq!(new.differs, ["SCANOPY_LICENSE_KEY"], "{method:?}");
-            assert_eq!(new.kept_password, method == InstallMethod::Binary);
+            let new = repeat(&edited).new_settings(&changed, None, method);
+            assert!(
+                new.file.is_none() && new.local_password.is_none(),
+                "{method:?}"
+            );
+            assert_eq!(
+                new.differs,
+                ["SCANOPY_LICENSE_KEY", "SCANOPY_DISABLE_REGISTRATION"],
+                "{method:?}"
+            );
         }
     }
     // An editor that saves Windows line endings changes nothing the server reads.
@@ -433,62 +443,44 @@ fn a_repeat_install_writes_only_a_file_nobody_edited() {
     assert!(SettingsFile::parse(&first.text().replace('\n', "\r\n")).unedited());
 }
 
-/// After an uninstall the new setup writes its own file, on the database the server had, and names
-/// the settings it leaves out.
+/// An existing database takes the command's password as typed, on the first install and on a repeat
+/// that corrects it. One that looks like the install's own, on this host and called scanopy, is
+/// still the user's.
 #[test]
-fn a_reinstall_keeps_the_database_and_names_what_it_leaves_out() {
+fn an_existing_database_takes_the_commands_password() {
     let url_key = crate::server::config::env_var("database_url");
-    let external = "postgresql://me:pw@db.internal:5433/scans?sslmode=require";
-    let old = SettingsFile::parse(&format!(
-        "{url_key}={external}\nPOSTGRES_PASSWORD=kept\nSCANOPY_METRICS_TOKEN=t\n"
-    ));
-    for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let new = repeat(&old, false).new_settings(&settings(), None, method);
-        let file = new.file.unwrap();
-        assert_eq!(file.get(&url_key), Some(external));
-        assert_eq!(new.local_password, None);
-        assert_eq!(new.backup_suffix.as_deref(), Some("before"));
-        assert!(new.differs.contains(&"SCANOPY_METRICS_TOKEN".to_string()));
-        if method == InstallMethod::Compose {
-            assert_eq!(file.get(POSTGRES_REPLICAS_VAR), Some("0"));
-            assert_eq!(file.get(POSTGRES_PASSWORD_VAR), Some("kept"));
-        }
-    }
-    let local = SettingsFile::parse(&format!("{url_key}={}\n", native_database_url("first")));
-    let new = repeat(&local, false).new_settings(&settings(), None, InstallMethod::Binary);
-    assert_eq!(new.local_password.as_deref(), Some("first"));
-    assert!(new.kept_password);
-}
-
-/// The command's password reaches a database the setup names, and options the user added to its
-/// URL stay.
-#[test]
-fn a_new_database_password_keeps_the_urls_options() {
-    let url_key = crate::server::config::env_var("database_url");
-    let on_external = ServerInstallSettings {
-        external_database: Some(existing_database()),
+    let on_this_host = ServerInstallSettings {
+        external_database: Some(ExternalDatabase {
+            host: "localhost".into(),
+            port: None,
+            name: "scanopy".into(),
+            username: "scanopy".into(),
+        }),
         ..settings()
     };
-    let own = existing_database()
-        .url()
-        .replace(DATABASE_PASSWORD_PLACEHOLDER, "old")
-        + "?sslmode=require";
-    let old = SettingsFile::parse(&format!("{url_key}={own}\n"));
-    let values = ServerInstallValues {
-        database_password: Some("p@ss/1".into()),
-        ..repeat(&old, false)
-    };
-    let new = values.new_settings(&on_external, None, InstallMethod::Compose);
-    assert_eq!(
-        new.file.unwrap().get(&url_key),
-        Some(own.replace(":old@", ":p%40ss%2F1@").as_str())
-    );
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        let mut file = SettingsFile::default();
+        for password in ["wrong", r"a$b/c%40d@e'f"] {
+            let values = ServerInstallValues {
+                database_password: Some(password.into()),
+                ..repeat(&file)
+            };
+            assert!(!values.moves_database(&on_this_host, method));
+            let new = values.new_settings(&on_this_host, None, method);
+            assert_eq!(new.local_password, None);
+            file = new.file.unwrap();
+            let url = url::Url::parse(file.get(&url_key).unwrap()).unwrap();
+            let read = urlencoding::decode(url.password().unwrap()).unwrap();
+            assert_eq!(read, password);
+            assert!(file.note(CREATED_DATABASE).is_none());
+        }
+    }
 }
 
-/// A server never moves between its own database and an external one on a repeat, which would leave
-/// its data behind. A file the user edited isn't rewritten, so it can't move.
+/// A server never moves between its own database and an existing one, installed or not, which would
+/// leave its data behind. A file the user edited isn't rewritten, so it can't move.
 #[test]
-fn a_repeat_install_that_would_change_databases_is_caught() {
+fn an_install_that_would_change_databases_is_caught() {
     let on_external = ServerInstallSettings {
         external_database: Some(existing_database()),
         ..settings()
@@ -496,12 +488,11 @@ fn a_repeat_install_that_would_change_databases_is_caught() {
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         for (had, wants) in [(&settings(), &on_external), (&on_external, &settings())] {
             let file = first_file(had, method);
-            assert!(repeat(&file, true).moves_database(wants, method));
-            assert!(!repeat(&file, true).moves_database(had, method));
-            assert!(!repeat(&file, false).moves_database(wants, method));
+            assert!(repeat(&file).moves_database(wants, method));
+            assert!(!repeat(&file).moves_database(had, method));
             let edited = SettingsFile::parse(&format!("{}A=1\n", file.text()));
-            assert!(!repeat(&edited, true).moves_database(wants, method));
-            let new = repeat(&edited, true).new_settings(wants, None, method);
+            assert!(!repeat(&edited).moves_database(wants, method));
+            let new = repeat(&edited).new_settings(wants, None, method);
             let url_key = crate::server::config::env_var("database_url");
             assert!(new.differs.contains(&url_key), "{method:?}");
         }
@@ -513,13 +504,14 @@ fn a_repeat_install_that_would_change_databases_is_caught() {
 #[test]
 fn a_setting_the_compose_file_reads_from_a_secret_is_not_written() {
     let url_key = crate::server::config::env_var("database_url");
-    let mut values = repeat(&SettingsFile::parse("POSTGRES_PASSWORD=p\n"), false);
+    let mut values = repeat(&SettingsFile::default());
     values.earlier.as_mut().unwrap().read_from_files =
         vec!["SCANOPY_LICENSE_KEY".into(), url_key.clone()];
     let new = values.new_settings(&settings(), None, InstallMethod::Compose);
     let file = new.file.unwrap();
     assert_eq!(file.get("SCANOPY_LICENSE_KEY"), None);
     assert_eq!(file.get(&url_key), None);
+    assert_eq!(new.from_files, ["SCANOPY_LICENSE_KEY"]);
 }
 
 /// A stack started under another name or with override files starts the same way again, and the
@@ -535,6 +527,14 @@ fn a_custom_compose_stack_starts_the_same_way_again() {
     let read_back = ComposeStack::from_settings("/srv/scanopy".into(), &file);
     assert_eq!(read_back, stack);
     assert!(read_back.to_settings(&file).is_empty());
+    // An uninstall adds the same lines, and the file still counts as the install's own.
+    let first = first_file(&settings(), InstallMethod::Compose);
+    let kept = first.with(&stack.to_settings(&first));
+    assert!(kept.unedited());
+    assert_eq!(
+        ComposeStack::from_settings("/srv/scanopy".into(), &kept),
+        stack
+    );
     let command = read_back.command();
     assert!(command.contains("-p 'mine'") && command.contains("-f 'override.yml'"));
 }
@@ -627,7 +627,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
             .install
             .contains("-o Dir::Etc::SourceParts=/dev/null")
     );
-    assert!(binary.install.contains("\nset -e\n"));
+    assert!(binary.install.starts_with("set -e\n"));
 }
 
 /// A dev or staging Cloud's keys check in with it: the online command tells the server where,
@@ -658,40 +658,6 @@ fn a_non_production_cloud_points_online_servers_at_itself() {
             !air_gapped.command(method).unwrap().install.contains(url),
             "{method:?}"
         );
-    }
-}
-
-/// Every step is pasted into whatever shell the machine has, so bash runs it, comments
-/// included, with the terminal left as stdin.
-#[test]
-fn every_step_runs_in_bash_from_any_shell() {
-    for air_gapped in [false, true] {
-        let artifacts = build_server_install_artifacts(
-            &ServerInstallSettings {
-                air_gapped,
-                integrated_daemon: true,
-                ..settings()
-            },
-            DownloadSource::Scarf,
-        );
-        for method in [InstallMethod::Compose, InstallMethod::Binary] {
-            let command = artifacts.command(method).unwrap();
-            for step in command.prepare.iter().chain([&command.install]) {
-                let lines: Vec<_> = step.lines().collect();
-                assert_eq!(
-                    lines.first(),
-                    Some(
-                        &"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'"
-                    )
-                );
-                assert!(
-                    lines
-                        .last()
-                        .is_some_and(|line| line.starts_with("bash \"$SCANOPY_SCRIPT_FILE\";"))
-                );
-                assert_eq!(lines.iter().filter(|line| **line == SCRIPT_END).count(), 1);
-            }
-        }
     }
 }
 
@@ -743,7 +709,7 @@ fn all_text(command: &ServerInstallCommand) -> String {
     let marker = if command.install.starts_with("& {") {
         "FromBase64String('"
     } else {
-        "XXXXXX)\"\necho '"
+        "XXXXXX\")\"\necho '"
     };
     format!(
         "{}\n{}\n{}",
@@ -945,7 +911,7 @@ fn the_windows_install_lines_parse_back() {
         assert_eq!(args.depends_on.as_deref(), depends_on);
         // The new file takes the name the service reads.
         assert!(install.contains(&format!(
-            "Move-Item -Force \"{0}.new\" \"{0}\"",
+            "Move-Item \"{0}.new\" \"{0}\"",
             windows::WINDOWS_ENV_FILE
         )));
 
@@ -1105,6 +1071,39 @@ fn a_failed_step_ends_the_wrapped_script_with_its_status() {
     assert!(out.contains("first") && !out.contains("after"), "{out}");
 
     assert!(run("echo done").status.success());
+}
+
+/// The script file can hold a key, so none stays in the temp folder after Ctrl-C or a closed
+/// terminal.
+#[cfg(unix)]
+#[test]
+fn an_interrupted_wrapped_script_leaves_no_file() {
+    use std::os::unix::process::CommandExt;
+    for signal in ["INT", "TERM", "HUP"] {
+        let temp = tempfile::tempdir().unwrap();
+        let ready = temp.path().join("ready");
+        let script = format!("touch '{}'\nsleep 5", ready.display());
+        let mut child = std::process::Command::new("bash")
+            .args(["-c", &in_bash(&script)])
+            .env("TMPDIR", temp.path())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        while !ready.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        std::process::Command::new("kill")
+            .args([
+                format!("-{signal}"),
+                "--".into(),
+                format!("-{}", child.id()),
+            ])
+            .status()
+            .unwrap();
+        assert!(!child.wait().unwrap().success());
+        let left = std::fs::read_dir(temp.path()).unwrap().count();
+        assert_eq!(left, 1, "{signal}: only the ready file stays");
+    }
 }
 
 /// The integrated daemon waits for its server to answer, so every script that installs one
@@ -1268,7 +1267,9 @@ fn only_an_install_that_can_stop_for_postgresql_asks_for_it_first() {
                             .install_requires
                             .iter()
                             .any(|r| r.prerequisite == InstallPrerequisite::Postgresql),
-                        command.install.contains("systemctl cat postgresql"),
+                        command
+                            .install
+                            .contains("Install PostgreSQL from your distribution"),
                         "{case} {method:?}"
                     );
                 }

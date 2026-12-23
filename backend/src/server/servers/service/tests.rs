@@ -983,3 +983,68 @@ async fn a_setup_takes_over_only_the_waiting_server_its_user_agreed_to() {
     assert_eq!(taken.id, first.id);
     assert!(save("http://10.0.0.4:60072", take_over).await.is_err());
 }
+
+/// A CLI that sends no version asks the way v0.20.6 does. It gets every setup except an air-gapped
+/// one for Linux, whose download holds files for one architecture.
+#[tokio::test]
+async fn an_older_cli_gets_every_setup_except_air_gapped_linux() {
+    use crate::server::license::install_artifacts::{InstallMethod, ServerOs};
+    use crate::server::license::licensed_server::LicensedInstall;
+    use crate::server::servers::handlers::{ServerInstallQuery, get_server_install};
+    use crate::server::shared::storage::traits::Storage;
+    use crate::tests::test_state;
+    use axum::extract::{Query, State};
+
+    let (storage, state, _container) = test_state().await;
+    let state = std::sync::Arc::new(state);
+    let old = "/api/v1/servers/install?non_production=false";
+    let current = "/api/v1/servers/install?non_production=false&cli_version=0.21.0";
+    for (os, method, air_gapped, old_cli_gets_it) in [
+        (ServerOs::Linux, InstallMethod::Binary, false, true),
+        (ServerOs::Linux, InstallMethod::Compose, false, true),
+        (ServerOs::Windows, InstallMethod::Binary, false, true),
+        (ServerOs::Windows, InstallMethod::Binary, true, true),
+        (ServerOs::Linux, InstallMethod::Binary, true, false),
+        (ServerOs::Linux, InstallMethod::Compose, true, false),
+    ] {
+        let organization = organization();
+        storage.organizations.create(&organization).await.unwrap();
+        let settings = ServerInstallSettings {
+            os,
+            method: Some(method),
+            air_gapped,
+            ..Default::default()
+        };
+        state
+            .services
+            .server_service
+            .save_setup(
+                organization.id,
+                settings,
+                None,
+                None,
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        for (uri, gets_it) in [(old, old_cli_gets_it), (current, true)] {
+            let query = Query::<ServerInstallQuery>::try_from_uri(&uri.parse().unwrap()).unwrap();
+            let licensed = LicensedInstall {
+                organization: organization.clone(),
+                key_type: match air_gapped {
+                    true => LicenseKeyType::Offline,
+                    false => LicenseKeyType::Online,
+                },
+            };
+            let answer = get_server_install(State(state.clone()), licensed, query).await;
+            let case = format!("{os:?} {method:?} air_gapped={air_gapped} {uri}");
+            match answer {
+                Ok(_) => assert!(gets_it, "{case}"),
+                Err(error) => {
+                    assert!(!gets_it, "{case}: {error:?}");
+                    assert_eq!(error.status, axum::http::StatusCode::NOT_FOUND, "{case}");
+                }
+            }
+        }
+    }
+}
