@@ -1,0 +1,225 @@
+//! The setup tools against a stand-in Scanopy server.
+
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::http::{Method, StatusCode, Uri};
+use serde_json::{Value, json};
+use strum::IntoEnumIterator;
+use uuid::Uuid;
+
+use super::{daemon, server};
+use crate::installer::mcp::connection::{Connection, Server};
+use crate::server::billing::plans::get_self_hosted_standard_plan;
+use crate::server::daemons::r#impl::api::DaemonResponse;
+use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::daemons::r#impl::install_artifacts::{
+    DownloadSource, InstallCommandType, build_install_artifacts,
+};
+use crate::server::daemons::r#impl::version::DaemonVersionPolicy;
+use crate::server::license::install_artifacts::build_server_install_artifacts_with_license_server;
+use crate::server::mcp::setup_routes::SetupRoute;
+
+const SECRET: &str = "the-secret-key";
+const CHANGE: &str = "move-to-SelfHostedStandard-pay-now";
+const PAY_PAGE: &str = "https://invoice.stripe.test/pay";
+
+#[derive(Default)]
+struct Scanopy {
+    calls: Vec<(SetupRoute, Value)>,
+    has_moved: bool,
+    payment_is_open: bool,
+}
+
+impl Scanopy {
+    fn count(&self, route: SetupRoute) -> usize {
+        self.calls
+            .iter()
+            .filter(|(called, _)| *called == route)
+            .count()
+    }
+
+    fn answer(&mut self, route: SetupRoute, body: &Value) -> (StatusCode, Value) {
+        let data = match route {
+            SetupRoute::PreviewServerSetup if self.has_moved => Value::Null,
+            SetupRoute::PreviewServerSetup => json!({
+                "name": CHANGE,
+                "effects": ["Charges the user now."],
+                "plan": get_self_hosted_standard_plan(),
+            }),
+            SetupRoute::ChoosePlan if self.payment_is_open => {
+                let error = json!({ "error": "Not finished.", "params": { "url": PAY_PAGE } });
+                return (StatusCode::PAYMENT_REQUIRED, error);
+            }
+            SetupRoute::ChoosePlan => {
+                self.has_moved = true;
+                json!("Plan changed.")
+            }
+            SetupRoute::CreateLicenseKey => json!({ "key": SECRET }),
+            SetupRoute::ServerInstallCommand => {
+                let settings = serde_json::from_value(body.clone()).unwrap();
+                let made = build_server_install_artifacts_with_license_server(
+                    &settings,
+                    DownloadSource::Scarf,
+                    None,
+                );
+                serde_json::to_value(made).unwrap()
+            }
+            SetupRoute::SaveServerSetup | SetupRoute::Server => {
+                json!({ "id": Uuid::nil(), "last_seen_at": null })
+            }
+            SetupRoute::ProvisionDaemon => {
+                let daemon = crate::tests::daemon(&Uuid::nil(), &Uuid::nil());
+                let daemon = DaemonResponse::new(
+                    daemon,
+                    DaemonVersionPolicy::default().evaluate(None),
+                    vec![],
+                    false,
+                );
+                json!({ "daemon": daemon, "daemon_api_key": SECRET })
+            }
+            SetupRoute::DaemonInstallCommand => {
+                let daemon = crate::tests::daemon(&Uuid::nil(), &Uuid::nil());
+                let made = build_install_artifacts(
+                    "https://scanopy.test",
+                    &daemon,
+                    None,
+                    &[],
+                    InstallCommandType::Install,
+                    DownloadSource::Scarf,
+                );
+                serde_json::to_value(made).unwrap()
+            }
+            SetupRoute::Daemon => json!({ "last_seen": null }),
+            SetupRoute::CreateSite | SetupRoute::CreateCredential => unreachable!(),
+        };
+        (StatusCode::OK, json!({ "data": data }))
+    }
+}
+
+async fn serve(scanopy: Arc<Mutex<Scanopy>>) -> Arc<Server> {
+    let app = Router::new().fallback(move |method: Method, uri: Uri, body: String| async move {
+        let route = SetupRoute::iter()
+            .filter(|route| route.method() == method)
+            .find(|route| {
+                let id = uri.path().split('/').find_map(|part| part.parse().ok());
+                route.path(id) == uri.path()
+            })
+            .unwrap();
+        let body: Value = serde_json::from_str(&body).unwrap_or_default();
+        let mut scanopy = scanopy.lock().unwrap();
+        scanopy.calls.push((route, body.clone()));
+        let (status, answer) = scanopy.answer(route, &body);
+        (status, answer.to_string())
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let connection = Connection {
+        server_url: format!("http://{address}"),
+        key: "scp_m_test".to_string(),
+        allow_insecure_http: true,
+        allow_self_signed_certs: false,
+    };
+    Arc::new(connection.open().unwrap())
+}
+
+/// Over SSH, since a server installs only on Linux or Windows and these tests run on macOS too.
+fn setup(confirm_change: Option<&str>) -> server::SetupServerArgs {
+    let args = json!({
+        "method": "compose",
+        "ssh_host": "root@10.0.0.5",
+        "confirm_change": confirm_change,
+    });
+    serde_json::from_value(args).unwrap()
+}
+
+/// The file `answer`'s command reads the key from.
+fn key_file(answer: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join("scanopy-setup-tests");
+    let start = answer.find(folder.to_str().unwrap()).unwrap();
+    let end = start + folder.to_str().unwrap().len() + 1 + Uuid::nil().to_string().len();
+    answer[start..end].into()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_setup_changes_nothing_until_the_user_agrees_to_that_change() {
+    let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+    let scanopy_api = serve(scanopy.clone()).await;
+    for confirmed in [None, Some("start-trial-until-2020-01-01")] {
+        let answer = server::set_up(scanopy_api.clone(), setup(confirmed)).await;
+        let answer = answer.unwrap().to_string();
+        assert!(answer.contains(CHANGE) && answer.contains("Charges the user now."));
+    }
+    let scanopy = scanopy.lock().unwrap();
+    assert_eq!(scanopy.count(SetupRoute::PreviewServerSetup), 2);
+    assert_eq!(scanopy.calls.len(), 2, "{:?}", scanopy.calls);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
+    let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+    let scanopy_api = serve(scanopy.clone()).await;
+    for _ in 0..2 {
+        let answer = server::set_up(scanopy_api.clone(), setup(Some(CHANGE))).await;
+        let answer = answer.unwrap().to_string();
+        assert!(!answer.contains(SECRET), "{answer}");
+        let file = key_file(&answer);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), SECRET);
+        std::fs::remove_file(file).unwrap();
+    }
+    let scanopy = scanopy.lock().unwrap();
+    assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
+    let mut calls = scanopy.calls.iter();
+    let (_, bought) = calls.find(|(r, _)| *r == SetupRoute::ChoosePlan).unwrap();
+    assert_eq!(bought["agreed"]["change"], CHANGE);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unfinished_payment_issues_no_key_and_names_the_page_to_pay_on() {
+    let scanopy = Arc::new(Mutex::new(Scanopy {
+        payment_is_open: true,
+        ..Default::default()
+    }));
+    let scanopy_api = serve(scanopy.clone()).await;
+    let refused = server::set_up(scanopy_api, setup(Some(CHANGE))).await;
+    assert!(refused.unwrap_err().to_string().contains(PAY_PAGE));
+    assert_eq!(
+        scanopy.lock().unwrap().count(SetupRoute::CreateLicenseKey),
+        0
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
+    let scanopy_api = serve(Arc::default()).await;
+    for ssh_host in [None, Some("root@10.0.0.5")] {
+        let os = ssh_host.map(|_| DaemonOs::Linux);
+        for docker in [false, true] {
+            // Docker on this machine writes a compose file in the user's home folder.
+            if docker && ssh_host.is_none() {
+                continue;
+            }
+            let args = daemon::SetupDaemonArgs {
+                site_id: Uuid::nil(),
+                name: "edge".to_string(),
+                os,
+                ssh_host: ssh_host.map(str::to_string),
+                docker,
+                credentials: vec![],
+                server_calls_daemon_at: None,
+                daemon_id: None,
+            };
+            let answer = daemon::set_up(scanopy_api.clone(), args).await;
+            let answer = answer.unwrap().to_string();
+            assert!(!answer.contains(SECRET), "{answer}");
+            let file = key_file(&answer);
+            assert!(std::fs::read_to_string(&file).unwrap().contains(SECRET));
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+}

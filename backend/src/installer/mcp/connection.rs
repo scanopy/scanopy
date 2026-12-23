@@ -130,7 +130,11 @@ impl Server {
         }
         let body: Value = response.json().await.unwrap_or_default();
         match body["error"].as_str() {
-            Some(error) => bail!("{server} answered {status}: {error}"),
+            // An unfinished payment names the page where the user finishes it.
+            Some(error) => match body["params"]["url"].as_str() {
+                Some(url) => bail!("{server} answered {status}: {error} {url}"),
+                None => bail!("{server} answered {status}: {error}"),
+            },
             None => bail!("{server} answered {status}"),
         }
     }

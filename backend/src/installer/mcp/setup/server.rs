@@ -22,7 +22,9 @@ use crate::server::license::install_artifacts::{
 };
 use crate::server::license::types::LicenseKeyType;
 use crate::server::mcp::setup_routes::SetupRoute;
-use crate::server::servers::r#impl::setup_change::{ServerSetupChange, ServerSetupPreviewRequest};
+use crate::server::servers::r#impl::setup_change::{
+    AgreedServerSetup, ServerSetupChange, ServerSetupPreviewRequest,
+};
 use crate::server::shared::types::metadata::HasId;
 
 /// How long a plan change takes to reach the organization, at most.
@@ -190,7 +192,11 @@ pub async fn set_up(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Resul
             }));
         }
         if let Some(plan) = change.plan {
-            move_to(&server, plan, &request).await?;
+            let agreed = AgreedServerSetup {
+                setup: request,
+                change: change.name,
+            };
+            move_to(&server, plan, agreed).await?;
         }
     }
 
@@ -212,19 +218,19 @@ async fn preview(
 async fn move_to(
     server: &Server,
     plan: BillingPlan,
-    request: &ServerSetupPreviewRequest,
+    agreed: AgreedServerSetup,
 ) -> anyhow::Result<()> {
     let _: Value = server
         .api(
             SetupRoute::ChoosePlan,
             None,
             &[],
-            Some(&json!({ "plan": plan })),
+            Some(&json!({ "plan": plan, "agreed": agreed })),
         )
         .await?;
     for _ in 0..PLAN_WAIT_SECONDS {
         // The preview can refuse while the change is half recorded.
-        if let Ok(change) = preview(server, request).await
+        if let Ok(change) = preview(server, &agreed.setup).await
             && change.is_none_or(|change| change.plan.is_none())
         {
             return Ok(());
@@ -265,7 +271,7 @@ async fn install(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<V
         // It never contacts Scanopy, so only the hour ends the wait.
         key_file::save_until(key, || async { false })?
     } else {
-        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key)?
+        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key).await?
     };
     let with_key_file = |command: &str| {
         key_file::read_from_file(
@@ -276,21 +282,25 @@ async fn install(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<V
             ssh_host,
         )
     };
-    let mut answer = json!({ "server_id": id, "needs_first": command.install_requires });
+    let mut answer = json!({
+        "server_id": id,
+        "needs_first": command.install_requires,
+        "ssh_needs": ssh_host.map(|_| key_file::SSH_NEEDS),
+    });
     match &command.prepare {
         Some(download) => {
             answer["download_command"] = json!(with_key_file(download)?);
             answer["install_command"] = json!(command.install);
             answer["remove_download_command"] = json!(command.remove_download);
             answer["next"] = json!(
-                "Run download_command on this machine, or on another with internet access and this key file. Copy the scanopy folder it makes to the server, and run install_command inside that folder there. Then run remove_download_command here, since the folder holds the license key. The server never contacts Scanopy, so check on the server that http://localhost:60072/api/health answers. The key file is deleted after an hour."
+                "Run download_command on this machine, or on another with internet access and this key file. Copy the scanopy folder it makes to the server, and run install_command inside that folder there. Then run remove_download_command here, since the folder holds the license key. The server never contacts Scanopy, so check on the server that http://localhost:60072/api/health answers."
             );
         }
         None => {
             answer["command"] = json!(with_key_file(&command.install)?);
             answer["runs_on"] = json!(ssh_host.unwrap_or("this machine"));
             answer["next"] = json!(format!(
-                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works. The key file is deleted then, or after an hour."
+                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works."
             ));
         }
     }

@@ -12,6 +12,7 @@ use crate::server::license::mint::covers_offline_key;
 use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::servers::r#impl::base::Server;
 use crate::server::shared::types::api::ValidationError;
 use crate::server::shared::types::metadata::{HasId, TypeMetadataProvider};
 
@@ -40,12 +41,26 @@ pub struct ServerSetupChange {
     pub plan: Option<BillingPlan>,
 }
 
-/// The change the setup brings, or `None` when it brings none. Refuses a setup the billing and
-/// license routes would refuse, so nobody agrees to a change that then fails. Follows
+/// A change the user agreed to, sent with it so that nothing else happens in its place.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgreedServerSetup {
+    /// The setup the change was previewed for.
+    pub setup: ServerSetupPreviewRequest,
+    /// The change's name.
+    pub change: String,
+}
+
+/// The change the setup brings on `target`, or `None` when it brings none. Refuses a setup the
+/// billing and license routes would refuse, so nobody agrees to a change that then fails. Follows
 /// `BillingService::choose_plan` and `ensure_license_trial`.
+///
+/// `usage` counts against `target`'s limits. `trial_end` is `BillingService::setup_move`'s answer
+/// for a move to `target`. `waiting` is the server of an earlier setup that this one takes over.
 pub fn setup_change(
     organization: &Organization,
-    plans: &[BillingPlan],
+    target: BillingPlan,
+    trial_end: Option<DateTime<Utc>>,
+    waiting: Option<&Server>,
     usage: &InstanceUsage,
     request: &ServerSetupPreviewRequest,
     now: DateTime<Utc>,
@@ -55,9 +70,9 @@ pub fn setup_change(
     let held = organization
         .has_issued_license_key()
         .then(|| organization.base.license_key_type.unwrap_or_default());
-    let target = target_plan(current, plans, request.plan.as_deref(), air_gapped)?;
     let moves = target.id() != current.id();
-    let keeps_trial = organization.has_live_subscription() && organization.is_in_trial(now);
+    let keeps_trial = trial_end.is_some()
+        || (organization.has_live_subscription() && organization.is_in_trial(now));
     let starts_trial = !keeps_trial
         && organization.trial_available()
         && target.current_trial_days() > 0
@@ -84,9 +99,9 @@ pub fn setup_change(
                 "An air-gapped license key needs a trial or a paid subscription with a payment method and no overdue invoice. The user settles this in Settings > Billing in Scanopy first."
             );
         }
-        if !air_gapped {
-            refuse_without_slot(usage, request.non_production)?;
-        }
+    }
+    if !air_gapped {
+        refuse_without_slot(usage, request.non_production)?;
     }
     if moves && !keeps_trial && !starts_trial && !organization.can_pay() {
         bail_validation!(
@@ -116,9 +131,10 @@ pub fn setup_change(
             target.name(),
             date(end)
         ));
-    } else if moves && let Some(end) = organization.base.trial_end_date.filter(|_| keeps_trial) {
+    } else if moves && let Some(end) = trial_end {
+        name.push(format!("trial-until-{}", end.format("%Y-%m-%d")));
         effects.push(format!(
-            "The trial keeps its end date, {}. Then {} costs {price} plus tax.",
+            "The free trial goes on until {}. Then {} costs {price} plus tax.",
             date(end),
             target.name()
         ));
@@ -149,6 +165,13 @@ pub fn setup_change(
                 .to_string(),
         );
     }
+    if let Some(waiting) = waiting {
+        name.push(format!("take-over-{}", waiting.id));
+        let called = waiting.base.name.as_deref().unwrap_or("without a name");
+        effects.push(format!(
+            "Takes over the setup of an earlier server ({called}) that hasn't connected yet. To install that one again, repeat its setup. To run both, let it connect first."
+        ));
+    }
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
         name: name.join("-"),
         effects,
@@ -174,12 +197,13 @@ fn refuse_without_slot(usage: &InstanceUsage, non_production: bool) -> Result<()
 
 /// The self-hosted plan the server runs on: the one the user picked, else the organization's own,
 /// else the cheapest. An air-gapped server needs a plan that includes it.
-fn target_plan(
+pub fn target_plan(
     current: BillingPlan,
     plans: &[BillingPlan],
-    wanted: Option<&str>,
-    air_gapped: bool,
+    request: &ServerSetupPreviewRequest,
 ) -> Result<BillingPlan, ValidationError> {
+    let wanted = request.plan.as_deref();
+    let air_gapped = request.key_type == LicenseKeyType::Offline;
     let fits = |plan: &BillingPlan| {
         plan.license_plan().is_some() && (!air_gapped || plan.features().air_gapped_deployment)
     };
@@ -239,9 +263,12 @@ mod tests {
             non_production: false,
             plan: None,
         };
+        let current = organization.base.plan;
         setup_change(
             organization,
-            &get_purchasable_plans(),
+            target_plan(current, &get_purchasable_plans(), &request)?,
+            organization.base.trial_end_date,
+            None,
             &usage,
             &request,
             crate::server::shared::clock::now(),
@@ -302,6 +329,39 @@ mod tests {
         assert!(change.name.contains("replace-license-key"));
         assert!(!change.name.contains("start-trial"));
         assert!(change.effects.iter().any(|e| e.contains(&date(end))));
+    }
+
+    #[test]
+    fn taking_over_an_earlier_setup_is_agreed_to_for_that_server() {
+        let organization = organization("SelfHostedStandard", Some(PlanStatus::Active));
+        let request = ServerSetupPreviewRequest {
+            key_type: Online,
+            non_production: false,
+            plan: None,
+        };
+        let taking_over = |waiting: &Server| {
+            setup_change(
+                &organization,
+                organization.base.plan,
+                None,
+                Some(waiting),
+                &usage(0),
+                &request,
+                crate::server::shared::clock::now(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let mut waiting = Server {
+            id: uuid::Uuid::new_v4(),
+            ..Default::default()
+        };
+        waiting.base.name = Some("hq-server".to_string());
+        let change = taking_over(&waiting);
+        assert!(change.plan.is_none());
+        assert!(change.effects.iter().any(|e| e.contains("hq-server")));
+        waiting.id = uuid::Uuid::new_v4();
+        assert_ne!(change.name, taking_over(&waiting).name);
     }
 
     #[test]

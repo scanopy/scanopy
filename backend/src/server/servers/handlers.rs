@@ -15,6 +15,7 @@ use crate::installer::report::InstallReportRequest;
 use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
+use crate::server::billing::service::BillingService;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
@@ -30,7 +31,7 @@ use crate::server::organizations::r#impl::base::Organization;
 use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::servers::r#impl::setup_change::{
-    ServerSetupChange, ServerSetupPreviewRequest, setup_change,
+    ServerSetupChange, ServerSetupPreviewRequest, setup_change, target_plan,
 };
 use crate::server::servers::r#impl::slots::usage;
 use crate::server::shared::handlers::ordering::OrderField;
@@ -44,6 +45,7 @@ use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
 };
+use crate::server::shared::types::metadata::HasId;
 
 mod generated {
     use super::*;
@@ -234,14 +236,6 @@ pub async fn get_server_usage(
     auth: Authorized<Can<Server, Read>>,
 ) -> ApiResult<Json<ApiResponse<InstanceUsage>>> {
     let organization_id = auth.require_organization_id()?;
-    let (_, usage) = organization_usage(&state, organization_id).await?;
-    Ok(Json(ApiResponse::success(usage)))
-}
-
-async fn organization_usage(
-    state: &AppState,
-    organization_id: Uuid,
-) -> Result<(Organization, InstanceUsage), ApiError> {
     let organization = state
         .services
         .organization_service
@@ -254,7 +248,7 @@ async fn organization_usage(
         organization.license_instance_limits(),
         crate::server::shared::clock::now(),
     );
-    Ok((organization, usage))
+    Ok(Json(ApiResponse::success(usage)))
 }
 
 /// Preview server setup
@@ -290,15 +284,40 @@ pub async fn preview_server_setup(
         .as_ref()
         .ok_or_else(ApiError::billing_setup_incomplete)?;
     let organization_id = auth.require_organization_id()?;
-    let (organization, usage) = organization_usage(&state, organization_id).await?;
-    let change = setup_change(
-        &organization,
-        &billing.get_plans(),
-        &usage,
-        &request,
-        crate::server::shared::clock::now(),
-    )?;
+    let change = server_setup_change(&state, billing, organization_id, &request).await?;
     Ok(Json(ApiResponse::success(change)))
+}
+
+/// The change `request` brings to the organization now.
+pub(crate) async fn server_setup_change(
+    state: &AppState,
+    billing: &BillingService,
+    organization_id: Uuid,
+    request: &ServerSetupPreviewRequest,
+) -> Result<Option<ServerSetupChange>, ApiError> {
+    let organization = billing.get_organization(organization_id).await?;
+    let current = organization.base.plan;
+    let target = target_plan(current, &billing.get_plans(), request)?;
+    let trial_end = if target.id() == current.id() {
+        None
+    } else {
+        billing.setup_move(&organization, target).await?
+    };
+    let servers = state.services.server_service.list(organization_id).await?;
+    let now = crate::server::shared::clock::now();
+    let waiting = servers
+        .iter()
+        .find(|server| server.awaits_install(request.key_type, request.non_production));
+    let usage = usage(&servers, target.license_instance_limits(), now);
+    Ok(setup_change(
+        &organization,
+        target,
+        trial_end,
+        waiting,
+        &usage,
+        request,
+        now,
+    )?)
 }
 
 /// Save server setup
