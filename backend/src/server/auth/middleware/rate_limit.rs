@@ -2,7 +2,6 @@ use crate::server::config::{AppState, get_deployment_type};
 #[cfg(not(feature = "generate-fixtures"))]
 use crate::server::shared::api_key_common::MCP_PATH;
 use crate::server::shared::extractors::RequestOrigin;
-#[cfg(not(feature = "generate-fixtures"))]
 use crate::server::{auth::middleware::auth::AuthenticatedEntity, shared::types::api::ApiError};
 #[cfg(not(feature = "generate-fixtures"))]
 use axum::{extract::FromRequestParts, response::IntoResponse};

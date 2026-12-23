@@ -8,10 +8,12 @@ use directories_next::ProjectDirs;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
+use super::certificate::accepting_only;
 use crate::installer::server::download::replace_private;
 use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::{is_loopback, local_client};
+use crate::server::shared::trusted_ca::certificate_error;
 
 const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -20,8 +22,9 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 pub struct Connection {
     pub server_url: String,
     pub key: String,
-    #[serde(default)]
-    pub allow_self_signed_certs: bool,
+    /// The SHA-256 fingerprint of a certificate this computer doesn't trust and the user accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_certificate: Option<String>,
 }
 
 impl Connection {
@@ -85,8 +88,11 @@ impl Connection {
 
     /// Opens the server for calls, all over one HTTP client.
     pub fn open(self) -> anyhow::Result<Server> {
-        let http = local_client()
-            .danger_accept_invalid_certs(self.allow_self_signed_certs)
+        let mut http = local_client();
+        if let Some(fingerprint) = &self.accepted_certificate {
+            http = http.use_preconfigured_tls(accepting_only(fingerprint)?);
+        }
+        let http = http
             // A redirect could carry the key to an address `check` never saw.
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
@@ -116,7 +122,15 @@ impl Server {
             .bearer_auth(&self.connection.key)
             .send()
             .await
-            .with_context(|| format!("Can't reach {server}"))?;
+            .map_err(|refused| {
+                let changed = self.connection.accepted_certificate.is_some()
+                    && certificate_error(&refused).is_some();
+                anyhow::Error::new(refused).context(if changed {
+                    format!("The certificate of {server} isn't the one you accepted. If it was renewed, run scanopy mcp install to accept the new one")
+                } else {
+                    format!("Can't reach {server}")
+                })
+            })?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
@@ -193,7 +207,7 @@ mod tests {
         Connection {
             server_url: server_url.to_string(),
             key: key.to_string(),
-            allow_self_signed_certs: false,
+            accepted_certificate: None,
         }
     }
 

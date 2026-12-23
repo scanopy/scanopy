@@ -18,6 +18,7 @@ use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
+use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
 };
@@ -513,6 +514,20 @@ async fn setup_needs_the_level_the_tool_names() {
             );
             assert!(status < 500, "{level:?} {path}: {status} {answer}");
         }
+        // `scanopy mcp install` reads the level here and stops before a setup the key can't do.
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let tools = crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap()
+            .post(format!("http://{addr}/mcp"))
+            .bearer_auth(&key)
+            .header("accept", "application/json, text/event-stream")
+            .json(&list)
+            .send()
+            .await
+            .unwrap();
+        let tools: Value = tools.json().await.unwrap();
+        assert_eq!(tools["result"]["_meta"][KEY_LEVEL], json!(level));
         // The key can't look its organization up, so the tool leaves it out.
         let community = |path: &str| {
             json!({

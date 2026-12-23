@@ -143,9 +143,21 @@ pub fn over_ssh(host: &str, command: &str, file: &Path) -> String {
     )
 }
 
-/// What the command needs over SSH, for the answer that carries it. `compose` starts containers
-/// without sudo. Every other install uses it.
-pub fn ssh_needs(compose: bool) -> String {
+/// What the command needs before it can run, for the answer that carries it. `compose` starts
+/// containers without root. Every other install uses it.
+pub fn needs(ssh_host: Option<&str>, compose: bool) -> Option<String> {
+    match ssh_host {
+        Some(_) => Some(ssh_needs(compose)),
+        // The agent runs as the user, and Windows has no way to ask for more in its terminal.
+        None if cfg!(windows) && !compose => Some(
+            "The command needs administrator rights, which you don't have. Give it to the user to paste into PowerShell opened with Run as administrator on this machine, and ask them for what it printed."
+                .to_string(),
+        ),
+        None => None,
+    }
+}
+
+fn ssh_needs(compose: bool) -> String {
     let user = if compose {
         "The SSH user must be root or in the docker group."
     } else {

@@ -320,7 +320,7 @@ async fn install(
     let mut answer = json!({
         "server_id": id,
         "needs_first": needs_first,
-        "ssh_needs": ssh_host.map(|_| key_file::ssh_needs(false)),
+        "needs": key_file::needs(ssh_host, false),
     });
     match &command.prepare {
         Some(download) => {
