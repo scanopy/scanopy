@@ -4686,6 +4686,13 @@ export interface components {
          * @enum {string}
          */
         Action: "Read" | "Write" | "Delete";
+        /** @description A change the user agreed to, sent with it so that nothing else happens in its place. */
+        AgreedServerSetup: {
+            /** @description The change's name. */
+            change: string;
+            /** @description The setup the change was previewed for. */
+            setup: components["schemas"]["ServerSetupPreviewRequest"];
+        };
         /** @description Error response type for API errors (no data field) */
         ApiErrorResponse: {
             /** @description Machine-readable error code for i18n translation */
@@ -4750,19 +4757,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-22T20:43:39.939908Z",
+             *       "created_at": "2026-12-23T00:40:33.844604Z",
              *       "first_discovery_id": null,
-             *       "id": "263ef59d-ffc6-4ded-b17f-26a9410187be",
+             *       "id": "f389bb9b-0fb5-4dab-8d0d-f27ebc17b06a",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-22T20:43:39.939908Z",
+             *       "last_seen_at": "2026-12-23T00:40:33.844604Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-22T20:43:39.939908Z",
-             *       "valid_from": "2026-12-22T20:43:39.939908Z",
+             *       "updated_at": "2026-12-23T00:40:33.844604Z",
+             *       "valid_from": "2026-12-23T00:40:33.844604Z",
              *       "valid_to": null
              *     }
              */
@@ -5557,7 +5564,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "NetworkManagementDevice",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5690,19 +5697,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-22T20:43:39.890258Z",
+             *               "created_at": "2026-12-23T00:40:33.759058Z",
              *               "first_discovery_id": null,
-             *               "id": "0cc1535c-9891-489d-83a9-4557b2d5ac6d",
+             *               "id": "c45bbd1a-139d-4143-a32a-abef37df2f7e",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-22T20:43:39.890258Z",
+             *               "last_seen_at": "2026-12-23T00:40:33.759058Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-22T20:43:39.890258Z",
-             *               "valid_from": "2026-12-22T20:43:39.890258Z",
+             *               "updated_at": "2026-12-23T00:40:33.759058Z",
+             *               "valid_from": "2026-12-23T00:40:33.759058Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5715,7 +5722,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Gogs",
+             *           "service_definition": "Cisco APIC",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7040,19 +7047,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-22T20:43:39.929708Z",
+             *           "created_at": "2026-12-23T00:40:33.824641Z",
              *           "first_discovery_id": null,
-             *           "id": "c4bf6483-bca3-489e-88d8-0f000e420ff6",
+             *           "id": "d2085800-4f1e-40b2-be5b-2c7f941ffefe",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-22T20:43:39.929708Z",
+             *           "last_seen_at": "2026-12-23T00:40:33.824641Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-22T20:43:39.929708Z",
-             *           "valid_from": "2026-12-22T20:43:39.929708Z",
+             *           "updated_at": "2026-12-23T00:40:33.824641Z",
+             *           "valid_from": "2026-12-23T00:40:33.824641Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7065,7 +7072,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Gogs",
+             *       "service_definition": "Cisco APIC",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9160,19 +9167,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-22T20:43:39.891147Z",
+         *       "created_at": "2026-12-23T00:40:33.759855Z",
          *       "first_discovery_id": null,
-         *       "id": "129c007a-6519-4df2-9e79-ecf50334d871",
+         *       "id": "b498d9b4-11c2-4b75-aac0-2f9cd723daad",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-22T20:43:39.891147Z",
+         *       "last_seen_at": "2026-12-23T00:40:33.759855Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-22T20:43:39.891147Z",
-         *       "valid_from": "2026-12-22T20:43:39.891147Z",
+         *       "updated_at": "2026-12-23T00:40:33.759855Z",
+         *       "valid_from": "2026-12-23T00:40:33.759855Z",
          *       "valid_to": null
          *     }
          */
@@ -9445,6 +9452,7 @@ export interface components {
             available: boolean;
         };
         ChoosePlanRequest: {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description Plan to move to. */
             plan: components["schemas"]["BillingPlan"];
         };
@@ -9672,7 +9680,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Gogs",
+         *           "service_definition": "Cisco APIC",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13107,7 +13115,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "NetworkManagementDevice",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13240,19 +13248,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-22T20:43:39.889177Z",
+         *               "created_at": "2026-12-23T00:40:33.758024Z",
          *               "first_discovery_id": null,
-         *               "id": "10ffa6f0-e986-4b49-b9a3-01347f3da9d1",
+         *               "id": "47dfd17a-4e7a-4519-88e1-417e42b7c322",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-22T20:43:39.889177Z",
+         *               "last_seen_at": "2026-12-23T00:40:33.758024Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-22T20:43:39.889177Z",
-         *               "valid_from": "2026-12-22T20:43:39.889177Z",
+         *               "updated_at": "2026-12-23T00:40:33.758024Z",
+         *               "valid_from": "2026-12-23T00:40:33.758024Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13265,7 +13273,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Gogs",
+         *           "service_definition": "Cisco APIC",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18303,19 +18311,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-22T20:43:39.890807Z",
+         *           "created_at": "2026-12-23T00:40:33.759537Z",
          *           "first_discovery_id": null,
-         *           "id": "8f9b4496-ce60-421e-ade2-fc5c27cd9b6b",
+         *           "id": "16d5bff9-5de4-4a7d-ad45-0d699e7ad371",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-22T20:43:39.890807Z",
+         *           "last_seen_at": "2026-12-23T00:40:33.759537Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-22T20:43:39.890807Z",
-         *           "valid_from": "2026-12-22T20:43:39.890807Z",
+         *           "updated_at": "2026-12-23T00:40:33.759537Z",
+         *           "valid_from": "2026-12-23T00:40:33.759537Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18328,7 +18336,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Gogs",
+         *       "service_definition": "Cisco APIC",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19814,7 +19822,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "046f45f0-351b-4721-bc22-e46e5b991478",
+             *           "id": "64fe76e8-257d-49c6-8a1f-f94cc5451497",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19824,23 +19832,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
+             *           "id": "1ce950f1-4ec8-4f77-ab21-4861c915170a",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "b0785431-df2c-44bf-a8c2-0e6895ea7edf",
+             *           "id": "1d33722f-3524-4940-a19a-3e844b93abe9",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "49609ac3-9a0e-4bd7-833c-549b4cdf55f9",
+             *           "id": "531354e7-6482-41a1-8a1a-1581ad175130",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
+             *           "id": "1ce950f1-4ec8-4f77-ab21-4861c915170a",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19854,19 +19862,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "bbbc6f35-f98c-4038-a166-1b778e51ff54",
+             *         "id": "00401264-dd54-491a-9b6b-2203c37c2893",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d1b87aa7-fa59-4cdc-a0cb-e4e23129831d",
+             *         "id": "f698dbea-a8a1-41f4-ad04-e1934840067c",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "192a2829-873b-4bea-82c4-cf1df0b8134f",
+             *         "id": "ae3f456b-9951-4e8e-953c-23a9ac1009da",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b049e6ee-09b8-4d44-9bb7-79c9f2485990",
+             *         "id": "9c258e1e-4105-400b-a199-5aad63a1b1f0",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19887,7 +19895,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "70106f26-1a6f-4f5c-9f50-1a15f7b4cb4c",
+             *         "id": "11592e63-8ac4-4521-bccf-fb52167e8d93",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19896,19 +19904,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "5dd3fc7d-972d-40d9-8074-08274044e9aa",
+             *         "id": "781722d3-a906-4f06-a6ef-524a395eba44",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "58e9433e-c731-4005-9eb4-622300181f81",
+             *         "id": "55e95b32-063b-47cd-b945-2c2f614d3838",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "37fbe442-ed78-44e9-bb43-dfb8e65a6c42",
+             *         "id": "48e081c3-a731-457d-9e3b-502909e2e6dd",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "843ed88e-415b-4a0f-a5eb-b78d759d81be",
+             *         "id": "f9ab7afb-0b6a-4b2a-8d72-12fa2a180dd7",
              *         "rule": "ByStack"
              *       }
              *     ]
