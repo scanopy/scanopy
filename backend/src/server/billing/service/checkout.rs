@@ -444,8 +444,7 @@ impl BillingService {
             "Updating addon prices"
         );
 
-        let plan = organization.base.plan;
-        if plan.is_free() {
+        if organization.base.plan.is_free() {
             // Free plan has no addons to update.
             return Ok(());
         }
@@ -481,6 +480,10 @@ impl BillingService {
             })
             .ok_or_else(|| anyhow!("No active or trialing subscription found"))?;
 
+        // The subscription names its plan as soon as it changes, and the org a webhook later.
+        let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
+            .plan
+            .unwrap_or(organization.base.plan);
         let items_to_update = self
             .addon_items(subscription, plan, site_count, seat_count)
             .await?;
@@ -504,8 +507,11 @@ impl BillingService {
     }
 
     /// The subscription items that charge for `plan`'s extra seats and sites, each on one item at
-    /// the plan's own price. An item at another price, such as a monthly one on a plan that is now
-    /// yearly, moves to that price. Any further item for the same add-on is removed.
+    /// the plan's own price. An item at another of our prices, such as a monthly one on a plan that
+    /// is now yearly, moves to that price. Any further item for the same add-on is removed.
+    ///
+    /// An add-on is left as it is when the customer pays a price we didn't list, and when Stripe
+    /// doesn't have the plan's price.
     pub(super) async fn addon_items(
         &self,
         subscription: &Subscription,
@@ -520,44 +526,71 @@ impl BillingService {
         let addons = [
             (
                 SEAT_PRODUCT_ID,
+                "_seats_",
                 plan.stripe_seat_addon_price_lookup_key(),
                 extra(seat_count, config.included_seats),
             ),
             (
                 SITE_PRODUCT_ID,
+                "_sites_",
                 plan.stripe_site_addon_price_lookup_key(),
                 extra(site_count, config.included_sites),
             ),
         ];
 
         let mut items = vec![];
-        for (product, lookup_key, quantity) in addons {
-            let mut price = match lookup_key {
-                Some(key) if quantity > 0 => Some(
-                    self.get_price_from_lookup_key(key.clone())
-                        .await?
-                        .ok_or_else(|| anyhow!("Could not find the add-on price {key}"))?
-                        .id
-                        .to_string(),
-                ),
+        for (product, key_part, lookup_key, quantity) in addons {
+            let held: Vec<_> = subscription
+                .items
+                .data
+                .iter()
+                .filter(|item| item.price.product.id().as_str() == product)
+                .collect();
+            let is_ours = |price: &Price| {
+                let key = price.lookup_key.as_ref();
+                key.is_some_and(|key| key.contains(key_part))
+            };
+            if !held.iter().all(|item| is_ours(&item.price)) {
+                tracing::info!(
+                    subscription_id = %subscription.id,
+                    product,
+                    "Left an add-on at a negotiated price as it is"
+                );
+                continue;
+            }
+            let price = match lookup_key {
+                Some(key) if quantity > 0 => {
+                    let Some(price) = self.get_price_from_lookup_key(key.clone()).await? else {
+                        tracing::error!(
+                            subscription_id = %subscription.id,
+                            lookup_key = %key,
+                            "Stripe has no price for this add-on, so its quantity was not updated"
+                        );
+                        continue;
+                    };
+                    Some(price.id)
+                }
                 _ => None,
             };
-            for item in &subscription.items.data {
-                if item.price.product.id().as_str() != product {
-                    continue;
-                }
-                let kept = price.take();
+
+            // One already at the price stays: moving another there would leave two at one price.
+            let kept = price.as_ref().and_then(|price| {
+                let at_price = held.iter().find(|item| item.price.id == *price);
+                at_price.or(held.first()).map(|item| &item.id)
+            });
+            for item in &held {
+                let is_kept = kept == Some(&item.id);
                 items.push(UpdateSubscriptionItems {
                     id: Some(item.id.to_string()),
-                    quantity: kept.is_some().then_some(quantity),
-                    deleted: kept.is_none().then_some(true),
-                    price: kept,
+                    price: price.as_ref().filter(|_| is_kept).map(|id| id.to_string()),
+                    quantity: is_kept.then_some(quantity),
+                    deleted: (!is_kept).then_some(true),
                     ..Default::default()
                 });
             }
-            if let Some(price) = price {
+            if let (Some(price), None) = (&price, kept) {
                 items.push(UpdateSubscriptionItems {
-                    price: Some(price),
+                    price: Some(price.to_string()),
                     quantity: Some(quantity),
                     ..Default::default()
                 });

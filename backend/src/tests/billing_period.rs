@@ -46,11 +46,15 @@ fn subscription(org_id: Uuid, plan: BillingPlan, site_rates: &[BillingRate]) -> 
         let mut item = base.clone();
         item["id"] = format!("si_sites_{n}").into();
         item["price"]["id"] = site_price(*rate).into();
+        item["price"]["lookup_key"] = site_price(*rate).into();
         item["price"]["product"] = "extra_sites".into();
         items.push(item);
     }
     subscription
 }
+
+/// A price Stripe does not have.
+const NOT_IN_STRIPE: &str = "_123_";
 
 /// The item changes of each subscription update, as Stripe received them.
 type Updates = Arc<Mutex<Vec<Vec<(String, String)>>>>;
@@ -81,9 +85,15 @@ fn stripe(subscription: Value, updates: Updates) -> Router {
             get(
                 move |Query(query): Query<std::collections::HashMap<String, String>>| async move {
                     let mut price = price;
-                    price["id"] = query["query"].split('"').nth(1).unwrap().into();
+                    let key = query["query"].split('"').nth(1).unwrap();
+                    price["id"] = key.into();
+                    let prices = if key.contains(NOT_IN_STRIPE) {
+                        vec![]
+                    } else {
+                        vec![price]
+                    };
                     json!({
-                        "object": "search_result", "data": [price], "has_more": false,
+                        "object": "search_result", "data": prices, "has_more": false,
                         "next_page": null, "url": "/v1/prices/search"
                     })
                     .to_string()
@@ -218,7 +228,7 @@ async fn extra_sites_are_charged_once_at_the_plans_price() {
         (vec![MONTHLY], vec![kept("si_sites_0")]),
         (
             vec![MONTHLY, YEARLY],
-            vec![kept("si_sites_0"), removed("si_sites_1")],
+            vec![removed("si_sites_0"), kept("si_sites_1")],
         ),
     ] {
         let (state, _db) = test_state_with_email_dir(None).await;
@@ -228,14 +238,85 @@ async fn extra_sites_are_charged_once_at_the_plans_price() {
         let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
         org_on(&state, org_id, pro(YEARLY)).await;
 
-        let org = reload(&state, org_id).await;
-        let (sites, seats) = billing.site_and_seat_counts(org_id).await.unwrap();
-        billing
-            .update_addon_prices(org, sites, seats)
-            .await
-            .unwrap();
+        update_addons(&state, &billing, org_id).await;
         assert_eq!(site_changes(&updates), expected);
     }
+}
+
+/// The plan of the subscription counts, also while the org row still has the one before it.
+#[tokio::test]
+async fn extra_sites_follow_the_subscriptions_plan() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let updates = Updates::default();
+    let subscription = subscription(org_id, pro(YEARLY), &[YEARLY]);
+    let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
+    org_on(&state, org_id, pro(MONTHLY)).await;
+
+    update_addons(&state, &billing, org_id).await;
+    let kept = [
+        text("si_sites_0"),
+        Some(site_price(YEARLY)),
+        text("2"),
+        None,
+    ];
+    assert_eq!(site_changes(&updates), [kept]);
+}
+
+#[tokio::test]
+async fn an_add_on_at_a_negotiated_price_is_left_alone() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let updates = Updates::default();
+    let mut subscription = subscription(org_id, pro(MONTHLY), &[MONTHLY]);
+    subscription["items"]["data"][1]["price"]["id"] = "price_negotiated".into();
+    subscription["items"]["data"][1]["price"]["lookup_key"] = Value::Null;
+    let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
+    org_on(&state, org_id, pro(MONTHLY)).await;
+
+    update_addons(&state, &billing, org_id).await;
+    assert!(updates.lock().unwrap().is_empty());
+    billing
+        .change_plan(org_id, pro(YEARLY), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert!(site_changes(&updates).is_empty());
+}
+
+#[tokio::test]
+async fn an_add_on_whose_price_is_missing_does_not_stop_the_other() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let updates = Updates::default();
+    // A plan with a site price Stripe does not have, and a seat paid for that nobody uses.
+    let plan = BillingPlan::Pro(PlanConfig {
+        site_cents: Some(123),
+        seat_cents: Some(1000),
+        ..pro(MONTHLY).config()
+    });
+    let mut subscription = subscription(org_id, plan, &[MONTHLY, MONTHLY]);
+    let seat = &mut subscription["items"]["data"][2];
+    seat["id"] = "si_seats".into();
+    seat["price"]["product"] = "extra_seats".into();
+    seat["price"]["lookup_key"] = "pro_seats_1000_Month".into();
+    let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
+    org_on(&state, org_id, plan).await;
+
+    update_addons(&state, &billing, org_id).await;
+    assert!(site_changes(&updates).is_empty());
+    let updates = updates.lock().unwrap();
+    let sent = |key: &str, value: &str| (key.to_string(), value.to_string());
+    assert!(updates[0].contains(&sent("items[0][id]", "si_seats")));
+    assert!(updates[0].contains(&sent("items[0][deleted]", "true")));
+}
+
+async fn update_addons(state: &AppState, billing: &BillingService, org_id: Uuid) {
+    let org = reload(state, org_id).await;
+    let (sites, seats) = billing.site_and_seat_counts(org_id).await.unwrap();
+    billing
+        .update_addon_prices(org, sites, seats)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
