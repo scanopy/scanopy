@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Loader2 } from '@lucide/svelte';
+	import { onMount } from 'svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import type { components } from '#lib/api/schema';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import type { AgentSetup } from '#lib/shared/components/setup/setup-method.ts';
 	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
@@ -43,10 +45,11 @@
 	interface Props {
 		target: components['schemas']['InstallTarget'];
 		/** The user has a command to run, so what the agent sets up can now arrive. */
-		onWaiting: () => void;
+		onWaiting?: () => void;
+		progress: AgentSetup;
 	}
 
-	let { target, onWaiting }: Props = $props();
+	let { target, onWaiting, progress = $bindable() }: Props = $props();
 
 	/** The key's level: the lowest one that can do this setup. */
 	let level = $derived<UserOrgPermissions>(target === 'server' ? 'Owner' : 'Admin');
@@ -56,9 +59,8 @@
 	// The computer the agent runs on, which can differ from the one being set up.
 	let os = $state<DaemonOS>(detectOS());
 	let language = $derived<'powershell' | 'bash'>(os === 'windows' ? 'powershell' : 'bash');
-	let commands = $state<components['schemas']['McpInstallCommands'] | null>(null);
-	let expiresAt = $state<string | null>(null);
-	let waiting = $state(false);
+	let commands = $derived(progress.created?.commands ?? null);
+	let expiresAt = $derived(progress.created?.expiresAt ?? null);
 
 	// A key an agent has used, at a level that can do this setup: its computer needs no second one.
 	const RECENT_KEYS = new URLSearchParams({ order_by: 'last_used', order_direction: 'desc' });
@@ -98,8 +100,8 @@
 					expires_at: value.expires_at,
 					set_up: target
 				});
-				expiresAt = value.expires_at;
-				commands = created.mcpInstall;
+				if (created.mcpInstall)
+					progress.created = { commands: created.mcpInstall, expiresAt: value.expires_at };
 				startWaiting();
 			} catch {
 				// The API client reports the failure.
@@ -108,10 +110,15 @@
 	}));
 
 	function startWaiting() {
-		if (waiting) return;
-		waiting = true;
-		onWaiting();
+		if (progress.waiting) return;
+		onWaiting?.();
+		progress.waiting = true;
 	}
+
+	// Back on this step after leaving it: the command is still out, so the wait goes on.
+	onMount(() => {
+		if (progress.waiting) onWaiting?.();
+	});
 
 	function trackCopy(key: 'new' | 'saved') {
 		trackEvent('setup_with_ai_copied', { target, key });
@@ -196,7 +203,7 @@
 			/>
 		</section>
 	{/if}
-	{#if waiting}
+	{#if progress.waiting}
 		<div class="flex items-center gap-3" role="status">
 			<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
 			<div>

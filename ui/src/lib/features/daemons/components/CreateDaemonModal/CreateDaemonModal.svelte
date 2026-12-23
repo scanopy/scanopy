@@ -12,8 +12,10 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		NO_AGENT_SETUP,
 		offersAiSetup,
 		setupTabs,
+		type AgentSetup,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
@@ -463,8 +465,9 @@
 	// --- Tab / step state ---
 	// Steps: Setup method, then Connect your agent, or Configure -> Credentials (optional) -> Install.
 	// Until AI setup ships there is one method, so the steps start at Configure.
-	const firstStep = offersAiSetup ? 'method' : 'configure';
+	const firstStep = offersAiSetup() ? 'method' : 'configure';
 	let setupMethod = $state<SetupMethod | null>(null);
+	let agentSetup = $state<AgentSetup>({ ...NO_AGENT_SETUP });
 	let activeTab = $state(firstStep);
 	let furthestReached = $state(0);
 	let showAdvanced = $state(false);
@@ -494,7 +497,6 @@
 	}
 
 	function handleTabChange(tabId: string) {
-		closeAiSetup();
 		showAdvanced = false;
 		activeTab = tabId;
 		// The Install step needs a provisioned daemon regardless of how it's reached — including
@@ -758,36 +760,30 @@
 	}
 
 	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
-	// set up is the first to connect that never had when the step opened.
-	let waitsForAgent = $state(false);
-	let connectedBefore = $state<Set<string> | null>(null);
+	// set up is the first to connect of those that didn't exist when the step opened.
+	let knownDaemons = $state<Set<string> | null>(null);
 	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && activeTab === 'agent' });
 	$effect(() => {
-		if (activeTab !== 'agent' || connectedBefore != null) return;
+		if (activeTab !== 'agent' || knownDaemons != null) return;
 		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
-		connectedBefore = new Set(daemonsQuery.data.filter((d) => d.last_seen).map((d) => d.id));
+		knownDaemons = new Set(daemonsQuery.data.map((d) => d.id));
 	});
 	let agentDaemon = $derived.by(() => {
-		const before = connectedBefore;
-		if (!waitsForAgent || !before) return null;
-		return (daemonsQuery.data ?? []).find((d) => d.last_seen && !before.has(d.id)) ?? null;
+		const known = knownDaemons;
+		if (activeTab !== 'agent' || connectionStatus === 'connected') return null;
+		if (!agentSetup.waiting || !known) return null;
+		return (daemonsQuery.data ?? []).find((d) => d.last_seen && !known.has(d.id)) ?? null;
 	});
 	$effect(() => {
 		if (!agentDaemon) return;
 		provisionedDaemonId = agentDaemon.id;
 		selectedSiteId = agentDaemon.site_id;
-		waitsForAgent = false;
 		untrack(markConnected);
 	});
 	// The Install step shows the connected daemon, whoever installed it.
 	let showsInstall = $derived(
 		activeTab === 'install' || (activeTab === 'agent' && connectionStatus === 'connected')
 	);
-
-	function closeAiSetup() {
-		waitsForAgent = false;
-		connectedBefore = null;
-	}
 
 	function markConnected() {
 		connectionStatus = 'connected';
@@ -845,6 +841,7 @@
 		nameManuallyEdited = false;
 		activeTab = firstStep;
 		setupMethod = null;
+		agentSetup = { ...NO_AGENT_SETUP };
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -865,13 +862,14 @@
 	}
 
 	function handleOpen() {
-		closeAiSetup();
+		knownDaemons = null;
 		trackEvent('daemon_wizard_opened');
 		staleReportAt = null;
 		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = firstStep;
 		setupMethod = null;
+		agentSetup = { ...NO_AGENT_SETUP };
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -1098,7 +1096,7 @@
 							/>
 						{/if}
 					{:else if activeTab === 'agent' && !showsInstall}
-						<SetupWithAi target="daemon" onWaiting={() => (waitsForAgent = true)} />
+						<SetupWithAi target="daemon" bind:progress={agentSetup} />
 					{:else if activeTab === 'agent' || installStepShown}
 						<InstallStep
 							{selectedOS}

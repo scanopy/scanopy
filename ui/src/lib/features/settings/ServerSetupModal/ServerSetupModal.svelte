@@ -19,8 +19,10 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		NO_AGENT_SETUP,
 		offersAiSetup,
 		setupTabs,
+		type AgentSetup,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
@@ -281,6 +283,7 @@
 	type Step = 'method' | 'agent' | 'deployment' | 'features' | 'configure' | 'install';
 	// Until AI setup ships there is one method, so the steps start at the server type.
 	let setupMethod = $state<SetupMethod | null>(null);
+	let agentSetup = $state<AgentSetup>({ ...NO_AGENT_SETUP });
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
@@ -838,6 +841,12 @@
 		status = 'waiting';
 	}
 
+	/** Back on the agent step, a server that connected in the meantime still counts. */
+	function waitForAgent() {
+		if (agentSetup.waiting) status = 'waiting';
+		else startWaiting();
+	}
+
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
 	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
 	// counts too. The live-update stream refreshes the list, so nothing polls.
@@ -870,8 +879,9 @@
 
 	function handleOpen() {
 		// A server's own setup and a link to the server type have settled how it is set up.
-		const isManual = !offersAiSetup || $modalState.id != null || $modalState.tab === 'deployment';
+		const isManual = !offersAiSetup() || $modalState.id != null || $modalState.tab === 'deployment';
 		setupMethod = isManual ? 'manual' : null;
+		agentSetup = { ...NO_AGENT_SETUP };
 		activeTab = isManual ? 'deployment' : 'method';
 		generateError = null;
 		os = 'linux';
@@ -1072,7 +1082,7 @@
 			{#if activeTab === 'method'}
 				<SetupMethodStep bind:method={setupMethod} target="server" />
 			{:else if activeTab === 'agent' && status !== 'connected'}
-				<SetupWithAi target="server" onWaiting={startWaiting} />
+				<SetupWithAi target="server" bind:progress={agentSetup} onWaiting={waitForAgent} />
 			{:else if activeTab === 'deployment'}
 				<ServerTypeStep
 					bind:deployment
