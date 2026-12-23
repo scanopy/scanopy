@@ -229,3 +229,20 @@ fn a_copied_folder_supplies_the_key_its_install_command_leaves_out() {
     };
     assert!(offline_folder(&online).is_none());
 }
+
+/// A script reaches the shell on its input. Its commands can't read the rest of it, and its exit
+/// status is the install's.
+#[cfg(unix)]
+#[test]
+fn a_script_on_the_shells_input_runs_whole() {
+    let run = |script: &str| {
+        let mut child = script_command().stdout(Stdio::piped()).spawn().unwrap();
+        send_script(&mut child, script).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (out.status.success(), String::from_utf8(out.stdout).unwrap())
+    };
+    let (ok, out) = run("set -e\ncat\necho \"it's here\"");
+    assert!(ok && out == "it's here\n", "{out}");
+    let (ok, out) = run("set -e\necho one\nfalse\necho two");
+    assert!(!ok && out == "one\n", "{out}");
+}

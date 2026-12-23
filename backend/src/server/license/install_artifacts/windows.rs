@@ -108,7 +108,8 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
   Remove-Item -Force $Options
   if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
   $env:PGPASSWORD = $Superuser
-  & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword'" -c "CREATE DATABASE scanopy OWNER scanopy"
+  ## On its input, since other users can read a running command's arguments
+  "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword';", "CREATE DATABASE scanopy OWNER scanopy;" | & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
 }} elseif (-not $DbPassword) {{

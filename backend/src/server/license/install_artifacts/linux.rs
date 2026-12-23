@@ -153,7 +153,11 @@ pub(super) fn local_database() -> String {
 sudo systemctl enable --now postgresql
 DB_PASSWORD="$({GENERATE_PASSWORD})"
 ## From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
+(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$;
+ALTER ROLE scanopy PASSWORD '$DB_PASSWORD';
+SQL
+)
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
 "#
     )
