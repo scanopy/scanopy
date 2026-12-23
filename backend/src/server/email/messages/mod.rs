@@ -299,6 +299,8 @@ impl TypeMetadataProvider for EmailCategory {
 
 /// The record kept of an email, which names what a customer was told.
 #[derive(Debug, Clone, PartialEq, Eq)]
+// Built once per email and dropped after its tags are written.
+#[allow(clippy::large_enum_variant)]
 pub enum EmailRecord {
     /// It says what a customer is charged, when billing starts, changes or stops, or that a
     /// payment failed or is owed. Kept to answer a chargeback.

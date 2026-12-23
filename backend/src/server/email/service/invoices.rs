@@ -127,6 +127,7 @@ impl EmailService {
             &UsageSummary {
                 period: &period,
                 invoice_date: invoice.charged_at(),
+                paid_outside_stripe: invoice.paid_outside_stripe,
                 total_cents: invoice.amount_paid_cents,
                 currency: &invoice.currency,
                 invoice_id: &invoice.stripe_invoice_id,

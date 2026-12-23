@@ -8,15 +8,24 @@
 //! key) go out at any amount.
 
 use crate::server::shared::events::types::UpdateReason;
+use axum::Router;
+use axum::http::Uri;
+use axum::routing::get;
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 
 use super::paid_subscription::save;
 use super::self_hosted_license_emails::{
     campaign, create_owner, email_service_with, handle_billing, sent,
 };
 use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
+use super::stripe_webhooks::{
+    EMPTY_LIST, FIXTURE_ORG_ID, SUBSCRIPTION_DAHLIA, billing_events, billing_with, checked_out_org,
+    try_deliver,
+};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
     get_enterprise_plan, get_free_plan, get_purchasable_plans, get_self_hosted_plus_plan,
@@ -30,9 +39,13 @@ use crate::server::email::messages::Email;
 use crate::server::email::transport::EmailTransport;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
-use crate::server::shared::events::traits::{Event, OrgScope, Subscriber};
+use crate::server::shared::events::traits::{Event, NonRetryable, OrgScope, Subscriber};
 use crate::server::shared::events::types::BillingOperation;
 use crate::server::shared::services::traits::CrudService;
+
+const INVOICE: &str = include_str!("../server/billing/service/fixtures/invoice.dahlia.json");
+const INVOICE_PAYMENT: &str =
+    include_str!("../server/billing/service/fixtures/invoice_payment.dahlia.json");
 
 fn pro() -> BillingPlan {
     get_purchasable_plans()
@@ -49,6 +62,7 @@ fn renewal(plan: BillingPlan, total_cents: i64, amount_paid_cents: i64) -> Billi
     let period_end = now + chrono::Duration::days(30);
     BillingInvoice {
         paid_at: None,
+        paid_outside_stripe: false,
         stripe_invoice_id: "in_renewal".to_string().into(),
         amount_paid_cents,
         currency: "usd".to_string().into(),
@@ -380,14 +394,97 @@ async fn a_license_switched_to_during_a_trial_reads_as_a_trial() {
     }
 }
 
-/// A paid air-gapped renewal sends a receipt and a new-key email. Each is tried whatever happens
-/// to the other, and the event is retried only when neither went out.
+/// A receipt for a period that ended before the payment names no next charge: the renewal after it
+/// has its own invoice.
 #[tokio::test]
-async fn one_failed_email_for_a_renewal_does_not_repeat_or_block_the_other() {
-    let receipt = "usage_summary";
+async fn a_late_payment_for_a_past_period_names_no_next_charge() {
+    let now = crate::server::shared::clock::now();
+    let mut invoice = renewal(pro(), 9_999, 9_999);
+    invoice.created_at = now - chrono::Duration::days(40);
+    invoice.paid_at = Some(now);
+    invoice.line_items[0].period_end = now - chrono::Duration::days(10);
+    let shape = |org: &mut Organization| org.base.plan_status = Some(PlanStatus::Active);
+    let sent = emails_for_org(pro(), shape, paid(invoice)).await;
+    assert!(sent.contains(&campaign("usage_summary")), "{sent}");
+    assert!(!sent.contains("Your next charge is on"), "{sent}");
+}
+
+/// Stripe reports an invoice marked paid by hand with the same amounts as a charged one. The
+/// webhook tells them apart, and the receipt doesn't say the customer was charged.
+#[tokio::test]
+async fn an_invoice_marked_paid_by_hand_is_not_called_a_charge() {
+    for (payment_type, by_hand) in [("payment_record", true), ("payment_intent", false)] {
+        let (state, _container) = test_state_with_email_dir(None).await;
+        let org_id = Uuid::parse_str(FIXTURE_ORG_ID).unwrap();
+        checked_out_org(&state, org_id).await;
+        let billing = billing_with(&state, stripe_with_paid_invoice(payment_type)).await;
+        let mut events = billing_events(&state);
+        let event = json!({
+            "id": "evt_paid", "object": "event", "type": "invoice.paid",
+            "api_version": "2025-11-17.clover", "created": 1_798_059_299, "livemode": false,
+            "pending_webhooks": 1, "request": null,
+            "data": {"object": {"id": "in_paid", "object": "invoice"}}
+        });
+        try_deliver(&billing, &event.to_string()).await.unwrap();
+
+        let mut invoice = None;
+        while let Ok(event) = events.try_recv() {
+            if let BillingOperation::PaymentSucceeded { invoice: paid, .. } = event.operation {
+                invoice = Some(paid);
+            }
+        }
+        let invoice = invoice.expect("the payment is published");
+        assert_eq!(invoice.paid_outside_stripe, by_hand, "{payment_type}");
+        let sent = emails_for(pro(), paid(invoice)).await;
+        assert!(sent.contains(&campaign("usage_summary")), "{sent}");
+        assert_eq!(sent.contains("You were charged"), !by_hand, "{sent}");
+    }
+}
+
+/// A Stripe whose one invoice is paid by a payment of `payment_type`. As in Stripe, the payments
+/// come only when asked for.
+fn stripe_with_paid_invoice(payment_type: &'static str) -> Router {
+    Router::new()
+        .route(
+            "/v1/invoices/{id}",
+            get(move |uri: Uri| async move {
+                let mut invoice: Value = serde_json::from_str(INVOICE).unwrap();
+                invoice["status"] = "paid".into();
+                invoice["amount_paid"] = 10_000.into();
+                invoice["total"] = 10_000.into();
+                if uri.query().is_some_and(|query| query.contains("payments")) {
+                    let mut payment: Value = serde_json::from_str(INVOICE_PAYMENT).unwrap();
+                    payment["status"] = "paid".into();
+                    payment["payment"] = json!({"type": payment_type});
+                    invoice["payments"] = json!({
+                        "object": "list", "data": [payment], "has_more": false,
+                        "url": "/v1/invoice_payments"
+                    });
+                }
+                invoice.to_string()
+            }),
+        )
+        .route(
+            "/v1/subscriptions/{id}",
+            get(|| async { SUBSCRIPTION_DAHLIA }),
+        )
+        .fallback(|| async { EMPTY_LIST })
+}
+
+/// A paid air-gapped renewal sends a new-key email and a receipt. Each is retried on its own: one
+/// that fails once still goes out, neither goes out twice, and one that keeps failing is reported
+/// without holding back the other.
+#[tokio::test]
+async fn each_email_of_an_air_gapped_renewal_is_retried_on_its_own() {
     let new_key = "airgap_renewal";
+    let receipt = "usage_summary";
     let plus = get_self_hosted_plus_plan();
-    for failing in [vec![receipt], vec![new_key], vec![receipt, new_key]] {
+    for (failing, times, expected) in [
+        (new_key, 1, vec![new_key, receipt]),
+        (receipt, 1, vec![new_key, receipt]),
+        (new_key, usize::MAX, vec![receipt]),
+        (receipt, usize::MAX, vec![new_key]),
+    ] {
         let (state, _container) = test_state_with_email_dir(None).await;
         let mut org = create_org(&state, plus, None).await;
         create_owner(&state, org.id).await;
@@ -397,8 +494,9 @@ async fn one_failed_email_for_a_renewal_does_not_repeat_or_block_the_other() {
         let delivered = Arc::new(Mutex::new(Vec::new()));
         let service = email_service_with(
             &state,
-            Box::new(FailingFor {
-                campaigns: failing.clone(),
+            Box::new(Failing {
+                campaign: failing,
+                times: Mutex::new(times),
                 delivered: delivered.clone(),
             }),
             DeploymentType::Cloud,
@@ -412,23 +510,25 @@ async fn one_failed_email_for_a_renewal_does_not_repeat_or_block_the_other() {
                 AuthenticatedEntity::System,
             )])
             .await;
-        let expected: Vec<_> = [receipt, new_key]
-            .into_iter()
-            .filter(|campaign| !failing.contains(campaign))
-            .collect();
-        assert_eq!(handled.is_err(), expected.is_empty(), "{failing:?}");
-        assert_eq!(*delivered.lock().unwrap(), expected, "{failing:?}");
+        // The bus counts this error and doesn't run the event again.
+        let reported = handled.is_err_and(|e| e.is::<NonRetryable>());
+        assert_eq!(reported, times > 1, "{failing} fails {times} times");
+        let mut delivered = delivered.lock().unwrap().clone();
+        delivered.sort();
+        assert_eq!(delivered, expected, "{failing} fails {times} times");
     }
 }
 
-/// A relay that drops the connection on `campaigns` and takes any other email.
-struct FailingFor {
-    campaigns: Vec<&'static str>,
+/// A relay that drops the connection on the first `times` emails of `campaign` and takes every
+/// other.
+struct Failing {
+    campaign: &'static str,
+    times: Mutex<usize>,
     delivered: Arc<Mutex<Vec<&'static str>>>,
 }
 
 #[async_trait::async_trait]
-impl EmailTransport for FailingFor {
+impl EmailTransport for Failing {
     async fn send(
         &self,
         _to: EmailAddress,
@@ -438,8 +538,12 @@ impl EmailTransport for FailingFor {
         _unsubscribe_url: Option<&str>,
         _ses_tags: Option<&str>,
     ) -> Result<(), anyhow::Error> {
-        if self.campaigns.contains(&email.campaign()) {
-            anyhow::bail!("connection dropped");
+        if email.campaign() == self.campaign {
+            let mut times = self.times.lock().unwrap();
+            if *times > 0 {
+                *times -= 1;
+                anyhow::bail!("connection dropped");
+            }
         }
         self.delivered.lock().unwrap().push(email.campaign());
         Ok(())

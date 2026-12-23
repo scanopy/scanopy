@@ -21,12 +21,19 @@ pub fn is_transient(error: &Error) -> bool {
         .is_some_and(|e| e.is_transient())
 }
 
-/// Whether `error` is a permanent SMTP reply: the relay refuses this email for good. Any other failure
-/// (a dropped connection, a timeout, our database) can pass.
-pub fn is_permanent(error: &Error) -> bool {
+/// Whether the relay refused this email for good. A refused login (530, 535) is about our password,
+/// not the email, so the email can go out once that is fixed.
+pub fn is_refused(error: &Error) -> bool {
     error
         .downcast_ref::<lettre::transport::smtp::Error>()
-        .is_some_and(|e| e.is_permanent())
+        .is_some_and(|e| e.is_permanent() && !matches!(e.status().map(u16::from), Some(530 | 535)))
+}
+
+/// Whether `error` leaves open that the relay took the email: no SMTP reply came back.
+pub fn is_unanswered(error: &Error) -> bool {
+    error
+        .downcast_ref::<lettre::transport::smtp::Error>()
+        .is_none_or(|e| e.status().is_none())
 }
 
 /// A per-second quota of `per_second`, at least one.

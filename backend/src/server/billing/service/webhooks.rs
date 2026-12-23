@@ -147,9 +147,10 @@ impl BillingService {
     }
 
     /// The event's invoice as Stripe holds it now. Only a deleted draft is
-    /// gone.
+    /// gone. Read with its payments, which tell a charge from an invoice marked paid by hand.
     async fn fetch_invoice(&self, event: &StripeEnvelope) -> Result<Option<Invoice>, Error> {
         let fetched = RetrieveInvoice::new(event.object_id()?)
+            .expand(["payments".to_string()])
             .send(&self.stripe)
             .await;
         still_exists(event, fetched)

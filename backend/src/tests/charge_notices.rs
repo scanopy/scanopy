@@ -2,12 +2,14 @@
 //! invoice preview.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use chrono::{DateTime, Duration, Utc};
+use email_address::EmailAddress;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -24,7 +26,8 @@ use super::terms_notices::RefusingRelay;
 use crate::server::billing::plans::get_self_hosted_plus_plan;
 use crate::server::billing::types::base::PlanStatus;
 use crate::server::config::{AppState, DeploymentType};
-use crate::server::email::transport::SES_MESSAGE_TAGS;
+use crate::server::email::messages::Email;
+use crate::server::email::transport::{EmailTransport, SES_MESSAGE_TAGS};
 use crate::server::license::types::LicenseKeyType;
 
 const PREVIEW: &str =
@@ -252,6 +255,8 @@ async fn an_air_gapped_key_notice_goes_out_when_the_renewal_is_free() {
 async fn a_notice_is_retried_unless_the_relay_refuses_it_for_good() {
     for (relay, retried) in [
         (RefusingRelay::Unreachable, true),
+        // A wrong SMTP password.
+        (RefusingRelay::Reply(535), true),
         (RefusingRelay::Reply(550), false),
     ] {
         let (state, _container) = test_state_with_email_dir(None).await;
@@ -272,5 +277,58 @@ async fn a_notice_is_retried_unless_the_relay_refuses_it_for_good() {
             .await
             .unwrap();
         assert_eq!(count(dir.path(), TRIAL_NOTICE), usize::from(retried));
+    }
+}
+
+/// A relay that never answers may be delivering each send, so after three the notice is tried once
+/// a day.
+#[tokio::test]
+async fn a_notice_the_relay_never_answers_is_sent_daily_after_three_tries() {
+    let (state, _container) = test_state_with_email_dir(None).await;
+    converting_org(&state, whole_seconds_from_now(6)).await;
+    let sends = Arc::new(AtomicUsize::new(0));
+    let dispatch = dispatch_with(
+        &state,
+        email_service_with(
+            &state,
+            Box::new(Unanswering(sends.clone())),
+            DeploymentType::Cloud,
+        ),
+    );
+    let start = crate::server::shared::clock::now();
+    for hour in 0..24 {
+        dispatch
+            .run_pass(start + Duration::hours(hour))
+            .await
+            .unwrap();
+    }
+    assert_eq!(sends.load(Ordering::SeqCst), 3, "the first day");
+    for hour in 24..50 {
+        dispatch
+            .run_pass(start + Duration::hours(hour))
+            .await
+            .unwrap();
+    }
+    assert_eq!(sends.load(Ordering::SeqCst), 4, "one more the next day");
+}
+
+/// A relay whose connection always drops before its answer, counting the first-charge notices.
+struct Unanswering(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl EmailTransport for Unanswering {
+    async fn send(
+        &self,
+        _to: EmailAddress,
+        email: &dyn Email,
+        _base_url: &str,
+        _self_hosted: bool,
+        _unsubscribe_url: Option<&str>,
+        _ses_tags: Option<&str>,
+    ) -> Result<(), anyhow::Error> {
+        if email.campaign() == TRIAL_NOTICE {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        anyhow::bail!("connection dropped")
     }
 }

@@ -115,6 +115,10 @@ pub struct BillingInvoice {
     /// is paid, and for events published before this field existed.
     #[serde(default)]
     pub paid_at: Option<DateTime<Utc>>,
+    /// It was marked paid in Stripe by hand, for money that came another way (a bank transfer), so
+    /// Stripe charged nobody. Known only when the invoice was read with its `payments`.
+    #[serde(default)]
+    pub paid_outside_stripe: bool,
 }
 
 /// Name of the invoice custom field carrying the buyer's purchase order.
@@ -290,6 +294,20 @@ pub(crate) fn ts_to_chrono(ts: i64) -> DateTime<Utc> {
     DateTime::<Utc>::from_timestamp(ts, 0).unwrap_or_else(crate::server::shared::clock::now)
 }
 
+/// Stripe reports the same `amount_paid` for a card charge and for an invoice marked paid by hand.
+/// Only the payment behind it differs: a payment record, not a payment intent.
+fn paid_outside_stripe(inv: &stripe_billing::Invoice) -> bool {
+    use stripe_shared::InvoicesPaymentsInvoicePaymentAssociatedPaymentType::PaymentRecord;
+
+    let mut paid = inv
+        .payments
+        .iter()
+        .flat_map(|payments| &payments.data)
+        .filter(|payment| payment.status == "paid")
+        .peekable();
+    paid.peek().is_some() && paid.all(|payment| payment.payment.type_ == PaymentRecord)
+}
+
 impl From<&stripe_billing::Invoice> for BillingInvoice {
     fn from(inv: &stripe_billing::Invoice) -> Self {
         Self {
@@ -324,6 +342,7 @@ impl From<&stripe_billing::Invoice> for BillingInvoice {
             amount_due_cents: inv.amount_due,
             total_cents: inv.total,
             paid_at: inv.status_transitions.paid_at.map(ts_to_chrono),
+            paid_outside_stripe: paid_outside_stripe(inv),
         }
     }
 }
@@ -377,6 +396,7 @@ mod tests {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
             paid_at: None,
+            paid_outside_stripe: false,
             stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
             currency: "usd".to_string().into(),

@@ -2,7 +2,7 @@
 //! priority order.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration as StdDuration;
 
 use anyhow::Result;
@@ -71,6 +71,19 @@ const PREVIEW_TIMEOUT: StdDuration = StdDuration::from_secs(10);
 /// price.
 const PREVIEW_RETRY_UNTIL_DAYS: i64 = 3;
 
+/// After this many sends of a notice with no answer from the relay, it is tried once a day: the relay
+/// may be delivering each one.
+const UNANSWERED_BEFORE_DAILY: u32 = 3;
+
+/// A notice of a charge: the organization, the email and the date it is for.
+type NoticeKey = (Uuid, ScheduledEmail, DateTime<Utc>);
+
+/// Sends of one notice that got no answer from the relay.
+struct Unanswered {
+    sends: u32,
+    last: DateTime<Utc>,
+}
+
 /// Sends the scheduled emails ([`ScheduledEmail`]).
 pub struct EmailDispatchService {
     /// `None` on a server without email: the pass still claims what is due, so the markers and
@@ -91,6 +104,8 @@ pub struct EmailDispatchService {
     terms: &'static TermsCatalog,
     /// Paces the pass's sends at half the relay's rate, so other email keeps the rest.
     bulk_limiter: DefaultDirectRateLimiter,
+    /// Held in memory: a restart starts the count again.
+    unanswered: Mutex<HashMap<NoticeKey, Unanswered>>,
 }
 
 /// What Stripe says of the charge a notice would announce.
@@ -179,6 +194,7 @@ impl EmailDispatchService {
             deployment_type,
             terms: TermsCatalog::embedded(),
             bulk_limiter: RateLimiter::direct(bulk_quota),
+            unanswered: Mutex::default(),
         }
     }
 
@@ -254,6 +270,12 @@ impl EmailDispatchService {
             // resumed subscription, a discount that ends) still gets one.
             let charge = match candidate.covers.charge_date() {
                 Some(expected_at) => {
+                    if self.waits_a_day(
+                        &(candidate.organization_id, candidate.email, expected_at),
+                        now,
+                    ) {
+                        continue;
+                    }
                     // An air-gapped key stops with or without a charge, so its owner is always told.
                     let key_stops = matches!(candidate.covers, Covers::PaidThrough(_));
                     match self.charge_ahead(&snapshot.org, expected_at, now).await {
@@ -296,12 +318,20 @@ impl EmailDispatchService {
                         self.release(&snapshot, user, &candidate.covers).await?;
                         return Err(e);
                     }
-                    // A notice of a charge is sent on a later pass, even when a timeout leaves it unknown
-                    // whether the relay took it: two notices are better than none. Any other email
-                    // is not retried: its claim stands.
+                    // A notice of a charge is sent on a later pass, even when a timeout leaves it
+                    // unknown whether the relay took it: two notices are better than none. Any other
+                    // email is not retried: its claim stands.
                     Err(e) => {
-                        let retried = candidate.covers.charge_date().is_some()
-                            && !rate_limit::is_permanent(&e);
+                        let charge_date = candidate.covers.charge_date();
+                        let retried = charge_date.is_some() && !rate_limit::is_refused(&e);
+                        if let Some(date) = charge_date
+                            && rate_limit::is_unanswered(&e)
+                        {
+                            self.count_unanswered(
+                                (candidate.organization_id, candidate.email, date),
+                                now,
+                            );
+                        }
                         tracing::warn!(
                             user_id = %user.id,
                             email = ?candidate.email,
@@ -317,6 +347,30 @@ impl EmailDispatchService {
             }
         }
         Ok(sent)
+    }
+
+    fn count_unanswered(&self, notice: NoticeKey, now: DateTime<Utc>) {
+        let mut unanswered = self.unanswered.lock().unwrap();
+        // A notice whose date has passed is never due again.
+        unanswered.retain(|(_, _, date), _| *date > now);
+        let entry = unanswered.entry(notice).or_insert(Unanswered {
+            sends: 0,
+            last: now,
+        });
+        entry.sends += 1;
+        entry.last = now;
+    }
+
+    /// Whether `notice` went unanswered [`UNANSWERED_BEFORE_DAILY`] times, the last under a day ago.
+    fn waits_a_day(&self, notice: &NoticeKey, now: DateTime<Utc>) -> bool {
+        self.unanswered
+            .lock()
+            .unwrap()
+            .get(notice)
+            .is_some_and(|unanswered| {
+                unanswered.sends >= UNANSWERED_BEFORE_DAILY
+                    && now - unanswered.last < Duration::days(1)
+            })
     }
 
     /// The charge a notice announces for `expected_at`, with what Stripe would bill.

@@ -3,8 +3,8 @@ use chrono::{DateTime, Utc};
 use super::{Body, Content, Email, EmailAttachment, EmailCategory, links};
 use crate::server::email::service::{format_cents, format_timestamp};
 
-/// The receipt for a card charge: a first purchase, a plan change or a renewal. The authoritative amount lives in the Stripe
-/// invoice itself (attached as a PDF, or linked via its hosted URL when the
+/// The receipt for a paid invoice: a first purchase, a plan change or a renewal. The authoritative
+/// amount lives in the Stripe invoice itself (attached as a PDF, or linked via its hosted URL when the
 /// PDF isn't ready) — we never re-render line items here, because a
 /// hand-built table doesn't reconcile once discounts, account credits, or
 /// pause credits land as separate Stripe lines. The plain-text total we show
@@ -12,6 +12,8 @@ use crate::server::email::service::{format_cents, format_timestamp};
 pub struct UsageSummary<'a> {
     pub period: &'a str,
     pub invoice_date: DateTime<Utc>,
+    /// Marked paid by hand, so the customer wasn't charged through Stripe.
+    pub paid_outside_stripe: bool,
     pub total_cents: i64,
     pub currency: &'a str,
     pub invoice_id: &'a str,
@@ -25,6 +27,19 @@ pub struct UsageSummary<'a> {
     pub hosted_invoice_url: Option<&'a str>,
 }
 
+impl UsageSummary<'_> {
+    /// How much was paid, how and when, with no full stop.
+    fn payment(&self) -> String {
+        let amount = format_cents(self.total_cents, self.currency);
+        let date = format_timestamp(self.invoice_date);
+        if self.paid_outside_stripe {
+            format!("We recorded your payment of {amount} on {date}")
+        } else {
+            format!("You were charged {amount} on {date}")
+        }
+    }
+}
+
 impl Email for UsageSummary<'_> {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
@@ -35,11 +50,7 @@ impl Email for UsageSummary<'_> {
     }
 
     fn preview(&self) -> String {
-        format!(
-            "You were charged {} on {}.",
-            format_cents(self.total_cents, self.currency),
-            format_timestamp(self.invoice_date)
-        )
+        format!("{}.", self.payment())
     }
 
     fn category(&self) -> EmailCategory {
@@ -71,9 +82,8 @@ impl Email for UsageSummary<'_> {
             .heading("Billing summary")
             .paragraph("Hi there,")
             .paragraph(&format!(
-                "You were charged {} on {} for your Scanopy subscription ({}).",
-                format_cents(self.total_cents, self.currency),
-                format_timestamp(self.invoice_date),
+                "{} for your Scanopy subscription ({}).",
+                self.payment(),
                 self.period
             ))
             .paragraph(invoice_pointer);

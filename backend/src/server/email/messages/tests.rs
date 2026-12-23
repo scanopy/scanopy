@@ -782,6 +782,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &UsageSummary {
             period: "Dec 1, 2025 – Jan 1, 2026",
             invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: false,
             total_cents: 1499,
             currency: "usd",
             invoice_id: "in_123",
@@ -795,10 +796,25 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         },
     );
     f(
+        "usage_summary_paid_by_hand",
+        &UsageSummary {
+            period: "Dec 1, 2025 – Jan 1, 2026",
+            invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: true,
+            total_cents: 1499,
+            currency: "usd",
+            invoice_id: "in_123",
+            next_charge_at: None,
+            attachment: None,
+            hosted_invoice_url: None,
+        },
+    );
+    f(
         "usage_summary_hosted_link",
         &UsageSummary {
             period: "Dec 1, 2025 – Jan 1, 2026",
             invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: false,
             total_cents: 1499,
             currency: "usd",
             invoice_id: "in_123",

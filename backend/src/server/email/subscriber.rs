@@ -6,6 +6,7 @@
 
 use anyhow::Error;
 use async_trait::async_trait;
+use backon::Retryable;
 use secrecy::ExposeSecret;
 use std::collections::HashMap;
 
@@ -25,7 +26,9 @@ use crate::server::{
         entities::{Entity, EntityDiscriminants},
         events::{
             registry::SubscriberRegistration,
-            traits::{EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber},
+            traits::{
+                EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber, subscriber_backoff,
+            },
             types::{
                 AuthOperation, AuthOperationDiscriminants, BillingOperation,
                 BillingOperationDiscriminants, EntityOperation, EntityOperationDiscriminants,
@@ -439,7 +442,37 @@ impl Subscriber<BillingOperation> for EmailService {
                         .organization_service
                         .get_by_id(&event.scope.organization_id)
                         .await?;
-                    let mut results = Vec::new();
+                    // Each email is retried on its own, so neither repeats once it is out nor holds back
+                    // the other.
+                    let mut failures = Vec::new();
+                    // A renewed self-hosted licence. An online key picks this up at its next
+                    // check-in; an air-gapped key carries its expiry inside it, so its owner has
+                    // to copy the new key by hand.
+                    if invoice.billing_reason == BillingReason::SubscriptionCycle
+                        && let Some(renewed_through) = invoice.license_paid_through()
+                        && let Some(organization) = &organization
+                        && organization.base.license_key_type == Some(LicenseKeyType::Offline)
+                    {
+                        // The key on their server predates this renewal, so it still runs to the
+                        // paid-through as it stood before this payment, plus the buffer and
+                        // grace. The event carries that value because the org row has already
+                        // moved on by the time this runs.
+                        let current_key_expires = previous_license_paid_through
+                            .map(format_timestamp)
+                            .unwrap_or_else(|| "its current expiry".to_string());
+                        let renewed_through = format_timestamp(renewed_through);
+                        let new_key = (|| {
+                            self.send_airgap_renewal_email(
+                                org_owner.clone(),
+                                organization.base.plan,
+                                &current_key_expires,
+                                &renewed_through,
+                            )
+                        })
+                        .retry(subscriber_backoff())
+                        .await;
+                        failures.extend(new_key.err());
+                    }
                     if invoice.sends_receipt() {
                         // A first purchase can be paid before the subscription webhook sets the
                         // status. A trial's first charge can arrive while it still reads Trialing.
@@ -454,50 +487,16 @@ impl Subscriber<BillingOperation> for EmailService {
                                     )
                                 )
                             });
-                        results.push(
-                            self.send_usage_summary_email(org_owner.clone(), &invoice, renews)
-                                .await,
-                        );
+                        let receipt =
+                            (|| self.send_usage_summary_email(org_owner.clone(), &invoice, renews))
+                                .retry(subscriber_backoff())
+                                .await;
+                        failures.extend(receipt.err());
                     } else if zero_dollar {
                         skip_zero_dollar("usage_summary", event.scope.organization_id);
                     }
-                    // A renewed self-hosted licence. An online key picks this up at its next
-                    // check-in; an air-gapped key carries its expiry inside it, so its owner has
-                    // to copy the new key by hand.
-                    if invoice.billing_reason == BillingReason::SubscriptionCycle
-                        && let Some(renewed_through) = invoice.license_paid_through()
-                        && let Some(organization) = organization
-                        && organization.base.license_key_type == Some(LicenseKeyType::Offline)
-                    {
-                        // The key on their server predates this renewal, so it still runs to the
-                        // paid-through as it stood before this payment, plus the buffer and
-                        // grace. The event carries that value because the org row has already
-                        // moved on by the time this runs.
-                        let current_key_expires = previous_license_paid_through
-                            .map(format_timestamp)
-                            .unwrap_or_else(|| "its current expiry".to_string());
-                        results.push(
-                            self.send_airgap_renewal_email(
-                                org_owner,
-                                organization.base.plan,
-                                &current_key_expires,
-                                &format_timestamp(renewed_through),
-                            )
-                            .await,
-                        );
-                    }
-                    // An error makes the event run again, which would send the one that went out twice.
-                    let one_sent = results.iter().any(Result::is_ok);
-                    for error in results.into_iter().filter_map(Result::err) {
-                        if !one_sent {
-                            return Err(error);
-                        }
-                        tracing::error!(
-                            organization_id = %event.scope.organization_id,
-                            invoice_id = %invoice.stripe_invoice_id.0,
-                            error = %error,
-                            "One of two emails for a paid invoice was not sent"
-                        );
+                    if let Some(failed) = NonRetryable::from_failures(failures) {
+                        return Err(failed.into());
                     }
                 }
                 BillingOperation::PaymentMethodAdded => {

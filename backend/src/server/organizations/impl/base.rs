@@ -1369,6 +1369,7 @@ mod tests {
         let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
             invoice: BillingInvoice {
                 paid_at: None,
+                paid_outside_stripe: false,
                 stripe_invoice_id: "in_test".to_string().into(),
                 amount_paid_cents: 100,
                 currency: "usd".to_string().into(),
