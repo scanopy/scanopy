@@ -67,6 +67,7 @@ pub(super) async fn fetch_setup(
         .get(format!("{base}/api/v1/servers/install"))
         .query(&[("non_production", non_production)])
         .query(&[("instance_id", installed)])
+        .query(&[("cli_version", env!("CARGO_PKG_VERSION"))])
         .bearer_auth(license_key)
         .send()
         .await

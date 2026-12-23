@@ -19,7 +19,7 @@ use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::{
-    ServerInstallArtifacts, ServerInstallSettings, build_server_upgrade_artifacts,
+    ServerInstallArtifacts, ServerInstallSettings, ServerOs, build_server_upgrade_artifacts,
 };
 
 use crate::server::license::licensed_server::LicensedInstall;
@@ -464,6 +464,10 @@ pub struct ServerInstallQuery {
     /// before one waiting to be installed.
     #[serde(default)]
     pub instance_id: Option<Uuid>,
+    /// The CLI's version. CLIs up to 0.20.7 send none.
+    #[serde(default)]
+    #[param(value_type = Option<String>)]
+    pub cli_version: Option<semver::Version>,
 }
 
 /// What an installer needs from the setup saved in Scanopy Cloud.
@@ -519,6 +523,16 @@ pub async fn get_server_install(
         .await?
         .ok_or_else(not_saved)?;
     let settings = server.base.install_settings.ok_or_else(not_saved)?;
+    // A CLI that sends no version downloads files for one architecture and one distribution, which
+    // the setup no longer names, so it would pick x86_64 and Debian 12 for every server. It prints
+    // its own text for each status, and the one for 404 says to run the setup's command again,
+    // which installs the current CLI.
+    if query.cli_version.is_none() && settings.air_gapped && settings.os == ServerOs::Linux {
+        return Err(ApiError::not_found(
+            "This version of the scanopy CLI can't download this setup. Run the download command from the setup again, which installs the current version."
+                .to_string(),
+        ));
+    }
     Ok(Json(ApiResponse::success(ServerInstall {
         instance_id: server.base.instance_id.or(match server.base.key_type {
             LicenseKeyType::Offline => Some(server.id),
