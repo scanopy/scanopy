@@ -154,6 +154,7 @@ if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" 
     let new = format!("{WINDOWS_ENV_FILE}.new");
     format!(
         r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
+New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 {}
 [IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
 ## In one step, which moving over an existing file is not
@@ -275,6 +276,7 @@ pub(super) fn windows_offline_install(settings: &NewSettings, daemon: bool) -> S
 # Check this runs inside the scanopy folder you copied over
 if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
 # Copy the daemon files the server gives daemon hosts, when the download fetched them
+New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
