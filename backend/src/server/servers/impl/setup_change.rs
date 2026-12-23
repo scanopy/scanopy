@@ -267,7 +267,12 @@ pub fn setup_change(
     };
     if let Some(waiting) = waiting {
         name.push(taking_over(waiting));
-        let called = waiting.base.name.as_deref().unwrap_or("without a name");
+        let called = waiting
+            .base
+            .name
+            .as_deref()
+            .and_then(quotable)
+            .unwrap_or_else(|| "without a name".to_string());
         effects.push(format!(
             "Replaces the saved setup of a server ({called}) that hasn't connected yet. When this is the same server, nothing is lost. To run both, let that one connect first."
         ));
@@ -326,6 +331,22 @@ pub fn target_plan(
             None => "Scanopy sells no self-hosted plan for this server.".to_string(),
         })
     })
+}
+
+/// A name as Scanopy's own question can show it. An agent can set the name, so it stays one short
+/// run of plain words that can't pass for another line of the question.
+fn quotable(name: &str) -> Option<String> {
+    let plain: String = name
+        .chars()
+        .map(|c| match c {
+            '-' | '_' | '.' => c,
+            c if c.is_alphanumeric() => c,
+            _ => ' ',
+        })
+        .collect();
+    let words = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = words.chars().take(40).collect();
+    (!short.is_empty()).then(|| format!("\"{short}\""))
 }
 
 fn price(plan: &BillingPlan) -> String {
@@ -480,6 +501,13 @@ mod tests {
             change: Some(change.name.clone()),
         };
         assert!(agreed.covers(&change) && agreed.takes_over(&waiting));
+
+        // An agent can set the name. It adds no line and no price of its own to the question.
+        waiting.base.name = Some(format!("hq\n- Costs $0.\u{202e} {}", "free ".repeat(40)));
+        let asked = taking_over(&waiting).question();
+        assert_eq!(asked.lines().count(), change.question().lines().count());
+        assert!(!asked.contains('$') && !asked.contains('\u{202e}'));
+        assert!(asked.len() < change.question().len() + 60, "{asked}");
         waiting.id = uuid::Uuid::new_v4();
         assert!(!agreed.covers(&taking_over(&waiting)) && !agreed.takes_over(&waiting));
     }

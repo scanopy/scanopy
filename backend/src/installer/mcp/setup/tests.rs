@@ -138,7 +138,7 @@ async fn serve(scanopy: Arc<Mutex<Scanopy>>) -> Arc<Server> {
     let connection = Connection {
         server_url: format!("http://{address}"),
         key: "scp_m_test".to_string(),
-        allow_self_signed_certs: false,
+        accepted_certificate: None,
     };
     Arc::new(connection.open().unwrap())
 }
@@ -149,11 +149,19 @@ fn setup() -> server::SetupServerArgs {
     serde_json::from_value(args).unwrap()
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    Fails,
+    NeverAnswers,
+}
+
 /// An AI agent's app: the MCP client a user answers dialogs in.
 #[derive(Clone)]
 struct App {
     /// The user's answer. None is an app without dialogs.
     answers: Option<ElicitationAction>,
+    /// What the app does in place of answering.
+    fault: Option<Fault>,
     protocol: ProtocolVersion,
     shown: Arc<Mutex<Vec<String>>>,
 }
@@ -162,6 +170,7 @@ impl App {
     fn new(answers: Option<ElicitationAction>) -> Self {
         Self {
             answers,
+            fault: None,
             protocol: ProtocolVersion::V_2025_06_18,
             shown: Arc::default(),
         }
@@ -183,6 +192,11 @@ impl ClientHandler for App {
     ) -> Result<ElicitResult, ErrorData> {
         if let ElicitRequestParams::FormElicitationParams { message, .. } = request {
             self.shown.lock().unwrap().push(message);
+        }
+        match self.fault {
+            Some(Fault::Fails) => return Err(ErrorData::internal_error("no dialog", None)),
+            Some(Fault::NeverAnswers) => std::future::pending().await,
+            None => {}
         }
         Ok(ElicitResult::new(self.answers.clone().unwrap()))
     }
@@ -372,6 +386,22 @@ async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
                 std::fs::remove_file(key_file(&answer)).unwrap();
             }
         }
+    }
+}
+
+/// A dialog that breaks or goes unanswered is no yes, whatever the app would have answered.
+#[tokio::test]
+async fn a_dialog_without_an_answer_changes_nothing() {
+    for fault in [Fault::Fails, Fault::NeverAnswers] {
+        let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+        let app = App {
+            fault: Some(fault),
+            ..App::new(Some(ElicitationAction::Accept))
+        };
+        let answer = call_setup(serve(scanopy.clone()).await, &app).await;
+        assert!(answer.contains(PLAN_PAGE), "{fault:?}: {answer}");
+        let scanopy = scanopy.lock().unwrap();
+        assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 0, "{fault:?}");
     }
 }
 

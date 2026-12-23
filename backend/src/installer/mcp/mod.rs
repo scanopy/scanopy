@@ -2,6 +2,7 @@
 //! to the Scanopy server's `/mcp` with the key `scanopy mcp install` saved, so the client's own
 //! configuration holds no key.
 
+mod certificate;
 mod connection;
 mod install;
 mod proxy;

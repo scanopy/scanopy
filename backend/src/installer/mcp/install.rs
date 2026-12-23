@@ -9,9 +9,11 @@ use anyhow::{Context, anyhow, bail};
 use clap::Args;
 use directories_next::BaseDirs;
 use rmcp::model::ListToolsResult;
+use rustls::CertificateError;
 use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
 
+use super::certificate;
 use super::connection::{Connection, Server};
 use crate::installer::report::InstallTarget;
 use crate::installer::runner::Platform;
@@ -29,7 +31,7 @@ const ENTRY: &str = "scanopy";
 #[derive(Args)]
 pub struct McpInstallArgs {
     /// The MCP key from the command Scanopy shows. Leave it out to use the key saved on this
-    /// computer.
+    /// computer. Your shell's history keeps a command with a key in it.
     #[arg(long)]
     pub key: Option<String>,
     /// Your Scanopy server, when it isn't Scanopy Cloud.
@@ -62,7 +64,7 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
                 .server_url
                 .unwrap_or_else(|| CLOUD_BASE_URL.to_string()),
             key: key.trim().to_string(),
-            allow_self_signed_certs: false,
+            accepted_certificate: None,
         },
         None => Connection::load()?,
     };
@@ -144,23 +146,36 @@ async fn connect(
 ) -> anyhow::Result<(Server, ListToolsResult)> {
     loop {
         let server = connection.open()?;
+        let url = server.connection.server_url.clone();
         let refused = match server.call("tools/list", json!({})).await {
             Ok(tools) => return Ok((server, tools)),
             Err(refused) => refused,
         };
-        let untrusted = certificate_error(refused.as_ref()).map(|problem| problem.to_string());
-        let url = server.connection.server_url.clone();
+        let untrusted = certificate_error(refused.as_ref()).map(|problem| match problem {
+            // `Other` is what a self-signed certificate made with openssl's defaults gets: it is marked
+            // as an issuer, and shown as a server's own.
+            CertificateError::UnknownIssuer | CertificateError::Other(_) => format!(
+                "This computer can't tell who issued the certificate of {url}. That is normal for a self-signed certificate."
+            ),
+            CertificateError::ApplicationVerificationFailure => {
+                format!("The certificate of {url} isn't the one you accepted before.")
+            }
+            problem => format!("The certificate of {url} isn't valid: {problem}."),
+        });
         let (Some(problem), true) = (untrusted, is_terminal && url != CLOUD_BASE_URL) else {
             return Err(refused);
         };
+        let Some(fingerprint) = certificate::shown_by(&url).await? else {
+            return Err(refused);
+        };
         let answer = ask(&format!(
-            "This computer doesn't trust the certificate of {url} ({problem}). That is normal for a self-signed certificate. Type yes to accept it: "
+            "{problem}\nIts SHA-256 fingerprint is {fingerprint}.\nType yes to accept this certificate, and no other: "
         ))?;
         if answer != "yes" {
             return Err(refused);
         }
         connection = Connection {
-            allow_self_signed_certs: true,
+            accepted_certificate: Some(fingerprint),
             ..server.connection
         };
     }
@@ -382,8 +397,8 @@ impl AiClient {
     }
 
     /// Opens the client with `prompt`, in place of this process. This process's arguments hold the
-    /// key, and other users of the machine could read them for as long as it ran. On Windows this
-    /// process runs as an administrator, and the agent shouldn't.
+    /// key, and other users of the machine could read them for as long as it ran. Windows
+    /// can't replace a process, so there the user starts the agent.
     fn start(self, prompt: &str) -> anyhow::Result<()> {
         #[cfg(unix)]
         if let Some((program, args)) = self.opened_with(prompt) {
@@ -423,28 +438,63 @@ fn with_entry(settings: &str, entry: Value) -> anyhow::Result<String> {
     Ok(serde_json::to_string_pretty(&settings)?)
 }
 
-/// Runs an agent's own command. On Windows npm installs it as a script, which only `cmd` runs.
+/// The file `program` names on `path`. Windows also looks in the current folder, and before PATH,
+/// where any file of that name would run as an administrator.
+#[cfg(any(windows, test))]
+fn on_path(program: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .filter(|folder| folder.is_absolute())
+        .flat_map(|folder| ["exe", "cmd", "bat"].map(|end| folder.join(format!("{program}.{end}"))))
+        .find(|file| file.is_file())
+}
+
+#[cfg(windows)]
+fn agent_command(program: &str) -> anyhow::Result<Command> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let file = on_path(program, &path).ok_or_else(|| anyhow!("{program} isn't installed"))?;
+    let mut command = Command::new(file);
+    // npm installs a script, which starts Node by name. This keeps `cmd` out of the current folder.
+    command.env("NoDefaultCurrentDirectoryInExePath", "1");
+    Ok(command)
+}
+
+#[cfg(not(windows))]
+fn agent_command(program: &str) -> anyhow::Result<Command> {
+    Ok(Command::new(program))
+}
+
+/// Runs an agent's own command.
 fn run_command(program: &str, args: &[&str]) -> anyhow::Result<()> {
-    let mut command = if cfg!(windows) {
-        let mut command = Command::new("cmd");
-        command.args(["/c", program]);
-        command
-    } else {
-        Command::new(program)
-    };
-    let output = command.args(args).stdin(Stdio::null()).output()?;
+    let output = agent_command(program)?
+        .args(args)
+        .stdin(Stdio::null())
+        .output()?;
     if output.status.success() {
         return Ok(());
     }
     Err(anyhow!(
         "{}",
-        String::from_utf8_lossy(&output.stderr).trim().to_string()
+        String::from_utf8_lossy(&output.stderr).trim()
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a full folder on PATH is searched, so no file of the current folder runs.
+    #[test]
+    fn an_agent_is_found_only_in_a_full_folder_on_path() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("code.cmd");
+        std::fs::write(&file, "").unwrap();
+        let relative = [Path::new(""), Path::new("."), Path::new("bin")];
+        let path = std::env::join_paths(relative).unwrap();
+        assert_eq!(on_path("code", &path), None);
+        let path = std::env::join_paths([Path::new("."), folder.path()]).unwrap();
+        assert_eq!(on_path("code", &path), Some(file));
+        assert_eq!(on_path("codex", &path), None);
+    }
 
     #[test]
     fn adding_scanopy_keeps_the_users_other_settings() {
