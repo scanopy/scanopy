@@ -373,6 +373,11 @@ async fn update_daemon(
             "url only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
         ));
     }
+    if !DaemonUrlPolicy::from_config(&state.config)
+        .accepts_address(&request.base.url, Some(&existing.base.url))
+    {
+        return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
+    }
 
     request.preserve_immutable_fields(&existing);
 

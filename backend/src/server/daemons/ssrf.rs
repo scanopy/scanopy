@@ -91,6 +91,26 @@ impl DaemonUrlPolicy {
     pub fn requires_public(self) -> bool {
         self.deployment_type == DeploymentType::Cloud && !self.allow_private_for_testing
     }
+
+    /// Whether a new daemon address must be `https://`: the server and the daemon talk over the
+    /// internet. An address stored before this rule keeps working.
+    pub fn requires_https(self) -> bool {
+        self.requires_public()
+    }
+
+    /// Whether a daemon may be stored at `url`, where `stored` is its address so far. The same
+    /// address is always accepted, also when it's written another way (`http://host:80`).
+    pub fn accepts_address(self, url: &str, stored: Option<&str>) -> bool {
+        let parsed = url::Url::parse(url).ok();
+        let is_same = stored.is_some_and(|stored| {
+            url == stored || (parsed.is_some() && parsed == url::Url::parse(stored).ok())
+        });
+        is_same
+            || !self.requires_https()
+            || parsed
+                .as_ref()
+                .is_some_and(|parsed| parsed.scheme() == "https")
+    }
 }
 
 /// The addresses a daemon URL leads to. An IP address in the URL is its own answer; only a name is
@@ -348,6 +368,32 @@ mod tests {
                 guard_daemon_url(url.as_str(), cloud).await.is_ok(),
                 is_public
             );
+        }
+    }
+
+    #[test]
+    fn cloud_takes_new_https_addresses_and_keeps_stored_ones() {
+        let cloud = policy(DeploymentType::Cloud, false);
+        for (url, stored, is_accepted) in [
+            ("https://daemon.example.com:60073", None, true),
+            ("http://daemon.example.com:60073", None, false),
+            ("daemon.example.com", None, false),
+            // The edit form writes the default port out.
+            (
+                "http://daemon.example.com:80",
+                Some("http://daemon.example.com"),
+                true,
+            ),
+            (
+                "http://daemon.example.com:81",
+                Some("http://daemon.example.com"),
+                false,
+            ),
+            ("", Some(""), true),
+        ] {
+            assert_eq!(cloud.accepts_address(url, stored), is_accepted, "{url}");
+            let community = policy(DeploymentType::Community, false);
+            assert!(community.accepts_address(url, stored), "{url}");
         }
     }
 

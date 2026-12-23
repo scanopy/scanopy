@@ -10,7 +10,7 @@
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import OsSelector from '../../OsSelector.svelte';
-	import type { DaemonOS } from '../../../utils';
+	import { isHttpsUrl, type DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
@@ -39,6 +39,7 @@
 		daemons_daemonPollNeedsPublicUrl,
 		daemons_daemonPollNeedsPublicUrlTitle,
 		common_publicUrlUnsetDocsHint,
+		errors_daemon_url_requires_https,
 		settings_serverSetup_configLinkText
 	} from '#lib/paraglide/messages.js';
 
@@ -98,11 +99,21 @@
 	let daemonUrlDef = fieldDefs.find((d) => d.id === 'daemonUrl')!;
 	let daemonPortDef = fieldDefs.find((d) => d.id === 'daemonPort')!;
 
+	const configQuery = useConfigQuery();
+	// Read when the field validates, so it holds for a config that arrives later.
+	let requiresHttps = $derived(configQuery.data?.daemon_url_requires_https ?? false);
+	const daemonUrlValidators = {
+		onBlur: ({ value }: { value: FormValue }) =>
+			getValidators(daemonUrlDef.id).onBlur?.({ value }) ??
+			(requiresHttps && !isHttpsUrl(String(value ?? ''))
+				? errors_daemon_url_requires_https()
+				: undefined)
+	};
+
 	let isServerPoll = $derived(formValues.mode === 'server_poll');
 
 	// A Daemon Poll daemon dials the server at its configured address. When that was never set,
 	// the install command would point the daemon at localhost, so only Server Poll is offered.
-	const configQuery = useConfigQuery();
 	let daemonPollBlocked = $derived(configQuery.data?.public_url_mismatched ?? false);
 	$effect(() => {
 		if (daemonPollBlocked && !identityLocked && formValues.mode === 'daemon_poll') {
@@ -112,6 +123,7 @@
 	let daemonUrl = $derived(String(formValues.daemonUrl ?? ''));
 	let daemonPort = $derived(Number(formValues.daemonPort) || 60073);
 	let showHttpWarning = $derived.by(() => {
+		if (requiresHttps) return false;
 		try {
 			const parsed = new URL(daemonUrl);
 			if (parsed.protocol !== 'http:') return false;
@@ -215,7 +227,7 @@
 	<!-- Server Poll: URL + Port side-by-side with port forwarding hint -->
 	{#if isServerPoll}
 		<div class="grid grid-cols-[1fr_auto] gap-4">
-			<form.Field name={daemonUrlDef.id} validators={getValidators(daemonUrlDef.id)}>
+			<form.Field name={daemonUrlDef.id} validators={daemonUrlValidators}>
 				{#snippet children(field: AnyFieldApi)}
 					<TextInput
 						label={daemons_config_daemonUrl()}
