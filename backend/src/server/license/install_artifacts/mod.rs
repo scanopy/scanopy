@@ -946,7 +946,7 @@ fn install_args(
     }
 }
 
-fn quote_bash(value: &str) -> String {
+pub(crate) fn quote_bash(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
