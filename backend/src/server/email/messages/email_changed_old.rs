@@ -26,6 +26,10 @@ impl Email for EmailChangedOld<'_> {
         EmailCategory::Auth
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "email_changed_old"
     }

@@ -702,6 +702,7 @@ impl ServiceFactory {
 
         let email_dispatch_service = Arc::new(EmailDispatchService::new(
             email_service.clone(),
+            billing_service.clone(),
             organization_service.clone(),
             user_service.clone(),
             daemon_service.clone(),

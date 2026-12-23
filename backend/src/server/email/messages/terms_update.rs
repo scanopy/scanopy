@@ -59,15 +59,14 @@ impl Email for TermsUpdate<'_> {
         EmailCategory::Legal
     }
 
-    fn campaign(&self) -> &'static str {
-        "terms_update"
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Legal {
+            terms_version: self.update.effective,
+        })
     }
 
-    fn ses_message_tags(&self) -> Vec<(&'static str, String)> {
-        vec![(
-            "terms_version",
-            self.update.effective.format("%Y-%m-%d").to_string(),
-        )]
+    fn campaign(&self) -> &'static str {
+        "terms_update"
     }
 
     fn body_html(&self) -> String {

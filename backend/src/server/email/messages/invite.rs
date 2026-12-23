@@ -23,6 +23,10 @@ impl Email for Invite<'_> {
         EmailCategory::Invitation
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "invite"
     }

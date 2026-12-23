@@ -52,6 +52,7 @@ pub mod api_key_site_access;
 pub mod billing_emails_zero_amount;
 pub mod billing_period;
 pub mod bulk_settle;
+pub mod charge_notices;
 pub mod cloud_setup;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;

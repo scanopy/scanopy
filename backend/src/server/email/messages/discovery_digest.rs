@@ -62,6 +62,10 @@ impl Email for DiscoveryDigest<'_> {
         EmailCategory::DiscoveryDigest
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "discovery_digest"
     }

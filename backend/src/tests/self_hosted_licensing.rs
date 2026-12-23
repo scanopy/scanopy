@@ -878,6 +878,8 @@ async fn license_paid_through_follows_self_hosted_trials_and_invoices() {
     // The first annual invoice after the trial moves it to the period end.
     let period_end = whole_seconds_from_now(395);
     let invoice = BillingInvoice {
+        paid_at: None,
+        paid_outside_stripe: false,
         stripe_invoice_id: "in_test".to_string().into(),
         amount_paid_cents: 400_000,
         currency: "usd".to_string().into(),
@@ -1028,6 +1030,8 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
     // grace, never the renewed one.
     let renewed_through = whole_seconds_from_now(370);
     let invoice = BillingInvoice {
+        paid_at: None,
+        paid_outside_stripe: false,
         stripe_invoice_id: "in_renewal".to_string().into(),
         amount_paid_cents: 400_000,
         currency: "usd".to_string().into(),
@@ -1136,6 +1140,8 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     let due = whole_seconds_from_now(33);
 
     let sent = |period_start: DateTime<Utc>, due_date: DateTime<Utc>| BillingInvoice {
+        paid_at: None,
+        paid_outside_stripe: false,
         stripe_invoice_id: "in_sent".to_string().into(),
         amount_paid_cents: 0,
         currency: "usd".to_string().into(),
