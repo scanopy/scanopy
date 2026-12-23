@@ -1101,9 +1101,7 @@ impl BillingOperation {
     pub fn is_zero_dollar_notice(&self) -> bool {
         match self {
             Self::PaymentSucceeded { invoice, .. } => {
-                invoice.billing_reason == BillingReason::SubscriptionCycle
-                    && invoice.license_paid_through().is_none()
-                    && invoice.charged_nothing()
+                invoice.is_cloud_renewal() && invoice.charged_nothing()
             }
             Self::CheckoutCompleted {
                 plan, is_trialing, ..

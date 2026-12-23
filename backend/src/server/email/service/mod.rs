@@ -576,9 +576,19 @@ impl EmailService {
     pub async fn send_payment_recovered_email(
         &self,
         to: EmailAddress,
+        plan: BillingPlan,
+        invoice_id: &str,
         amount_cents: i64,
     ) -> Result<()> {
-        self.send(to, &PaymentRecovered { amount_cents }).await
+        self.send(
+            to,
+            &PaymentRecovered {
+                plan,
+                invoice_id,
+                amount_cents,
+            },
+        )
+        .await
     }
 
     pub async fn send_cancellation_initiated_email(

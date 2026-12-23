@@ -8,6 +8,7 @@ use chrono::{DateTime, Duration, Utc};
 use email_address::EmailAddress;
 use uuid::Uuid;
 
+use super::paid_subscription::save;
 use super::self_hosted_license_emails::{
     campaign, create_owner, email_service_for, email_service_with,
 };
@@ -400,19 +401,6 @@ async fn converting_org(state: &AppState, trial_end: DateTime<Utc>) -> Organizat
     org
 }
 
-async fn save(state: &AppState, org: &mut Organization) {
-    state
-        .services
-        .organization_service
-        .update(
-            org,
-            AuthenticatedEntity::System,
-            UpdateReason::EntityRequested,
-        )
-        .await
-        .unwrap();
-}
-
 /// The first-charge notice goes out once for a trial end, tagged with what a dispute needs, and
 /// once more for the later end an extension sets.
 #[tokio::test]
@@ -499,4 +487,42 @@ async fn a_self_hosted_server_sends_no_first_charge_notice() {
     let sent = super::self_hosted_license_emails::sent(dir.path());
     assert!(!sent.contains(&campaign("self_hosted_trial_ending_has_payment")));
     assert!(!sent.contains(SES_MESSAGE_TAGS), "{sent}");
+}
+
+/// An air-gapped key's owner is warned before it stops whether or not the subscription renews.
+/// The warning names a charge only when one is coming.
+#[tokio::test]
+async fn an_air_gapped_key_notice_names_a_charge_only_when_one_is_coming() {
+    let (state, _container) = test_state_with_email_dir(None).await;
+    for (status, has_payment_method, renews) in [
+        (PlanStatus::Active, true, true),
+        (PlanStatus::PendingCancellation, true, false),
+        (PlanStatus::Trialing, false, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut org = create_org(&state, get_self_hosted_plus_plan(), None).await;
+        create_owner(&state, org.id).await;
+        org.base.plan_status = Some(status);
+        org.base.has_payment_method = has_payment_method;
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(whole_seconds_from_now(5));
+        save(&state, &mut org).await;
+
+        dispatch_for(&state, dir.path(), DeploymentType::Cloud)
+            .run_pass(crate::server::shared::clock::now())
+            .await
+            .unwrap();
+        assert_eq!(count(dir.path(), "airgap_expiring"), 1, "{status:?}");
+        let sent = super::self_hosted_license_emails::sent(dir.path());
+        let tags = sent
+            .lines()
+            .find(|line| line.starts_with(SES_MESSAGE_TAGS) && line.contains("airgap_expiring"))
+            .unwrap();
+        assert_eq!(tags.contains("charge_date="), renews, "{status:?}: {tags}");
+        assert_eq!(
+            tags.contains("plan_price_cents="),
+            renews,
+            "{status:?}: {tags}"
+        );
+    }
 }

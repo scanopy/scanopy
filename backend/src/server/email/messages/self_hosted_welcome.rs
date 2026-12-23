@@ -48,10 +48,7 @@ impl Email for SelfHostedWelcome {
 
     fn record(&self) -> Option<super::EmailRecord> {
         Some(super::EmailRecord::Billing(match self.trial_days {
-            Some(_) => super::BillingFacts {
-                plan: Some(self.plan),
-                ..Default::default()
-            },
+            Some(_) => super::BillingFacts::plan(self.plan),
             None => super::BillingFacts::plan_charge(&self.plan, self.renews_at),
         }))
     }

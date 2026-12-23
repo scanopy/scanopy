@@ -17,7 +17,7 @@ use crate::server::{
         messages::{
             ExtendedTrialEnd, SelfHostedLicenseEnded, SelfHostedTrialEnding, TrialExtended,
         },
-        service::EmailService,
+        service::{EmailService, format_timestamp},
     },
     license::types::LicenseKeyType,
     shared::{
@@ -451,13 +451,13 @@ impl Subscriber<BillingOperation> for EmailService {
                         // grace. The event carries that value because the org row has already
                         // moved on by the time this runs.
                         let current_key_expires = previous_license_paid_through
-                            .map(|at| at.format("%B %-d, %Y").to_string())
+                            .map(format_timestamp)
                             .unwrap_or_else(|| "its current expiry".to_string());
                         self.send_airgap_renewal_email(
                             org_owner,
                             organization.base.plan,
                             &current_key_expires,
-                            &renewed_through.format("%B %-d, %Y").to_string(),
+                            &format_timestamp(renewed_through),
                         )
                         .await?;
                     }
@@ -468,8 +468,13 @@ impl Subscriber<BillingOperation> for EmailService {
                 BillingOperation::PaymentMethodRemoved => {
                     self.send_payment_method_removed_email(org_owner).await?;
                 }
-                BillingOperation::PaymentRecovered { amount_cents, .. } => {
-                    self.send_payment_recovered_email(org_owner, amount_cents)
+                BillingOperation::PaymentRecovered {
+                    plan,
+                    invoice_id,
+                    amount_cents,
+                    ..
+                } => {
+                    self.send_payment_recovered_email(org_owner, plan, &invoice_id, amount_cents)
                         .await?;
                 }
                 BillingOperation::LicenseResumed {

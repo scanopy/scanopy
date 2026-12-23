@@ -1,12 +1,8 @@
-use chrono::{DateTime, Utc};
-
-use super::{Body, ChargeAmount, Content, Email, EmailCategory, links};
+use super::{Body, ComingCharge, Content, Email, EmailCategory, links};
 use crate::server::billing::types::base::BillingPlan;
-use crate::server::email::service::format_timestamp;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
-/// Sent before a self-hosted licence renews, to an organization holding an
-/// air-gapped key. Their server never contacts Scanopy, so without this the
+/// Sent before the paid period of an air-gapped key ends. Their server never contacts Scanopy, so without this the
 /// first they hear of the renewal is the charge. It is also the only moment
 /// their plan is about to become changeable: leaving an air-gapped key is
 /// refused while the current key still has time to run.
@@ -14,12 +10,10 @@ pub struct AirgapExpiring<'a> {
     pub plan: BillingPlan,
     /// The date the key installed on their server stops working.
     pub key_expires: &'a str,
-    /// The date the subscription renews and bills.
-    pub renews_at: DateTime<Utc>,
-    pub charge: ChargeAmount,
-    /// The org pays by sent invoice: the renewal invoice is sent on `renews_at`, and the
-    /// renewed key, ready that day, runs until 30 days after its due date.
-    pub bills_by_invoice: bool,
+    /// `None` when the subscription doesn't renew: it is set to cancel, or a trial has no way to
+    /// pay. For an org billed by sent invoice, the renewed key is ready the day the invoice is sent
+    /// and runs until 30 days after its due date.
+    pub renewal: Option<ComingCharge>,
 }
 
 impl Email for AirgapExpiring<'_> {
@@ -32,16 +26,13 @@ impl Email for AirgapExpiring<'_> {
     }
 
     fn preview(&self) -> String {
-        if self.bills_by_invoice {
-            format!(
+        match &self.renewal {
+            Some(charge) if charge.bills_by_invoice => format!(
                 "{} A renewed key is ready to copy from Settings that day.",
-                self.charge.notice(self.renews_at, true)
-            )
-        } else {
-            format!(
-                "{} Copy the renewed key then.",
-                self.charge.notice(self.renews_at, false)
-            )
+                charge.notice()
+            ),
+            Some(charge) => format!("{} Copy the renewed key then.", charge.notice()),
+            None => "Your subscription doesn't renew then. Open Billing in Settings to keep your server running.".to_string(),
         }
     }
 
@@ -52,9 +43,10 @@ impl Email for AirgapExpiring<'_> {
     }
 
     fn record(&self) -> Option<super::EmailRecord> {
-        Some(super::EmailRecord::Billing(
-            self.charge.facts(self.plan, self.renews_at),
-        ))
+        Some(super::EmailRecord::Billing(match &self.renewal {
+            Some(charge) => charge.facts(),
+            None => super::BillingFacts::plan(self.plan),
+        }))
     }
 
     fn campaign(&self) -> &'static str {
@@ -62,32 +54,39 @@ impl Email for AirgapExpiring<'_> {
     }
 
     fn body_html(&self) -> String {
-        // An invoice org's renewal is an invoice to pay, not a charge, so the email names the
-        // invoice and how long the renewed key runs before it is paid.
-        let renewal = if self.bills_by_invoice {
-            format!(
-                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {}. A renewed key is ready to copy from Settings then, valid until 30 days after the invoice's due date. Once the invoice is overdue, no new key is issued until it is paid.",
-                self.key_expires,
-                self.plan.name(),
-                format_timestamp(self.renews_at)
-            )
-        } else {
-            format!(
-                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {}, and a renewed key is ready to copy from Settings once it does.",
-                self.key_expires,
-                self.plan.name(),
-                format_timestamp(self.renews_at)
-            )
-        };
-        let content = Content::new()
+        let mut content = Content::new()
             .heading("Your license key expires soon")
-            .paragraph("Hi there,")
-            .paragraph(&renewal)
-            .paragraph(&self.charge.explained(self.renews_at, self.bills_by_invoice))
-            .paragraph(&format!(
-                "From {} you can also switch to an online key, which picks up renewals by itself, so there is nothing to copy by hand again.",
-                format_timestamp(self.renews_at)
-            ));
+            .paragraph("Hi there,");
+        let key_stops = format!(
+            "The air-gapped key on your server stops working on <strong>{}</strong>.",
+            self.key_expires
+        );
+        let plan = self.plan.name();
+        content = match &self.renewal {
+            None => content.paragraph(&format!(
+                "{key_stops} Your {plan} subscription doesn't renew then, so no renewed key follows and your server goes read-only. To keep it running, open Billing in Settings before that date."
+            )),
+            Some(charge) => {
+                let renews_on = charge.date();
+                // An invoice org's renewal is an invoice to pay, not a charge, so the email names the
+                // invoice and how long the renewed key runs before it is paid.
+                let renewal = if charge.bills_by_invoice {
+                    format!(
+                        "{key_stops} Your {plan} subscription renews on {renews_on}. A renewed key is ready to copy from Settings then, valid until 30 days after the invoice's due date. Once the invoice is overdue, no new key is issued until it is paid."
+                    )
+                } else {
+                    format!(
+                        "{key_stops} Your {plan} subscription renews on {renews_on}, and a renewed key is ready to copy from Settings once it does."
+                    )
+                };
+                content
+                    .paragraph(&renewal)
+                    .paragraph(&charge.explained())
+                    .paragraph(&format!(
+                        "From {renews_on} you can also switch to an online key, which picks up renewals by itself, so there is nothing to copy by hand again."
+                    ))
+            }
+        };
 
         Body::new()
             .content(content)

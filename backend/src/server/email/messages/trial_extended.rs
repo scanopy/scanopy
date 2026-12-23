@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use super::{BILLING_DETAILS_TAGLINE, Body, ChargeAmount, Content, Email, EmailCategory, links};
+use super::{BILLING_DETAILS_TAGLINE, Body, ComingCharge, Content, Email, EmailCategory, links};
 use crate::server::{
     billing::types::base::BillingPlan,
     email::service::format_timestamp,
@@ -36,9 +36,13 @@ pub struct TrialExtended<'a> {
 
 impl TrialExtended<'_> {
     /// The first charge, which `TrialConverting` names exactly 7 days before it.
-    fn charge(&self, bills_by_invoice: bool) -> String {
-        ChargeAmount::PlanPrice(self.plan.list_price_cents())
-            .notice(self.new_trial_end, bills_by_invoice)
+    fn charge(&self, bills_by_invoice: bool) -> ComingCharge {
+        ComingCharge {
+            plan: self.plan,
+            bills_by_invoice,
+            expected_at: self.new_trial_end,
+            upcoming: None,
+        }
     }
 }
 
@@ -64,7 +68,9 @@ impl Email for TrialExtended<'_> {
 
     fn preview(&self) -> String {
         match (self.end, self.key_expires) {
-            (ExtendedTrialEnd::Converts { bills_by_invoice }, _) => self.charge(bills_by_invoice),
+            (ExtendedTrialEnd::Converts { bills_by_invoice }, _) => {
+                self.charge(bills_by_invoice).notice()
+            }
             (ExtendedTrialEnd::NoPaymentMethod, None) => format!(
                 "Add a payment method before then to keep {}.",
                 self.plan.name()
@@ -89,14 +95,11 @@ impl Email for TrialExtended<'_> {
 
     fn record(&self) -> Option<super::EmailRecord> {
         Some(super::EmailRecord::Billing(match self.end {
-            ExtendedTrialEnd::Converts { .. } => {
-                super::BillingFacts::plan_charge(&self.plan, Some(self.new_trial_end))
+            ExtendedTrialEnd::Converts { bills_by_invoice } => {
+                self.charge(bills_by_invoice).facts()
             }
             ExtendedTrialEnd::NoPaymentMethod | ExtendedTrialEnd::CancellationScheduled => {
-                super::BillingFacts {
-                    plan: Some(self.plan),
-                    ..Default::default()
-                }
+                super::BillingFacts::plan(self.plan)
             }
         }))
     }
@@ -138,7 +141,7 @@ impl Email for TrialExtended<'_> {
                 let content = content.paragraph(&format!(
                     "When the trial ends, your {} subscription starts. {}",
                     self.plan.name(),
-                    self.charge(bills_by_invoice)
+                    self.charge(bills_by_invoice).notice()
                 ));
                 if key_expires.is_some() {
                     content.paragraph(

@@ -29,10 +29,9 @@ impl Email for TrialConverted {
     }
 
     fn record(&self) -> Option<super::EmailRecord> {
-        Some(super::EmailRecord::Billing(super::BillingFacts {
-            plan: Some(self.plan),
-            ..Default::default()
-        }))
+        Some(super::EmailRecord::Billing(super::BillingFacts::plan(
+            self.plan,
+        )))
     }
 
     fn campaign(&self) -> &'static str {

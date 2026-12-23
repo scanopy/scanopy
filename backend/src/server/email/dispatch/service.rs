@@ -20,7 +20,10 @@ use crate::server::{
     config::DeploymentType,
     daemons::service::DaemonService,
     email::{
-        messages::{ChargeAmount, ConvertingLicense, InlineImage, SetupLine, links},
+        messages::{
+            AnnualRenewalReminder, ComingCharge, ConvertingLicense, InlineImage, SetupLine,
+            TrialConverting, links,
+        },
         rate_limit,
         service::{EmailService, format_timestamp, self_hosted_plan_locked},
     },
@@ -237,8 +240,16 @@ impl EmailDispatchService {
             }
             // Read before the claim: a charge that isn't coming leaves the notice due, so one that
             // comes back (a resumed subscription) still gets it.
-            let Some(charge) = self.charge_amount(&snapshot.org, &candidate).await else {
-                continue;
+            let charge = match candidate.covers.charge_date() {
+                Some(expected_at) => {
+                    let charge = self.coming_charge(&snapshot.org, expected_at).await;
+                    // The air-gapped key stops either way, so its owner is told without a charge.
+                    if charge.is_none() && !matches!(candidate.covers, Covers::PaidThrough(_)) {
+                        continue;
+                    }
+                    charge
+                }
+                None => None,
             };
             let Some(claimed) = self.claim(&snapshot, &candidate, now).await? else {
                 continue;
@@ -283,64 +294,62 @@ impl EmailDispatchService {
         Ok(sent)
     }
 
-    /// The amount `candidate` names, read from Stripe for a notice of a coming charge. `None` when
-    /// Stripe bills nothing that day, so the notice would announce a charge that doesn't happen.
-    async fn charge_amount(
+    /// The charge a notice announces for `expected_at`, with what Stripe would bill. `None` when
+    /// no charge is ahead, or a paused subscription's can't be read.
+    async fn coming_charge(
         &self,
         org: &Organization,
-        candidate: &Candidate,
-    ) -> Option<ChargeAmount> {
-        let plan_price = ChargeAmount::PlanPrice(org.base.plan.list_price_cents());
-        let (Some(charge_date), Some(billing_service), Some(_)) = (
-            candidate.covers.charge_date(),
-            &self.billing_service,
-            &self.email_service,
-        ) else {
-            return Some(plan_price);
+        expected_at: DateTime<Utc>,
+    ) -> Option<ComingCharge> {
+        if !org.expects_renewal() {
+            return None;
+        }
+        let charge = ComingCharge {
+            plan: org.base.plan,
+            bills_by_invoice: org.base.bills_by_invoice,
+            expected_at,
+            upcoming: None,
+        };
+        let (Some(billing_service), Some(_)) = (&self.billing_service, &self.email_service) else {
+            return Some(charge);
         };
         let upcoming =
             tokio::time::timeout(PREVIEW_TIMEOUT, billing_service.upcoming_invoice(org)).await;
         match upcoming.map_err(anyhow::Error::from).and_then(|read| read) {
             Ok(Some(invoice)) => {
-                if invoice.bills_at.date_naive() != charge_date.date_naive() {
+                if invoice.bills_at.date_naive() != expected_at.date_naive() {
                     tracing::warn!(
                         organization_id = %org.id,
-                        email = ?candidate.email,
-                        %charge_date,
+                        %expected_at,
                         bills_at = %invoice.bills_at,
                         "Stripe bills on another date than the organization's row; the notice names Stripe's"
                     );
                 }
-                Some(ChargeAmount::Upcoming(invoice))
+                Some(ComingCharge {
+                    upcoming: Some(invoice),
+                    ..charge
+                })
             }
             Ok(None) => {
                 tracing::info!(
                     organization_id = %org.id,
-                    email = ?candidate.email,
-                    %charge_date,
-                    "Stripe has no charge ahead; notice not sent"
+                    %expected_at,
+                    "Stripe has no charge ahead"
                 );
                 None
             }
-            // The plan's price can't say whether a paused subscription is charged. The next pass
-            // asks again.
-            Err(e) if org.base.plan_status == Some(PlanStatus::Paused) => {
-                tracing::warn!(
-                    organization_id = %org.id,
-                    email = ?candidate.email,
-                    error = %e,
-                    "Could not read a paused subscription's next invoice from Stripe; notice not sent"
-                );
-                None
-            }
+            // The row can't say whether a paused subscription is charged, so its notice waits for
+            // a pass that reads Stripe. Any other names the plan's price.
             Err(e) => {
+                let paused = org.base.plan_status == Some(PlanStatus::Paused);
                 tracing::warn!(
                     organization_id = %org.id,
-                    email = ?candidate.email,
+                    %expected_at,
+                    paused,
                     error = %e,
-                    "Could not read the next invoice from Stripe; the notice names the plan's price"
+                    "Could not read the next invoice from Stripe"
                 );
-                Some(plan_price)
+                (!paused).then_some(charge)
             }
         }
     }
@@ -349,35 +358,15 @@ impl EmailDispatchService {
     /// of a coming charge, which can't be dropped the way a digest can. Any other email stays
     /// claimed. A marker something else has moved since the claim is left alone.
     async fn release(&self, snapshot: &OrgSnapshot, user: &User, covers: &Covers) -> Result<()> {
-        let previous = &snapshot.org.base.notifications;
-        let (marker, claimed, previous): (
-            fn(&mut OrgNotifications) -> &mut Option<DateTime<Utc>>,
-            _,
-            _,
-        ) = match covers {
-            Covers::TermsVersion(version) => {
-                return self
-                    .user_service
-                    .release_terms_notice(&user.id, *version, user.base.terms_notice_version)
-                    .await;
-            }
-            Covers::PaidThrough(at) => (
-                |n| &mut n.airgap_expiry_notified_through,
-                *at,
-                previous.airgap_expiry_notified_through,
-            ),
-            Covers::RenewalDate(at) => (
-                |n| &mut n.renewal_reminder_sent_for,
-                *at,
-                previous.renewal_reminder_sent_for,
-            ),
-            Covers::TrialEnd(at) => (
-                |n| &mut n.trial_notice_sent_for,
-                *at,
-                previous.trial_notice_sent_for,
-            ),
-            Covers::Issues { .. } | Covers::SetupDigest | Covers::PlanLimit(..) => return Ok(()),
-        };
+        if let Covers::TermsVersion(version) = covers {
+            return self
+                .user_service
+                .release_terms_notice(&user.id, *version, user.base.terms_notice_version)
+                .await;
+        }
+        if covers.charge_date().is_none() {
+            return Ok(());
+        }
         let Some(mut locked) = self
             .organization_service
             .lock_for_update(snapshot.org.id)
@@ -385,12 +374,17 @@ impl EmailDispatchService {
         else {
             return Ok(());
         };
-        let marker = marker(&mut locked.org.base.notifications);
-        if *marker != Some(claimed) {
-            locked.release().await?;
-            return Ok(());
+        let mut before = snapshot.org.base.notifications.clone();
+        let previous = covers
+            .date_marker(&mut before)
+            .and_then(|(marker, _)| *marker);
+        match covers.date_marker(&mut locked.org.base.notifications) {
+            Some((marker, claimed)) if *marker == Some(claimed) => *marker = previous,
+            _ => {
+                locked.release().await?;
+                return Ok(());
+            }
         }
-        *marker = previous;
         locked
             .save(
                 AuthenticatedEntity::System,
@@ -773,22 +767,12 @@ impl EmailDispatchService {
                     },
                 )
             }
-            Covers::PaidThrough(paid_through) => {
-                (notifications.airgap_expiry_notified_through != Some(*paid_through)).then(|| {
-                    notifications.airgap_expiry_notified_through = Some(*paid_through);
-                    candidate.covers.clone()
-                })
-            }
-            Covers::RenewalDate(renews_at) => {
-                (notifications.renewal_reminder_sent_for != Some(*renews_at)).then(|| {
-                    notifications.renewal_reminder_sent_for = Some(*renews_at);
-                    candidate.covers.clone()
-                })
-            }
-            Covers::TrialEnd(converts_at) => {
-                (notifications.trial_notice_sent_for != Some(*converts_at)).then(|| {
-                    notifications.trial_notice_sent_for = Some(*converts_at);
-                    candidate.covers.clone()
+            covers @ (Covers::PaidThrough(_) | Covers::RenewalDate(_) | Covers::TrialEnd(_)) => {
+                covers.date_marker(notifications).and_then(|(marker, at)| {
+                    (*marker != Some(at)).then(|| {
+                        *marker = Some(at);
+                        covers.clone()
+                    })
                 })
             }
             Covers::PlanLimit(resource, level) => {
@@ -836,15 +820,16 @@ impl EmailDispatchService {
         snapshot: &'a OrgSnapshot,
         candidate: &Candidate,
         claimed: &Covers,
-        charge: ChargeAmount,
+        charge: Option<ComingCharge>,
     ) -> Result<Rendered<'a>> {
         let plan = snapshot.org.base.plan;
-        Ok(match (candidate.email, claimed) {
+        Ok(match (candidate.email, claimed, charge) {
             (
                 ScheduledEmail::UrgentIssueAlert
                 | ScheduledEmail::IssueAlert
                 | ScheduledEmail::IssueDigest,
                 Covers::Issues { alert, digest },
+                _,
             ) => Rendered::Issues {
                 issues: snapshot
                     .issues
@@ -857,45 +842,40 @@ impl EmailDispatchService {
                     .collect(),
                 digest: *digest,
             },
-            (ScheduledEmail::TermsUpdate, Covers::TermsVersion(version)) => Rendered::Terms(
+            (ScheduledEmail::TermsUpdate, Covers::TermsVersion(version), _) => Rendered::Terms(
                 self.terms
                     .get(*version)
                     .ok_or_else(|| anyhow::anyhow!("No terms update effective {version}"))?,
             ),
-            (ScheduledEmail::AirGapKeyExpiring, Covers::PaidThrough(paid_through)) => {
+            (ScheduledEmail::AirGapKeyExpiring, Covers::PaidThrough(paid_through), renewal) => {
                 Rendered::AirGap {
                     plan,
                     key_expires: format_timestamp(*paid_through),
-                    renews_at: charge.bills_at(*paid_through),
-                    charge,
-                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
+                    renewal,
                 }
             }
-            (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(renews_at)) => {
-                Rendered::Renewal {
-                    plan,
-                    renews_at: charge.bills_at(*renews_at),
-                    charge,
-                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
-                }
+            (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(_), Some(charge)) => {
+                Rendered::Renewal(AnnualRenewalReminder { charge })
             }
-            (ScheduledEmail::TrialConverting, Covers::TrialEnd(converts_at)) => {
-                Rendered::TrialConverting {
-                    plan,
-                    converts_at: charge.bills_at(*converts_at),
+            (ScheduledEmail::TrialConverting, Covers::TrialEnd(_), Some(charge)) => {
+                Rendered::TrialConverting(TrialConverting {
                     charge,
-                    bills_by_invoice: snapshot.org.base.bills_by_invoice,
                     can_extend: !snapshot.org.base.trial_extended_used,
-                    license: plan.license_plan().map(|_| ConvertingLicense {
-                        server_connected: snapshot.org.runs_a_licensed_server(),
-                        air_gapped: snapshot.org.base.license_key_type
-                            == Some(LicenseKeyType::Offline),
+                    license: plan.license_plan().map(|_| {
+                        if snapshot.org.base.license_key_type == Some(LicenseKeyType::Offline) {
+                            ConvertingLicense::AirGapped
+                        } else if snapshot.org.runs_a_licensed_server() {
+                            ConvertingLicense::Online
+                        } else {
+                            ConvertingLicense::NoServerYet
+                        }
                     }),
-                }
+                })
             }
             (
                 ScheduledEmail::PlanLimitReached | ScheduledEmail::PlanLimitApproaching,
                 Covers::PlanLimit(resource, level),
+                _,
             ) => {
                 let limit = snapshot
                     .limits
@@ -911,12 +891,12 @@ impl EmailDispatchService {
                     has_overage: limit.has_overage,
                 }
             }
-            (ScheduledEmail::SetupDigest, Covers::SetupDigest) => Rendered::Setup {
+            (ScheduledEmail::SetupDigest, Covers::SetupDigest, _) => Rendered::Setup {
                 steps: &snapshot.setup_steps,
                 steps_left: snapshot.setup_steps_left,
                 license_server: snapshot.license_server,
             },
-            (email, covers) => anyhow::bail!("{email:?} can't record {covers:?}"),
+            (email, covers, _) => anyhow::bail!("{email:?} can't record {covers:?}"),
         })
     }
 }

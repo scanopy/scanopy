@@ -29,19 +29,19 @@ impl BillingService {
             }
             Err(e) => return Err(e.into()),
         };
-        let paused_until = sub.pause_collection.as_ref().map(|pause| pause.resumes_at);
-        Ok(collected(preview.bills_at.timestamp(), paused_until).then_some(preview))
+        let paused = sub
+            .pause_collection
+            .as_ref()
+            .is_some_and(|pause| pause_covers(pause.resumes_at, preview.bills_at.timestamp()));
+        Ok((!paused).then_some(preview))
     }
 }
 
-/// Whether an invoice billed at `bills_at` is charged. The preview leaves a pause out: a renewal
-/// during one stays a draft, and one after it is charged as usual. `paused_until` holds the
-/// pause's end, or `None` inside for a pause with no end.
-fn collected(bills_at: i64, paused_until: Option<Option<i64>>) -> bool {
-    match paused_until {
-        None => true,
-        Some(ends) => ends.is_some_and(|ends| ends <= bills_at),
-    }
+/// Whether a pause that ends at `resumes_at`, if ever, leaves an invoice billed at `bills_at`
+/// uncollected. Stripe keeps a renewal during a pause as a draft and charges one after it. Its
+/// preview shows both.
+fn pause_covers(resumes_at: Option<i64>, bills_at: i64) -> bool {
+    resumes_at.is_none_or(|ends| ends > bills_at)
 }
 
 #[cfg(test)]
@@ -51,13 +51,9 @@ mod tests {
     #[test]
     fn a_pause_stops_only_the_renewal_it_covers() {
         let renewal = 1_000;
-        assert!(collected(renewal, None));
-        assert!(
-            collected(renewal, Some(Some(900))),
-            "ends before the renewal"
-        );
-        assert!(!collected(renewal, Some(Some(1_100))), "spans the renewal");
-        assert!(!collected(renewal, Some(None)), "no end");
+        assert!(!pause_covers(Some(900), renewal), "ends before the renewal");
+        assert!(pause_covers(Some(1_100), renewal), "spans the renewal");
+        assert!(pause_covers(None, renewal), "no end");
     }
 
     /// A preview Stripe returned in test mode for a $100 plan with two extra sites at $25, 25% off

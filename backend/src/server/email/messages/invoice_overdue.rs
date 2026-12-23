@@ -53,10 +53,10 @@ impl Email for InvoiceOverdue<'_> {
         Some(super::EmailRecord::Billing(super::BillingFacts {
             plan: Some(self.plan),
             amount_cents: Some(self.amount_cents),
-            plan_price_cents: None,
             currency: Some(self.currency.to_string()),
             charge_date: self.due_date,
             invoice_id: Some(self.invoice_id.to_string()),
+            ..Default::default()
         }))
     }
 

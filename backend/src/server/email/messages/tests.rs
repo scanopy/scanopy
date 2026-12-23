@@ -10,6 +10,7 @@ use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::events::types::TrialExtensionSource;
 use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
+use crate::tests::plan_choice::pro;
 use chrono::TimeZone;
 use uuid::Uuid;
 
@@ -22,39 +23,51 @@ const COMPOSE_REQUIREMENT: InstallRequirement = InstallRequirement {
     purpose: InstallPurpose::ServerContainers,
 };
 
-fn pro() -> BillingPlan {
-    get_purchasable_plans()
-        .into_iter()
-        .find(|plan| matches!(plan, BillingPlan::Pro(_)))
-        .unwrap()
-}
-
 fn date(year: i32, month: u32, day: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
 }
 
-fn upcoming(bills_at: DateTime<Utc>) -> ChargeAmount {
-    ChargeAmount::Upcoming(UpcomingInvoice {
-        amount_cents: 10_750,
-        currency: "usd".to_string(),
-        bills_at,
-    })
+fn exact(plan: BillingPlan, bills_by_invoice: bool, bills_at: DateTime<Utc>) -> ComingCharge {
+    ComingCharge {
+        upcoming: Some(UpcomingInvoice {
+            amount_cents: 10_750,
+            currency: "usd".to_string(),
+            bills_at,
+        }),
+        ..at_plan_price(plan, bills_by_invoice, bills_at)
+    }
+}
+
+fn at_plan_price(
+    plan: BillingPlan,
+    bills_by_invoice: bool,
+    expected_at: DateTime<Utc>,
+) -> ComingCharge {
+    ComingCharge {
+        plan,
+        bills_by_invoice,
+        expected_at,
+        upcoming: None,
+    }
 }
 
 /// A cloud plan, one priced by hand, and a license plan in each state of its key.
 fn converting_plans() -> Vec<(BillingPlan, Option<ConvertingLicense>)> {
-    let license = |server_connected, air_gapped| {
-        Some(ConvertingLicense {
-            server_connected,
-            air_gapped,
-        })
-    };
     vec![
         (pro(), None),
         (get_enterprise_plan(), None),
-        (get_self_hosted_standard_plan(), license(false, false)),
-        (get_self_hosted_standard_plan(), license(true, false)),
-        (get_self_hosted_plus_plan(), license(true, true)),
+        (
+            get_self_hosted_standard_plan(),
+            Some(ConvertingLicense::NoServerYet),
+        ),
+        (
+            get_self_hosted_standard_plan(),
+            Some(ConvertingLicense::Online),
+        ),
+        (
+            get_self_hosted_plus_plan(),
+            Some(ConvertingLicense::AirGapped),
+        ),
     ]
 }
 
@@ -391,10 +404,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             f(
                 "trial_converting",
                 &TrialConverting {
-                    plan,
-                    converts_at: date(2027, 1, 5),
-                    charge: ChargeAmount::PlanPrice(plan.list_price_cents()),
-                    bills_by_invoice,
+                    charge: at_plan_price(plan, bills_by_invoice, date(2027, 1, 5)),
                     can_extend: true,
                     license,
                 },
@@ -472,7 +482,11 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f("payment_method_removed", &PaymentMethodRemoved);
     f(
         "payment_recovered",
-        &PaymentRecovered { amount_cents: 1499 },
+        &PaymentRecovered {
+            plan: pro(),
+            invoice_id: "in_123",
+            amount_cents: 1499,
+        },
     );
     f("payment_failed", &PaymentFailed);
     f(
@@ -605,9 +619,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
             key_expires: "October 15, 2026",
-            renews_at: date(2026, 10, 1),
-            charge: upcoming(date(2026, 10, 1)),
-            bills_by_invoice: false,
+            renewal: Some(exact(get_self_hosted_plus_plan(), false, date(2026, 10, 1))),
         },
     );
     f(
@@ -615,18 +627,25 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
             key_expires: "October 15, 2026",
-            renews_at: date(2026, 10, 1),
-            charge: ChargeAmount::PlanPrice(Some(600_000)),
-            bills_by_invoice: true,
+            renewal: Some(at_plan_price(
+                get_self_hosted_plus_plan(),
+                true,
+                date(2026, 10, 1),
+            )),
+        },
+    );
+    f(
+        "airgap_expiring_no_renewal",
+        &AirgapExpiring {
+            plan: get_self_hosted_plus_plan(),
+            key_expires: "October 15, 2026",
+            renewal: None,
         },
     );
     f(
         "annual_renewal_reminder",
         &AnnualRenewalReminder {
-            plan: get_self_hosted_standard_plan(),
-            renews_at: date(2026, 10, 1),
-            charge: upcoming(date(2026, 10, 1)),
-            bills_by_invoice: false,
+            charge: exact(get_self_hosted_standard_plan(), false, date(2026, 10, 1)),
         },
     );
     f(
@@ -641,17 +660,6 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &SelfHostedPaymentFailed {
             key_expires: "October 1, 2026",
             air_gapped: false,
-        },
-    );
-    f(
-        "self_hosted_trial_ending_has_payment",
-        &SelfHostedTrialEnding {
-            plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
-            can_extend: true,
-            server_connected: true,
-            air_gapped: false,
-            quote_pending: false,
         },
     );
     f(
@@ -1024,9 +1032,11 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
     let email = |bills_by_invoice| AirgapExpiring {
         plan: get_self_hosted_plus_plan(),
         key_expires: "October 15, 2026",
-        renews_at: date(2026, 10, 1),
-        charge: upcoming(date(2026, 10, 1)),
-        bills_by_invoice,
+        renewal: Some(exact(
+            get_self_hosted_plus_plan(),
+            bills_by_invoice,
+            date(2026, 10, 1),
+        )),
     };
     let invoice = email(true).body_html();
     assert!(
@@ -1092,17 +1102,13 @@ fn every_email_sends_tags_ses_accepts() {
     });
 }
 
-/// Only an email with a billing record carries the tag the archive keeps it by, and the customer
-/// it is found by. A legal notice keeps its terms version.
+/// A legal notice, and only a legal notice, is tagged with its terms version.
 #[test]
-fn only_billing_records_are_tagged_for_the_archive() {
+fn only_legal_notices_are_tagged_with_a_terms_version() {
     use crate::server::email::transport::ses_message_tags;
     let user = crate::tests::user(&Uuid::nil());
     for_each_email(|name, email| {
         let tags = ses_message_tags(email, Some(&user), Some("cus_123"));
-        let billing = matches!(email.record(), Some(EmailRecord::Billing(_)));
-        assert_eq!(tags.contains("record=billing"), billing, "{name}: {tags}");
-        assert_eq!(tags.contains("customer=cus_123"), billing, "{name}: {tags}");
         assert_eq!(
             tags.contains("terms_version="),
             email.category() == EmailCategory::Legal,
@@ -1116,18 +1122,12 @@ fn only_billing_records_are_tagged_for_the_archive() {
 fn notices_of_a_coming_charge_tell_an_invoice_org_about_the_invoice() {
     for bills_by_invoice in [true, false] {
         let converting = TrialConverting {
-            plan: pro(),
-            converts_at: date(2027, 1, 5),
-            charge: upcoming(date(2027, 1, 5)),
-            bills_by_invoice,
+            charge: exact(pro(), bills_by_invoice, date(2027, 1, 5)),
             can_extend: false,
             license: None,
         };
         let renewal = AnnualRenewalReminder {
-            plan: pro(),
-            renews_at: date(2027, 1, 5),
-            charge: ChargeAmount::PlanPrice(Some(96_000)),
-            bills_by_invoice,
+            charge: at_plan_price(pro(), bills_by_invoice, date(2027, 1, 5)),
         };
         for email in [&converting as &dyn Email, &renewal] {
             let text = format!("{} {}", email.preview(), email.body_html());

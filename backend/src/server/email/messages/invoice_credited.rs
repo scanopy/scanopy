@@ -43,10 +43,9 @@ impl Email for InvoiceCredited<'_> {
         Some(super::EmailRecord::Billing(super::BillingFacts {
             plan: Some(self.plan),
             amount_cents: Some(-self.credit_cents),
-            plan_price_cents: None,
             currency: Some(self.currency.to_string()),
-            charge_date: None,
             invoice_id: Some(self.invoice_id.to_string()),
+            ..Default::default()
         }))
     }
 

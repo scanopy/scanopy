@@ -1,15 +1,13 @@
 //! A claimed email, built once per pass, and addressed to each recipient. An Issue email lists
 //! only the Issues its recipient may read, as the Issues tab does.
 
-use chrono::{DateTime, Utc};
-
 use super::LimitResource;
 use crate::server::{
     billing::types::base::BillingPlan,
     email::messages::{
-        AirgapExpiring, AnnualRenewalReminder, ChargeAmount, ConvertingLicense, Email,
-        EmailCategory, IssueAlert, IssueDigest, IssueLine, PlanLimitApproaching, PlanLimitReached,
-        SetupDigest, SetupLine, TermsUpdate, TrialConverting,
+        AirgapExpiring, AnnualRenewalReminder, ComingCharge, Email, EmailCategory, IssueAlert,
+        IssueDigest, IssueLine, PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine,
+        TermsUpdate, TrialConverting,
     },
     issues::types::Issue,
     release_notes::terms::TermsUpdate as Update,
@@ -34,24 +32,10 @@ pub(super) enum Rendered<'a> {
     AirGap {
         plan: BillingPlan,
         key_expires: String,
-        renews_at: DateTime<Utc>,
-        charge: ChargeAmount,
-        bills_by_invoice: bool,
+        renewal: Option<ComingCharge>,
     },
-    Renewal {
-        plan: BillingPlan,
-        renews_at: DateTime<Utc>,
-        charge: ChargeAmount,
-        bills_by_invoice: bool,
-    },
-    TrialConverting {
-        plan: BillingPlan,
-        converts_at: DateTime<Utc>,
-        charge: ChargeAmount,
-        bills_by_invoice: bool,
-        can_extend: bool,
-        license: Option<ConvertingLicense>,
-    },
+    Renewal(AnnualRenewalReminder),
+    TrialConverting(TrialConverting),
     Limit {
         reached: bool,
         resource: LimitResource,
@@ -134,42 +118,14 @@ impl Rendered<'_> {
             Self::AirGap {
                 plan,
                 key_expires,
-                renews_at,
-                charge,
-                bills_by_invoice,
+                renewal,
             } => Box::new(AirgapExpiring {
                 plan: *plan,
                 key_expires,
-                renews_at: *renews_at,
-                charge: charge.clone(),
-                bills_by_invoice: *bills_by_invoice,
+                renewal: renewal.clone(),
             }),
-            Self::Renewal {
-                plan,
-                renews_at,
-                charge,
-                bills_by_invoice,
-            } => Box::new(AnnualRenewalReminder {
-                plan: *plan,
-                renews_at: *renews_at,
-                charge: charge.clone(),
-                bills_by_invoice: *bills_by_invoice,
-            }),
-            Self::TrialConverting {
-                plan,
-                converts_at,
-                charge,
-                bills_by_invoice,
-                can_extend,
-                license,
-            } => Box::new(TrialConverting {
-                plan: *plan,
-                converts_at: *converts_at,
-                charge: charge.clone(),
-                bills_by_invoice: *bills_by_invoice,
-                can_extend: *can_extend,
-                license: *license,
-            }),
+            Self::Renewal(email) => Box::new(email.clone()),
+            Self::TrialConverting(email) => Box::new(email.clone()),
             Self::Limit {
                 reached: true,
                 resource,

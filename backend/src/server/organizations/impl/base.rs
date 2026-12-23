@@ -761,6 +761,16 @@ impl Organization {
         .then_some(renews_at)
     }
 
+    /// Whether the subscription goes on to its next charge: not set to cancel, not over, and not a
+    /// trial with no way to pay.
+    pub fn expects_renewal(&self) -> bool {
+        match self.base.plan_status {
+            Some(PlanStatus::PendingCancellation | PlanStatus::Cancelled) => false,
+            Some(PlanStatus::Trialing) => self.can_pay(),
+            _ => true,
+        }
+    }
+
     /// The end of a trial that converts to a paid subscription within [`TRIAL_NOTICE_DAYS`]
     /// calendar days after `now`: the window the first-charge notice goes out in. `None` with no
     /// way to pay, which ends the trial without a charge, and once a cancellation is scheduled.
@@ -1339,6 +1349,11 @@ mod tests {
         let mut cancelling = trialing();
         cancelling.base.plan_status = Some(PlanStatus::PendingCancellation);
         assert_eq!(cancelling.trial_converting(at(25)), None);
+
+        assert!(org.expects_renewal());
+        assert!(!cancelling.expects_renewal());
+        cannot_pay.base.bills_by_invoice = false;
+        assert!(!cannot_pay.expects_renewal(), "a trial with no way to pay");
     }
 
     /// A paid renewal moves the renewal date to the end of the period it paid for, so next

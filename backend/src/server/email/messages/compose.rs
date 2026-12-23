@@ -44,105 +44,98 @@ pub fn trial_extension_offer() -> String {
     )
 }
 
-/// The amount a notice of a coming charge names.
+/// A charge a notice announces before it is taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ChargeAmount {
-    /// What Stripe would bill today.
-    Upcoming(UpcomingInvoice),
-    /// The plan's price, which is not what the customer is charged once discounts, credit, extras
-    /// or tax apply. `None` for a plan priced by hand.
-    PlanPrice(Option<i64>),
+pub struct ComingCharge {
+    pub plan: BillingPlan,
+    /// The org pays by sent invoice: nothing is charged that day, an invoice is sent.
+    pub bills_by_invoice: bool,
+    /// When the org row says the subscription bills, for a charge Stripe wasn't read for.
+    pub expected_at: DateTime<Utc>,
+    /// What Stripe would bill today. Without it the notice names the plan's price, which is not
+    /// what the customer is charged once discounts, credit, extras or tax apply.
+    pub upcoming: Option<UpcomingInvoice>,
 }
 
-impl ChargeAmount {
-    /// The day the charge comes: Stripe's own date, or `expected` when Stripe wasn't read.
-    pub fn bills_at(&self, expected: DateTime<Utc>) -> DateTime<Utc> {
-        match self {
-            Self::Upcoming(invoice) => invoice.bills_at,
-            Self::PlanPrice(_) => expected,
-        }
+impl ComingCharge {
+    pub fn bills_at(&self) -> DateTime<Utc> {
+        self.upcoming
+            .as_ref()
+            .map_or(self.expected_at, |invoice| invoice.bills_at)
     }
 
-    /// What is billed on `on`, and how.
-    pub fn notice(&self, on: DateTime<Utc>, bills_by_invoice: bool) -> String {
-        let on = format_timestamp(on);
-        match (self, bills_by_invoice) {
-            (Self::Upcoming(invoice), false) => {
-                format!("We'll charge {} on {on}.", invoice.amount())
-            }
-            (Self::Upcoming(invoice), true) => {
-                format!("We'll send an invoice for {} on {on}.", invoice.amount())
-            }
-            (Self::PlanPrice(cents), false) => format!(
-                "We'll charge your payment method on {on}.{}",
-                plan_price_sentence(*cents)
+    /// The day the charge comes, as the email writes it.
+    pub fn date(&self) -> String {
+        format_timestamp(self.bills_at())
+    }
+
+    /// What is billed, when and how.
+    pub fn notice(&self) -> String {
+        let on = self.date();
+        let amount = self
+            .upcoming
+            .as_ref()
+            .map(|invoice| format_cents(invoice.amount_cents, &invoice.currency));
+        match (amount, self.bills_by_invoice) {
+            (Some(amount), false) => format!("We'll charge {amount} on {on}."),
+            (Some(amount), true) => format!("We'll send an invoice for {amount} on {on}."),
+            (None, false) => with_plan_price(
+                format!("We'll charge your payment method on {on}."),
+                &self.plan,
             ),
-            (Self::PlanPrice(cents), true) => format!(
-                "We'll send an invoice on {on}.{}",
-                plan_price_sentence(*cents)
-            ),
+            (None, true) => with_plan_price(format!("We'll send an invoice on {on}."), &self.plan),
         }
     }
 
     /// [`Self::notice`], with what the amount includes and what can still move it, for the body of
     /// the email.
-    pub fn explained(&self, on: DateTime<Utc>, bills_by_invoice: bool) -> String {
-        let basis = match self {
-            Self::Upcoming(_) => {
-                "That is the amount as of today, with any discounts, credit, extras and tax. It changes if your plan, seats, sites or discounts change before then."
-            }
-            Self::PlanPrice(_) => "Settings > Billing shows your plan and extras.",
+    pub fn explained(&self) -> String {
+        let basis = if self.upcoming.is_some() {
+            "That is the amount as of today, with any discounts, credit, extras and tax. It changes if your plan, seats, sites or discounts change before then."
+        } else {
+            "Settings > Billing shows your plan and extras."
         };
-        format!("{} {basis}", self.notice(on, bills_by_invoice))
+        format!("{} {basis}", self.notice())
     }
 
-    /// The record of a notice that names this amount for `plan` on `charge_date`.
-    pub fn facts(&self, plan: BillingPlan, charge_date: DateTime<Utc>) -> BillingFacts {
-        let (amount_cents, plan_price_cents, currency) = match self {
-            Self::Upcoming(invoice) => (
-                Some(invoice.amount_cents),
-                None,
-                Some(invoice.currency.clone()),
-            ),
-            Self::PlanPrice(cents) => (None, *cents, cents.map(|_| "usd".to_string())),
-        };
-        BillingFacts {
-            plan: Some(plan),
-            amount_cents,
-            plan_price_cents,
-            currency,
-            charge_date: Some(charge_date),
-            invoice_id: None,
+    pub fn facts(&self) -> BillingFacts {
+        match &self.upcoming {
+            Some(invoice) => BillingFacts {
+                plan: Some(self.plan),
+                amount_cents: Some(invoice.amount_cents),
+                currency: Some(invoice.currency.clone()),
+                charge_date: Some(invoice.bills_at),
+                ..Default::default()
+            },
+            None => BillingFacts::plan_charge(&self.plan, Some(self.expected_at)),
         }
     }
 }
 
-impl UpcomingInvoice {
-    fn amount(&self) -> String {
-        format_cents(self.amount_cents, &self.currency)
-    }
+/// The plan's price and what it leaves out, or `None` for a plan priced by hand.
+fn plan_price_sentence(plan: &BillingPlan) -> Option<String> {
+    plan.list_price_cents()?;
+    Some(format!(
+        "Your plan's price is {}, before discounts, extras and tax.",
+        format_plan_price(plan)
+    ))
 }
 
-/// The plan's price and what it leaves out, with a leading space, or nothing for a plan priced by
-/// hand.
-fn plan_price_sentence(cents: Option<i64>) -> String {
-    cents.map_or_else(String::new, |cents| {
-        format!(
-            " Your plan's price is {}, before discounts, extras and tax.",
-            format_cents(cents, "usd")
-        )
-    })
+fn with_plan_price(sentence: String, plan: &BillingPlan) -> String {
+    match plan_price_sentence(plan) {
+        Some(price) => format!("{sentence} {price}"),
+        None => sentence,
+    }
 }
 
 /// What a plan just bought costs and when it renews, or `None` for a plan with no list price.
 pub fn price_and_renewal(plan: &BillingPlan, renews_at: Option<DateTime<Utc>>) -> Option<String> {
-    plan.list_price_cents()?;
+    let price = plan_price_sentence(plan)?;
     let renewal = renews_at.map_or_else(String::new, |at| {
         format!(" It renews on {}.", format_timestamp(at))
     });
     Some(format!(
-        "Your plan's price is {}, before discounts, extras and tax.{renewal} Change or cancel it in Settings > Billing.",
-        format_plan_price(plan)
+        "{price}{renewal} Change or cancel it in Settings > Billing."
     ))
 }
 

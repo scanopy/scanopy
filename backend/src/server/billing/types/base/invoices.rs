@@ -185,12 +185,16 @@ impl BillingInvoice {
         self.amount_paid_cents == 0 && self.total_cents <= 0
     }
 
+    /// A recurring invoice for a cloud plan, with no self-hosted license on it.
+    pub fn is_cloud_renewal(&self) -> bool {
+        self.billing_reason == BillingReason::SubscriptionCycle
+            && self.license_paid_through().is_none()
+    }
+
     /// Whether the customer is emailed our receipt for this paid invoice: every card charge, and
     /// a cloud renewal however it is paid, unless it charged nothing.
     pub fn sends_receipt(&self) -> bool {
-        let cloud_renewal = self.billing_reason == BillingReason::SubscriptionCycle
-            && self.license_paid_through().is_none();
-        if cloud_renewal {
+        if self.is_cloud_renewal() {
             !self.charged_nothing()
         } else {
             self.collection == InvoiceCollection::ChargeAutomatically && self.amount_paid_cents > 0

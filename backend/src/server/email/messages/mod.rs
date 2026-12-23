@@ -84,7 +84,7 @@ pub use checkout_completed::CheckoutCompleted;
 #[cfg(test)]
 pub(crate) use compose::html_escape;
 pub use compose::{
-    BILLING_DETAILS_TAGLINE, Body, ChargeAmount, Content, price_and_renewal, trial_extension_offer,
+    BILLING_DETAILS_TAGLINE, Body, ComingCharge, Content, price_and_renewal, trial_extension_offer,
 };
 pub use discovery_digest::DiscoveryDigest;
 pub use email_changed_old::EmailChangedOld;
@@ -323,17 +323,24 @@ pub struct BillingFacts {
 }
 
 impl BillingFacts {
+    /// An email that names `plan` and no charge.
+    pub fn plan(plan: BillingPlan) -> Self {
+        Self {
+            plan: Some(plan),
+            ..Default::default()
+        }
+    }
+
     /// An email naming `plan`'s price and the date it next bills. A plan priced by hand names no
     /// price.
     pub fn plan_charge(plan: &BillingPlan, charge_date: Option<DateTime<Utc>>) -> Self {
         let plan_price_cents = plan.list_price_cents();
         Self {
             plan: Some(*plan),
-            amount_cents: None,
             plan_price_cents,
             currency: plan_price_cents.map(|_| "usd".to_string()),
             charge_date,
-            invoice_id: None,
+            ..Default::default()
         }
     }
 }

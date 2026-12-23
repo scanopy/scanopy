@@ -1,13 +1,15 @@
 use super::{Body, Content, Email, EmailCategory};
-use crate::server::email::service::format_cents;
+use crate::server::{billing::types::base::BillingPlan, email::service::format_cents};
 
 /// Tells the user a previously failed payment has gone through and their
 /// subscription is active again.
-pub struct PaymentRecovered {
+pub struct PaymentRecovered<'a> {
+    pub plan: BillingPlan,
+    pub invoice_id: &'a str,
     pub amount_cents: i64,
 }
 
-impl Email for PaymentRecovered {
+impl Email for PaymentRecovered<'_> {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -29,12 +31,11 @@ impl Email for PaymentRecovered {
 
     fn record(&self) -> Option<super::EmailRecord> {
         Some(super::EmailRecord::Billing(super::BillingFacts {
-            plan: None,
+            plan: Some(self.plan),
+            invoice_id: Some(self.invoice_id.to_string()),
             amount_cents: Some(self.amount_cents),
-            plan_price_cents: None,
             currency: Some("usd".to_string()),
-            charge_date: None,
-            invoice_id: None,
+            ..Default::default()
         }))
     }
 

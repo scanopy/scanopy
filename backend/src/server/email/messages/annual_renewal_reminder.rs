@@ -1,19 +1,11 @@
-use chrono::{DateTime, Utc};
-
-use super::{Body, ChargeAmount, Content, Email, EmailCategory, links};
-use crate::server::billing::types::base::BillingPlan;
-use crate::server::email::service::format_timestamp;
+use super::{Body, ComingCharge, Content, Email, EmailCategory, links};
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent 30 days before an annual subscription or self-hosted license renews, so the owner can
 /// change or cancel the plan before the charge.
+#[derive(Clone)]
 pub struct AnnualRenewalReminder {
-    pub plan: BillingPlan,
-    /// The date the subscription renews and bills.
-    pub renews_at: DateTime<Utc>,
-    pub charge: ChargeAmount,
-    /// The org pays by sent invoice: nothing is charged on `renews_at`, an invoice is sent.
-    pub bills_by_invoice: bool,
+    pub charge: ComingCharge,
 }
 
 impl Email for AnnualRenewalReminder {
@@ -24,15 +16,15 @@ impl Email for AnnualRenewalReminder {
     fn subject(&self) -> String {
         format!(
             "Your Scanopy {} plan renews on {}",
-            self.plan.name(),
-            format_timestamp(self.renews_at)
+            self.charge.plan.name(),
+            self.charge.date()
         )
     }
 
     fn preview(&self) -> String {
         format!(
             "{} Change or cancel your plan in Settings before then.",
-            self.charge.notice(self.renews_at, self.bills_by_invoice)
+            self.charge.notice()
         )
     }
 
@@ -42,9 +34,7 @@ impl Email for AnnualRenewalReminder {
     }
 
     fn record(&self) -> Option<super::EmailRecord> {
-        Some(super::EmailRecord::Billing(
-            self.charge.facts(self.plan, self.renews_at),
-        ))
+        Some(super::EmailRecord::Billing(self.charge.facts()))
     }
 
     fn campaign(&self) -> &'static str {
@@ -52,15 +42,15 @@ impl Email for AnnualRenewalReminder {
     }
 
     fn body_html(&self) -> String {
-        let renews_at = format_timestamp(self.renews_at);
+        let renews_at = self.charge.date();
         let content = Content::new()
             .heading("Your annual plan renews soon")
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "Your {} subscription renews automatically on <strong>{renews_at}</strong>.",
-                self.plan.name()
+                self.charge.plan.name()
             ))
-            .paragraph(&self.charge.explained(self.renews_at, self.bills_by_invoice))
+            .paragraph(&self.charge.explained())
             .paragraph(&format!(
             "To change plans or cancel, open Billing in Settings before {renews_at}. If you cancel, you keep your plan until that date and aren't charged again."
         ));

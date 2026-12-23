@@ -1,21 +1,13 @@
-use chrono::{DateTime, Utc};
-
-use super::{Body, ChargeAmount, Content, Email, EmailCategory, links, trial_extension_offer};
-use crate::server::{
-    billing::types::base::BillingPlan, email::service::format_timestamp,
-    shared::types::metadata::TypeMetadataProvider,
-};
+use super::{Body, ComingCharge, Content, Email, EmailCategory, links, trial_extension_offer};
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent 7 days before a trial with a way to pay ends: names the first charge and its date, so the
 /// owner can change or cancel the plan before it. A trial with no way to pay gets `TrialEnding` or
 /// `SelfHostedTrialEnding` instead.
+#[derive(Clone)]
 pub struct TrialConverting {
-    pub plan: BillingPlan,
-    /// The trial's end, when the subscription starts and bills.
-    pub converts_at: DateTime<Utc>,
-    pub charge: ChargeAmount,
-    /// The org pays by sent invoice: nothing is charged on `converts_at`, an invoice is sent.
-    pub bills_by_invoice: bool,
+    /// Taken when the trial ends and the subscription starts.
+    pub charge: ComingCharge,
     /// The org has not used its one self-serve extension, so the email offers it.
     pub can_extend: bool,
     /// Set for a self-hosted plan.
@@ -24,13 +16,14 @@ pub struct TrialConverting {
 
 /// The license key of a self-hosted trial that converts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConvertingLicense {
-    /// A server has checked in with the org's key, or the key is air-gapped and can't. When no
-    /// server has, the email points to the install.
-    pub server_connected: bool,
-    /// An air-gapped key covers the trial and no more: after the first payment the server needs a
-    /// new key, downloaded from Scanopy Cloud.
-    pub air_gapped: bool,
+pub enum ConvertingLicense {
+    /// No server has checked in with the org's online key, so the email points to the install.
+    NoServerYet,
+    /// A server runs on the org's online key.
+    Online,
+    /// The key covers the trial and no more: after the first payment the server needs a new key,
+    /// downloaded from Scanopy Cloud.
+    AirGapped,
 }
 
 impl Email for TrialConverting {
@@ -41,13 +34,13 @@ impl Email for TrialConverting {
     fn subject(&self) -> String {
         format!(
             "Your Scanopy {} plan starts on {}",
-            self.plan.name(),
-            format_timestamp(self.converts_at)
+            self.charge.plan.name(),
+            self.charge.date()
         )
     }
 
     fn preview(&self) -> String {
-        let charge = self.charge.notice(self.converts_at, self.bills_by_invoice);
+        let charge = self.charge.notice();
         format!("{charge} Change or cancel your plan in Settings before then.")
     }
 
@@ -57,9 +50,7 @@ impl Email for TrialConverting {
     }
 
     fn record(&self) -> Option<super::EmailRecord> {
-        Some(super::EmailRecord::Billing(
-            self.charge.facts(self.plan, self.converts_at),
-        ))
+        Some(super::EmailRecord::Billing(self.charge.facts()))
     }
 
     fn campaign(&self) -> &'static str {
@@ -71,19 +62,15 @@ impl Email for TrialConverting {
     }
 
     fn body_html(&self) -> String {
-        let date = format_timestamp(self.converts_at);
+        let date = self.charge.date();
         let mut content = Content::new()
             .heading("Your trial ends soon")
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "Your trial ends on <strong>{date}</strong>. Your {} subscription starts then.",
-                self.plan.name(),
+                self.charge.plan.name(),
             ))
-            .paragraph(
-                &self
-                    .charge
-                    .explained(self.converts_at, self.bills_by_invoice),
-            );
+            .paragraph(&self.charge.explained());
         content = content.paragraph(&format!(
             "To change plans or cancel, open Billing in Settings before {date}. If you cancel, you aren't charged."
         ));
@@ -91,26 +78,24 @@ impl Email for TrialConverting {
             content = content.paragraph(&trial_extension_offer());
         }
 
-        let (cta_href, cta_label) = match self.license {
-            Some(ConvertingLicense {
-                server_connected: false,
-                ..
-            }) => {
-                content = content.paragraph(
-                    "No server has connected with your license key yet. The setup in Scanopy Cloud gives you one command that installs the server with your key, and shows when it connects.",
-                );
-                (links::SERVER_SETUP, "Set up your server")
-            }
-            Some(ConvertingLicense { air_gapped, .. }) => {
-                content = content.paragraph(if air_gapped {
-                    "Your air-gapped key covers the trial. After your first payment, download a new key from Settings > License in Scanopy Cloud and load it on your server."
-                } else {
-                    "Your license key keeps working through the change. There is nothing to update on your server."
-                });
-                (links::SETTINGS_BILLING, "Manage your plan")
-            }
-            None => (links::SETTINGS_BILLING, "Manage your plan"),
+        let (cta_href, cta_label) = if self.license == Some(ConvertingLicense::NoServerYet) {
+            (links::SERVER_SETUP, "Set up your server")
+        } else {
+            (links::SETTINGS_BILLING, "Manage your plan")
         };
+        if let Some(license) = self.license {
+            content = content.paragraph(match license {
+                ConvertingLicense::NoServerYet => {
+                    "No server has connected with your license key yet. The setup in Scanopy Cloud gives you one command that installs the server with your key, and shows when it connects."
+                }
+                ConvertingLicense::Online => {
+                    "Your license key keeps working through the change. There is nothing to update on your server."
+                }
+                ConvertingLicense::AirGapped => {
+                    "Your air-gapped key covers the trial. After your first payment, download a new key from Settings > License in Scanopy Cloud and load it on your server."
+                }
+            });
+        }
 
         Body::new()
             .content(content)

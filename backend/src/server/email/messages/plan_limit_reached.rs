@@ -39,12 +39,8 @@ impl Email for PlanLimitReached<'_> {
     }
 
     fn record(&self) -> Option<super::EmailRecord> {
-        self.has_overage.then(|| {
-            super::EmailRecord::Billing(super::BillingFacts {
-                plan: Some(self.plan),
-                ..Default::default()
-            })
-        })
+        self.has_overage
+            .then(|| super::EmailRecord::Billing(super::BillingFacts::plan(self.plan)))
     }
 
     fn campaign(&self) -> &'static str {

@@ -48,12 +48,11 @@ impl Email for UsageSummary<'_> {
 
     fn record(&self) -> Option<super::EmailRecord> {
         Some(super::EmailRecord::Billing(super::BillingFacts {
-            plan: None,
             amount_cents: Some(self.total_cents),
-            plan_price_cents: None,
             currency: Some(self.currency.to_string()),
             charge_date: Some(self.invoice_date),
             invoice_id: Some(self.invoice_id.to_string()),
+            ..Default::default()
         }))
     }
 
