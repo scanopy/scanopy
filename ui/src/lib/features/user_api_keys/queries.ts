@@ -44,7 +44,7 @@ export function useCreateUserApiKeyMutation() {
 	const queryClient = useQueryClient();
 
 	return createMutation(() => ({
-		mutationFn: async (apiKey: UserApiKey) => {
+		mutationFn: async (apiKey: components['schemas']['CreateUserApiKeyRequest']) => {
 			const response = unwrapData(await apiClient.POST('/api/v1/user-api-keys', { body: apiKey }));
 			return {
 				keyString: response.key,

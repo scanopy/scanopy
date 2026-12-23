@@ -1,200 +1,214 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { Bot, Loader2 } from '@lucide/svelte';
+	import { Loader2 } from '@lucide/svelte';
+	import { createForm } from '@tanstack/svelte-form';
 	import type { components } from '#lib/api/schema';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
+	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
-	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
-	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
-	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {
 		createEmptyUserApiKeyFormData,
-		mcpShipped,
 		useCreateUserApiKeyMutation,
-		type UserApiKey,
+		useUserApiKeysListQuery,
 		type UserOrgPermissions
 	} from '#lib/features/user_api_keys/queries.ts';
-	import { billingPlans, permissions } from '#lib/shared/stores/metadata.ts';
+	import { permissions } from '#lib/shared/stores/metadata.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+	import { formatLongDate, getLocalDateTimeMin } from '#lib/shared/utils/formatting.ts';
 	import {
+		common_expirationDateOptional,
+		common_expirationNeverHelp,
 		common_generating,
+		setupWithAi_connectedHint,
+		setupWithAi_connectedTitle,
 		setupWithAi_createKey,
-		setupWithAi_description,
+		setupWithAi_daemonWaitingDesc,
+		setupWithAi_daemonWaitingTitle,
 		setupWithAi_installHint,
 		setupWithAi_installTitle,
+		setupWithAi_keyName,
 		setupWithAi_keyTerms,
-		setupWithAi_promptHint,
-		setupWithAi_promptTitle,
-		setupWithAi_title,
-		setupWithAi_verifyEmail
+		setupWithAi_keyTermsExpires,
+		setupWithAi_ownerAccess,
+		setupWithAi_serverWaitingDesc,
+		setupWithAi_serverWaitingTitle,
+		setupWithAi_windowsHint
 	} from '#lib/paraglide/messages.js';
 
 	/**
-	 * Setup by the user's own AI agent, offered at the start of the daemon and server setups. Closed,
-	 * it is the offer. Open, it creates a short-lived MCP key inside the command that connects the
-	 * agent, then gives the prompt to paste, then waits. The caller watches for what the agent sets up
-	 * and closes this when it connects.
+	 * The step after "Set up with AI": one command that connects the user's own AI agent and starts it
+	 * on this setup, then a wait. The key in it outlives the setup, so the agent can go on to answer
+	 * questions about the network. The caller watches for what the agent sets up.
 	 */
 	interface Props {
-		open: boolean;
 		target: components['schemas']['InstallTarget'];
-		/** What the user tells the agent. */
-		prompt: string;
-		/** The key's level: the lowest one that can do this setup. */
-		level: UserOrgPermissions;
-		/** The sites the key reaches. `null` is all of them. */
-		siteIds: string[] | null;
-		waitingTitle: string;
-		waitingDescription: string;
-		onKeyCreated: (key: UserApiKey) => void;
-		/** Choices the prompt needs, such as the site. They are fixed once the key exists. */
-		choices?: Snippet<[{ locked: boolean }]>;
+		/** The user has a command to run, so what the agent sets up can now arrive. */
+		onWaiting: () => void;
 	}
 
-	let {
-		open = $bindable(),
-		target,
-		prompt,
-		level,
-		siteIds,
-		waitingTitle,
-		waitingDescription,
-		onKeyCreated,
-		choices
-	}: Props = $props();
+	let { target, onWaiting }: Props = $props();
 
-	const KEY_DAYS = 7;
+	/** The key's level: the lowest one that can do this setup. */
+	let level = $derived<UserOrgPermissions>(target === 'server' ? 'Owner' : 'Admin');
 
-	const organizationQuery = useOrganizationQuery();
-	const verification = useEmailVerificationPending();
 	const createKey = useCreateUserApiKeyMutation();
 
-	let askedUnverified = $state(false);
 	// The computer the agent runs on, which can differ from the one being set up.
 	let os = $state<DaemonOS>(detectOS());
+	let language = $derived<'powershell' | 'bash'>(os === 'windows' ? 'powershell' : 'bash');
 	let commands = $state<components['schemas']['McpInstallCommands'] | null>(null);
-	let expiresAt = $state('');
+	let expiresAt = $state<string | null>(null);
+	let waiting = $state(false);
 
-	function start() {
-		const plan = organizationQuery.data?.plan?.type ?? null;
-		if (billingPlans.getMetadata(plan).features?.mcp_server !== true) {
-			triggerUpgrade({
-				feature: 'mcp_server',
-				source: 'setup_with_ai',
-				surface: target === 'server' ? 'server_setup' : 'daemon_setup'
-			});
-			return;
+	// A key an agent has used, at a level that can do this setup: its computer needs no second one.
+	const RECENT_KEYS = new URLSearchParams({ order_by: 'last_used', order_direction: 'desc' });
+	const keysQuery = useUserApiKeysListQuery(() => ({
+		limit: 100,
+		offset: 0,
+		list: RECENT_KEYS,
+		// Creating a key refreshes its list, and this step has no more use for it.
+		enabled: commands == null && !createKey.isPending
+	}));
+	let isConnected = $derived(
+		(keysQuery.data?.items ?? []).some(
+			(key) =>
+				key.key_type === 'mcp' &&
+				key.is_enabled &&
+				key.last_used != null &&
+				key.permissions != null &&
+				permissions.getMetadata(key.permissions).grantable_api_key_permissions.includes(level) &&
+				(key.expires_at == null || Date.parse(key.expires_at) > Date.now())
+		)
+	);
+	// On Windows the CLI is in Program Files, not on PATH.
+	let connectedCommand = $derived(
+		`${os === 'windows' ? '& "$env:ProgramFiles\\Scanopy\\scanopy.exe"' : 'scanopy'} mcp install --set-up ${target}`
+	);
+
+	const form = createForm(() => ({
+		defaultValues: { expires_at: null as string | null },
+		onSubmit: async ({ value }) => {
+			try {
+				const created = await createKey.mutateAsync({
+					...createEmptyUserApiKeyFormData(),
+					name: setupWithAi_keyName(),
+					key_type: 'mcp',
+					permissions: level,
+					site_ids: null,
+					expires_at: value.expires_at,
+					set_up: target
+				});
+				expiresAt = value.expires_at;
+				commands = created.mcpInstall;
+				startWaiting();
+			} catch {
+				// The API client reports the failure.
+			}
 		}
-		if (verification.pending) {
-			askedUnverified = true;
-			return;
-		}
-		trackEvent('setup_with_ai_opened', { target });
-		expiresAt = new Date(Date.now() + KEY_DAYS * 24 * 60 * 60 * 1000).toISOString();
-		commands = null;
-		open = true;
+	}));
+
+	function startWaiting() {
+		if (waiting) return;
+		waiting = true;
+		onWaiting();
 	}
 
-	async function create() {
-		try {
-			const created = await createKey.mutateAsync({
-				...createEmptyUserApiKeyFormData(),
-				name: setupWithAi_title(),
-				key_type: 'mcp',
-				permissions: level,
-				site_ids: siteIds,
-				expires_at: expiresAt
-			});
-			commands = created.mcpInstall;
-			onKeyCreated(created.apiKey);
-		} catch {
-			// The API client reports the failure.
-		}
-	}
-
-	function trackCopy(step: 'install' | 'prompt') {
-		trackEvent('setup_with_ai_copied', { target, step });
+	function trackCopy(key: 'new' | 'saved') {
+		trackEvent('setup_with_ai_copied', { target, key });
 	}
 </script>
 
-{#if mcpShipped()}
-	{#if !open}
-		<button type="button" class="card flex w-full items-center gap-3 p-4 text-left" onclick={start}>
-			<Bot class="h-5 w-5 shrink-0 text-secondary" />
-			<span>
-				<span class="block text-sm font-medium text-primary">{setupWithAi_title()}</span>
-				<span class="block text-sm text-secondary">{setupWithAi_description()}</span>
-			</span>
-		</button>
-		{#if askedUnverified}
-			<EmailVerificationNotice body={setupWithAi_verifyEmail()} />
-		{/if}
-	{:else}
-		<div class="space-y-6">
-			{@render choices?.({ locked: commands != null })}
-			<section class="space-y-3">
-				<div>
-					<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
-					<p class="mt-1 text-sm text-secondary">{setupWithAi_installHint()}</p>
-				</div>
-				<OsSelector
-					osOptions={['macos', 'linux', 'windows']}
-					selectedOS={os}
-					onOsSelect={(value) => (os = value)}
-					showMethods={false}
-				/>
-				{#if commands}
-					<CodeContainer
-						language={os === 'windows' ? 'powershell' : 'bash'}
-						expandable={false}
-						maxHeight=""
-						showLineNumbers={false}
-						code={os === 'windows' ? commands.windows : commands.unix}
-						onCopy={() => trackCopy('install')}
-					/>
-				{:else}
-					<button
-						type="button"
-						class="btn-primary"
-						onclick={create}
-						disabled={createKey.isPending || siteIds?.length === 0}
-					>
-						{createKey.isPending ? common_generating() : setupWithAi_createKey()}
-					</button>
-				{/if}
-				<p class="text-sm text-secondary">
-					{setupWithAi_keyTerms({
-						level: permissions.getName(level),
-						date: formatLongDate(expiresAt)
-					})}
-				</p>
-			</section>
-			{#if commands}
-				<section class="space-y-3">
-					<div>
-						<h3 class="text-base font-semibold text-primary">{setupWithAi_promptTitle()}</h3>
-						<p class="mt-1 text-sm text-secondary">{setupWithAi_promptHint()}</p>
-					</div>
-					<CodeContainer
-						language="text"
-						expandable={false}
-						maxHeight=""
-						showLineNumbers={false}
-						code={prompt}
-						onCopy={() => trackCopy('prompt')}
-					/>
-				</section>
-				<div class="flex items-center gap-3" role="status">
-					<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
-					<div>
-						<h3 class="text-base font-semibold text-primary">{waitingTitle}</h3>
-						<p class="text-sm text-secondary">{waitingDescription}</p>
-					</div>
-				</div>
+<div class="space-y-6">
+	<section class="space-y-4">
+		<div>
+			<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
+			<p class="mt-1 text-sm text-secondary">
+				{setupWithAi_installHint()}
+				{#if os === 'windows'}{setupWithAi_windowsHint()}{/if}
+			</p>
+		</div>
+		<OsSelector
+			osOptions={['macos', 'linux', 'windows']}
+			selectedOS={os}
+			onOsSelect={(value) => (os = value)}
+			showMethods={false}
+		/>
+		{#if commands}
+			<CodeContainer
+				{language}
+				expandable={false}
+				maxHeight=""
+				showLineNumbers={false}
+				code={os === 'windows' ? commands.windows : commands.unix}
+				onCopy={() => trackCopy('new')}
+			/>
+			<p class="text-sm text-secondary">
+				{expiresAt
+					? setupWithAi_keyTermsExpires({
+							level: permissions.getName(level),
+							date: formatLongDate(expiresAt)
+						})
+					: setupWithAi_keyTerms({ level: permissions.getName(level) })}
+			</p>
+		{:else}
+			{#if target === 'server'}
+				<p class="text-sm text-secondary">{setupWithAi_ownerAccess()}</p>
 			{/if}
+			<div class="max-w-sm">
+				<form.Field name="expires_at">
+					{#snippet children(field)}
+						<DateInput
+							label={common_expirationDateOptional()}
+							id="setup-with-ai-expires-at"
+							{field}
+							helpText={common_expirationNeverHelp()}
+							min={getLocalDateTimeMin()}
+						/>
+					{/snippet}
+				</form.Field>
+			</div>
+			<button
+				type="button"
+				class="btn-primary"
+				onclick={() => form.handleSubmit()}
+				disabled={createKey.isPending}
+			>
+				{createKey.isPending ? common_generating() : setupWithAi_createKey()}
+			</button>
+		{/if}
+	</section>
+	{#if isConnected && !commands}
+		<section class="space-y-3">
+			<div>
+				<h3 class="text-base font-semibold text-primary">{setupWithAi_connectedTitle()}</h3>
+				<p class="mt-1 text-sm text-secondary">{setupWithAi_connectedHint()}</p>
+			</div>
+			<CodeContainer
+				{language}
+				expandable={false}
+				maxHeight=""
+				showLineNumbers={false}
+				code={connectedCommand}
+				onCopy={() => {
+					trackCopy('saved');
+					startWaiting();
+				}}
+			/>
+		</section>
+	{/if}
+	{#if waiting}
+		<div class="flex items-center gap-3" role="status">
+			<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
+			<div>
+				<h3 class="text-base font-semibold text-primary">
+					{target === 'server'
+						? setupWithAi_serverWaitingTitle()
+						: setupWithAi_daemonWaitingTitle()}
+				</h3>
+				<p class="text-sm text-secondary">
+					{target === 'server' ? setupWithAi_serverWaitingDesc() : setupWithAi_daemonWaitingDesc()}
+				</p>
+			</div>
 		</div>
 	{/if}
-{/if}
+</div>
