@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::body::Bytes;
 use axum::http::{Method, StatusCode, Uri};
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -103,6 +104,21 @@ impl Stripe {
         let line = &mut self.invoice(id)["lines"]["data"][0];
         line["pricing"]["price_details"]["product"] =
             get_self_hosted_plus_plan().stripe_product_id().into();
+    }
+
+    /// Gives invoice `id` one Pro line for each amount in cents and period end.
+    fn bill(&mut self, id: &str, lines: &[(i64, DateTime<Utc>)]) {
+        let data = &mut self.invoice(id)["lines"]["data"];
+        let line = data[0].clone();
+        *data = lines
+            .iter()
+            .map(|(amount, end)| {
+                let mut line = line.clone();
+                line["amount"] = (*amount).into();
+                line["period"]["end"] = end.timestamp().into();
+                line
+            })
+            .collect();
     }
 
     fn invoice(&mut self, id: &str) -> &mut Value {
@@ -329,7 +345,11 @@ impl Setup {
         (org.base.plan, org.base.plan_status)
     }
 
-    async fn unpaid_from(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+    async fn renews_at(&self) -> Option<DateTime<Utc>> {
+        reload(&self.state, self.org_id).await.base.next_renewal_at
+    }
+
+    async fn unpaid_from(&self) -> Option<DateTime<Utc>> {
         self.billing.license_unpaid_from(self.org_id).await.unwrap()
     }
 
@@ -772,5 +792,44 @@ async fn a_change_with_nothing_to_charge_now_is_not_held_back() {
         org.go_yearly().await.unwrap();
         let stripe = org.stripe.lock().unwrap();
         assert_eq!(stripe.last_update("payment_behavior"), None, "{value}");
+    }
+}
+
+/// The change credits the rest of the year, which ends after the month it charges for. Stripe sends
+/// the payment and the subscription update in either order.
+#[tokio::test]
+async fn a_change_from_yearly_to_monthly_renews_in_a_month() {
+    let [month_end, next_month_end, year_end] = [30, 60, 364].map(whole_seconds_from_now);
+    for is_payment_first in [true, false] {
+        let org = org_on_pro(PlanStatus::Active, |stripe| {
+            stripe.subscription["items"]["data"][0]["current_period_end"] =
+                month_end.timestamp().into();
+            stripe.add_invoice(CHANGE, "subscription_update", "paid");
+            stripe.bill(CHANGE, &[(-95_737, year_end), (9_677, month_end)]);
+            stripe.add_invoice(RENEWAL, "subscription_cycle", "paid");
+            stripe.bill(RENEWAL, &[(9_999, next_month_end)]);
+        })
+        .await;
+        let mut row = reload(&org.state, org.org_id).await;
+        row.base.plan = pro(YEARLY);
+        row.base.next_renewal_at = Some(year_end);
+        save(&org.state, &mut row).await;
+
+        if is_payment_first {
+            org.report_paid(CHANGE).await;
+            org.report_subscription().await;
+        } else {
+            org.report_subscription().await;
+            org.report_paid(CHANGE).await;
+        }
+        assert_eq!(org.plan().await.0, pro(MONTHLY));
+        assert_eq!(
+            org.renews_at().await,
+            Some(month_end),
+            "payment first: {is_payment_first}"
+        );
+
+        org.report_paid(RENEWAL).await;
+        assert_eq!(org.renews_at().await, Some(next_month_end));
     }
 }
