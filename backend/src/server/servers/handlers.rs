@@ -15,6 +15,7 @@ use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
 use crate::server::billing::service::BillingService;
+use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
@@ -320,21 +321,23 @@ pub(crate) async fn server_setup_change(
 }
 
 /// Refuses a step of a server setup that does more than its user agreed to. An agent has to send
-/// the agreement. The app shows the user each step itself, and sends none.
+/// the agreement. The app shows the user each step itself, and sends none. `plan` is the plan the
+/// step moves to: every other step waits until the plan has moved.
 pub(crate) async fn require_agreed(
     state: &AppState,
     caller: &AuthenticatedEntity,
     agreed: Option<&AgreedServerSetup>,
+    plan: Option<BillingPlan>,
     // Whether the step is for the setup agreed to.
     is_same_setup: impl Fn(&ServerSetupPreviewRequest) -> bool,
-) -> Result<Option<ServerSetupChange>, ApiError> {
+) -> Result<(), ApiError> {
     let Some(agreed) = agreed else {
         if caller.is_mcp_key() {
             return Err(ApiError::bad_request(
                 "An MCP key changes the plan, the license key and the servers only in a server setup its user agreed to. Upgrade scanopy and set up the server again.",
             ));
         }
-        return Ok(None);
+        return Ok(());
     };
     let billing = state
         .services
@@ -346,10 +349,11 @@ pub(crate) async fn require_agreed(
         .ok_or_else(ApiError::organization_required)?;
     let change = server_setup_change(state, billing, organization_id, &agreed.setup).await?;
     let is_covered = change.as_ref().is_none_or(|change| agreed.covers(change));
-    if !is_same_setup(&agreed.setup) || !is_covered {
+    let moves_to = change.and_then(|change| change.plan);
+    if !is_same_setup(&agreed.setup) || !is_covered || moves_to != plan {
         return Err(AgreedServerSetup::refusal());
     }
-    Ok(change)
+    Ok(())
 }
 
 /// Save server setup
@@ -379,10 +383,16 @@ pub async fn save_server_setup(
 ) -> ApiResult<Json<ApiResponse<Server>>> {
     let organization_id = auth.require_organization_id()?;
     let settings = &request.settings;
-    require_agreed(&state, &auth.entity, request.agreed.as_ref(), |setup| {
-        (setup.key_type == LicenseKeyType::Offline) == settings.air_gapped
-            && setup.non_production == settings.non_production
-    })
+    require_agreed(
+        &state,
+        &auth.entity,
+        request.agreed.as_ref(),
+        None,
+        |setup| {
+            (setup.key_type == LicenseKeyType::Offline) == settings.air_gapped
+                && setup.non_production == settings.non_production
+        },
+    )
     .await?;
     load_licensed_organization(&state, organization_id).await?;
     request.settings.validate()?;

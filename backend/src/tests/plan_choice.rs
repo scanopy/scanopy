@@ -25,7 +25,7 @@ use crate::server::config::AppState;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::types::api::ApiError;
+use crate::server::shared::types::metadata::HasId;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 const CUSTOMER_ID: &str = "cus_PlanChoice";
@@ -62,6 +62,24 @@ struct Account {
     live: Option<(BillingPlan, &'static str)>,
     /// The plan of the customer's open quote, if one is out.
     quote: Option<BillingPlan>,
+    /// Fields to set, by path: on `/subscription`, on `/customer`, and on `/moved`, the
+    /// subscription once its plan has changed. `/outage` is an invoice Stripe does not return.
+    with: Vec<(&'static str, Value)>,
+}
+
+impl Account {
+    /// `object` with the fields set for it under `root`.
+    fn set(&self, root: &str, mut object: Value) -> Value {
+        for (path, value) in &self.with {
+            if let Some((parent, field)) = path
+                .strip_prefix(root)
+                .and_then(|path| path.rsplit_once('/'))
+            {
+                object.pointer_mut(parent).unwrap()[field] = value.clone();
+            }
+        }
+        object
+    }
 }
 
 type Log = Arc<Mutex<Vec<Received>>>;
@@ -150,8 +168,22 @@ fn stand_in(account: Account, log: Log) -> Router {
             };
             let customer = json!({
                 "id": CUSTOMER_ID, "object": "customer", "created": 1_790_000_000, "livemode": false
-            })
-            .to_string();
+            });
+            let customer = account.set("/customer", customer).to_string();
+            let has_moved = log
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions/"));
+            let live = account.live.map(|(plan, status)| {
+                let sub = subscription(account.org_id, plan, status);
+                let sub = account.set("/subscription", sub);
+                if has_moved {
+                    account.set("/moved", sub)
+                } else {
+                    sub
+                }
+            });
             let body = match (method.as_str(), path.as_str()) {
                 ("GET", "/v1/customers/search") => json!({
                     "object": "search_result", "data": [], "has_more": false,
@@ -187,12 +219,7 @@ fn stand_in(account: Account, log: Log) -> Router {
                     })
                     .to_string()
                 }
-                ("GET", "/v1/subscriptions") => list(
-                    account
-                        .live
-                        .map(|(plan, status)| vec![subscription(account.org_id, plan, status)])
-                        .unwrap_or_default(),
-                ),
+                ("GET", "/v1/subscriptions") => list(live.into_iter().collect()),
                 ("GET", p) if p.starts_with("/v1/setup_intents/") => {
                     let mut intent: Value = serde_json::from_str(SETUP_INTENT).unwrap();
                     intent["customer"] = CUSTOMER_ID.into();
@@ -211,7 +238,10 @@ fn stand_in(account: Account, log: Log) -> Router {
                         list(vec![])
                     }
                 }
-                ("GET", p) if p.starts_with("/v1/invoices/") => {
+                ("GET", p)
+                    if p.starts_with("/v1/invoices/")
+                        && !account.with.iter().any(|(path, _)| *path == "/outage") =>
+                {
                     open_invoice(account.org_id, "open").to_string()
                 }
                 ("POST", p) if p.starts_with("/v1/invoices/") && p.ends_with("/pay") => {
@@ -343,6 +373,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
         has_card: false,
         live: None,
         quote: None,
+        with: vec![],
     };
     let (billing, org, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -359,6 +390,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
         has_card: false,
         live: None,
         quote: None,
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -409,6 +441,7 @@ async fn a_trial_with_a_scheduled_cancellation_changes_plan_in_place() {
         has_card: false,
         live: Some((get_self_hosted_standard_plan(), "trialing")),
         quote: None,
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -469,6 +502,7 @@ async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
             has_card: false,
             live: None,
             quote: None,
+            with: vec![],
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -507,6 +541,7 @@ async fn an_org_that_paid_before_gets_a_paid_subscription_and_no_trial() {
             has_card: true,
             live: None,
             quote: None,
+            with: vec![],
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -534,6 +569,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
         has_card: false,
         live: None,
         quote: None,
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -559,6 +595,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
         has_card: false,
         live: None,
         quote: None,
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -586,6 +623,7 @@ async fn saving_a_card_retries_a_past_due_invoice_now() {
             has_card: true,
             live: Some((pro(), status)),
             quote: None,
+            with: vec![],
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
             org.base.plan = pro();
@@ -647,6 +685,7 @@ async fn invoice_billing_sets_the_status_before_a_key_can_start_a_trial() {
         has_card: false,
         live: None,
         quote: None,
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -691,6 +730,7 @@ async fn a_plan_change_reissues_the_open_quote_for_the_new_plan() {
         has_card: false,
         live: Some((get_self_hosted_standard_plan(), "trialing")),
         quote: Some(get_self_hosted_standard_plan()),
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -730,6 +770,7 @@ async fn a_move_to_a_cloud_plan_withdraws_the_open_quote() {
         has_card: true,
         live: Some((get_self_hosted_standard_plan(), "trialing")),
         quote: Some(get_self_hosted_standard_plan()),
+        with: vec![],
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -776,6 +817,7 @@ async fn server_setup_states_what_the_plan_change_does() {
             has_card: true,
             live,
             quote,
+            with: vec![],
         };
         let now = crate::server::shared::clock::now();
         let (billing, org, log) = org_on_stand_in(&state, account.clone(), |org| {
@@ -840,101 +882,236 @@ async fn server_setup_states_what_the_plan_change_does() {
     }
 }
 
-/// An MCP key buys the plan in the change its user agreed to. Without an agreement, for another
-/// plan, or on a subscription server setup can't change, Stripe receives nothing to change.
-#[tokio::test]
-async fn an_mcp_key_buys_only_the_plan_its_user_agreed_to() {
+/// An org on `account`'s live plan, served over HTTP with an Owner's MCP key.
+async fn mcp_org_on_stand_in(
+    account: Account,
+) -> (
+    impl AsyncFn(&str, Value) -> (u16, Value),
+    Arc<AppState>,
+    Log,
+    crate::tests::TestDb,
+) {
     use super::api_key_site_access::{send, serve};
     use super::mcp_keys::{mcp_key, owner_of};
     use super::self_hosted_licensing::cloud_test_state;
 
-    const CHECKOUT: &str = "/api/billing/checkout";
-    let mut agreed = Value::Null;
-    for (status, quote, is_allowed) in [
-        ("active", None, true),
-        ("past_due", None, false),
-        ("active", Some(get_self_hosted_standard_plan()), false),
+    let (state, db) = cloud_test_state().await;
+    let (plan, status) = account.live.unwrap();
+    let (billing, org, log) = org_on_stand_in(&state, account, |org| {
+        org.base.plan = plan;
+        org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        org.base.has_payment_method = true;
+        org.base.plan_status = Some(status.parse().unwrap());
+    })
+    .await;
+    billing.plans.set(get_purchasable_plans()).unwrap();
+    let mut state = Arc::try_unwrap(state)
+        .ok()
+        .expect("state is not shared yet");
+    state.services.billing_service = Some(Arc::new(billing));
+    let state = Arc::new(state);
+    let owner = owner_of(&state, org.id).await;
+    let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+    let addr = serve(&state).await;
+    let post = async move |path: &str, body: Value| {
+        send(addr, reqwest::Method::POST, path, &key, Some(&body)).await
+    };
+    (post, state, log, db)
+}
+
+const CHECKOUT: &str = "/api/billing/checkout";
+const LICENSE_KEY: &str = "/api/v1/licenses/keys";
+const SAVE_SETUP: &str = "/api/v1/servers/setup";
+const PREVIEW: &str = "/api/v1/servers/setup/preview";
+
+/// `body` for each route of a server setup, with `agreed` in it.
+fn steps(agreed: Option<&Value>) -> [(&'static str, Value); 3] {
+    [
+        (CHECKOUT, json!({ "plan": get_self_hosted_standard_plan() })),
+        (LICENSE_KEY, json!({ "key_type": "Online" })),
+        (SAVE_SETUP, json!({})),
+    ]
+    .map(|(path, mut body)| {
+        if let Some(agreed) = agreed {
+            body["agreed"] = agreed.clone();
+        }
+        (path, body)
+    })
+}
+
+/// An MCP key buys the plan in the change its user agreed to, once. Without that agreement no step
+/// goes through, and with it the license key and the saved setup wait for the plan.
+#[tokio::test]
+async fn an_mcp_key_buys_only_the_plan_its_user_agreed_to() {
+    let org_id = Uuid::new_v4();
+    let (post, state, log, _db) = mcp_org_on_stand_in(Account {
+        org_id,
+        has_card: true,
+        live: Some((pro(), "active")),
+        quote: None,
+        with: vec![],
+    })
+    .await;
+    let changes = || {
+        let log = log.lock().unwrap();
+        log.iter()
+            .filter(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions"))
+            .count()
+    };
+
+    for (path, body) in steps(None) {
+        let (status, answer) = post(path, body).await;
+        assert_eq!(status, 400, "{path}: {answer}");
+        assert!(answer.to_string().contains("agreed to"), "{path}: {answer}");
+    }
+    let setup = json!({ "key_type": "Online" });
+    let wrong = json!({ "setup": setup, "change": "start-trial-until-2020-01-01" });
+    for (path, body) in steps(Some(&wrong)) {
+        let (status, answer) = post(path, body).await;
+        assert_eq!(status, 409, "{path}: {answer}");
+    }
+
+    let (_, answer) = post(PREVIEW, setup.clone()).await;
+    let agreed = json!({ "setup": setup, "change": answer["data"]["name"] });
+    let [(_, mut checkout), key, saved] = steps(Some(&agreed));
+    for (path, body) in [key, saved] {
+        let (status, answer) = post(path, body).await;
+        assert_eq!(status, 409, "{path} before the plan has moved: {answer}");
+    }
+    let bought = checkout.clone();
+    checkout["plan"] = json!(get_self_hosted_plus_plan());
+    let (status, answer) = post(CHECKOUT, checkout).await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(changes(), 0);
+
+    let (status, answer) = post(CHECKOUT, bought).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(changes(), 1);
+
+    // The answer got lost, and the agent repeats the setup once the plan has moved. Nothing is left
+    // to agree to, and the same agreement carries the setup to its end.
+    let mut org = reload(&state, org_id).await;
+    org.base.plan = get_self_hosted_standard_plan();
+    org.base.license_paid_through =
+        Some(crate::server::shared::clock::now() + chrono::Duration::days(365));
+    let organizations = &state.services.organization_service;
+    organizations
+        .update(
+            &mut org,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    let (status, answer) = post(PREVIEW, setup).await;
+    assert_eq!((status, &answer["data"]), (200, &Value::Null), "{answer}");
+    let [_, key, saved] = steps(Some(&agreed));
+    for (path, body) in [key, saved] {
+        let (status, answer) = post(path, body).await;
+        assert_eq!(status, 200, "{path}: {answer}");
+    }
+    assert_eq!(changes(), 1);
+}
+
+/// The plan moves although its payment fails. The answer says both, and where to pay.
+#[tokio::test]
+async fn an_unpaid_plan_change_says_that_the_plan_changed() {
+    let past_due = ("/moved/status", json!("past_due"));
+    for (with, code, says) in [
+        (vec![past_due.clone()], 402, "its payment is open"),
+        (
+            vec![past_due, ("/outage", Value::Null)],
+            502,
+            "did not answer whether it is paid",
+        ),
     ] {
-        let (state, _db) = cloud_test_state().await;
-        let account = Account {
+        let (post, _state, _log, _db) = mcp_org_on_stand_in(Account {
             org_id: Uuid::new_v4(),
             has_card: true,
-            live: Some((pro(), status)),
-            quote,
-        };
-        let (billing, org, log) = org_on_stand_in(&state, account, |org| {
-            org.base.plan = pro();
-            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
-            org.base.has_payment_method = true;
-            org.base.plan_status = Some(status.parse().unwrap());
+            live: Some((pro(), "active")),
+            quote: None,
+            with,
         })
         .await;
-        billing.plans.set(get_purchasable_plans()).unwrap();
-        let mut state = Arc::try_unwrap(state)
-            .ok()
-            .expect("state is not shared yet");
-        state.services.billing_service = Some(Arc::new(billing));
-        let state = Arc::new(state);
-        let owner = owner_of(&state, org.id).await;
-        let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
-        let addr = serve(&state).await;
-        let post =
-            async |path: &str, body: Value| send(addr, Method::POST, path, &key, Some(&body)).await;
-        let changes = || {
-            let log = log.lock().unwrap();
-            log.iter()
-                .filter(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions"))
-                .count()
-        };
-
-        let plan = get_self_hosted_standard_plan();
-        if is_allowed {
-            let setup = json!({ "key_type": "Online" });
-            for (path, body) in [
-                (CHECKOUT, json!({ "plan": plan })),
-                ("/api/v1/licenses/keys", setup.clone()),
-                ("/api/v1/servers/setup", json!({})),
-            ] {
-                let (status, answer) = post(path, body).await;
-                assert_eq!(status, 400, "{path}: {answer}");
-                assert!(answer.to_string().contains("agreed to"), "{path}: {answer}");
-            }
-            let (_, answer) = post("/api/v1/servers/setup/preview", setup.clone()).await;
-            agreed = json!({ "setup": setup, "change": answer["data"]["name"] });
-            let other = json!({ "plan": get_self_hosted_plus_plan(), "agreed": agreed });
-            let (status, answer) = post(CHECKOUT, other).await;
-            assert_eq!(status, 409, "{answer}");
-        }
-        assert_eq!(changes(), 0);
-
-        let (status, answer) = post(CHECKOUT, json!({ "plan": plan, "agreed": agreed })).await;
-        assert_eq!(status == 200, is_allowed, "{status} {answer}");
-        assert!(status < 500, "{answer}");
-        assert_eq!(changes(), usize::from(is_allowed));
+        let setup = json!({ "key_type": "Online" });
+        let (_, answer) = post(PREVIEW, setup.clone()).await;
+        let agreed = json!({ "setup": setup, "change": answer["data"]["name"] });
+        let [(path, body), ..] = steps(Some(&agreed));
+        let (status, answer) = post(path, body).await;
+        assert_eq!(status, code, "{answer}");
+        let error = answer["error"].as_str().unwrap();
+        assert!(error.contains("The plan changed to"), "{error}");
+        assert!(error.contains(says), "{error}");
     }
 }
 
-/// A plan change whose payment is declined still changes the plan in Stripe. A server setup stops
-/// there with the payment error, before it asks for a license key.
+/// Server setup changes only a plain subscription. It leaves every other one to the user, in the
+/// preview and at checkout, and Stripe receives nothing to change.
 #[tokio::test]
-async fn a_plan_with_an_open_payment_is_not_paid() {
-    let (state, _db) = test_state_with_email_dir(None).await;
-    for (status, is_paid) in [("active", true), ("trialing", true), ("past_due", false)] {
-        let account = Account {
+async fn server_setup_leaves_special_subscriptions_to_the_user() {
+    let coupon = json!({
+        "id": "di_test", "object": "discount", "start": 1_790_000_000,
+        "source": {"type": "coupon", "coupon": "co_test"},
+    });
+    let plus = get_self_hosted_plus_plan();
+    let quote = Some(get_self_hosted_standard_plan());
+    for (live, quote, with) in [
+        ((pro(), "past_due"), None, vec![]),
+        ((pro(), "active"), quote, vec![]),
+        ((plus, "active"), None, vec![]),
+        (
+            (pro(), "active"),
+            None,
+            vec![("/subscription/collection_method", json!("send_invoice"))],
+        ),
+        (
+            (pro(), "active"),
+            None,
+            vec![("/subscription/cancel_at", json!(1_990_000_000))],
+        ),
+        (
+            (pro(), "active"),
+            None,
+            vec![(
+                "/subscription/pause_collection",
+                json!({"behavior": "void"}),
+            )],
+        ),
+        (
+            (pro(), "active"),
+            None,
+            vec![("/customer/discount", coupon)],
+        ),
+        (
+            (pro(), "active"),
+            None,
+            vec![("/subscription/items/data/0/price/lookup_key", Value::Null)],
+        ),
+    ] {
+        let state = format!("{} {} {with:?}", live.0.id(), live.1);
+        let (post, _state, log, _db) = mcp_org_on_stand_in(Account {
             org_id: Uuid::new_v4(),
             has_card: true,
-            live: Some((pro(), status)),
-            quote: None,
-        };
-        let (billing, org, _log) = org_on_stand_in(&state, account, |org| {
-            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+            live: Some(live),
+            quote,
+            with,
         })
         .await;
-        let paid = billing.require_paid(org.id).await;
-        assert_eq!(paid.is_ok(), is_paid, "{status}: {paid:?}");
-        if let Err(error) = paid {
-            let error = error.downcast::<ApiError>().unwrap();
-            assert_eq!(error.status, StatusCode::PAYMENT_REQUIRED, "{error}");
+        let setup = json!({ "key_type": "Online", "plan": get_self_hosted_standard_plan().id() });
+        let agreed = json!({ "setup": setup, "change": null });
+        let [checkout, ..] = steps(Some(&agreed));
+        for (path, body) in [(PREVIEW, setup), checkout] {
+            let (status, answer) = post(path, body).await;
+            assert_eq!(status, 400, "{state} {path}: {answer}");
+            let error = answer["error"].as_str().unwrap();
+            assert!(error.contains("can't change this"), "{state}: {error}");
         }
+        assert!(
+            !log.lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions")),
+            "{state}"
+        );
     }
 }
