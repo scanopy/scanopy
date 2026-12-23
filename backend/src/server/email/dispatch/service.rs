@@ -37,7 +37,7 @@ use crate::server::{
     },
     license::types::LicenseKeyType,
     organizations::{
-        r#impl::base::{LimitNotificationLevel, OrgNotifications, Organization},
+        r#impl::base::{LimitNotificationLevel, Organization},
         service::OrganizationService,
     },
     release_notes::terms::TermsCatalog,

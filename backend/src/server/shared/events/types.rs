@@ -2,7 +2,7 @@ use super::install_command::InstallCommandTarget;
 use crate::server::{
     auth::r#impl::{base::PendingSiteSetup, oidc::OidcProviderMetadata},
     billing::types::base::{
-        BillingInvoice, BillingPlan, BillingReason, CancelReason, LimitSource, LimitType, SaveOffer,
+        BillingInvoice, BillingPlan, CancelReason, LimitSource, LimitType, SaveOffer,
     },
     credentials::r#impl::types::serialize_secret_value,
     license::types::LicenseKeyType,

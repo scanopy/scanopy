@@ -1,7 +1,6 @@
 use super::*;
 use crate::server::billing::plans::{
-    get_enterprise_plan, get_purchasable_plans, get_self_hosted_plus_plan,
-    get_self_hosted_standard_plan,
+    get_enterprise_plan, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
 };
 use crate::server::billing::types::base::UpcomingInvoice;
 use crate::server::digest::payload::DiscoveryDigestPayload;
