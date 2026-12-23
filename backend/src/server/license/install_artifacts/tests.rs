@@ -835,7 +835,7 @@ fn the_windows_install_lines_parse_back() {
         assert_eq!(args.env_file.to_str(), Some(windows::WINDOWS_ENV_FILE));
         assert_eq!(args.depends_on.as_deref(), depends_on);
         assert!(install.contains(&format!(
-            "Set-Content -Path \"{}\"",
+            "WriteAllText(\"{}\"",
             windows::WINDOWS_ENV_FILE
         )));
 
@@ -1354,5 +1354,48 @@ fn the_os_release_check_shows_only_where_the_install_checks_the_release() {
         },
     ] {
         assert_eq!(os_check(InstallMethod::Binary, &other), None);
+    }
+}
+
+/// The server reads the email password as typed, from the file bash writes.
+#[cfg(unix)]
+#[test]
+fn an_email_password_with_special_characters_reaches_the_server_as_typed() {
+    for password in [
+        "plain-Pass.1",
+        r##"#p a\s$x'"q`\"##,
+        "$HOME `id` $(id)",
+        r"\$x \\ \n",
+        "pass#word é%",
+    ] {
+        let script = render_server_install(
+            &settings(),
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues {
+                smtp_password: Some(password.to_string()),
+                ..ServerInstallValues::placeholders()
+            },
+        )
+        .command(InstallMethod::Compose)
+        .unwrap()
+        .install
+        .clone();
+        let start = script.find("cat > .env <<EOF").unwrap();
+        let end = start + script[start..].find("\nEOF\n").unwrap() + "\nEOF\n".len();
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("bash")
+            .args(["-c", &script[start..end]])
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let read = dotenvy::from_path_iter(dir.path().join(".env"))
+            .unwrap()
+            .map(|line| line.unwrap())
+            .find(|(key, _)| key == "SCANOPY_SMTP_PASSWORD")
+            .unwrap()
+            .1;
+        assert_eq!(read, password);
     }
 }

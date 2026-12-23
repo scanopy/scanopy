@@ -792,6 +792,29 @@ impl From<&ServerInstallSettings> for ServerCli {
     }
 }
 
+/// `value` for an env file that `os`'s script writes, so that the server reads it as typed. Quoted
+/// for Docker Compose, systemd and the Windows service, then escaped for the heredoc or here-string.
+fn env_file_value(value: &str, os: ServerOs) -> String {
+    let quoted = if is_plain(value) && !value.contains('#') {
+        value.to_string()
+    } else if value.contains(['\'', '\\']) {
+        let escaped = value
+            .replace('\\', r"\\")
+            .replace('"', r#"\""#)
+            .replace('$', r"\$");
+        format!("\"{escaped}\"")
+    } else {
+        format!("'{value}'")
+    };
+    match os {
+        ServerOs::Linux => quoted
+            .replace('\\', r"\\")
+            .replace('$', r"\$")
+            .replace('`', r"\`"),
+        ServerOs::Windows => quoted.replace('`', "``").replace('$', "`$"),
+    }
+}
+
 /// `KEY=value` lines for an env file.
 fn env_file(cli: &ServerCli) -> String {
     cli.install_env_pairs()
@@ -1072,14 +1095,17 @@ impl ServerInstallValues {
         }
     }
 
-    /// `cli` with these values in place of the placeholders.
-    fn apply(&self, cli: ServerCli) -> ServerCli {
+    /// `cli` with these values in place of the placeholders, for the env file `os`'s script writes.
+    fn apply(&self, os: ServerOs, cli: ServerCli) -> ServerCli {
         let encode = |p: &str| urlencoding::encode(p).into_owned();
         ServerCli {
             license_key: Some(self.license_key.clone()),
             smtp_password: cli
                 .smtp_password
-                .map(|placeholder| self.smtp_password.clone().unwrap_or(placeholder)),
+                .map(|placeholder| match &self.smtp_password {
+                    Some(password) => env_file_value(password, os),
+                    None => placeholder,
+                }),
             database_url: match (cli.database_url, &self.database_password) {
                 (Some(url), Some(password)) => {
                     Some(url.replace(DATABASE_PASSWORD_PLACEHOLDER, &encode(password)))
@@ -1108,19 +1134,22 @@ pub fn render_server_install(
         ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
     };
     let binary_env = env_file(
-        &values.apply(ServerCli {
-            license_server_url: license_server_url.clone(),
-            database_url: Some(
-                settings
-                    .external_database
-                    .as_ref()
-                    .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
-            ),
-            integrated_daemon_url: settings
-                .integrated_daemon
-                .then(|| NATIVE_DAEMON_URL.to_string()),
-            ..ServerCli::from(settings)
-        }),
+        &values.apply(
+            settings.os,
+            ServerCli {
+                license_server_url: license_server_url.clone(),
+                database_url: Some(
+                    settings
+                        .external_database
+                        .as_ref()
+                        .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
+                ),
+                integrated_daemon_url: settings
+                    .integrated_daemon
+                    .then(|| NATIVE_DAEMON_URL.to_string()),
+                ..ServerCli::from(settings)
+            },
+        ),
     );
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
@@ -1145,10 +1174,13 @@ pub fn render_server_install(
             binary: binary.in_powershell(),
         };
     }
-    let compose_env = env_file(&values.apply(ServerCli {
-        license_server_url,
-        ..ServerCli::from(settings)
-    }));
+    let compose_env = env_file(&values.apply(
+        settings.os,
+        ServerCli {
+            license_server_url,
+            ..ServerCli::from(settings)
+        },
+    ));
     let (compose, binary) = if settings.air_gapped {
         (
             ServerInstallCommand::new(

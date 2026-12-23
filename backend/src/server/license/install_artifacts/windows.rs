@@ -143,9 +143,10 @@ fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
     format!(
         r#"# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
-@"
+$Settings = @"
 {env}
-"@ | Set-Content -Path "{WINDOWS_ENV_FILE}" -Encoding ASCII
+"@
+[IO.File]::WriteAllText("{WINDOWS_ENV_FILE}", "$Settings`n")
 icacls "{WINDOWS_ENV_FILE}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
 if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators failed" }}
 # Install the server as a Windows service that starts at boot
