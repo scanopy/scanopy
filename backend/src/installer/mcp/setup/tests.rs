@@ -23,6 +23,7 @@ use crate::server::mcp::setup_routes::SetupRoute;
 const SECRET: &str = "the-secret-key";
 const CHANGE: &str = "move-to-SelfHostedStandard-pay-now";
 const PAY_PAGE: &str = "https://invoice.stripe.test/pay";
+const NEWER_PREREQUISITE: &str = "from_a_newer_server";
 
 #[derive(Default)]
 struct Scanopy {
@@ -65,7 +66,13 @@ impl Scanopy {
                     DownloadSource::Scarf,
                     None,
                 );
-                serde_json::to_value(made).unwrap()
+                let mut made = serde_json::to_value(made).unwrap();
+                // A prerequisite that only a newer server knows.
+                let requires = made["compose"]["install_requires"].as_array_mut();
+                requires
+                    .unwrap()
+                    .push(json!({ "type": NEWER_PREREQUISITE }));
+                made
             }
             SetupRoute::SaveServerSetup | SetupRoute::Server => {
                 json!({ "id": Uuid::nil(), "last_seen_at": null })
@@ -168,6 +175,7 @@ async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
         let answer = server::set_up(scanopy_api.clone(), setup(Some(CHANGE))).await;
         let answer = answer.unwrap().to_string();
         assert!(!answer.contains(SECRET), "{answer}");
+        assert!(answer.contains(NEWER_PREREQUISITE), "{answer}");
         let file = key_file(&answer);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), SECRET);
         std::fs::remove_file(file).unwrap();

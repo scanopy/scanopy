@@ -232,7 +232,7 @@ pub fn setup_change(
         name.push(taking_over(waiting));
         let called = waiting.base.name.as_deref().unwrap_or("without a name");
         effects.push(format!(
-            "Takes over the setup of an earlier server ({called}) that hasn't connected yet. To install that one again, repeat its setup. To run both, let it connect first."
+            "Replaces the saved setup of a server ({called}) that hasn't connected yet. When this is the same server, nothing is lost. To run both, let that one connect first."
         ));
     }
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
