@@ -21,7 +21,7 @@ pub(super) fn postgresql_unit() -> Option<String> {
 /// has no such database.
 pub(super) fn ask_postgresql(database: &str, sql: &str) -> Option<String> {
     let out = Command::new("sudo")
-        .args(["-u", "postgres", "psql", "-d", database, "-Atc", sql])
+        .args(["-u", "postgres", "psql", "-d", database, "-XAtc", sql])
         // The postgres user can't open a folder in /root.
         .current_dir("/")
         .stderr(Stdio::null())
