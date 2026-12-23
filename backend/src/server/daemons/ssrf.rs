@@ -4,7 +4,7 @@
 //! to internal/metadata addresses via an attacker-influenced daemon URL. In
 //! self-hosted deployments the server legitimately reaches LAN daemons, so the
 //! guard is a no-op there.
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::server::config::DeploymentType;
 
@@ -93,6 +93,29 @@ impl DaemonUrlPolicy {
     }
 }
 
+/// The addresses a daemon URL leads to. An IP address in the URL is its own answer; only a name is
+/// looked up. Empty when the name doesn't resolve.
+pub(crate) async fn resolve_daemon_url(url: &url::Url) -> anyhow::Result<Vec<SocketAddr>> {
+    let host = url
+        .host()
+        .ok_or_else(|| anyhow::anyhow!("Daemon URL has no host"))?;
+    let port = url.port_or_known_default().unwrap_or(80);
+
+    Ok(match host {
+        url::Host::Ipv4(ip) => vec![SocketAddr::new(ip.into(), port)],
+        url::Host::Ipv6(ip) => vec![SocketAddr::new(ip.into(), port)],
+        url::Host::Domain(name) => tokio::net::lookup_host((name, port))
+            .await
+            .map(Iterator::collect)
+            .unwrap_or_default(),
+    })
+}
+
+/// Whether `policy` lets the server connect to every one of `addrs`.
+pub(crate) fn may_connect(addrs: &[SocketAddr], policy: DaemonUrlPolicy) -> bool {
+    !policy.requires_public() || !addrs.iter().any(|addr| is_private_ip(&addr.ip()))
+}
+
 /// When `policy` requires public addresses, reject a daemon URL whose host resolves to any
 /// internal address. Call before issuing a server-originated request to a daemon-controlled URL.
 pub(crate) async fn guard_daemon_url(url: &str, policy: DaemonUrlPolicy) -> anyhow::Result<()> {
@@ -101,23 +124,13 @@ pub(crate) async fn guard_daemon_url(url: &str, policy: DaemonUrlPolicy) -> anyh
     }
 
     let parsed = url::Url::parse(url).map_err(|_| anyhow::anyhow!("Invalid daemon URL"))?;
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| anyhow::anyhow!("Daemon URL has no host"))?;
-    let port = parsed.port_or_known_default().unwrap_or(80);
-
-    let addrs = tokio::net::lookup_host((host, port))
-        .await
-        .map_err(|_| anyhow::anyhow!("Could not resolve daemon host"))?;
-
-    for addr in addrs {
-        if is_private_ip(&addr.ip()) {
-            anyhow::bail!(
-                "Daemon URL resolves to a private/internal address (blocked in cloud mode)"
-            );
-        }
+    let addrs = resolve_daemon_url(&parsed).await?;
+    if addrs.is_empty() {
+        anyhow::bail!("Could not resolve daemon host");
     }
-
+    if !may_connect(&addrs, policy) {
+        anyhow::bail!("Daemon URL resolves to a private/internal address (blocked in cloud mode)");
+    }
     Ok(())
 }
 
@@ -130,7 +143,7 @@ pub(crate) struct PublicOnlyResolver;
 impl reqwest::dns::Resolve for PublicOnlyResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async move {
-            let addrs: Vec<std::net::SocketAddr> =
+            let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
             if addrs.iter().any(|addr| is_private_ip(&addr.ip())) {
                 return Err(
@@ -314,6 +327,28 @@ mod tests {
             .await
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn an_ip_address_in_a_daemon_url_is_checked_as_it_is() {
+        for (host, is_public) in [
+            ("[2606:4700:4700::1111]", true),
+            ("[fd12:3456::1]", false),
+            ("[::1]", false),
+            ("1.1.1.1", true),
+            ("10.1.2.3", false),
+        ] {
+            let url = url::Url::parse(&format!("https://{host}:60073")).unwrap();
+            let addrs = resolve_daemon_url(&url).await.unwrap();
+            let expected: SocketAddr = format!("{host}:60073").parse().unwrap();
+            assert_eq!(addrs, [expected]);
+            let cloud = policy(DeploymentType::Cloud, false);
+            assert_eq!(may_connect(&addrs, cloud), is_public, "{host}");
+            assert_eq!(
+                guard_daemon_url(url.as_str(), cloud).await.is_ok(),
+                is_public
+            );
+        }
     }
 
     #[tokio::test]
