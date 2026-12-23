@@ -3,11 +3,7 @@
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
 	import RenewalConfirmModal from '#lib/features/billing/RenewalConfirmModal.svelte';
-	import {
-		isLockedByAirGappedKey,
-		planMoveWarning,
-		renewalSummary
-	} from '#lib/features/billing/renewal.ts';
+	import { linkedPlan, planMoveWarning, renewalSummary } from '#lib/features/billing/renewal.ts';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
@@ -199,8 +195,7 @@
 
 	// A link can name the plan (`?modal=billing-plan&plan=…`), as an AI agent's server setup does. The
 	// picker then goes straight to that plan's confirm step, or to the card it needs first. Once per
-	// open, so Cancel leaves the plans on screen. A plan whose card can't be picked opens nothing. Only a paid plan opens this way: Free is applied with no confirm step, and a
-	// link must not change the plan by itself.
+	// open, so Cancel leaves the plans on screen.
 	let linkedPlanOpened = $state(false);
 	$effect(() => {
 		if (!isOpen) {
@@ -210,13 +205,8 @@
 		if (!linkedPlanType || linkedPlanOpened || organization == null || configQuery.data == null)
 			return;
 		linkedPlanOpened = true;
-		const offered = pickablePlans.filter((p) => p.type === linkedPlanType && p.base_cents > 0);
-		const linked = offered.find((p) => p.rate === organization.plan.rate) ?? offered[0];
-		if (!linked) return;
-		if (linked.type === currentPlanType && !isPlanLapsed(organization)) return;
-		if (isLockedByAirGappedKey(linked, currentPlanType, organization.air_gapped_key_current_until))
-			return;
-		untrack(() => void handlePlanSelect(linked));
+		const plan = linkedPlan(pickablePlans, linkedPlanType, organization, currentPlanType);
+		if (plan) untrack(() => void handlePlanSelect(plan));
 	});
 
 	// Stripe.js is ready before anyone opens the payment dialog from here.

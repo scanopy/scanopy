@@ -12,6 +12,24 @@
  * query string sent to the endpoint returns what the page shows.
  */
 
+/**
+ * The URL params a modal can be pre-filled from. `daemon` and `run` name the run the bug report
+ * dialog shows the log command for. `tagGroup` names the system tag group type a new tag starts in.
+ * `plan` is the plan the plan picker opens at.
+ */
+export const PREFILL_PARAMS = [
+	'integration',
+	'hosts',
+	'sites',
+	'unassignHosts',
+	'cidr',
+	'daemon',
+	'run',
+	'tagGroup',
+	'plan'
+] as const;
+export type PrefillParam = (typeof PREFILL_PARAMS)[number];
+
 export type UrlScope = 'modal' | 'topology' | 'issues' | 'search' | 'list';
 
 interface ScopeRule {
@@ -29,24 +47,9 @@ interface ScopeRule {
 }
 
 export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
-	// `integration`, `hosts`, `sites`, `unassignHosts`, `cidr`, `daemon`, `run` and `tagGroup` are the modal's
-	// prefill params (`PREFILL_PARAMS`). `source` names where in the app the modal was opened from.
+	// `source` names where in the app the modal was opened from.
 	modal: {
-		keys: [
-			'modal',
-			'id',
-			'tab',
-			'subEntityId',
-			'source',
-			'integration',
-			'hosts',
-			'sites',
-			'unassignHosts',
-			'cidr',
-			'daemon',
-			'run',
-			'tagGroup'
-		]
+		keys: ['modal', 'id', 'tab', 'subEntityId', 'source', ...PREFILL_PARAMS]
 	},
 	// `view_switcher_hint` and `dependency_tutorial` are read once from a link and never written.
 	topology: {

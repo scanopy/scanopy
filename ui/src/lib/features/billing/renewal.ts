@@ -1,6 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
+import { isPlanLapsed } from '#lib/features/organizations/types.ts';
 import { formatDate, formatLongDate } from '#lib/shared/utils/formatting.ts';
 import { billingPlans } from '#lib/shared/stores/metadata.ts';
 import { isInTrial, trialChargeDate } from '#lib/shared/utils/trial.ts';
@@ -133,4 +134,23 @@ export function paymentSummaryPlan(
 	if (org == null || org.plan.base_cents === 0) return null;
 	if (forAirGapped || isInTrial(org, now)) return org.plan;
 	return null;
+}
+
+/**
+ * The plan a link opens the picker's confirm step at, of those `offered`. Null when the picker's own
+ * card couldn't be picked, and for Free: it is applied with no confirm step, and a link must not
+ * change the plan by itself.
+ */
+export function linkedPlan(
+	offered: BillingPlan[],
+	type: string,
+	org: Organization,
+	currentPlanType: string | null
+): BillingPlan | null {
+	const plans = offered.filter((plan) => plan.type === type && plan.base_cents > 0);
+	const plan = plans.find((plan) => plan.rate === org.plan.rate) ?? plans[0];
+	if (!plan || (plan.type === currentPlanType && !isPlanLapsed(org))) return null;
+	return isLockedByAirGappedKey(plan, currentPlanType, org.air_gapped_key_current_until)
+		? null
+		: plan;
 }
