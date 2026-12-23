@@ -19817,6 +19817,7 @@
                 "description": "What the user must agree to before the setup.",
                 "required": [
                   "name",
+                  "questions",
                   "effects",
                   "link"
                 ],
@@ -19826,7 +19827,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Each effect, as a sentence to the user."
+                    "description": "Each effect in full, for a user whose agent shows no questions."
                   },
                   "link": {
                     "type": "string",
@@ -19846,6 +19847,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What to ask the user before the change. They agree by saying yes to every question."
                   }
                 }
               }
@@ -47623,6 +47631,7 @@
         "description": "What the user must agree to before the setup.",
         "required": [
           "name",
+          "questions",
           "effects",
           "link"
         ],
@@ -47632,7 +47641,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Each effect, as a sentence to the user."
+            "description": "Each effect in full, for a user whose agent shows no questions."
           },
           "link": {
             "type": "string",
@@ -47652,6 +47661,13 @@
                 "type": "null"
               }
             ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to ask the user before the change. They agree by saying yes to every question."
           }
         }
       },
