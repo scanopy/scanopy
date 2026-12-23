@@ -502,7 +502,7 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
     let org = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert!(
@@ -557,6 +557,7 @@ async fn an_air_gapped_setup_is_read_with_an_air_gapped_key_until_marked_running
                 air_gapped: true,
                 ..online_setup()
             },
+            None,
             None,
             AuthenticatedEntity::System,
         )
@@ -618,6 +619,7 @@ async fn every_counted_key_type_filters_back_to_its_servers() {
                     ..online_setup()
                 },
                 None,
+                None,
                 AuthenticatedEntity::System,
             )
             .await
@@ -672,7 +674,7 @@ async fn a_reinstall_folds_its_installing_row_into_the_existing_server() {
     let existing = service.list(org).await.unwrap().remove(0);
 
     let saved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -710,7 +712,13 @@ async fn an_install_report_only_reaches_the_keys_own_organization() {
     let other = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(owner, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(
+            owner,
+            online_setup(),
+            None,
+            None,
+            AuthenticatedEntity::System,
+        )
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -739,13 +747,14 @@ async fn the_setup_names_its_server_and_a_resave_keeps_the_name() {
             org,
             online_setup(),
             Some("Acme server".to_string()),
+            None,
             AuthenticatedEntity::System,
         )
         .await
         .unwrap();
     assert_eq!(named.base.name.as_deref(), Some("Acme server"));
     let resaved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert_eq!(resaved.id, named.id);
@@ -767,7 +776,7 @@ async fn confirming_an_air_gapped_upgrade_clears_outdated() {
         ..online_setup()
     };
     let server = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let latest = Version::new(0, 2, 0);
@@ -822,7 +831,7 @@ async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
         ..online_setup()
     };
     let server = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     service
@@ -858,7 +867,7 @@ async fn a_checked_in_servers_setup_goes_only_to_its_own_host() {
     let other_org = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let instance_id = saved.base.instance_id;
@@ -885,7 +894,7 @@ async fn a_checked_in_servers_setup_goes_only_to_its_own_host() {
     // With another server's setup waiting, a new host gets that one, and this server's host still
     // gets its own.
     let waiting = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert_ne!(waiting.id, saved.id);
@@ -907,7 +916,7 @@ async fn an_air_gapped_download_report_lands_on_its_installing_server() {
         ..online_setup()
     };
     let saved = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert_eq!(saved.base.instance_id, None);
@@ -925,4 +934,52 @@ async fn an_air_gapped_download_report_lands_on_its_installing_server() {
         .unwrap();
     let row = service.get_by_id(&saved.id).await.unwrap().unwrap();
     assert_eq!(row.base.install_report, Some(report));
+}
+
+/// Two setups at once each find no server waiting. The second is refused, so the first server
+/// keeps its settings, and an agreement to take it over covers it only as the user saw it.
+#[tokio::test]
+async fn a_setup_takes_over_only_the_waiting_server_its_user_agreed_to() {
+    use crate::server::servers::r#impl::setup_change::{
+        AgreedServerSetup, ServerSetupPreviewRequest, taking_over,
+    };
+
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let agreed = |change: Option<String>| AgreedServerSetup {
+        setup: ServerSetupPreviewRequest {
+            key_type: LicenseKeyType::Online,
+            non_production: false,
+            plan: None,
+        },
+        change,
+    };
+    let save = async |url: &str, agreed: AgreedServerSetup| {
+        let settings = ServerInstallSettings {
+            public_url: Some(url.to_string()),
+            ..online_setup()
+        };
+        service
+            .save_setup(
+                org,
+                settings,
+                None,
+                Some(&agreed),
+                AuthenticatedEntity::System,
+            )
+            .await
+    };
+
+    let first = save("http://10.0.0.1:60072", agreed(None)).await.unwrap();
+    assert!(save("http://10.0.0.2:60072", agreed(None)).await.is_err());
+    let waiting = service.get_by_id(&first.id).await.unwrap().unwrap();
+    assert_eq!(waiting.base.install_settings, first.base.install_settings);
+
+    let take_over = agreed(Some(taking_over(&waiting)));
+    let taken = save("http://10.0.0.3:60072", take_over.clone())
+        .await
+        .unwrap();
+    assert_eq!(taken.id, first.id);
+    assert!(save("http://10.0.0.4:60072", take_over).await.is_err());
 }

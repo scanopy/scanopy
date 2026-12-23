@@ -6,6 +6,8 @@ mod credential;
 mod daemon;
 pub mod key_file;
 mod server;
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,8 +32,6 @@ Setting up daemons and servers:\n\
 - A setup tool returns a command. Run it, or give it to the user when it needs a password you \
 can't type. Setup is finished when the daemon or server has connected, not when the tool returns.\n\
 - The key is in a file the command reads. Never open that file or print its contents.\n\
-- Over SSH, sudo can't ask for a password. Use an SSH user that is root or runs sudo without one, or \
-ask the user to run the command.\n\
 - When the install stops, it prints the failure's name. Find it with scanopy_describe and \
 install_failures, apply its fix, and run the command again.\n\
 - scanopy_setup_server may answer with a change to the plan or trial instead of a command. Tell the \
@@ -43,20 +43,23 @@ pub struct CreateSiteArgs {
     pub name: String,
 }
 
-/// Saves `secret` in a key file that goes once the daemon or server at `route` has a value in `seen`,
-/// or after an hour.
-fn save_until_seen(
+/// Saves `secret` in a key file that goes once the daemon or server at `route` has a new value in
+/// `seen`, or after an hour.
+async fn save_until_seen(
     server: Arc<Server>,
     route: SetupRoute,
     id: Uuid,
     seen: &'static str,
     secret: &str,
 ) -> anyhow::Result<PathBuf> {
+    let before: Value = server.api(route, Some(id), &[], None).await?;
+    let before = before[seen].clone();
     key_file::save_until(secret, move || {
         let server = server.clone();
+        let before = before.clone();
         async move {
             let record: anyhow::Result<Value> = server.api(route, Some(id), &[], None).await;
-            record.is_ok_and(|record| !record[seen].is_null())
+            record.is_ok_and(|record| !record[seen].is_null() && record[seen] != before)
         }
     })
 }
@@ -97,7 +100,7 @@ impl Proxy {
 
     #[tool(
         name = "scanopy_create_credential",
-        description = "Creates a credential a daemon uses to read devices, such as SNMP or UniFi. A secret is the path of a file on the daemon's host that holds it: never ask the user for the secret itself. Call it with only credential_type to list that type's fields. Needs an Admin key.",
+        description = "Creates a credential a daemon uses to read devices, such as SNMP or UniFi. A secret is the path of a file on the daemon's host that holds it: never ask the user for the secret itself. A daemon in Docker can't read those files. Call it with only credential_type to list that type's fields. Needs an Admin key.",
         annotations(
             title = "Create a credential",
             read_only_hint = false,
@@ -113,7 +116,7 @@ impl Proxy {
 
     #[tool(
         name = "scanopy_setup_daemon",
-        description = "Creates a daemon, the program that scans a site's network, and returns the command that installs it. Run the command on the machine that will scan. Needs a Member key.",
+        description = "Creates a daemon, the program that scans a site's network, and returns the command that installs it. Run the command on the machine that will scan. Needs an Admin key.",
         annotations(
             title = "Set up a daemon",
             read_only_hint = false,

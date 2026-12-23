@@ -2,24 +2,30 @@
 
 use std::net::SocketAddr;
 
+use email_address::EmailAddress;
 use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::api_key_site_access::{send, serve, set_user_access, user_key, user_key_of};
 use super::cross_tenant_probe::serve_as;
-use super::self_hosted_licensing::{cloud_test_state, create_org};
+use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
 use super::tier_search::link;
 use super::{access_on, host, site, user};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::billing::plans::get_enterprise_plan;
-use crate::server::config::AppState;
+use crate::server::auth::middleware::demo_mode::demo_mode_middleware;
+use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
+use crate::server::billing::types::base::{BillingPlan, PlanStatus};
+use crate::server::config::{AppState, ServerConfig};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
 };
+use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::handlers::factory::create_router;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storage;
+use crate::server::shared::types::metadata::HasId;
 use crate::server::user_api_keys::r#impl::base::UserApiKey;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
@@ -427,4 +433,243 @@ async fn mcp_lookups_say_when_they_stop_and_leave_out_dismissed_hosts() {
         let (ok, text) = call(addr, &key, tool, json!({ "host": dismissed.id })).await;
         assert!(ok && text.contains("dismissed_at"), "{tool}: {text}");
     }
+}
+
+/// An MCP key of `permissions`, on every site of an Owner of the organization.
+pub(super) async fn mcp_key(
+    state: &AppState,
+    owner: Uuid,
+    organization_id: Uuid,
+    permissions: UserOrgPermissions,
+) -> String {
+    let (id, _) = user_key_of(state, owner, organization_id, permissions, None).await;
+    let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+    retype(state, id, ApiKeyType::Mcp, &key).await;
+    key
+}
+
+pub(super) async fn owner_of(state: &AppState, organization_id: Uuid) -> Uuid {
+    let mut owner = user(&organization_id);
+    // An address belongs to one user.
+    owner.base.email = EmailAddress::new_unchecked(format!("{}@example.test", Uuid::new_v4()));
+    let users = &state.services.user_service;
+    let mut owner = users
+        .create(owner, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    owner.base.email_verified = true;
+    let owner = users
+        .update(
+            &mut owner,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    set_user_access(state, owner.id, UserOrgPermissions::Owner, &[]).await;
+    owner.id
+}
+
+/// Each setup route needs the level its tool names, and a daemon goes only on a site the key holds.
+#[tokio::test]
+async fn setup_needs_the_level_the_tool_names() {
+    use UserOrgPermissions::{Admin, Member, Owner, Viewer};
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let owner = owner_of(&state, org.id).await;
+    let own_site = site(&org.id);
+    let own_site = state
+        .services
+        .site_service
+        .create(own_site, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let addr = serve(&state).await;
+
+    let daemon_on = |site_id: Uuid| json!({ "name": "edge", "site_id": site_id, "mode": "daemon_poll", "os": "linux" });
+    let site = json!({ "name": "Branch", "organization_id": org.id });
+    let preview = json!({ "key_type": "Online" });
+    for (level, creates_site, provisions, sets_up_server) in [
+        (Viewer, false, false, false),
+        (Member, false, false, false),
+        (Admin, true, true, false),
+        (Owner, true, true, true),
+    ] {
+        let key = mcp_key(&state, owner, org.id, level).await;
+        for (path, body, allowed) in [
+            ("/api/v1/sites", &site, creates_site),
+            (
+                "/api/v1/daemons/provision",
+                &daemon_on(own_site.id),
+                provisions,
+            ),
+            ("/api/v1/servers/setup/preview", &preview, sets_up_server),
+        ] {
+            let (status, answer) = send(addr, Method::POST, path, &key, Some(body)).await;
+            assert_eq!(
+                status != 403,
+                allowed,
+                "{level:?} {path}: {status} {answer}"
+            );
+            assert!(status < 500, "{level:?} {path}: {status} {answer}");
+        }
+        // The key can't look its organization up, so the tool leaves it out.
+        let community = |path: &str| {
+            json!({
+                "name": format!("{level:?}"),
+                "daemon_os": "Unix",
+                "credential_type": {
+                    "type": "SnmpCommunity",
+                    "community": { "mode": "FilePath", "path": path }
+                }
+            })
+        };
+        let path = "/api/v1/credentials";
+        let body = community(&format!("/etc/scanopy/{level:?}"));
+        let (status, answer) = send(addr, Method::POST, path, &key, Some(&body)).await;
+        assert_eq!(status == 200, creates_site, "{level:?}: {status} {answer}");
+        if creates_site {
+            let created = &answer["data"];
+            assert_eq!(created["organization_id"], json!(org.id));
+
+            // An update that leaves it out is refused, and the credential keeps its organization.
+            let path = format!("{path}/{}", created["id"].as_str().unwrap());
+            let (_, user_key) = user_key_of(&state, owner, org.id, level, None).await;
+            let changed = community("/etc/scanopy/changed");
+            let (status, answer) = send(addr, Method::PUT, &path, &user_key, Some(&changed)).await;
+            assert_eq!(status, 403, "{answer}");
+            let (_, now) = send(addr, Method::GET, &path, &user_key, None).await;
+            assert_eq!(now["data"]["organization_id"], json!(org.id));
+            assert_eq!(now["data"]["credential_type"], created["credential_type"]);
+        }
+    }
+
+    let foreign_org = create_org(&state, get_enterprise_plan(), None).await;
+    let foreign_site = state
+        .services
+        .site_service
+        .create(super::site(&foreign_org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let key = mcp_key(&state, owner, org.id, Owner).await;
+    let mut answers = Vec::new();
+    for site_id in [foreign_site.id, Uuid::new_v4()] {
+        let body = daemon_on(site_id);
+        let (status, answer) = send(
+            addr,
+            Method::POST,
+            "/api/v1/daemons/provision",
+            &key,
+            Some(&body),
+        )
+        .await;
+        assert!((400..500).contains(&status), "{status} {answer}");
+        answers.push((status, answer["error"].clone()));
+    }
+    assert_eq!(answers[0], answers[1]);
+
+    let foreign_owner = owner_of(&state, foreign_org.id).await;
+    let foreign_key = mcp_key(&state, foreign_owner, foreign_org.id, Owner).await;
+    let (status, answer) = send(
+        addr,
+        Method::POST,
+        "/api/v1/daemons/provision",
+        &foreign_key,
+        Some(&daemon_on(foreign_site.id)),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    let foreign_daemon = answer["data"]["daemon"]["id"].as_str().unwrap().to_string();
+    for (key, id, expected) in [
+        (&foreign_key, &foreign_daemon, 200),
+        (&key, &foreign_daemon, 404),
+        (&key, &Uuid::new_v4().to_string(), 404),
+    ] {
+        let path = format!("/api/v1/daemons/{id}/install-command?purpose=install");
+        let (status, answer) = send(addr, Method::GET, &path, key, None).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn the_demo_organization_is_set_up_only_by_its_owner() {
+    let (state, _container) = cloud_test_state().await;
+    let plan = BillingPlan::Demo(get_enterprise_plan().config());
+    let org = create_org(&state, plan, None).await;
+    let owner = owner_of(&state, org.id).await;
+    let gate = axum::middleware::from_fn_with_state(state.clone(), demo_mode_middleware);
+    let (router, _) = create_router(state.clone());
+    let app = router.layer(gate).with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let service = app.into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let site = json!({ "name": "Branch", "organization_id": org.id });
+    for (level, expected) in [
+        (UserOrgPermissions::Admin, 403),
+        (UserOrgPermissions::Owner, 200),
+    ] {
+        let key = mcp_key(&state, owner, org.id, level).await;
+        let (status, answer) = send(addr, Method::POST, "/api/v1/sites", &key, Some(&site)).await;
+        assert_eq!(status, expected, "{level:?}: {answer}");
+    }
+}
+
+/// Buying a plan for a server setup does what the user agreed to, or nothing.
+#[tokio::test]
+async fn a_plan_is_not_bought_under_a_change_that_no_longer_holds() {
+    let (state, _container) = test_state_from(ServerConfig {
+        stripe_secret: Some("sk_test_unused".to_string()),
+        stripe_webhook_secret: Some("whsec_unused".to_string()),
+        ..ServerConfig::default()
+    })
+    .await;
+    let billing = state.services.billing_service.as_ref().unwrap();
+    billing.plans.set(get_purchasable_plans()).unwrap();
+    let mut org = create_org(&state, get_enterprise_plan(), None).await;
+    let pro = get_purchasable_plans()
+        .into_iter()
+        .find(|plan| plan.id() == "Pro")
+        .unwrap();
+    org.base.plan = pro;
+    org.base.plan_status = Some(PlanStatus::Active);
+    org.base.has_payment_method = true;
+    state
+        .services
+        .organization_service
+        .update(
+            &mut org,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    let owner = owner_of(&state, org.id).await;
+    let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+    let addr = serve(&state).await;
+
+    let setup = json!({ "key_type": "Online" });
+    let preview = "/api/v1/servers/setup/preview";
+    let (status, answer) = send(addr, Method::POST, preview, &key, Some(&setup)).await;
+    assert_eq!(status, 200, "{answer}");
+    let change = &answer["data"];
+    assert!(
+        change["name"].as_str().unwrap().contains("pay-now"),
+        "{answer}"
+    );
+
+    let body = json!({
+        "plan": change["plan"],
+        "agreed": { "setup": setup, "change": "start-trial-until-2020-01-01" },
+    });
+    let (status, answer) = send(
+        addr,
+        Method::POST,
+        "/api/billing/checkout",
+        &key,
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, 409, "{answer}");
 }

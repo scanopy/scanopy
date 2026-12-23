@@ -95,10 +95,17 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
     if args.docker && os != DaemonOs::Linux {
         bail!("A daemon runs in Docker only on Linux. Leave out docker");
     }
+    if args.docker && !args.credentials.is_empty() {
+        bail!(
+            "A daemon in Docker can't read the files on its host that hold a credential's secrets. Leave out docker, or leave out credentials"
+        );
+    }
     // Checked before the daemon is created: its key is shown once.
-    if args.docker && ssh_host.is_none() && args.daemon_id.is_none() {
+    if args.docker && ssh_host.is_none() {
         let file = compose_file()?;
-        if file.exists() {
+        let own = args.daemon_id.map(compose_marker);
+        let is_own = |text: String| own.is_some_and(|own| text.contains(&own));
+        if file.exists() && !std::fs::read_to_string(&file).is_ok_and(is_own) {
             bail!(
                 "{} is another daemon's compose file. Remove that daemon first, or leave out docker",
                 file.display()
@@ -141,10 +148,10 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
             .await?;
         if args.docker {
             let compose = artifacts.docker.compose;
-            compose_command(server.clone(), id, &key, compose, ssh_host)
+            compose_command(server.clone(), id, &key, compose, ssh_host).await
         } else {
             let command = artifacts.command(os, false);
-            service_command(server.clone(), id, &key, command, ssh_host)
+            service_command(server.clone(), id, &key, command, ssh_host).await
         }
     };
     let command = install.await.with_context(|| {
@@ -154,9 +161,10 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
     })?;
     Ok(json!({
         "daemon_id": id,
+        "ssh_needs": ssh_host.map(|_| key_file::ssh_needs(args.docker)),
         "command": command,
         "runs_on": ssh_host.unwrap_or("this machine"),
-        "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts. The key file is deleted then, or after an hour."),
+        "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts."),
     }))
 }
 
@@ -183,7 +191,7 @@ pub fn target_os(os: Option<DaemonOs>, ssh_host: Option<&str>) -> anyhow::Result
 }
 
 /// The command that installs the daemon as a service.
-fn service_command(
+async fn service_command(
     server: Arc<Server>,
     id: Uuid,
     key: &str,
@@ -192,7 +200,7 @@ fn service_command(
 ) -> anyhow::Result<String> {
     let command =
         command.ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
-    let file = save_until_connected(server, id, key)?;
+    let file = save_until_connected(server, id, key).await?;
     key_file::read_from_file(
         command,
         "--daemon-api-key",
@@ -204,7 +212,7 @@ fn service_command(
 
 /// The command that starts the daemon from a compose file. Compose keeps the file, which holds the
 /// key, so only its owner can read it.
-fn compose_command(
+async fn compose_command(
     server: Arc<Server>,
     id: Uuid,
     key: &str,
@@ -214,12 +222,13 @@ fn compose_command(
     let compose = compose
         .ok_or_else(|| anyhow!("Scanopy has no compose file for this daemon"))?
         .replace(API_KEY_PLACEHOLDER, key);
+    let marker = compose_marker(id);
+    let compose = format!("{marker}\n{compose}\n");
     if let Some(host) = ssh_host {
-        let write_and_start = format!(
-            "mkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR} && umask 077 && cat > docker-compose.yml && docker compose up -d"
-        );
-        let file = save_until_connected(server, id, &compose)?;
-        return Ok(key_file::over_ssh(host, &write_and_start, &file));
+        let file = save_until_connected(server, id, &compose).await?;
+        let write_and_start = format!("{} && docker compose up -d", write_compose(&marker));
+        let command = key_file::over_ssh(host, &write_and_start, &file);
+        return Ok(key_file::then_delete(&command, &file));
     }
     let file = compose_file()?;
     key_file::write(&file, &compose)?;
@@ -227,6 +236,19 @@ fn compose_command(
         "docker compose -f {} up -d",
         quote_for_shell(&file.to_string_lossy())
     ))
+}
+
+/// The compose file's first line, which tells this daemon's file from another daemon's.
+fn compose_marker(id: Uuid) -> String {
+    format!("# Scanopy daemon {id}")
+}
+
+/// Writes the compose file from standard input, readable only by its owner. Leaves another daemon's
+/// file alone.
+fn write_compose(marker: &str) -> String {
+    format!(
+        "mkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR} && if [ -e docker-compose.yml ] && ! grep -qxF '{marker}' docker-compose.yml; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file. Remove that daemon first.' >&2; exit 1; fi && umask 077 && rm -f docker-compose.yml && cat > docker-compose.yml"
+    )
 }
 
 /// Where the compose file goes on this machine.
@@ -238,13 +260,52 @@ fn compose_file() -> anyhow::Result<PathBuf> {
         .join("docker-compose.yml"))
 }
 
-fn save_until_connected(server: Arc<Server>, id: Uuid, secret: &str) -> anyhow::Result<PathBuf> {
-    save_until_seen(server, SetupRoute::Daemon, id, "last_seen", secret)
+async fn save_until_connected(
+    server: Arc<Server>,
+    id: Uuid,
+    secret: &str,
+) -> anyhow::Result<PathBuf> {
+    save_until_seen(server, SetupRoute::Daemon, id, "last_seen", secret).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_compose_file_replaces_only_its_own_daemons() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let written = home
+            .path()
+            .join(DOCKER_INSTALL_DIR)
+            .join("docker-compose.yml");
+        let write = |id: Uuid, body: &str| {
+            let input = home.path().join("input");
+            std::fs::write(&input, format!("{}\n{body}", compose_marker(id))).unwrap();
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg(write_compose(&compose_marker(id)))
+                .current_dir(home.path())
+                .stdin(std::fs::File::open(&input).unwrap())
+                .status()
+                .unwrap()
+                .success()
+        };
+        let (daemon, other) = (Uuid::new_v4(), Uuid::new_v4());
+        assert!(write(daemon, "first"));
+        std::fs::set_permissions(&written, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(write(daemon, "second"));
+        assert!(!write(other, "third"));
+        assert!(
+            std::fs::read_to_string(&written)
+                .unwrap()
+                .ends_with("second")
+        );
+        let mode = std::fs::metadata(&written).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+    }
 
     #[test]
     fn a_command_is_for_this_machine_unless_ssh_names_another() {

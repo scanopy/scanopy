@@ -487,14 +487,13 @@ async fn get_install_command(
     Query(query): Query<InstallCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<crate::server::daemons::r#impl::install_artifacts::InstallArtifacts>>>
 {
+    // A daemon on a site the caller has no access to reads as missing.
     let site_ids = auth.site_ids();
-
     let daemon = Daemon::get_service(&state)
         .get_by_id(&id)
         .await?
+        .filter(|daemon| site_ids.contains(&daemon.base.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    validate_site_access(Some(daemon.base.site_id), &site_ids, "get install command")?;
 
     let install_config = query.install_config();
     let artifacts = crate::server::daemons::r#impl::install_artifacts::build_install_artifacts(
@@ -1520,9 +1519,8 @@ async fn load_reprovision_target(
         .daemon_service
         .get_by_id(&daemon_id)
         .await?
+        .filter(|daemon| site_ids.contains(&daemon.base.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
-
-    validate_site_access(Some(daemon.base.site_id), site_ids, "re-provision daemon")?;
 
     if daemon.base.last_seen.is_some() && daemon.base.api_key_id.is_some() {
         return Err(ApiError::conflict(
@@ -1597,6 +1595,14 @@ async fn provision_daemon(
     ApiJson(request): ApiJson<ProvisionDaemonRequest>,
 ) -> ApiResult<Json<ApiResponse<ProvisionDaemonResponse>>> {
     let site_ids = auth.site_ids();
+    // The name goes into the install command and the compose file, where a line break ends its line.
+    if let Some(name) = &request.name
+        && name.chars().any(char::is_control)
+    {
+        return Err(ApiError::validation(ErrorCode::ValidationInvalidFormat {
+            field: "name".to_string(),
+        }));
+    }
 
     let seeded_credential_ids: Vec<Uuid> = request
         .seed_credential_refs

@@ -534,6 +534,7 @@ async fn no_route_reaches_a_row_on_a_site_outside_the_callers_scope() {
             user_id: seeded.owner.user_id().unwrap(),
             organization_id: seeded.id,
             permissions: UserOrgPermissions::Owner,
+            key_type: Default::default(),
             access: access_on(UserOrgPermissions::Owner, &[other_site.id]),
         },
     )

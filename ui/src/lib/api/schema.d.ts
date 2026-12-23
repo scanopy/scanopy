@@ -4686,6 +4686,13 @@ export interface components {
          * @enum {string}
          */
         Action: "Read" | "Write" | "Delete";
+        /** @description A change the user agreed to, sent with each step of its setup so that nothing else happens. */
+        AgreedServerSetup: {
+            /** @description The change's name. Unset when the preview named none. */
+            change?: string | null;
+            /** @description The setup the change was previewed for. */
+            setup: components["schemas"]["ServerSetupPreviewRequest"];
+        };
         /** @description Error response type for API errors (no data field) */
         ApiErrorResponse: {
             /** @description Machine-readable error code for i18n translation */
@@ -4750,19 +4757,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-22T20:43:39.939908Z",
+             *       "created_at": "2026-12-23T01:09:14.576624Z",
              *       "first_discovery_id": null,
-             *       "id": "263ef59d-ffc6-4ded-b17f-26a9410187be",
+             *       "id": "a28ba54d-3381-4e3e-93ff-07697bfadb70",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-22T20:43:39.939908Z",
+             *       "last_seen_at": "2026-12-23T01:09:14.576624Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-22T20:43:39.939908Z",
-             *       "valid_from": "2026-12-22T20:43:39.939908Z",
+             *       "updated_at": "2026-12-23T01:09:14.576624Z",
+             *       "valid_from": "2026-12-23T01:09:14.576624Z",
              *       "valid_to": null
              *     }
              */
@@ -5690,19 +5697,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-22T20:43:39.890258Z",
+             *               "created_at": "2026-12-23T01:09:14.509892Z",
              *               "first_discovery_id": null,
-             *               "id": "0cc1535c-9891-489d-83a9-4557b2d5ac6d",
+             *               "id": "711004e8-b752-480c-90ff-507a73325211",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-22T20:43:39.890258Z",
+             *               "last_seen_at": "2026-12-23T01:09:14.509892Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-22T20:43:39.890258Z",
-             *               "valid_from": "2026-12-22T20:43:39.890258Z",
+             *               "updated_at": "2026-12-23T01:09:14.509892Z",
+             *               "valid_from": "2026-12-23T01:09:14.509892Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5715,7 +5722,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Gogs",
+             *           "service_definition": "Drone",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7040,19 +7047,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-22T20:43:39.929708Z",
+             *           "created_at": "2026-12-23T01:09:14.563959Z",
              *           "first_discovery_id": null,
-             *           "id": "c4bf6483-bca3-489e-88d8-0f000e420ff6",
+             *           "id": "1e2baf85-6d18-4c8e-99ef-82807e4f6741",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-22T20:43:39.929708Z",
+             *           "last_seen_at": "2026-12-23T01:09:14.563959Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-22T20:43:39.929708Z",
-             *           "valid_from": "2026-12-22T20:43:39.929708Z",
+             *           "updated_at": "2026-12-23T01:09:14.563959Z",
+             *           "valid_from": "2026-12-23T01:09:14.563959Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7065,7 +7072,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Gogs",
+             *       "service_definition": "Drone",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9160,19 +9167,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-22T20:43:39.891147Z",
+         *       "created_at": "2026-12-23T01:09:14.511122Z",
          *       "first_discovery_id": null,
-         *       "id": "129c007a-6519-4df2-9e79-ecf50334d871",
+         *       "id": "27fc5bb8-eeee-43cd-92db-fc4e5fc22616",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-22T20:43:39.891147Z",
+         *       "last_seen_at": "2026-12-23T01:09:14.511122Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-22T20:43:39.891147Z",
-         *       "valid_from": "2026-12-22T20:43:39.891147Z",
+         *       "updated_at": "2026-12-23T01:09:14.511122Z",
+         *       "valid_from": "2026-12-23T01:09:14.511122Z",
          *       "valid_to": null
          *     }
          */
@@ -9445,6 +9452,7 @@ export interface components {
             available: boolean;
         };
         ChoosePlanRequest: {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description Plan to move to. */
             plan: components["schemas"]["BillingPlan"];
         };
@@ -9672,7 +9680,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Gogs",
+         *           "service_definition": "Drone",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9748,6 +9756,7 @@ export interface components {
         };
         /** @description The license key to mint. */
         CreateLicenseKeyRequest: {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             key_type: components["schemas"]["LicenseKeyType"];
         };
         /**
@@ -9878,7 +9887,7 @@ export interface components {
             name: string;
             /**
              * Format: uuid
-             * @description The organization that owns this record.
+             * @description The organization that owns this record. Left out on create, it is the caller's.
              */
             organization_id: string;
             /**
@@ -13240,19 +13249,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-22T20:43:39.889177Z",
+         *               "created_at": "2026-12-23T01:09:14.508466Z",
          *               "first_discovery_id": null,
-         *               "id": "10ffa6f0-e986-4b49-b9a3-01347f3da9d1",
+         *               "id": "4b5a27dc-5750-4d49-9d12-2f78093ab50a",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-22T20:43:39.889177Z",
+         *               "last_seen_at": "2026-12-23T01:09:14.508466Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-22T20:43:39.889177Z",
-         *               "valid_from": "2026-12-22T20:43:39.889177Z",
+         *               "updated_at": "2026-12-23T01:09:14.508466Z",
+         *               "valid_from": "2026-12-23T01:09:14.508466Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13265,7 +13274,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Gogs",
+         *           "service_definition": "Drone",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18283,6 +18292,7 @@ export interface components {
         };
         /** @description The setup form: the settings the install carries, and the server's name in the Servers list. */
         ServerSetupRequest: components["schemas"]["ServerInstallSettings"] & {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description The server's name. Unset or blank keeps the name the server has. */
             name?: string | null;
         };
@@ -18303,19 +18313,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-22T20:43:39.890807Z",
+         *           "created_at": "2026-12-23T01:09:14.510657Z",
          *           "first_discovery_id": null,
-         *           "id": "8f9b4496-ce60-421e-ade2-fc5c27cd9b6b",
+         *           "id": "04c57d83-dcc7-4297-a103-e5dea7b646d5",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-22T20:43:39.890807Z",
+         *           "last_seen_at": "2026-12-23T01:09:14.510657Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-22T20:43:39.890807Z",
-         *           "valid_from": "2026-12-22T20:43:39.890807Z",
+         *           "updated_at": "2026-12-23T01:09:14.510657Z",
+         *           "valid_from": "2026-12-23T01:09:14.510657Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18328,7 +18338,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Gogs",
+         *       "service_definition": "Drone",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19814,7 +19824,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "046f45f0-351b-4721-bc22-e46e5b991478",
+             *           "id": "c5b9757f-c489-4027-9373-cad4cb9d5600",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19824,23 +19834,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
+             *           "id": "2d796d03-9dd4-489e-9132-ec4fdfe792aa",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "b0785431-df2c-44bf-a8c2-0e6895ea7edf",
+             *           "id": "3a852e24-60c1-422f-8b52-2c668fe70cb5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "49609ac3-9a0e-4bd7-833c-549b4cdf55f9",
+             *           "id": "2195f6f5-84dd-453e-b02d-8b33146f4dca",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "59cdcbf9-c5d8-47cb-96cb-cfabe88f5266",
+             *           "id": "2d796d03-9dd4-489e-9132-ec4fdfe792aa",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19854,19 +19864,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "bbbc6f35-f98c-4038-a166-1b778e51ff54",
+             *         "id": "d8201fd2-4f5b-4ac3-ba08-ae7111e74cb4",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d1b87aa7-fa59-4cdc-a0cb-e4e23129831d",
+             *         "id": "97dad691-2a97-45be-b736-847cc389f0e0",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "192a2829-873b-4bea-82c4-cf1df0b8134f",
+             *         "id": "f48fbc58-9f47-4baa-9d8f-d98fd7a8990f",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b049e6ee-09b8-4d44-9bb7-79c9f2485990",
+             *         "id": "2d09e22a-8262-4442-97b8-dc6d69685876",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19887,7 +19897,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "70106f26-1a6f-4f5c-9f50-1a15f7b4cb4c",
+             *         "id": "0f3e823c-970c-485b-bb1f-6fdcc74854ef",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19896,19 +19906,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "5dd3fc7d-972d-40d9-8074-08274044e9aa",
+             *         "id": "37a9ac86-16f5-40f8-8f67-2a32838bbb29",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "58e9433e-c731-4005-9eb4-622300181f81",
+             *         "id": "edebc779-5e62-4c8f-99b0-eb83aef825d1",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "37fbe442-ed78-44e9-bb43-dfb8e65a6c42",
+             *         "id": "8c4aa4d6-902e-4d02-9967-6ff1fad654d2",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "843ed88e-415b-4a0f-a5eb-b78d759d81be",
+             *         "id": "f5fef737-b742-449b-9818-683c3908240e",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -21472,6 +21482,15 @@ export interface operations {
             };
             /** @description Invalid plan, no payment method, or billing not enabled */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The setup does more than the user agreed to */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27117,6 +27136,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description The setup does more than the user agreed to */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description The license trial could not start; retry */
             500: {
                 headers: {
@@ -28194,6 +28222,15 @@ export interface operations {
             };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The setup does more than the user agreed to */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

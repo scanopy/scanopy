@@ -18,11 +18,13 @@ use crate::server::billing::types::base::BillingPlan;
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::license::install_artifacts::{
     DATABASE_PASSWORD_PLACEHOLDER, ExternalDatabase, InstallMethod, LICENSE_KEY_PLACEHOLDER,
-    SMTP_PASSWORD_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings, ServerOs,
+    SMTP_PASSWORD_PLACEHOLDER, ServerInstallCommand, ServerInstallSettings, ServerOs,
 };
 use crate::server::license::types::LicenseKeyType;
 use crate::server::mcp::setup_routes::SetupRoute;
-use crate::server::servers::r#impl::setup_change::{ServerSetupChange, ServerSetupPreviewRequest};
+use crate::server::servers::r#impl::setup_change::{
+    AgreedServerSetup, ServerSetupChange, ServerSetupPreviewRequest,
+};
 use crate::server::shared::types::metadata::HasId;
 
 /// How long a plan change takes to reach the organization, at most.
@@ -179,22 +181,32 @@ pub async fn set_up(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Resul
         non_production: args.non_production,
         plan: args.plan.clone(),
     };
-    let change = preview(&server, &request).await?;
-    if let Some(change) = change {
-        if args.confirm_change.as_deref() != Some(change.name.as_str()) {
-            return Ok(json!({
-                "status": "Nothing has changed yet. This setup needs the user's agreement first",
-                "effects": change.effects,
-                "next": "Tell the user every effect. When they agree, repeat this call with confirm_change",
-                "confirm_change": change.name,
-            }));
+    let agreed = AgreedServerSetup {
+        setup: request,
+        change: args.confirm_change.clone(),
+    };
+    if let Some(change) = preview(&server, &agreed.setup).await? {
+        if !agreed.covers(&change) {
+            return Ok(needs_agreement("Nothing has changed yet", change));
         }
-        if let Some(plan) = change.plan {
-            move_to(&server, plan, &request).await?;
+        if let Some(plan) = change.plan
+            && let Some(change) = move_to(&server, plan, &agreed).await?
+            && !agreed.covers(&change)
+        {
+            return Ok(needs_agreement("The plan has changed", change));
         }
     }
 
-    install(server, args).await
+    install(server, args, agreed).await
+}
+
+fn needs_agreement(so_far: &str, change: ServerSetupChange) -> Value {
+    json!({
+        "status": format!("{so_far}. This setup needs the user's agreement first"),
+        "effects": change.effects,
+        "next": "Tell the user every effect. When they agree, repeat this call with confirm_change",
+        "confirm_change": change.name,
+    })
 }
 
 async fn preview(
@@ -208,64 +220,72 @@ async fn preview(
 }
 
 /// Moves the organization to `plan`, and waits until it is there: the license key issued next is
-/// for the plan the organization has.
+/// for the plan the organization has. Returns what the setup still changes there.
 async fn move_to(
     server: &Server,
     plan: BillingPlan,
-    request: &ServerSetupPreviewRequest,
-) -> anyhow::Result<()> {
+    agreed: &AgreedServerSetup,
+) -> anyhow::Result<Option<ServerSetupChange>> {
     let _: Value = server
         .api(
             SetupRoute::ChoosePlan,
             None,
             &[],
-            Some(&json!({ "plan": plan })),
+            Some(&json!({ "plan": plan, "agreed": agreed })),
         )
         .await?;
     for _ in 0..PLAN_WAIT_SECONDS {
         // The preview can refuse while the change is half recorded.
-        if let Ok(change) = preview(server, request).await
-            && change.is_none_or(|change| change.plan.is_none())
+        if let Ok(change) = preview(server, &agreed.setup).await
+            && change.as_ref().is_none_or(|change| change.plan.is_none())
         {
-            return Ok(());
+            return Ok(change);
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     bail!("The plan change is taking longer than usual. Call this again in a minute")
 }
 
-async fn install(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<Value> {
+async fn install(
+    server: Arc<Server>,
+    args: SetupServerArgs,
+    agreed: AgreedServerSetup,
+) -> anyhow::Result<Value> {
     let ssh_host = args.ssh_host.as_deref();
     let issued: Value = server
         .api(
             SetupRoute::CreateLicenseKey,
             None,
             &[],
-            Some(&json!({ "key_type": args.key_type() })),
+            Some(&json!({ "key_type": args.key_type(), "agreed": agreed })),
         )
         .await?;
     let key = issued["key"]
         .as_str()
         .ok_or_else(|| anyhow!("The server issued no license key"))?;
     let mut setup = serde_json::to_value(args.settings())?;
-    let artifacts: ServerInstallArtifacts = server
+    let mut artifacts: Value = server
         .api(SetupRoute::ServerInstallCommand, None, &[], Some(&setup))
         .await?;
     setup["name"] = json!(args.name);
+    setup["agreed"] = json!(agreed);
     let saved: Value = server
         .api(SetupRoute::SaveServerSetup, None, &[], Some(&setup))
         .await?;
     let id: Uuid = serde_json::from_value(saved["id"].clone())
         .context("The server's setup was saved without an id")?;
 
-    let command = artifacts
-        .command(args.method)
-        .ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
+    // Passed on as it came: Scanopy Cloud can name a prerequisite this version doesn't know.
+    let mut command = artifacts[json!(args.method).as_str().unwrap_or_default()].take();
+    let needs_first = command["install_requires"].take();
+    command["install_requires"] = json!([]);
+    let command: ServerInstallCommand = serde_json::from_value(command)
+        .context("Scanopy has no install command for this system")?;
     let file = if args.air_gapped {
         // It never contacts Scanopy, so only the hour ends the wait.
         key_file::save_until(key, || async { false })?
     } else {
-        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key)?
+        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key).await?
     };
     let with_key_file = |command: &str| {
         key_file::read_from_file(
@@ -276,21 +296,25 @@ async fn install(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<V
             ssh_host,
         )
     };
-    let mut answer = json!({ "server_id": id, "needs_first": command.install_requires });
+    let mut answer = json!({
+        "server_id": id,
+        "needs_first": needs_first,
+        "ssh_needs": ssh_host.map(|_| key_file::ssh_needs(false)),
+    });
     match &command.prepare {
         Some(download) => {
             answer["download_command"] = json!(with_key_file(download)?);
             answer["install_command"] = json!(command.install);
             answer["remove_download_command"] = json!(command.remove_download);
             answer["next"] = json!(
-                "Run download_command on this machine, or on another with internet access and this key file. Copy the scanopy folder it makes to the server, and run install_command inside that folder there. Then run remove_download_command here, since the folder holds the license key. The server never contacts Scanopy, so check on the server that http://localhost:60072/api/health answers. The key file is deleted after an hour."
+                "Run download_command on this machine, or on another with internet access and this key file. Copy the scanopy folder it makes to the server, and run install_command inside that folder there. Then run remove_download_command here, since the folder holds the license key. The server never contacts Scanopy, so check on the server that http://localhost:60072/api/health answers."
             );
         }
         None => {
             answer["command"] = json!(with_key_file(&command.install)?);
             answer["runs_on"] = json!(ssh_host.unwrap_or("this machine"));
             answer["next"] = json!(format!(
-                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works. The key file is deleted then, or after an hour."
+                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works."
             ));
         }
     }

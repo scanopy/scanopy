@@ -6,13 +6,14 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::bail_validation;
-use crate::server::billing::types::base::{BillingPlan, BillingRate};
+use crate::server::billing::types::base::{BillingPlan, BillingRate, PlanStatus};
 use crate::server::email::service::format_timestamp as date;
 use crate::server::license::mint::covers_offline_key;
 use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
-use crate::server::shared::types::api::ValidationError;
+use crate::server::servers::r#impl::base::Server;
+use crate::server::shared::types::api::{ApiError, ValidationError};
 use crate::server::shared::types::metadata::{HasId, TypeMetadataProvider};
 
 /// The server someone is about to set up.
@@ -40,12 +41,66 @@ pub struct ServerSetupChange {
     pub plan: Option<BillingPlan>,
 }
 
-/// The change the setup brings, or `None` when it brings none. Refuses a setup the billing and
-/// license routes would refuse, so nobody agrees to a change that then fails. Follows
+/// Joins the effects a change's name lists. No effect holds it. A name also holds the organization
+/// and, for each effect that can come back, a value that has moved on by then. An agreement kept in
+/// a chat therefore can't be used a second time.
+const AND: char = '+';
+
+/// A change the user agreed to, sent with each step of its setup so that nothing else happens.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgreedServerSetup {
+    /// The setup the change was previewed for.
+    pub setup: ServerSetupPreviewRequest,
+    /// The change's name. Unset when the preview named none.
+    #[serde(default)]
+    pub change: Option<String>,
+}
+
+impl AgreedServerSetup {
+    fn includes(&self, effect: &str) -> bool {
+        let agreed = self.change.as_deref().unwrap_or_default();
+        agreed.split(AND).any(|agreed| agreed == effect)
+    }
+
+    /// Whether the user agreed to all of `change`. Each step leaves less of it: once the plan has
+    /// moved, only the effects on the license key and the servers remain.
+    pub fn covers(&self, change: &ServerSetupChange) -> bool {
+        change.name.split(AND).all(|effect| self.includes(effect))
+    }
+
+    /// Whether the user agreed that this setup takes over the waiting `server`.
+    pub fn takes_over(&self, server: &Server) -> bool {
+        self.includes(&taking_over(server))
+    }
+
+    /// The answer to a step that would do more than the user agreed to.
+    pub fn refusal() -> ApiError {
+        ApiError::conflict(
+            "This setup now changes something the user has not agreed to, so this step was not done. Set up the server again to see the change.",
+        )
+    }
+}
+
+/// Names the waiting server as it is now. Another setup saved on it since makes this another effect.
+pub(crate) fn taking_over(server: &Server) -> String {
+    format!(
+        "take-over-{}-{}",
+        server.id,
+        server.updated_at.timestamp_micros()
+    )
+}
+
+/// The change the setup brings on `target`, or `None` when it brings none. Refuses a setup the
+/// billing and license routes would refuse, so nobody agrees to a change that then fails. Follows
 /// `BillingService::choose_plan` and `ensure_license_trial`.
+///
+/// `usage` counts against `target`'s limits. `trial_end` is `BillingService::setup_move`'s answer
+/// for a move to `target`. `waiting` is the server of an earlier setup that this one takes over.
 pub fn setup_change(
     organization: &Organization,
-    plans: &[BillingPlan],
+    target: BillingPlan,
+    trial_end: Option<DateTime<Utc>>,
+    waiting: Option<&Server>,
     usage: &InstanceUsage,
     request: &ServerSetupPreviewRequest,
     now: DateTime<Utc>,
@@ -55,9 +110,9 @@ pub fn setup_change(
     let held = organization
         .has_issued_license_key()
         .then(|| organization.base.license_key_type.unwrap_or_default());
-    let target = target_plan(current, plans, request.plan.as_deref(), air_gapped)?;
     let moves = target.id() != current.id();
-    let keeps_trial = organization.has_live_subscription() && organization.is_in_trial(now);
+    let keeps_trial = trial_end.is_some()
+        || (organization.has_live_subscription() && organization.is_in_trial(now));
     let starts_trial = !keeps_trial
         && organization.trial_available()
         && target.current_trial_days() > 0
@@ -72,6 +127,11 @@ pub fn setup_change(
         );
     }
     if !moves {
+        if organization.base.plan_status == Some(PlanStatus::PastDue) {
+            bail_validation!(
+                "The payment for this organization's plan is overdue. The user pays it in Settings > Billing in Scanopy first."
+            );
+        }
         if organization.is_lapsed() || (organization.base.plan_status.is_none() && !starts_trial) {
             bail_validation!(
                 "This organization has no running subscription. The user chooses a plan in Settings > Billing in Scanopy first."
@@ -84,9 +144,9 @@ pub fn setup_change(
                 "An air-gapped license key needs a trial or a paid subscription with a payment method and no overdue invoice. The user settles this in Settings > Billing in Scanopy first."
             );
         }
-        if !air_gapped {
-            refuse_without_slot(usage, request.non_production)?;
-        }
+    }
+    if !air_gapped {
+        refuse_without_slot(usage, request.non_production)?;
     }
     if moves && !keeps_trial && !starts_trial && !organization.can_pay() {
         bail_validation!(
@@ -96,11 +156,17 @@ pub fn setup_change(
     }
 
     let price = price(&target);
-    let mut name = Vec::new();
+    let mut name = vec![format!("org-{}", organization.id)];
     let mut effects = Vec::new();
     if moves {
-        name.push(format!("move-to-{}", target.id()));
-        name.push(target.config().base_cents.to_string());
+        name.push(format!(
+            "move-from-{}-to-{}-for-{}-at-{}",
+            current.id(),
+            target.id(),
+            target.config().base_cents,
+            // Every plan change updates the organization.
+            organization.updated_at.timestamp_micros()
+        ));
         effects.push(format!(
             "Moves the plan from {} to {}.",
             current.name(),
@@ -110,15 +176,21 @@ pub fn setup_change(
     if starts_trial {
         let days = target.current_trial_days();
         let end = now + Duration::days(days.into());
-        name.push(format!("start-trial-until-{}", end.format("%Y-%m-%d")));
+        name.push(format!(
+            "start-trial-of-{}-for-{}-until-{}",
+            target.id(),
+            target.config().base_cents,
+            end.format("%Y-%m-%d")
+        ));
         effects.push(format!(
             "Starts the {days}-day free trial of {}, which ends on {}. An organization gets one trial. Then the plan costs {price} plus tax.",
             target.name(),
             date(end)
         ));
-    } else if moves && let Some(end) = organization.base.trial_end_date.filter(|_| keeps_trial) {
+    } else if moves && let Some(end) = trial_end {
+        name.push(format!("trial-until-{}", end.format("%Y-%m-%d")));
         effects.push(format!(
-            "The trial keeps its end date, {}. Then {} costs {price} plus tax.",
+            "The free trial goes on until {}. Then {} costs {price} plus tax.",
             date(end),
             target.name()
         ));
@@ -130,27 +202,41 @@ pub fn setup_change(
         ));
     }
     if moves && current.license_plan().is_none() {
+        name.push("close-cloud-inventory".to_string());
         effects.push(
             "Closes this organization's inventory in Scanopy Cloud: its hosts, topology and scans. The new server starts empty, and the daemons connected to Scanopy Cloud stop scanning. Moving back to a Cloud plan opens the inventory again."
                 .to_string(),
         );
     }
     if held.is_some_and(|held| held != request.key_type) {
-        name.push("replace-license-key".to_string());
+        name.push(format!(
+            "replace-license-key-{}",
+            organization.base.license_key_version
+        ));
         effects.push(
             "Replaces the license key. Every server the organization runs needs the new key."
                 .to_string(),
         );
     }
     if air_gapped && held != Some(LicenseKeyType::Offline) {
-        name.push("air-gapped-key".to_string());
+        name.push(format!(
+            "air-gapped-key-{}",
+            organization.base.license_key_version
+        ));
         effects.push(
             "Issues an air-gapped license key. Until it expires, the organization can't move to another self-hosted plan or run a server that connects to the internet."
                 .to_string(),
         );
     }
+    if let Some(waiting) = waiting {
+        name.push(taking_over(waiting));
+        let called = waiting.base.name.as_deref().unwrap_or("without a name");
+        effects.push(format!(
+            "Replaces the saved setup of a server ({called}) that hasn't connected yet. When this is the same server, nothing is lost. To run both, let that one connect first."
+        ));
+    }
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
-        name: name.join("-"),
+        name: name.join(&AND.to_string()),
         effects,
         plan: moves.then_some(target),
     }))
@@ -164,22 +250,23 @@ fn refuse_without_slot(usage: &InstanceUsage, non_production: bool) -> Result<()
     }
     if non_production {
         bail_validation!(
-            "The license key already runs {active} non-production servers, its limit."
+            "The license key already runs its limit of non-production servers ({active}). The user can delete one they no longer run under Settings > License."
         );
     }
     bail_validation!(
-        "The license key already runs {active} production servers, its limit. A staging, testing or recovery server can be set up as non-production."
+        "The license key already runs its limit of production servers ({active}). The user can delete one they no longer run under Settings > License. A staging, testing or recovery server can be set up as non-production."
     );
 }
 
 /// The self-hosted plan the server runs on: the one the user picked, else the organization's own,
 /// else the cheapest. An air-gapped server needs a plan that includes it.
-fn target_plan(
+pub fn target_plan(
     current: BillingPlan,
     plans: &[BillingPlan],
-    wanted: Option<&str>,
-    air_gapped: bool,
+    request: &ServerSetupPreviewRequest,
 ) -> Result<BillingPlan, ValidationError> {
+    let wanted = request.plan.as_deref();
+    let air_gapped = request.key_type == LicenseKeyType::Offline;
     let fits = |plan: &BillingPlan| {
         plan.license_plan().is_some() && (!air_gapped || plan.features().air_gapped_deployment)
     };
@@ -216,7 +303,6 @@ fn price(plan: &BillingPlan) -> String {
 mod tests {
     use super::*;
     use crate::server::billing::plans::get_purchasable_plans;
-    use crate::server::billing::types::base::PlanStatus;
     use LicenseKeyType::{Offline, Online};
 
     fn organization(plan_id: &str, plan_status: Option<PlanStatus>) -> Organization {
@@ -239,9 +325,12 @@ mod tests {
             non_production: false,
             plan: None,
         };
+        let current = organization.base.plan;
         setup_change(
             organization,
-            &get_purchasable_plans(),
+            target_plan(current, &get_purchasable_plans(), &request)?,
+            organization.base.trial_end_date,
+            None,
             &usage,
             &request,
             crate::server::shared::clock::now(),
@@ -305,6 +394,44 @@ mod tests {
     }
 
     #[test]
+    fn taking_over_an_earlier_setup_is_agreed_to_for_that_server() {
+        let organization = organization("SelfHostedStandard", Some(PlanStatus::Active));
+        let request = ServerSetupPreviewRequest {
+            key_type: Online,
+            non_production: false,
+            plan: None,
+        };
+        let taking_over = |waiting: &Server| {
+            setup_change(
+                &organization,
+                organization.base.plan,
+                None,
+                Some(waiting),
+                &usage(0),
+                &request,
+                crate::server::shared::clock::now(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let mut waiting = Server {
+            id: uuid::Uuid::new_v4(),
+            ..Default::default()
+        };
+        waiting.base.name = Some("hq-server".to_string());
+        let change = taking_over(&waiting);
+        assert!(change.plan.is_none());
+        assert!(change.effects.iter().any(|e| e.contains("hq-server")));
+        let agreed = AgreedServerSetup {
+            setup: request.clone(),
+            change: Some(change.name.clone()),
+        };
+        assert!(agreed.covers(&change) && agreed.takes_over(&waiting));
+        waiting.id = uuid::Uuid::new_v4();
+        assert!(!agreed.covers(&taking_over(&waiting)) && !agreed.takes_over(&waiting));
+    }
+
+    #[test]
     fn a_current_air_gapped_key_refuses_a_server_that_connects() {
         let mut holder = organization("SelfHostedPlus", Some(PlanStatus::Active));
         holder.base.has_payment_method = true;
@@ -313,5 +440,43 @@ mod tests {
             Some(crate::server::shared::clock::now() + Duration::days(30));
         assert!(change(&holder, Online).is_err());
         assert!(change(&holder, Offline).unwrap().is_none());
+    }
+
+    /// The plan returns to what it was, or the key to its old type. An agreement from before then
+    /// buys nothing, and no other organization can use it.
+    #[test]
+    fn an_agreement_is_used_once_and_by_its_own_organization() {
+        let mut pro = organization("Pro", Some(PlanStatus::Active));
+        pro.base.has_payment_method = true;
+        let agreed_to = |change: &ServerSetupChange| AgreedServerSetup {
+            setup: ServerSetupPreviewRequest {
+                key_type: Online,
+                non_production: false,
+                plan: None,
+            },
+            change: Some(change.name.clone()),
+        };
+        let agreed = agreed_to(&change(&pro, Online).unwrap().unwrap());
+        assert!(agreed.covers(&change(&pro, Online).unwrap().unwrap()));
+        let mut other = pro.clone();
+        other.id = uuid::Uuid::new_v4();
+        assert!(!agreed.covers(&change(&other, Online).unwrap().unwrap()));
+        pro.updated_at += Duration::hours(1);
+        assert!(!agreed.covers(&change(&pro, Online).unwrap().unwrap()));
+
+        let mut holder = organization("SelfHostedStandard", Some(PlanStatus::Active));
+        holder.base.license_key_type = Some(Offline);
+        let agreed = agreed_to(&change(&holder, Online).unwrap().unwrap());
+        // The rest of the same setup still goes through once the organization has been updated.
+        holder.updated_at += Duration::hours(1);
+        assert!(agreed.covers(&change(&holder, Online).unwrap().unwrap()));
+        holder.base.license_key_version += 1;
+        assert!(!agreed.covers(&change(&holder, Online).unwrap().unwrap()));
+    }
+
+    #[test]
+    fn no_server_is_set_up_while_the_plan_is_unpaid() {
+        let overdue = organization("SelfHostedStandard", Some(PlanStatus::PastDue));
+        assert!(change(&overdue, Online).is_err());
     }
 }

@@ -1,5 +1,5 @@
 //! The key an install command reads from a file, so the AI agent that runs the command never sees
-//! it. The file goes once the daemon or server connects, or after an hour.
+//! it. The file goes once the install succeeds, the daemon or server connects, or after an hour.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -16,6 +16,10 @@ const LIFETIME: Duration = Duration::from_secs(60 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(15);
 
 fn folder() -> anyhow::Result<PathBuf> {
+    // Tests leave the user's own folder alone.
+    if cfg!(test) {
+        return Ok(std::env::temp_dir().join("scanopy-setup-tests"));
+    }
     Ok(Connection::folder()?.join("setup"))
 }
 
@@ -111,10 +115,22 @@ pub fn read_from_file(
     if command.contains(placeholder) || !command.contains(&key_file) {
         bail!("This version of scanopy can't read the server's install command. Upgrade scanopy");
     }
-    Ok(match ssh_host {
+    let command = match ssh_host {
         Some(host) => over_ssh(host, &command, file),
         None => command,
-    })
+    };
+    Ok(then_delete(&command, file))
+}
+
+/// `command`, then the deletion of `file` once it succeeded. A failed install is run again with the
+/// same command, so it keeps the file.
+pub fn then_delete(command: &str, file: &Path) -> String {
+    let file = quote_for_shell(&file.to_string_lossy());
+    if cfg!(windows) {
+        format!("{command}; if ($?) {{ Remove-Item {file} }}")
+    } else {
+        format!("{command} && rm -f {file}")
+    }
 }
 
 /// Runs `command` on `host` with `file` on its standard input.
@@ -127,8 +143,27 @@ pub fn over_ssh(host: &str, command: &str, file: &Path) -> String {
     )
 }
 
-/// Refuses an SSH destination that `ssh` would read as an option.
+/// What the command needs over SSH, for the answer that carries it. `compose` starts containers
+/// without sudo. Every other install uses it.
+pub fn ssh_needs(compose: bool) -> String {
+    let user = if compose {
+        "The SSH user must be root or in the docker group."
+    } else {
+        "The SSH user must be root or run sudo without a password."
+    };
+    format!(
+        "{user} The machine must already be in known_hosts, because the command can't answer a question from ssh. If either is missing, the user fixes it or runs the install on that machine themselves."
+    )
+}
+
+/// Refuses an SSH destination that `ssh` would read as an option. The command hands the key over
+/// with a redirect PowerShell doesn't have, so it can't start on Windows.
 pub fn check_ssh_host(host: &str) -> anyhow::Result<()> {
+    if cfg!(windows) {
+        bail!(
+            "Installing over SSH works from Linux and macOS. On Windows, set up this MCP server on the other machine and call this there"
+        );
+    }
     if host.is_empty() || host.starts_with('-') || host.chars().any(char::is_whitespace) {
         bail!("ssh_host must be a host name, an address or user@host");
     }
@@ -173,6 +208,87 @@ mod tests {
             String::from_utf8_lossy(&output.stdout),
             "--key-file\nscp_d_x"
         );
+        assert!(!file.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_install_keeps_its_key_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = save_in(folder.path(), "scp_d_x").unwrap();
+        let status = std::process::Command::new("bash")
+            .arg("-c")
+            .arg(then_delete("false", &file))
+            .status()
+            .unwrap();
+        assert!(!status.success());
+        assert!(file.exists());
+    }
+
+    /// The commands Scanopy makes for every system and method take their key from the file.
+    #[test]
+    fn every_install_command_reads_its_key_from_the_file() {
+        use crate::server::daemons::r#impl::base::DaemonOs;
+        use crate::server::daemons::r#impl::install_artifacts::{
+            API_KEY_PLACEHOLDER, DownloadSource, InstallCommandType, build_install_artifacts,
+        };
+        use crate::server::license::install_artifacts::{
+            InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallSettings, ServerOs,
+            build_server_install_artifacts_with_license_server,
+        };
+
+        let file = Path::new("/keys/a key");
+        let read = |command: &str, flag: &str, placeholder: &str| {
+            for ssh_host in [None, Some("root@10.0.0.5")] {
+                read_from_file(command, flag, placeholder, file, ssh_host)
+                    .unwrap_or_else(|e| panic!("{e}: {command}"));
+            }
+        };
+
+        let daemon = crate::tests::daemon(&Uuid::new_v4(), &Uuid::new_v4());
+        for url in ["https://app.scanopy.net", "http://[fd00::4]:60072"] {
+            for source in [DownloadSource::Scarf, DownloadSource::Github] {
+                let install = InstallCommandType::Install;
+                let made = build_install_artifacts(url, &daemon, None, &[], install, source);
+                for os in [
+                    DaemonOs::Linux,
+                    DaemonOs::MacOS,
+                    DaemonOs::Windows,
+                    DaemonOs::FreeBsd,
+                ] {
+                    let command = made.command(os, false).unwrap();
+                    read(command, "--daemon-api-key", API_KEY_PLACEHOLDER);
+                }
+            }
+        }
+
+        for (os, method, air_gapped) in [
+            (ServerOs::Linux, InstallMethod::Compose, false),
+            (ServerOs::Linux, InstallMethod::Compose, true),
+            (ServerOs::Linux, InstallMethod::Binary, false),
+            (ServerOs::Linux, InstallMethod::Binary, true),
+            (ServerOs::Windows, InstallMethod::Binary, false),
+            (ServerOs::Windows, InstallMethod::Binary, true),
+        ] {
+            let settings = ServerInstallSettings {
+                os,
+                method: Some(method),
+                air_gapped,
+                ..Default::default()
+            };
+            let made = build_server_install_artifacts_with_license_server(
+                &settings,
+                DownloadSource::Scarf,
+                None,
+            );
+            let command = made.command(method).unwrap();
+            let with_key = command.prepare.as_ref().unwrap_or(&command.install);
+            read(with_key, "--license-key", LICENSE_KEY_PLACEHOLDER);
+            // The part that runs on the server without a key file next to it needs no key.
+            if command.prepare.is_some() {
+                assert!(!command.install.contains(LICENSE_KEY_PLACEHOLDER));
+            }
+        }
     }
 
     #[test]
