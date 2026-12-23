@@ -122,7 +122,7 @@ phf = { version = "0.11", features = ["macros"] }
 reqwest = { version = "0.12.24", default-features = false, features = ["json", "stream", "rustls-tls", "cookies", "blocking"] }
 # MCP server (`/mcp`) and local client (`scanopy mcp`), which forwards to the server with the reqwest
 # above. rmcp's `-reqwest` features bring reqwest 0.13, and its `auth` features bring aws-lc-rs.
-rmcp = { version = "3.16", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "transport-io"] }
+rmcp = { version = "3.16", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "transport-io", "elicitation"] }
 # Vendored snmp2 0.5.0 + a one-line crypto-rust compile fix (see vendor/snmp2/README.md).
 # crypto-rust = pure-Rust crypto backend; the openssl backend is banned (breaks musl).
 # heap_buffers = move snmp2's 65KB recv_buf off the stack onto the heap. Without
@@ -396,6 +396,8 @@ jsonschema = { version = "0.46", default-features = false }
 figment = { version = "0.10", features = ["test"] }
 # Paused time, so a test can run the installer's 30-second heartbeat without waiting for it.
 tokio = { version = "1.0", features = ["test-util"] }
+# The MCP client the setup tools are tested through.
+rmcp = { version = "3.16", default-features = false, features = ["client"] }
 # Reads the OS floor a release binary records, for the release workflow's floor check.
 object = { version = "0.37", default-features = false, features = ["read", "std"] }
 

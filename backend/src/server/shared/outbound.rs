@@ -551,7 +551,7 @@ fn host_matches(entry: &str, host: &str) -> bool {
 }
 
 /// A loopback host never leaves the machine. Tests point clients at local stand-ins.
-fn is_loopback(host: &str) -> bool {
+pub(crate) fn is_loopback(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     host.eq_ignore_ascii_case("localhost")
         || host

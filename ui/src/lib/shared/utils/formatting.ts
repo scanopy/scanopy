@@ -117,3 +117,10 @@ export function formatBitsPerSecond(bps: number): string {
 	if (bps >= 1_000) return `${(bps / 1_000).toFixed(1)} Kbps`;
 	return `${bps} bps`;
 }
+
+/** Now, as the lowest value a `datetime-local` input takes. */
+export function getLocalDateTimeMin(): string {
+	const now = new Date();
+	now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+	return now.toISOString().slice(0, 16);
+}

@@ -8,8 +8,17 @@ use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
 
+use rmcp::model::{
+    CallToolRequestParams, ClientConfig, ElicitRequestParams, ElicitResult, ElicitationAction,
+    ProtocolVersion,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ClientHandler, ErrorData, RoleClient, ServiceExt};
+
+use super::server::Progress;
 use super::{daemon, server};
 use crate::installer::mcp::connection::{Connection, Server};
+use crate::installer::mcp::proxy::Proxy;
 use crate::server::billing::plans::get_self_hosted_standard_plan;
 use crate::server::daemons::r#impl::api::DaemonResponse;
 use crate::server::daemons::r#impl::base::DaemonOs;
@@ -22,6 +31,7 @@ use crate::server::mcp::setup_routes::SetupRoute;
 
 const SECRET: &str = "the-secret-key";
 const CHANGE: &str = "move-to-SelfHostedStandard-pay-now";
+const PLAN_PAGE: &str = "https://scanopy.test/?modal=billing-plan&plan=SelfHostedStandard";
 const PAY_PAGE: &str = "https://invoice.stripe.test/pay";
 const NEWER_PREREQUISITE: &str = "from_a_newer_server";
 
@@ -47,7 +57,8 @@ impl Scanopy {
             SetupRoute::PreviewServerSetup if self.has_moved => self.left_after_move.clone(),
             SetupRoute::PreviewServerSetup => json!({
                 "name": CHANGE,
-                "effects": ["Charges the user now."],
+                "effects": ["Charges you now."],
+                "link": PLAN_PAGE,
                 "plan": get_self_hosted_standard_plan(),
             }),
             SetupRoute::ChoosePlan if self.payment_is_open => {
@@ -127,20 +138,71 @@ async fn serve(scanopy: Arc<Mutex<Scanopy>>) -> Arc<Server> {
     let connection = Connection {
         server_url: format!("http://{address}"),
         key: "scp_m_test".to_string(),
-        allow_insecure_http: true,
         allow_self_signed_certs: false,
     };
     Arc::new(connection.open().unwrap())
 }
 
 /// Over SSH, since a server installs only on Linux or Windows and these tests run on macOS too.
-fn setup(confirm_change: Option<&str>) -> server::SetupServerArgs {
-    let args = json!({
-        "method": "compose",
-        "ssh_host": "root@10.0.0.5",
-        "confirm_change": confirm_change,
-    });
+fn setup() -> server::SetupServerArgs {
+    let args = json!({ "method": "compose", "ssh_host": "root@10.0.0.5" });
     serde_json::from_value(args).unwrap()
+}
+
+/// An AI agent's app: the MCP client a user answers dialogs in.
+#[derive(Clone)]
+struct App {
+    /// The user's answer. None is an app without dialogs.
+    answers: Option<ElicitationAction>,
+    protocol: ProtocolVersion,
+    shown: Arc<Mutex<Vec<String>>>,
+}
+
+impl App {
+    fn new(answers: Option<ElicitationAction>) -> Self {
+        Self {
+            answers,
+            protocol: ProtocolVersion::V_2025_06_18,
+            shown: Arc::default(),
+        }
+    }
+}
+
+impl ClientHandler for App {
+    fn get_info(&self) -> ClientConfig {
+        let mut info = ClientConfig::default();
+        info.protocol_version = self.protocol.clone();
+        info.capabilities.elicitation = self.answers.as_ref().map(|_| Default::default());
+        info
+    }
+
+    async fn create_elicitation(
+        &self,
+        request: ElicitRequestParams,
+        _: RequestContext<RoleClient>,
+    ) -> Result<ElicitResult, ErrorData> {
+        if let ElicitRequestParams::FormElicitationParams { message, .. } = request {
+            self.shown.lock().unwrap().push(message);
+        }
+        Ok(ElicitResult::new(self.answers.clone().unwrap()))
+    }
+}
+
+/// Calls `scanopy_setup_server` from `app` and returns the text the agent reads.
+async fn call_setup(scanopy: Arc<Server>, app: &App) -> String {
+    let (ours, theirs) = tokio::io::duplex(64 * 1024);
+    let proxy = tokio::spawn(Proxy::new(scanopy).serve(ours));
+    let client = app.clone().serve(theirs).await.unwrap();
+    let _proxy = proxy.await.unwrap().unwrap();
+    let mut call = CallToolRequestParams::new("scanopy_setup_server");
+    call.arguments = json!({ "method": "compose", "ssh_host": "root@10.0.0.5" })
+        .as_object()
+        .cloned();
+    let result = client.call_tool(call).await.unwrap();
+    serde_json::to_value(result).unwrap()["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 /// The file `answer`'s command reads the key from.
@@ -156,10 +218,12 @@ fn key_file(answer: &str) -> std::path::PathBuf {
 async fn a_server_setup_changes_nothing_until_the_user_agrees_to_that_change() {
     let scanopy = Arc::new(Mutex::new(Scanopy::default()));
     let scanopy_api = serve(scanopy.clone()).await;
-    for confirmed in [None, Some("start-trial-until-2020-01-01")] {
-        let answer = server::set_up(scanopy_api.clone(), setup(confirmed)).await;
-        let answer = answer.unwrap().to_string();
-        assert!(answer.contains(CHANGE) && answer.contains("Charges the user now."));
+    for agreed in [None, Some("start-trial-until-2020-01-01".to_string())] {
+        let progress = server::set_up(scanopy_api.clone(), &setup(), agreed).await;
+        let Progress::NeedsAgreement(change) = progress.unwrap() else {
+            panic!("went on without the user");
+        };
+        assert_eq!(change.name, CHANGE);
     }
     let scanopy = scanopy.lock().unwrap();
     assert_eq!(scanopy.count(SetupRoute::PreviewServerSetup), 2);
@@ -172,8 +236,11 @@ async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
     let scanopy = Arc::new(Mutex::new(Scanopy::default()));
     let scanopy_api = serve(scanopy.clone()).await;
     for _ in 0..2 {
-        let answer = server::set_up(scanopy_api.clone(), setup(Some(CHANGE))).await;
-        let answer = answer.unwrap().to_string();
+        let answer = server::set_up(scanopy_api.clone(), &setup(), Some(CHANGE.to_string())).await;
+        let Progress::Ready(answer) = answer.unwrap() else {
+            panic!("asked again");
+        };
+        let answer = answer.to_string();
         assert!(!answer.contains(SECRET), "{answer}");
         assert!(answer.contains(NEWER_PREREQUISITE), "{answer}");
         let file = key_file(&answer);
@@ -202,14 +269,17 @@ async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
         left_after_move: json!({
             "name": "replace-license-key",
             "effects": ["Replaces the license key."],
+            "link": PLAN_PAGE,
             "plan": null,
         }),
         ..Default::default()
     }));
     let scanopy_api = serve(scanopy.clone()).await;
-    let answer = server::set_up(scanopy_api, setup(Some(CHANGE))).await;
-    let answer = answer.unwrap().to_string();
-    assert!(answer.contains("Replaces the license key."), "{answer}");
+    let answer = server::set_up(scanopy_api, &setup(), Some(CHANGE.to_string())).await;
+    let Progress::NeedsAgreement(change) = answer.unwrap() else {
+        panic!("went on without the user");
+    };
+    assert_eq!(change.name, "replace-license-key");
     let scanopy = scanopy.lock().unwrap();
     assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
     assert_eq!(scanopy.count(SetupRoute::CreateLicenseKey), 0);
@@ -223,8 +293,11 @@ async fn an_unfinished_payment_issues_no_key_and_names_the_page_to_pay_on() {
         ..Default::default()
     }));
     let scanopy_api = serve(scanopy.clone()).await;
-    let refused = server::set_up(scanopy_api, setup(Some(CHANGE))).await;
-    assert!(refused.unwrap_err().to_string().contains(PAY_PAGE));
+    let refused = server::set_up(scanopy_api, &setup(), Some(CHANGE.to_string())).await;
+    let Err(refused) = refused else {
+        panic!("went on without the payment");
+    };
+    assert!(refused.to_string().contains(PAY_PAGE));
     assert_eq!(
         scanopy.lock().unwrap().count(SetupRoute::CreateLicenseKey),
         0
@@ -260,4 +333,66 @@ async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
             std::fs::remove_file(file).unwrap();
         }
     }
+}
+
+/// Only the user's yes, in a dialog with Scanopy's own text, changes the plan. It works the same
+/// in an app that answers during the call and in one that repeats the call with the answer.
+#[cfg(unix)]
+#[tokio::test]
+async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
+    use ElicitationAction::{Accept, Cancel, Decline};
+    for protocol in [ProtocolVersion::V_2025_06_18, ProtocolVersion::V_2026_07_28] {
+        for action in [Some(Accept), Some(Decline), Some(Cancel), None] {
+            let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+            let app = App {
+                protocol: protocol.clone(),
+                ..App::new(action.clone())
+            };
+            let answer = call_setup(serve(scanopy.clone()).await, &app).await;
+            let case = format!("{protocol:?} {action:?}: {answer}");
+
+            let scanopy = scanopy.lock().unwrap();
+            let bought = usize::from(action == Some(Accept));
+            assert_eq!(scanopy.count(SetupRoute::ChoosePlan), bought, "{case}");
+            assert_eq!(
+                scanopy.count(SetupRoute::CreateLicenseKey),
+                bought,
+                "{case}"
+            );
+            let shown = app.shown.lock().unwrap();
+            assert_eq!(shown.len(), usize::from(action.is_some()), "{case}");
+            assert!(
+                shown.iter().all(|text| text.contains("Charges you now.")),
+                "{case}"
+            );
+            // The page where the user can make the change, unless they said no to it.
+            let has_link = matches!(action, Some(Cancel) | None);
+            assert_eq!(answer.contains(PLAN_PAGE), has_link, "{case}");
+            if action == Some(Accept) {
+                std::fs::remove_file(key_file(&answer)).unwrap();
+            }
+        }
+    }
+}
+
+/// A yes covers what the dialog showed. What appears after it is asked for in a second dialog.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_effect_that_appears_after_the_yes_is_asked_for_too() {
+    let scanopy = Arc::new(Mutex::new(Scanopy {
+        left_after_move: json!({
+            "name": "replace-license-key",
+            "effects": ["Replaces the license key."],
+            "link": PLAN_PAGE,
+            "plan": null,
+        }),
+        ..Default::default()
+    }));
+    let app = App::new(Some(ElicitationAction::Accept));
+    let answer = call_setup(serve(scanopy.clone()).await, &app).await;
+    std::fs::remove_file(key_file(&answer)).unwrap();
+    let shown = app.shown.lock().unwrap();
+    assert_eq!(shown.len(), 2);
+    assert!(shown[1].contains("Replaces the license key."));
+    assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 1);
 }

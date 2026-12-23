@@ -164,7 +164,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
         "ssh_needs": ssh_host.map(|_| key_file::ssh_needs(args.docker)),
         "command": command,
         "runs_on": ssh_host.unwrap_or("this machine"),
-        "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts."),
+        "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts. {}", super::WHAT_ELSE),
     }))
 }
 

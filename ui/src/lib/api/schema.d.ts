@@ -4757,19 +4757,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-23T01:09:14.576624Z",
+             *       "created_at": "2026-12-23T18:57:11.345557Z",
              *       "first_discovery_id": null,
-             *       "id": "a28ba54d-3381-4e3e-93ff-07697bfadb70",
+             *       "id": "9baa2426-adb6-4702-9d8b-2796fa719dde",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-23T01:09:14.576624Z",
+             *       "last_seen_at": "2026-12-23T18:57:11.345557Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-23T01:09:14.576624Z",
-             *       "valid_from": "2026-12-23T01:09:14.576624Z",
+             *       "updated_at": "2026-12-23T18:57:11.345557Z",
+             *       "valid_from": "2026-12-23T18:57:11.345557Z",
              *       "valid_to": null
              *     }
              */
@@ -5697,19 +5697,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-23T01:09:14.509892Z",
+             *               "created_at": "2026-12-23T18:57:11.269614Z",
              *               "first_discovery_id": null,
-             *               "id": "711004e8-b752-480c-90ff-507a73325211",
+             *               "id": "b625b04d-9ea2-4817-b90b-ded78d3f0952",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-23T01:09:14.509892Z",
+             *               "last_seen_at": "2026-12-23T18:57:11.269614Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-23T01:09:14.509892Z",
-             *               "valid_from": "2026-12-23T01:09:14.509892Z",
+             *               "updated_at": "2026-12-23T18:57:11.269614Z",
+             *               "valid_from": "2026-12-23T18:57:11.269614Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5722,7 +5722,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Drone",
+             *           "service_definition": "Jenkins",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6507,8 +6507,10 @@ export interface components {
         ApiResponse_Option_ServerSetupChange: {
             /** @description The result payload. Omitted on failure. */
             data?: null | {
-                /** @description Each effect, as a sentence for the user. */
+                /** @description Each effect, as a sentence to the user. */
                 effects: string[];
+                /** @description The page in the app where the user can make the change themselves. */
+                link: string;
                 /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
                 name: string;
                 plan?: components["schemas"]["BillingPlan"] | null;
@@ -7047,19 +7049,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-23T01:09:14.563959Z",
+             *           "created_at": "2026-12-23T18:57:11.331101Z",
              *           "first_discovery_id": null,
-             *           "id": "1e2baf85-6d18-4c8e-99ef-82807e4f6741",
+             *           "id": "c0e537f9-2438-4356-ac4e-290938c4fca5",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-23T01:09:14.563959Z",
+             *           "last_seen_at": "2026-12-23T18:57:11.331101Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-23T01:09:14.563959Z",
-             *           "valid_from": "2026-12-23T01:09:14.563959Z",
+             *           "updated_at": "2026-12-23T18:57:11.331101Z",
+             *           "valid_from": "2026-12-23T18:57:11.331101Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7072,7 +7074,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Drone",
+             *       "service_definition": "Jenkins",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9167,19 +9169,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-23T01:09:14.511122Z",
+         *       "created_at": "2026-12-23T18:57:11.270918Z",
          *       "first_discovery_id": null,
-         *       "id": "27fc5bb8-eeee-43cd-92db-fc4e5fc22616",
+         *       "id": "7bb9d8af-ac91-4b30-8956-a4c522c20f6e",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-23T01:09:14.511122Z",
+         *       "last_seen_at": "2026-12-23T18:57:11.270918Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-23T01:09:14.511122Z",
-         *       "valid_from": "2026-12-23T01:09:14.511122Z",
+         *       "updated_at": "2026-12-23T18:57:11.270918Z",
+         *       "valid_from": "2026-12-23T18:57:11.270918Z",
          *       "valid_to": null
          *     }
          */
@@ -9680,7 +9682,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Drone",
+         *           "service_definition": "Jenkins",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9803,6 +9805,10 @@ export interface components {
         CreateUpdateShareRequest: {
             /** @description The share to create or replace. */
             share: components["schemas"]["Share"];
+        };
+        /** @description A key to create. */
+        CreateUserApiKeyRequest: components["schemas"]["UserApiKey"] & {
+            set_up?: components["schemas"]["InstallTarget"] | null;
         };
         Credential: components["schemas"]["CredentialBase"] & {
             /**
@@ -13249,19 +13255,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-23T01:09:14.508466Z",
+         *               "created_at": "2026-12-23T18:57:11.268023Z",
          *               "first_discovery_id": null,
-         *               "id": "4b5a27dc-5750-4d49-9d12-2f78093ab50a",
+         *               "id": "2144a9ef-04ff-4906-a1ca-ff4e2ecaf1bf",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-23T01:09:14.508466Z",
+         *               "last_seen_at": "2026-12-23T18:57:11.268023Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-23T01:09:14.508466Z",
-         *               "valid_from": "2026-12-23T01:09:14.508466Z",
+         *               "updated_at": "2026-12-23T18:57:11.268023Z",
+         *               "valid_from": "2026-12-23T18:57:11.268023Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13274,7 +13280,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Drone",
+         *           "service_definition": "Jenkins",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -15691,7 +15697,7 @@ export interface components {
             /** @enum {string} */
             type: "container";
         };
-        /** @description The command that adds Scanopy to the AI agents on a machine, with the key in it. */
+        /** @description The command that connects an AI agent on a machine, with the key in it. */
         McpInstallCommands: {
             /** @description For a terminal on Linux, macOS or FreeBSD. */
             unix: string;
@@ -18272,8 +18278,10 @@ export interface components {
         ServerOs: "linux" | "windows";
         /** @description What the user must agree to before the setup. */
         ServerSetupChange: {
-            /** @description Each effect, as a sentence for the user. */
+            /** @description Each effect, as a sentence to the user. */
             effects: string[];
+            /** @description The page in the app where the user can make the change themselves. */
+            link: string;
             /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
             name: string;
             plan?: components["schemas"]["BillingPlan"] | null;
@@ -18313,19 +18321,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-23T01:09:14.510657Z",
+         *           "created_at": "2026-12-23T18:57:11.270421Z",
          *           "first_discovery_id": null,
-         *           "id": "04c57d83-dcc7-4297-a103-e5dea7b646d5",
+         *           "id": "e455c98f-e178-4dd9-b2ec-77d438c33fd2",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-23T01:09:14.510657Z",
+         *           "last_seen_at": "2026-12-23T18:57:11.270421Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-23T01:09:14.510657Z",
-         *           "valid_from": "2026-12-23T01:09:14.510657Z",
+         *           "updated_at": "2026-12-23T18:57:11.270421Z",
+         *           "valid_from": "2026-12-23T18:57:11.270421Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18338,7 +18346,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Drone",
+         *       "service_definition": "Jenkins",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19824,7 +19832,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "c5b9757f-c489-4027-9373-cad4cb9d5600",
+             *           "id": "64c4b46c-e980-4dac-9e32-0e4449879e4a",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19834,23 +19842,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "2d796d03-9dd4-489e-9132-ec4fdfe792aa",
+             *           "id": "43aba64e-e476-4678-aea0-ad57ebeebbc3",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "3a852e24-60c1-422f-8b52-2c668fe70cb5",
+             *           "id": "75ffe417-0472-4d87-a40f-6707f13a7354",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "2195f6f5-84dd-453e-b02d-8b33146f4dca",
+             *           "id": "bde0c14a-6220-4904-97bd-1240a577ce3a",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "2d796d03-9dd4-489e-9132-ec4fdfe792aa",
+             *           "id": "43aba64e-e476-4678-aea0-ad57ebeebbc3",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19864,19 +19872,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "d8201fd2-4f5b-4ac3-ba08-ae7111e74cb4",
+             *         "id": "eb1e596d-8338-412c-a3dc-3ef5dfcb2018",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "97dad691-2a97-45be-b736-847cc389f0e0",
+             *         "id": "6c3ac933-2743-43cc-983c-94dbe09b0962",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f48fbc58-9f47-4baa-9d8f-d98fd7a8990f",
+             *         "id": "fbbbd44e-3746-4de0-9d60-368743a2052e",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "2d09e22a-8262-4442-97b8-dc6d69685876",
+             *         "id": "52fd7ec8-6d47-47fc-bdac-feab93b322c7",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19897,7 +19905,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "0f3e823c-970c-485b-bb1f-6fdcc74854ef",
+             *         "id": "aa774965-af2c-48f4-bfa1-9728d635ec85",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19906,19 +19914,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "37a9ac86-16f5-40f8-8f67-2a32838bbb29",
+             *         "id": "468367fc-9857-4c71-a1a9-c65222eb0e40",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "edebc779-5e62-4c8f-99b0-eb83aef825d1",
+             *         "id": "1b730b0d-7f86-406b-9c84-864d3bea57a6",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "8c4aa4d6-902e-4d02-9967-6ff1fad654d2",
+             *         "id": "c3809c98-1893-413d-a427-2740c1e13edb",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "f5fef737-b742-449b-9818-683c3908240e",
+             *         "id": "f803d7df-e74d-4ee8-a830-b2b076b72d9a",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -31663,7 +31671,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UserApiKey"];
+                "application/json": components["schemas"]["CreateUserApiKeyRequest"];
             };
         };
         responses: {

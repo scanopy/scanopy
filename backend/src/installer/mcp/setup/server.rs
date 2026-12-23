@@ -118,9 +118,29 @@ pub struct SetupServerArgs {
     #[serde(default)]
     #[schemars(schema_with = "plan_schema")]
     pub plan: Option<String>,
-    /// The change an earlier call answered with, once the user has agreed to it.
+    /// Only invited people can sign up on the server. Defaults to true.
+    #[serde(default = "yes")]
+    pub invite_only: bool,
+    /// The address shown to people the server turns away at sign-up.
     #[serde(default)]
-    pub confirm_change: Option<String>,
+    pub contact_email: Option<String>,
+    /// Days to keep topology snapshots. Leave it out for what the plan includes.
+    #[serde(default)]
+    pub snapshot_retention_days: Option<u32>,
+    /// The server doesn't ask GitHub for new releases.
+    #[serde(default)]
+    pub skip_release_checks: bool,
+    /// Daemon install commands download from GitHub instead of get.scanopy.net.
+    #[serde(default)]
+    pub daemons_from_github: bool,
+}
+
+/// Where a setup got to.
+pub enum Progress {
+    /// The answer for the agent, with the command to run.
+    Ready(Value),
+    /// Nothing goes on until the user agrees to this.
+    NeedsAgreement(ServerSetupChange),
 }
 
 impl SetupServerArgs {
@@ -144,9 +164,14 @@ impl SetupServerArgs {
             }),
             os: self.os,
             method: Some(self.method),
+            disable_registration: self.invite_only,
+            server_admin_contact_email: self.contact_email.clone(),
+            snapshot_retention_days_override: self.snapshot_retention_days,
+            disable_update_check: self.skip_release_checks,
+            disable_download_gateway: self.daemons_from_github,
             invites: Some(self.public_url.is_some()),
             daemon_poll: Some(self.public_url.is_some()),
-            ..Default::default()
+            disable_install_reports: false,
         }
     }
 
@@ -159,7 +184,12 @@ impl SetupServerArgs {
     }
 }
 
-pub async fn set_up(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Result<Value> {
+/// Sets the server up as far as the user has agreed. `agreed` names the change the user accepted.
+pub async fn set_up(
+    server: Arc<Server>,
+    args: &SetupServerArgs,
+    agreed: Option<String>,
+) -> anyhow::Result<Progress> {
     // Everything that can be refused is, before anything changes.
     let settings = args.settings();
     settings.validate()?;
@@ -183,30 +213,21 @@ pub async fn set_up(server: Arc<Server>, args: SetupServerArgs) -> anyhow::Resul
     };
     let agreed = AgreedServerSetup {
         setup: request,
-        change: args.confirm_change.clone(),
+        change: agreed,
     };
     if let Some(change) = preview(&server, &agreed.setup).await? {
         if !agreed.covers(&change) {
-            return Ok(needs_agreement("Nothing has changed yet", change));
+            return Ok(Progress::NeedsAgreement(change));
         }
         if let Some(plan) = change.plan
             && let Some(change) = move_to(&server, plan, &agreed).await?
             && !agreed.covers(&change)
         {
-            return Ok(needs_agreement("The plan has changed", change));
+            return Ok(Progress::NeedsAgreement(change));
         }
     }
 
-    install(server, args, agreed).await
-}
-
-fn needs_agreement(so_far: &str, change: ServerSetupChange) -> Value {
-    json!({
-        "status": format!("{so_far}. This setup needs the user's agreement first"),
-        "effects": change.effects,
-        "next": "Tell the user every effect. When they agree, repeat this call with confirm_change",
-        "confirm_change": change.name,
-    })
+    install(server, args, agreed).await.map(Progress::Ready)
 }
 
 async fn preview(
@@ -248,7 +269,7 @@ async fn move_to(
 
 async fn install(
     server: Arc<Server>,
-    args: SetupServerArgs,
+    args: &SetupServerArgs,
     agreed: AgreedServerSetup,
 ) -> anyhow::Result<Value> {
     let ssh_host = args.ssh_host.as_deref();
@@ -314,7 +335,8 @@ async fn install(
             answer["command"] = json!(with_key_file(&command.install)?);
             answer["runs_on"] = json!(ssh_host.unwrap_or("this machine"));
             answer["next"] = json!(format!(
-                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works."
+                "Run the command. Then call scanopy_get for server {id} until last_seen_at has a value: the server is running and its license works. {}",
+                super::WHAT_ELSE
             ));
         }
     }

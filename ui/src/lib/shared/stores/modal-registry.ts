@@ -30,6 +30,7 @@ export interface ModalState {
 /**
  * The URL params a modal can be pre-filled from. `daemon` and `run` name the run the bug report
  * dialog shows the log command for. `tagGroup` names the system tag group type a new tag starts in.
+ * `plan` is the plan the plan picker opens at.
  */
 export const PREFILL_PARAMS = [
 	'integration',
@@ -39,7 +40,8 @@ export const PREFILL_PARAMS = [
 	'cidr',
 	'daemon',
 	'run',
-	'tagGroup'
+	'tagGroup',
+	'plan'
 ] as const;
 export type PrefillParam = (typeof PREFILL_PARAMS)[number];
 

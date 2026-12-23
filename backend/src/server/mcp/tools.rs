@@ -5,10 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{Router, http::request::Parts};
 use rmcp::{
-    ServerHandler,
+    ErrorData, RoleServer, ServerHandler,
     handler::server::{router::tool::ToolRouter, tool::Extension, wrapper::Parameters},
-    model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig},
+    model::{
+        CallToolResult, ContentBlock, Implementation, ListToolsResult, MetaObject,
+        PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    },
     schemars::{self, JsonSchema, Schema, SchemaGenerator},
+    service::RequestContext,
     tool, tool_handler, tool_router,
 };
 use serde::Deserialize;
@@ -24,6 +28,7 @@ use super::{
 use crate::{
     installer::report::InstallFailure,
     server::{
+        auth::middleware::auth::AuthenticatedEntity,
         issues::types::IssueEntry,
         services::definitions::ServiceDefinitionRegistry,
         shared::{
@@ -44,6 +49,10 @@ const MAX_NEIGHBOR_HOSTS: usize = 25;
 
 /// `scanopy mcp` saves this tool's file on the user's machine instead of returning the link.
 pub const EXPORT_TOOL: &str = "scanopy_export";
+
+/// Where `tools/list` says which level the caller's key has. `scanopy mcp install` refuses a setup the
+/// key can't do.
+pub const KEY_LEVEL: &str = "scanopy.net/level";
 
 pub const INSTRUCTIONS: &str = "Scanopy documents networks: it scans sites and records their hosts, \
 services, subnets, VLANs, interfaces and the links between them. Use these tools to answer \
@@ -305,6 +314,22 @@ impl ServerHandler for ScanopyTools {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("scanopy", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        let mut list = ListToolsResult::with_all_items(self.tool_router.list_all());
+        let parts = context.extensions.get::<Parts>();
+        let caller = parts.and_then(|parts| parts.extensions.get::<AuthenticatedEntity>());
+        if let Some(level) = caller.and_then(|caller| caller.permissions()) {
+            let mut meta = MetaObject::new();
+            meta.insert(KEY_LEVEL.to_string(), json!(level));
+            list.meta = Some(meta);
+        }
+        Ok(list)
     }
 }
 
