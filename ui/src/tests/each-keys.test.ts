@@ -122,8 +122,6 @@ const ALLOWED: Record<string, string> = {
 		"the view's declared filters, one per type",
 	'lib/features/topology/components/panel/options/OptionsContent.svelte::section.entityType':
 		'grouped through a Map',
-	'lib/features/topology/components/panel/options/OptionsContent.svelte::section.name':
-		'section names are deduplicated through a Set',
 	'lib/features/topology/components/panel/options/TagFilterGroup.svelte::section.key':
 		'a tag group id, or the one loose section',
 	'lib/features/topology/components/ViewFiltersEmptyState.svelte::filter.key':
