@@ -152,25 +152,33 @@ fn build_scan_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
 }
 
 /// Run the daemon on the control runtime, with sessions on the scan runtime, until `shutdown`
-/// resolves.
+/// resolves, also while it is still connecting. The foreground path passes Ctrl+C; the Windows
+/// service path passes the SCM stop signal.
 fn run_on_runtimes<F: std::future::Future<Output = ()>>(
     run_args: DaemonArgs,
     shutdown: F,
 ) -> anyhow::Result<()> {
     let control = build_runtime()?;
     let scan = build_scan_runtime()?;
-    let result = control.block_on(run_daemon(run_args, scan.handle().clone(), shutdown));
+    let result = control.block_on(async {
+        tokio::select! {
+            result = run_daemon(run_args, scan.handle().clone()) => result,
+            () = shutdown => {
+                tracing::info!("Shutdown signal received");
+                tracing::info!("Daemon stopped");
+                Ok(())
+            }
+        }
+    });
     // A session stuck in synchronous code never yields its worker, so exit without waiting on it.
     scan.shutdown_background();
     result
 }
 
-/// Run the daemon until `shutdown` resolves. The foreground path passes Ctrl+C; the Windows
-/// service path passes the SCM stop signal.
-async fn run_daemon<F: std::future::Future<Output = ()>>(
+/// Run the daemon. Returns only when it can't start.
+async fn run_daemon(
     run_args: DaemonArgs,
     scan_runtime: tokio::runtime::Handle,
-    shutdown: F,
 ) -> anyhow::Result<()> {
     // Load config from the daemon run flags
     let config = AppConfig::load(run_args)?;
@@ -598,12 +606,6 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
         }
     }
 
-    // Keep process alive until the shutdown signal (Ctrl+C in the foreground, or the SCM STOP
-    // control when running as a Windows service).
-    shutdown.await;
-
-    tracing::info!("Shutdown signal received");
-    tracing::info!("Daemon stopped");
-
-    Ok(())
+    // Keep the process alive until the caller's shutdown signal ends this.
+    std::future::pending().await
 }

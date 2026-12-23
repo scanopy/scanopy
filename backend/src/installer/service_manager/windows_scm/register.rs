@@ -92,8 +92,11 @@ pub fn register_service(service: &WindowsService) -> Result<()> {
     }
 }
 
-/// How long [`restart_service`] waits for the service to report STOPPED.
-const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long [`restart_service`] waits for the service to report STOPPED. Daemons up to 0.20.6 stop
+/// only after their last try to connect: 135 seconds of pauses, and six tries of up to 30 seconds.
+const STOP_TIMEOUT: Duration = Duration::from_secs(6 * 60);
+/// When the wait is explained.
+const STOP_NOTICE: Duration = Duration::from_secs(5);
 const STOP_POLL: Duration = Duration::from_millis(500);
 
 /// Stop the service, wait until the SCM reports it stopped, then start it. `sc stop` returns
@@ -103,7 +106,8 @@ pub fn restart_service(id: &str) -> Result<()> {
     // Fails harmlessly when the service is already stopped; a missing service fails `sc start`.
     sc_quietly(&["stop", id]);
 
-    let deadline = Instant::now() + STOP_TIMEOUT;
+    let started = Instant::now();
+    let mut explained = false;
     loop {
         let query = Command::new("sc")
             .args(["query", id])
@@ -112,10 +116,19 @@ pub fn restart_service(id: &str) -> Result<()> {
         if String::from_utf8_lossy(&query.stdout).contains("STOPPED") || !query.status.success() {
             break;
         }
-        if Instant::now() >= deadline {
+        if started.elapsed() >= STOP_TIMEOUT {
             anyhow::bail!(
-                "Service '{id}' did not stop within {} seconds",
-                STOP_TIMEOUT.as_secs()
+                "Service '{id}' is still stopping after {} minutes. It stays off once it has stopped. \
+                 Then start it with `sc.exe start {id}`, or run this command again.",
+                STOP_TIMEOUT.as_secs() / 60
+            );
+        }
+        if !explained && started.elapsed() >= STOP_NOTICE {
+            explained = true;
+            println!(
+                "Waiting for service '{id}' to stop. This can take up to {} minutes while it can't \
+                 reach its server. It starts again afterwards, so leave this window open.",
+                STOP_TIMEOUT.as_secs() / 60
             );
         }
         std::thread::sleep(STOP_POLL);
