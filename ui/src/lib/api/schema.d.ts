@@ -6507,13 +6507,15 @@ export interface components {
         ApiResponse_Option_ServerSetupChange: {
             /** @description The result payload. Omitted on failure. */
             data?: null | {
-                /** @description Each effect, as a sentence to the user. */
+                /** @description Each effect in full, for a user whose agent shows no questions. */
                 effects: string[];
                 /** @description The page in the app where the user can make the change themselves. */
                 link: string;
                 /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
                 name: string;
                 plan?: components["schemas"]["BillingPlan"] | null;
+                /** @description What to ask the user before the change. They agree by saying yes to every question. */
+                questions: string[];
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -18281,13 +18283,15 @@ export interface components {
         ServerOs: "linux" | "windows";
         /** @description What the user must agree to before the setup. */
         ServerSetupChange: {
-            /** @description Each effect, as a sentence to the user. */
+            /** @description Each effect in full, for a user whose agent shows no questions. */
             effects: string[];
             /** @description The page in the app where the user can make the change themselves. */
             link: string;
             /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
             name: string;
             plan?: components["schemas"]["BillingPlan"] | null;
+            /** @description What to ask the user before the change. They agree by saying yes to every question. */
+            questions: string[];
         };
         /** @description The server someone is about to set up. */
         ServerSetupPreviewRequest: {

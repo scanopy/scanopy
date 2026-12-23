@@ -35,25 +35,16 @@ pub struct ServerSetupPreviewRequest {
 pub struct ServerSetupChange {
     /// Names this change. A setup agreed to under one name isn't agreed to under another.
     pub name: String,
-    /// Each effect, as a sentence to the user.
+    // Scanopy writes them, so no agent words what the user pays. Claude Code shows three rows of a
+    // question and cuts it at a line break, so each is one short paragraph with the money first.
+    /// What to ask the user before the change. They agree by saying yes to every question.
+    pub questions: Vec<String>,
+    /// Each effect in full, for a user whose agent shows no questions.
     pub effects: Vec<String>,
     /// The page in the app where the user can make the change themselves.
     pub link: String,
     /// The plan to choose first. Unset when the organization keeps its plan.
     pub plan: Option<BillingPlan>,
-}
-
-impl ServerSetupChange {
-    /// The question the user answers. Scanopy writes it, so no agent words what the user pays.
-    pub fn question(&self) -> String {
-        let asks = if self.plan.is_some() {
-            "change your plan?"
-        } else {
-            "go on with this server setup?"
-        };
-        let effects: Vec<String> = self.effects.iter().map(|e| format!("- {e}")).collect();
-        format!("Scanopy asks: {asks}\n\n{}", effects.join("\n"))
-    }
 }
 
 fn plan_page(app_url: &str, plan: &BillingPlan) -> String {
@@ -187,6 +178,9 @@ pub fn setup_change(
     let price = price(&target);
     let mut name = vec![format!("org-{}", organization.id)];
     let mut effects = Vec::new();
+    let mut questions = Vec::new();
+    let (from, to) = (current.name(), target.name());
+    let closes_cloud = moves && current.license_plan().is_none();
     if moves {
         name.push(format!(
             "move-from-{}-to-{}-for-{}-at-{}",
@@ -196,11 +190,7 @@ pub fn setup_change(
             // Every plan change updates the organization.
             organization.updated_at.timestamp_micros()
         ));
-        effects.push(format!(
-            "Moves the plan from {} to {}.",
-            current.name(),
-            target.name()
-        ));
+        effects.push(format!("Moves the plan from {from} to {to}."));
     }
     if starts_trial {
         let days = target.current_trial_days();
@@ -212,32 +202,44 @@ pub fn setup_change(
             end.format("%Y-%m-%d")
         ));
         effects.push(format!(
-            "Starts the {days}-day free trial of {}, which ends on {}. An organization gets one trial. Then the plan costs {price} plus tax.",
-            target.name(),
+            "Starts the {days}-day free trial of {to}, which ends on {}. An organization gets one trial. Then the plan costs {price} plus tax.",
+            date(end)
+        ));
+        questions.push(format!(
+            "Start your one {days}-day free trial of {to}, until {}? Then it costs {price} plus tax.",
             date(end)
         ));
     } else if moves && let Some(end) = trial_end {
         name.push(format!("trial-until-{}", end.format("%Y-%m-%d")));
         effects.push(format!(
-            "The free trial goes on until {}. Then {} costs {price} plus tax.",
-            date(end),
-            target.name()
+            "The free trial goes on until {}. Then {to} costs {price} plus tax.",
+            date(end)
+        ));
+        questions.push(format!(
+            "Move from {from} to {to}, at {price} plus tax once your free trial ends on {}?",
+            date(end)
         ));
     } else if moves {
         name.push("pay-now".to_string());
         effects.push(format!(
-            "Charges you now: {} costs {price} plus tax, less the unused part of a paid plan that is still running.",
-            target.name()
+            "Charges you now: {to} costs {price} plus tax, less the unused part of a paid plan that is still running."
+        ));
+        questions.push(format!(
+            "Pay {price} plus tax now, less unused paid time, and move from {from} to {to}?"
         ));
     }
-    if moves && current.license_plan().is_none() {
+    if closes_cloud {
         name.push("close-cloud-inventory".to_string());
         effects.push(
             "Closes this organization's inventory in Scanopy Cloud: its hosts, topology and scans. The new server starts empty, and the daemons connected to Scanopy Cloud stop scanning. Moving back to a Cloud plan opens the inventory again."
                 .to_string(),
         );
+        if let Some(question) = questions.last_mut() {
+            question.push_str(" This closes your Scanopy Cloud inventory and stops its daemons.");
+        }
     }
-    if held.is_some_and(|held| held != request.key_type) {
+    let replaces_key = held.is_some_and(|held| held != request.key_type);
+    if replaces_key {
         name.push(format!(
             "replace-license-key-{}",
             organization.base.license_key_version
@@ -256,6 +258,17 @@ pub fn setup_change(
             "Issues an air-gapped license key. Until it expires, the organization can't move to another self-hosted plan or run a server that connects to the internet."
                 .to_string(),
         );
+    }
+    match (
+        replaces_key,
+        air_gapped && held != Some(LicenseKeyType::Offline),
+    ) {
+        (true, true) => questions.push("Replace the license key with an air-gapped one? Every server you run needs the new key. Until it expires, you can't change to another self-hosted plan or run a server that connects to the internet.".to_string()),
+        (true, false) => questions.push(
+            "Replace the license key? Every server you run needs the new key.".to_string(),
+        ),
+        (false, true) => questions.push("Issue an air-gapped license key? Until it expires, you can't change to another self-hosted plan or run a server that connects to the internet.".to_string()),
+        (false, false) => {}
     }
     // The page for the first change to make. The next call names the page for what is left.
     let link = if moves {
@@ -276,9 +289,13 @@ pub fn setup_change(
         effects.push(format!(
             "Replaces the saved setup of a server ({called}) that hasn't connected yet. When this is the same server, nothing is lost. To run both, let that one connect first."
         ));
+        questions.push(format!(
+            "Replace the saved setup of a server ({called}) that hasn't connected yet? If this is the same server, nothing is lost. To run both, let that one connect first."
+        ));
     }
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
         name: name.join(&AND.to_string()),
+        questions,
         effects,
         link,
         plan: moves.then_some(target),
@@ -502,14 +519,80 @@ mod tests {
         };
         assert!(agreed.covers(&change) && agreed.takes_over(&waiting));
 
-        // An agent can set the name. It adds no line and no price of its own to the question.
+        // An agent can set the name. It adds no row and no price of its own to the question.
         waiting.base.name = Some(format!("hq\n- Costs $0.\u{202e} {}", "free ".repeat(40)));
-        let asked = taking_over(&waiting).question();
-        assert_eq!(asked.lines().count(), change.question().lines().count());
-        assert!(!asked.contains('$') && !asked.contains('\u{202e}'));
-        assert!(asked.len() < change.question().len() + 60, "{asked}");
+        let asked = taking_over(&waiting).questions;
+        assert_eq!(asked.len(), change.questions.len());
+        assert!(!asked[0].contains('$') && !asked[0].contains('\u{202e}'));
+        assert!(rows(&asked[0]) <= SHOWN_ROWS, "{asked:?}");
         waiting.id = uuid::Uuid::new_v4();
         assert!(!agreed.covers(&taking_over(&waiting)) && !agreed.takes_over(&waiting));
+    }
+
+    /// What Claude Code shows of a question in a terminal of 80 columns.
+    const SHOWN_ROWS: usize = 3;
+
+    /// The rows `question` takes there.
+    fn rows(question: &str) -> usize {
+        assert!(!question.contains('\n'));
+        let mut rows = 1;
+        let mut used = 0;
+        for word in question.split(" ").map(|word| word.chars().count()) {
+            if used > 0 && used + 1 + word > 74 {
+                rows += 1;
+                used = 0;
+            }
+            used += word + usize::from(used > 0);
+        }
+        rows
+    }
+
+    /// No plan, price or date pushes a part of a question out of sight, and the user reads the
+    /// price in one wherever the plan changes.
+    #[test]
+    fn every_question_shows_whole() {
+        let now = crate::server::shared::clock::now();
+        let mut asked = 0;
+        for plan in get_purchasable_plans() {
+            for (plan_status, trial_end, held) in [
+                (None, None, None),
+                (Some(PlanStatus::Active), None, None),
+                (Some(PlanStatus::Active), None, Some(Online)),
+                (
+                    Some(PlanStatus::Trialing),
+                    Some(now + Duration::days(9)),
+                    Some(Online),
+                ),
+            ] {
+                for key_type in [Online, Offline] {
+                    let mut organization = organization(plan.id(), plan_status);
+                    organization.base.has_payment_method = true;
+                    organization.base.trial_end_date = trial_end;
+                    organization.base.license_key_type = held;
+                    let Ok(Some(change)) = change(&organization, key_type) else {
+                        continue;
+                    };
+                    let all = change.questions.join(" ");
+                    assert!(
+                        change.questions.iter().all(|q| rows(q) <= SHOWN_ROWS),
+                        "{all}"
+                    );
+                    if let Some(target) = change.plan {
+                        assert!(
+                            all.contains(&price(&target)) && all.contains(target.name()),
+                            "{all}"
+                        );
+                        assert_eq!(
+                            plan.license_plan().is_none(),
+                            all.contains("closes your Scanopy Cloud inventory"),
+                            "{all}"
+                        );
+                    }
+                    asked += change.questions.len();
+                }
+            }
+        }
+        assert!(asked > 0);
     }
 
     #[test]

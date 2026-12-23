@@ -13,6 +13,7 @@ use rmcp::{
     },
     service::RequestContext,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::server::servers::r#impl::setup_change::ServerSetupChange;
@@ -23,8 +24,17 @@ const WAIT: Duration = Duration::from_secs(10 * 60);
 #[cfg(test)]
 const WAIT: Duration = Duration::from_secs(3);
 
-/// The dialog's name in a call that is repeated with its answer.
-const QUESTION: &str = "agreement";
+/// Names a question in a call that is repeated with its answer.
+fn named(question: usize) -> String {
+    format!("agreement-{question}")
+}
+
+/// What a repeated call says the app showed.
+#[derive(Serialize, Deserialize)]
+struct Shown {
+    change: String,
+    questions: usize,
+}
 
 /// The user's agreement, as far as one tool call has it.
 pub struct Dialog {
@@ -49,13 +59,21 @@ impl Dialog {
         answers: Option<InputResponses>,
         shown: Option<String>,
     ) -> Self {
-        let answer = answers
-            .and_then(|mut answers| answers.remove(QUESTION))
-            .and_then(|answer| serde_json::from_value::<ElicitResult>(answer).ok());
-        Self {
-            context,
-            earlier: answer.map(|answer| answer.action).zip(shown),
-        }
+        let shown = shown.and_then(|shown| serde_json::from_str::<Shown>(&shown).ok());
+        let earlier = answers.zip(shown).map(|(mut answers, shown)| {
+            let mut action = |question| {
+                answers
+                    .remove(&named(question))
+                    .and_then(|answer| serde_json::from_value::<ElicitResult>(answer).ok())
+                    // A question the app left out has no answer.
+                    .map_or(ElicitationAction::Cancel, |answer| answer.action)
+            };
+            let refusal = (0..shown.questions)
+                .map(&mut action)
+                .find(|action| *action != ElicitationAction::Accept);
+            (refusal.unwrap_or(ElicitationAction::Accept), shown.change)
+        });
+        Self { context, earlier }
     }
 
     /// The change a repeated call says the user accepted.
@@ -78,41 +96,52 @@ impl Dialog {
             .client_capabilities()
             .and_then(|client| client.elicitation)
             .is_some_and(|dialogs| dialogs.supports_form());
-        if !has_dialog {
+        if !has_dialog || change.questions.is_empty() {
             return Answer::End(refused(None, change));
         }
         let Ok(no_fields) = ElicitationSchema::builder().build() else {
             return Answer::End(refused(None, change));
         };
-        let question = ElicitRequestParams::FormElicitationParams {
-            meta: None,
-            message: change.question(),
-            requested_schema: no_fields,
-        };
+        let questions =
+            change
+                .questions
+                .iter()
+                .map(|question| ElicitRequestParams::FormElicitationParams {
+                    meta: None,
+                    message: question.clone(),
+                    requested_schema: no_fields.clone(),
+                });
         let repeats_calls = self
             .context
             .protocol_version()
             .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28);
         if repeats_calls {
-            let request = InputRequest::Elicitation(ElicitRequest::new(question));
+            let shown = Shown {
+                change: change.name.clone(),
+                questions: change.questions.len(),
+            };
+            let requests: BTreeMap<_, _> = questions
+                .map(|question| InputRequest::Elicitation(ElicitRequest::new(question)))
+                .enumerate()
+                .map(|(question, request)| (named(question), request))
+                .collect();
             return Answer::End(
-                InputRequiredResult::new(
-                    Some(BTreeMap::from([(QUESTION.to_string(), request)])),
-                    Some(change.name.clone()),
-                )
-                .into(),
+                InputRequiredResult::new(Some(requests), Some(json!(shown).to_string())).into(),
             );
         }
         let peer = self.context.peer.clone();
-        let answer = tokio::select! {
-            answer = peer.create_elicitation_with_timeout(question, Some(WAIT)) => answer.ok(),
-            // The app gave up on the call, so a yes after this has nobody to act for.
-            () = self.context.ct.cancelled() => None,
-        };
-        match answer.map(|answer| answer.action) {
-            Some(ElicitationAction::Accept) => Answer::Agreed,
-            action => Answer::End(refused(action, change)),
+        for question in questions {
+            let answer = tokio::select! {
+                answer = peer.create_elicitation_with_timeout(question, Some(WAIT)) => answer.ok(),
+                // The app gave up on the call, so a yes after this has nobody to act for.
+                () = self.context.ct.cancelled() => None,
+            };
+            match answer.map(|answer| answer.action) {
+                Some(ElicitationAction::Accept) => {}
+                action => return Answer::End(refused(action, change)),
+            }
         }
+        Answer::Agreed
     }
 }
 

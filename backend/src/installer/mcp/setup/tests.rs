@@ -41,6 +41,8 @@ struct Scanopy {
     has_moved: bool,
     /// The preview once the plan has changed.
     left_after_move: Value,
+    /// Questions the setup asks beside the one about the plan.
+    more_questions: Vec<String>,
     payment_is_open: bool,
 }
 
@@ -57,6 +59,7 @@ impl Scanopy {
             SetupRoute::PreviewServerSetup if self.has_moved => self.left_after_move.clone(),
             SetupRoute::PreviewServerSetup => json!({
                 "name": CHANGE,
+                "questions": ([&["Pay now?".to_string()], self.more_questions.as_slice()].concat()),
                 "effects": ["Charges you now."],
                 "link": PLAN_PAGE,
                 "plan": get_self_hosted_standard_plan(),
@@ -160,6 +163,8 @@ enum Fault {
 struct App {
     /// The user's answer. None is an app without dialogs.
     answers: Option<ElicitationAction>,
+    /// The user's answer to every question after the first, when it differs.
+    then: Option<ElicitationAction>,
     /// What the app does in place of answering.
     fault: Option<Fault>,
     protocol: ProtocolVersion,
@@ -170,6 +175,7 @@ impl App {
     fn new(answers: Option<ElicitationAction>) -> Self {
         Self {
             answers,
+            then: None,
             fault: None,
             protocol: ProtocolVersion::V_2025_06_18,
             shown: Arc::default(),
@@ -190,15 +196,21 @@ impl ClientHandler for App {
         request: ElicitRequestParams,
         _: RequestContext<RoleClient>,
     ) -> Result<ElicitResult, ErrorData> {
-        if let ElicitRequestParams::FormElicitationParams { message, .. } = request {
-            self.shown.lock().unwrap().push(message);
-        }
+        let ElicitRequestParams::FormElicitationParams { message, .. } = request else {
+            return Err(ErrorData::internal_error("not a form", None));
+        };
+        let is_first = {
+            let mut shown = self.shown.lock().unwrap();
+            shown.push(message);
+            shown.len() == 1
+        };
         match self.fault {
             Some(Fault::Fails) => return Err(ErrorData::internal_error("no dialog", None)),
             Some(Fault::NeverAnswers) => std::future::pending().await,
             None => {}
         }
-        Ok(ElicitResult::new(self.answers.clone().unwrap()))
+        let then = self.then.clone().filter(|_| !is_first);
+        Ok(ElicitResult::new(then.or(self.answers.clone()).unwrap()))
     }
 }
 
@@ -282,6 +294,7 @@ async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
     let scanopy = Arc::new(Mutex::new(Scanopy {
         left_after_move: json!({
             "name": "replace-license-key",
+            "questions": ["Replace the license key?"],
             "effects": ["Replaces the license key."],
             "link": PLAN_PAGE,
             "plan": null,
@@ -375,14 +388,47 @@ async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
             );
             let shown = app.shown.lock().unwrap();
             assert_eq!(shown.len(), usize::from(action.is_some()), "{case}");
-            assert!(
-                shown.iter().all(|text| text.contains("Charges you now.")),
-                "{case}"
-            );
+            assert!(shown.iter().all(|text| text == "Pay now?"), "{case}");
             // The page where the user can make the change, unless they said no to it.
             let has_link = matches!(action, Some(Cancel) | None);
             assert_eq!(answer.contains(PLAN_PAGE), has_link, "{case}");
             if action == Some(Accept) {
+                std::fs::remove_file(key_file(&answer)).unwrap();
+            }
+        }
+    }
+}
+
+/// A setup with two questions needs a yes to both before anything changes.
+#[cfg(unix)]
+#[tokio::test]
+async fn one_yes_of_two_changes_nothing() {
+    use ElicitationAction::{Accept, Cancel, Decline};
+    for protocol in [ProtocolVersion::V_2025_06_18, ProtocolVersion::V_2026_07_28] {
+        for (first, then) in [
+            (Accept, Accept),
+            (Accept, Decline),
+            (Accept, Cancel),
+            (Decline, Accept),
+        ] {
+            let scanopy = Arc::new(Mutex::new(Scanopy {
+                more_questions: vec!["Replace the license key?".to_string()],
+                ..Default::default()
+            }));
+            let app = App {
+                protocol: protocol.clone(),
+                then: Some(then.clone()),
+                ..App::new(Some(first.clone()))
+            };
+            let answer = call_setup(serve(scanopy.clone()).await, &app).await;
+            let case = format!("{protocol:?} {first:?} {then:?}: {answer}");
+            let agreed = first == Accept && then == Accept;
+            let scanopy = scanopy.lock().unwrap();
+            for step in [SetupRoute::ChoosePlan, SetupRoute::CreateLicenseKey] {
+                assert_eq!(scanopy.count(step), usize::from(agreed), "{case}");
+            }
+            if agreed {
+                assert_eq!(app.shown.lock().unwrap().len(), 2, "{case}");
                 std::fs::remove_file(key_file(&answer)).unwrap();
             }
         }
@@ -412,6 +458,7 @@ async fn an_effect_that_appears_after_the_yes_is_asked_for_too() {
     let scanopy = Arc::new(Mutex::new(Scanopy {
         left_after_move: json!({
             "name": "replace-license-key",
+            "questions": ["Replace the license key?"],
             "effects": ["Replaces the license key."],
             "link": PLAN_PAGE,
             "plan": null,
@@ -423,6 +470,6 @@ async fn an_effect_that_appears_after_the_yes_is_asked_for_too() {
     std::fs::remove_file(key_file(&answer)).unwrap();
     let shown = app.shown.lock().unwrap();
     assert_eq!(shown.len(), 2);
-    assert!(shown[1].contains("Replaces the license key."));
+    assert_eq!(shown[1], "Replace the license key?");
     assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 1);
 }
