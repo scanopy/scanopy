@@ -90,7 +90,7 @@ impl Email for AirgapExpiring<'_> {
 
         Body::new()
             .content(content)
-            .cta(links::SETTINGS_BILLING, "Open your license settings")
+            .cta(links::SETTINGS_BILLING, "Open Billing")
             .render()
     }
 }
