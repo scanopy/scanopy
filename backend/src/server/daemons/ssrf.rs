@@ -4,9 +4,10 @@
 //! to internal/metadata addresses via an attacker-influenced daemon URL. In
 //! self-hosted deployments the server legitimately reaches LAN daemons, so the
 //! guard is a no-op there.
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::server::config::DeploymentType;
+use crate::server::shared::outbound::is_loopback;
 
 /// Check if an address is private/loopback/internal (SSRF protection).
 ///
@@ -91,6 +92,59 @@ impl DaemonUrlPolicy {
     pub fn requires_public(self) -> bool {
         self.deployment_type == DeploymentType::Cloud && !self.allow_private_for_testing
     }
+
+    /// Whether a new daemon address must be `https://`: the server and the daemon talk over the
+    /// internet. An address stored before this rule keeps working.
+    pub fn requires_https(self) -> bool {
+        self.requires_public()
+    }
+
+    /// Whether a daemon may be stored at `url`, where `stored` is its address so far. The same
+    /// address is always accepted, also when it's written another way (`http://host:80`).
+    pub fn accepts_address(self, url: &str, stored: Option<&str>) -> bool {
+        let parsed = url::Url::parse(url).ok();
+        let is_same = stored.is_some_and(|stored| {
+            url == stored || (parsed.is_some() && parsed == url::Url::parse(stored).ok())
+        });
+        is_same
+            || !self.requires_https()
+            || parsed
+                .as_ref()
+                .is_some_and(|parsed| parsed.scheme() == "https")
+    }
+
+    /// Whether a request to `url` leaves this machine unencrypted. Not for an address
+    /// [`guard_daemon_url`] refuses, since nothing is sent there.
+    pub(crate) async fn sends_unencrypted(self, url: &str) -> bool {
+        let Ok(parsed) = url::Url::parse(url) else {
+            return false;
+        };
+        let stays_here = parsed.host_str().is_none_or(is_loopback);
+        parsed.scheme() != "https" && !stays_here && guard_daemon_url(url, self).await.is_ok()
+    }
+}
+
+/// The addresses a daemon URL leads to. An IP address in the URL is its own answer; only a name is
+/// looked up. Empty when the name doesn't resolve.
+pub(crate) async fn resolve_daemon_url(url: &url::Url) -> anyhow::Result<Vec<SocketAddr>> {
+    let host = url
+        .host()
+        .ok_or_else(|| anyhow::anyhow!("Daemon URL has no host"))?;
+    let port = url.port_or_known_default().unwrap_or(80);
+
+    Ok(match host {
+        url::Host::Ipv4(ip) => vec![SocketAddr::new(ip.into(), port)],
+        url::Host::Ipv6(ip) => vec![SocketAddr::new(ip.into(), port)],
+        url::Host::Domain(name) => tokio::net::lookup_host((name, port))
+            .await
+            .map(Iterator::collect)
+            .unwrap_or_default(),
+    })
+}
+
+/// Whether `policy` lets the server connect to every one of `addrs`.
+pub(crate) fn may_connect(addrs: &[SocketAddr], policy: DaemonUrlPolicy) -> bool {
+    !policy.requires_public() || !addrs.iter().any(|addr| is_private_ip(&addr.ip()))
 }
 
 /// When `policy` requires public addresses, reject a daemon URL whose host resolves to any
@@ -101,23 +155,13 @@ pub(crate) async fn guard_daemon_url(url: &str, policy: DaemonUrlPolicy) -> anyh
     }
 
     let parsed = url::Url::parse(url).map_err(|_| anyhow::anyhow!("Invalid daemon URL"))?;
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| anyhow::anyhow!("Daemon URL has no host"))?;
-    let port = parsed.port_or_known_default().unwrap_or(80);
-
-    let addrs = tokio::net::lookup_host((host, port))
-        .await
-        .map_err(|_| anyhow::anyhow!("Could not resolve daemon host"))?;
-
-    for addr in addrs {
-        if is_private_ip(&addr.ip()) {
-            anyhow::bail!(
-                "Daemon URL resolves to a private/internal address (blocked in cloud mode)"
-            );
-        }
+    let addrs = resolve_daemon_url(&parsed).await?;
+    if addrs.is_empty() {
+        anyhow::bail!("Could not resolve daemon host");
     }
-
+    if !may_connect(&addrs, policy) {
+        anyhow::bail!("Daemon URL resolves to a private/internal address (blocked in cloud mode)");
+    }
     Ok(())
 }
 
@@ -130,7 +174,7 @@ pub(crate) struct PublicOnlyResolver;
 impl reqwest::dns::Resolve for PublicOnlyResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async move {
-            let addrs: Vec<std::net::SocketAddr> =
+            let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
             if addrs.iter().any(|addr| is_private_ip(&addr.ip())) {
                 return Err(
@@ -314,6 +358,70 @@ mod tests {
             .await
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn an_ip_address_in_a_daemon_url_is_checked_as_it_is() {
+        for (host, is_public) in [
+            ("[2606:4700:4700::1111]", true),
+            ("[fd12:3456::1]", false),
+            ("[::1]", false),
+            ("1.1.1.1", true),
+            ("10.1.2.3", false),
+        ] {
+            let url = url::Url::parse(&format!("https://{host}:60073")).unwrap();
+            let addrs = resolve_daemon_url(&url).await.unwrap();
+            let expected: SocketAddr = format!("{host}:60073").parse().unwrap();
+            assert_eq!(addrs, [expected]);
+            let cloud = policy(DeploymentType::Cloud, false);
+            assert_eq!(may_connect(&addrs, cloud), is_public, "{host}");
+            assert_eq!(
+                guard_daemon_url(url.as_str(), cloud).await.is_ok(),
+                is_public
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_the_server_will_not_send_is_not_unencrypted() {
+        for (url, on_cloud, self_hosted) in [
+            ("http://1.1.1.1:60073", true, true),
+            ("http://10.1.2.3:60073", false, true),
+            ("https://1.1.1.1:60073", false, false),
+            ("http://127.0.0.1:60073", false, false),
+            ("http://[::1]:60073", false, false),
+        ] {
+            let cloud = policy(DeploymentType::Cloud, false);
+            let community = policy(DeploymentType::Community, false);
+            assert_eq!(cloud.sends_unencrypted(url).await, on_cloud, "{url}");
+            assert_eq!(community.sends_unencrypted(url).await, self_hosted, "{url}");
+        }
+    }
+
+    #[test]
+    fn cloud_takes_new_https_addresses_and_keeps_stored_ones() {
+        let cloud = policy(DeploymentType::Cloud, false);
+        for (url, stored, is_accepted) in [
+            ("https://daemon.example.com:60073", None, true),
+            ("http://daemon.example.com:60073", None, false),
+            ("daemon.example.com", None, false),
+            // The edit form writes the default port out.
+            (
+                "http://daemon.example.com:80",
+                Some("http://daemon.example.com"),
+                true,
+            ),
+            (
+                "http://daemon.example.com:81",
+                Some("http://daemon.example.com"),
+                false,
+            ),
+            ("", Some(""), true),
+        ] {
+            assert_eq!(cloud.accepts_address(url, stored), is_accepted, "{url}");
+            let community = policy(DeploymentType::Community, false);
+            assert!(community.accepts_address(url, stored), "{url}");
+        }
     }
 
     #[tokio::test]

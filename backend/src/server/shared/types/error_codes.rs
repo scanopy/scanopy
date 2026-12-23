@@ -254,6 +254,8 @@ pub enum ErrorCode {
     },
     /// Daemon runs on a different OS from the one it was created for
     DaemonOsMismatch { expected: String, actual: String },
+    /// Scanopy Cloud connects to a daemon over HTTPS only
+    DaemonUrlRequiresHttps,
 
     // === User ===
     /// Email is already in use
@@ -521,6 +523,9 @@ impl ErrorCode {
             Self::DaemonOsMismatch { .. } => {
                 "This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for."
             }
+            Self::DaemonUrlRequiresHttps => {
+                "Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address."
+            }
 
             // User
             Self::UserEmailInUse { .. } => "Email '{email}' is already in use",
@@ -633,6 +638,7 @@ impl ErrorCode {
             | Self::DaemonStandby
             | Self::DaemonNotRegistered
             | Self::DaemonPlanRequired
+            | Self::DaemonUrlRequiresHttps
             | Self::OrganizationHasActiveSubscription
             | Self::BillingPaymentRequired
             | Self::BillingSubscriptionRequired

@@ -369,18 +369,13 @@ impl DaemonService {
         Err(ApiError::coded(axum::http::StatusCode::FORBIDDEN, code))
     }
 
-    /// Logs a warning if a daemon URL uses HTTP (credentials sent in plaintext).
+    /// Logs a warning if the request the server is about to send `daemon` goes over HTTP
+    /// (credentials sent in plaintext). Call it only right before sending one.
     /// Does not block — users may have legitimate reasons (VPN, private network).
-    pub(crate) fn warn_if_insecure_daemon_url(url: &str) {
-        if let Ok(parsed) = url::Url::parse(url)
-            && parsed.scheme() != "https"
-            && let Some(host) = parsed.host_str()
-            && host != "localhost"
-            && host != "127.0.0.1"
-            && host != "::1"
-        {
+    pub(crate) async fn warn_if_insecure_daemon_url(&self, daemon: &Daemon) {
+        if self.daemon_urls.sends_unencrypted(&daemon.base.url).await {
             tracing::warn!(
-                daemon_url = url,
+                daemon_id = %daemon.id,
                 "Daemon URL uses HTTP — credentials will be sent unencrypted. \
                  Ensure the connection is secured through other means (e.g., VPN, private site)"
             );

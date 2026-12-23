@@ -25,6 +25,7 @@ const KEY_PAUSE_DURATION_DAYS: &str = "scanopy_pause_duration_days";
 const KEY_PAUSED_AT: &str = "scanopy_paused_at";
 const KEY_TRIAL_EXTENDED_DAYS: &str = "scanopy_trial_extended_days";
 const KEY_TRIAL_SWITCH_END: &str = "scanopy_trial_switch_end";
+const KEY_REPLACED_INVOICES: &str = "scanopy_replaced_invoices";
 const KEY_CANCEL_REASON: &str = "scanopy_cancel_reason";
 const KEY_CANCEL_SAVE_OFFER_SHOWN: &str = "scanopy_cancel_save_offer_shown";
 const KEY_CANCEL_SAVE_OFFER_REDEEMED: &str = "scanopy_cancel_save_offer_redeemed";
@@ -46,6 +47,9 @@ pub struct StripeSubscriptionMetadata {
     /// moved the trial to. The webhook reads a matching trial end as the
     /// switch, not as an extension.
     pub scanopy_trial_switch_end: Option<i64>,
+    /// The overdue renewals a plan change replaces, by invoice id. They are voided once the change
+    /// is paid. Stripe deletes a key sent with an empty value, so an empty list clears it.
+    pub scanopy_replaced_invoices: Option<Vec<String>>,
     pub scanopy_cancel_reason: Option<CancelReason>,
     pub scanopy_cancel_save_offer_shown: Option<Vec<SaveOffer>>,
     pub scanopy_cancel_save_offer_redeemed: Option<SaveOffer>,
@@ -89,6 +93,9 @@ impl StripeSubscriptionMetadata {
         if let Some(ts) = self.scanopy_trial_switch_end {
             out.insert(KEY_TRIAL_SWITCH_END.into(), ts.to_string());
         }
+        if let Some(invoices) = &self.scanopy_replaced_invoices {
+            out.insert(KEY_REPLACED_INVOICES.into(), invoices.join(","));
+        }
         if let Some(reason) = self.scanopy_cancel_reason {
             out.insert(KEY_CANCEL_REASON.into(), reason.to_string());
         }
@@ -121,6 +128,10 @@ impl StripeSubscriptionMetadata {
                 .get(KEY_TRIAL_EXTENDED_DAYS)
                 .and_then(|s| s.parse().ok()),
             scanopy_trial_switch_end: m.get(KEY_TRIAL_SWITCH_END).and_then(|s| s.parse().ok()),
+            scanopy_replaced_invoices: m
+                .get(KEY_REPLACED_INVOICES)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.split(',').map(str::to_string).collect()),
             scanopy_cancel_reason: m.get(KEY_CANCEL_REASON).and_then(|s| parse_simple_enum(s)),
             scanopy_cancel_save_offer_shown: m
                 .get(KEY_CANCEL_SAVE_OFFER_SHOWN)
@@ -139,6 +150,7 @@ impl StripeSubscriptionMetadata {
             || self.scanopy_paused_at.is_some()
             || self.scanopy_trial_extended_days.is_some()
             || self.scanopy_trial_switch_end.is_some()
+            || self.scanopy_replaced_invoices.is_some()
             || self.scanopy_cancel_reason.is_some()
             || self.scanopy_cancel_save_offer_shown.is_some()
             || self.scanopy_cancel_save_offer_redeemed.is_some()
@@ -206,6 +218,7 @@ mod tests {
             scanopy_paused_at: Some(1_700_000_000),
             scanopy_trial_extended_days: Some(7),
             scanopy_trial_switch_end: Some(1_800_000_000),
+            scanopy_replaced_invoices: Some(vec!["in_1".to_string(), "in_2".to_string()]),
             scanopy_cancel_reason: Some(CancelReason::TooExpensive),
             scanopy_cancel_save_offer_shown: Some(vec![SaveOffer::Pause, SaveOffer::Discount]),
             scanopy_cancel_save_offer_redeemed: Some(SaveOffer::Pause),

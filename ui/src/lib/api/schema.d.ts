@@ -6658,6 +6658,11 @@ export interface components {
             data?: {
                 available_upgrade?: components["schemas"]["AvailableUpgrade"] | null;
                 /**
+                 * @description Whether a new Server Poll daemon address must be `https://`. An `http://` address stored
+                 *     earlier keeps working.
+                 */
+                daemon_url_requires_https: boolean;
+                /**
                  * Format: int64
                  * @description The staleness window, in hours, a site uses when it sets none of its own.
                  */
@@ -17373,6 +17378,11 @@ export interface components {
         };
         PublicConfigResponse: {
             available_upgrade?: components["schemas"]["AvailableUpgrade"] | null;
+            /**
+             * @description Whether a new Server Poll daemon address must be `https://`. An `http://` address stored
+             *     earlier keeps working.
+             */
+            daemon_url_requires_https: boolean;
             /**
              * Format: int64
              * @description The staleness window, in hours, a site uses when it sets none of its own.
