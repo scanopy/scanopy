@@ -18,7 +18,7 @@ use crate::server::billing::types::base::BillingPlan;
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::license::install_artifacts::{
     DATABASE_PASSWORD_PLACEHOLDER, ExternalDatabase, InstallMethod, LICENSE_KEY_PLACEHOLDER,
-    SMTP_PASSWORD_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings, ServerOs,
+    SMTP_PASSWORD_PLACEHOLDER, ServerInstallCommand, ServerInstallSettings, ServerOs,
 };
 use crate::server::license::types::LicenseKeyType;
 use crate::server::mcp::setup_routes::SetupRoute;
@@ -264,7 +264,7 @@ async fn install(
         .as_str()
         .ok_or_else(|| anyhow!("The server issued no license key"))?;
     let mut setup = serde_json::to_value(args.settings())?;
-    let artifacts: ServerInstallArtifacts = server
+    let mut artifacts: Value = server
         .api(SetupRoute::ServerInstallCommand, None, &[], Some(&setup))
         .await?;
     setup["name"] = json!(args.name);
@@ -275,9 +275,12 @@ async fn install(
     let id: Uuid = serde_json::from_value(saved["id"].clone())
         .context("The server's setup was saved without an id")?;
 
-    let command = artifacts
-        .command(args.method)
-        .ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
+    // Passed on as it came: Scanopy Cloud can name a prerequisite this version doesn't know.
+    let mut command = artifacts[json!(args.method).as_str().unwrap_or_default()].take();
+    let needs_first = command["install_requires"].take();
+    command["install_requires"] = json!([]);
+    let command: ServerInstallCommand = serde_json::from_value(command)
+        .context("Scanopy has no install command for this system")?;
     let file = if args.air_gapped {
         // It never contacts Scanopy, so only the hour ends the wait.
         key_file::save_until(key, || async { false })?
@@ -295,7 +298,7 @@ async fn install(
     };
     let mut answer = json!({
         "server_id": id,
-        "needs_first": command.install_requires,
+        "needs_first": needs_first,
         "ssh_needs": ssh_host.map(|_| key_file::ssh_needs(false)),
     });
     match &command.prepare {
