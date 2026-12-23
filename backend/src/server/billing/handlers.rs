@@ -14,8 +14,8 @@ use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, EmptyApiR
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 use axum::Json;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::http::header::CACHE_CONTROL;
-use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use std::sync::Arc;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -86,12 +86,9 @@ fn moved_unpaid(plan: BillingPlan, error: anyhow::Error) -> ApiError {
         }
         Err(error) => {
             tracing::error!(error = %error, "Could not read whether a plan change was paid");
-            ApiError::new(
-                StatusCode::BAD_GATEWAY,
-                format!(
-                    "The plan changed to {name}, but Stripe did not answer whether it is paid. The user checks Settings > Billing in Scanopy before the server is set up again."
-                ),
-            )
+            ApiError::internal_error(&format!(
+                "The plan changed to {name}, but Scanopy could not read whether it is paid. The user checks Settings > Billing in Scanopy before the server is set up again."
+            ))
         }
     }
 }

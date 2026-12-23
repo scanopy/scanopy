@@ -1021,8 +1021,8 @@ async fn an_unpaid_plan_change_says_that_the_plan_changed() {
         (vec![past_due.clone()], 402, "its payment is open"),
         (
             vec![past_due, ("/outage", Value::Null)],
-            502,
-            "did not answer whether it is paid",
+            500,
+            "could not read whether it is paid",
         ),
     ] {
         let (post, _state, _log, _db) = mcp_org_on_stand_in(Account {

@@ -18,7 +18,9 @@ fn default_tags() -> Vec<Uuid> {
 
 #[derive(Debug, Clone, Validate, Serialize, Deserialize, ToSchema)]
 pub struct CredentialBase {
-    /// The organization that owns this record.
+    /// The organization that owns this record. Left out on create, it is the caller's.
+    #[serde(default)]
+    #[schema(required)]
     pub organization_id: Uuid,
     /// Human-facing name for this credential.
     #[validate(length(
