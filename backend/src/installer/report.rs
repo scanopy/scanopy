@@ -39,6 +39,7 @@ pub const DAEMON_CONNECTION_PROBLEM_FILE: &str = "connection-problem.json";
     ToSchema,
     EnumIter,
     IntoStaticStr,
+    clap::ValueEnum,
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]

@@ -70,6 +70,7 @@
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import PlanFeatureList from './PlanFeatureList.svelte';
+	import { isLockedByAirGappedKey } from './renewal.ts';
 	import {
 		DISCOVERY_INTEGRATIONS,
 		SNAPSHOT_RETENTION,
@@ -161,8 +162,8 @@
 	}: Props = $props();
 
 	function lockedReason(plan: BillingPlan): string | null {
-		if (!airGappedLockedUntil || plan.type === currentPlanType) return null;
-		if (billingPlanHelpers.getMetadata(plan.type)?.license_plan == null) return null;
+		if (!airGappedLockedUntil) return null;
+		if (!isLockedByAirGappedKey(plan, currentPlanType, airGappedLockedUntil)) return null;
 		return errors_billing_air_gapped_plan_change_blocked({
 			date: formatLongDate(airGappedLockedUntil)
 		});

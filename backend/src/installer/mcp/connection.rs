@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::installer::server::download::replace_private;
 use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
-use crate::server::shared::outbound::local_client;
+use crate::server::shared::outbound::{is_loopback, local_client};
 
 const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -20,8 +20,6 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 pub struct Connection {
     pub server_url: String,
     pub key: String,
-    #[serde(default)]
-    pub allow_insecure_http: bool,
     #[serde(default)]
     pub allow_self_signed_certs: bool,
 }
@@ -42,12 +40,12 @@ impl Connection {
         let path = Self::path()?;
         let text = std::fs::read_to_string(&path).map_err(|e| {
             anyhow!(
-                "Can't read {} ({e}). Run: scanopy mcp install --key-file <file holding an MCP key>",
+                "This computer has no Scanopy key: can't read {} ({e}). Create an MCP key under API Keys in Scanopy and run the command it shows",
                 path.display()
             )
         })?;
         let connection: Self = serde_json::from_str(&text)
-            .with_context(|| format!("{} is damaged. Run scanopy mcp install", path.display()))?;
+            .with_context(|| format!("{} is damaged. Create an MCP key under API Keys in Scanopy and run the command it shows", path.display()))?;
         connection.check()?;
         Ok(connection)
     }
@@ -63,7 +61,7 @@ impl Connection {
         Ok(path)
     }
 
-    /// Refuses a key of another type, and a server that would get the key unencrypted.
+    /// Refuses a key of another type, and an address that isn't a web server's.
     pub fn check(&self) -> anyhow::Result<()> {
         if ApiKeyType::from_key(&self.key) != (ApiKeyType::Mcp, true) {
             bail!(
@@ -74,14 +72,15 @@ impl Connection {
         let url = reqwest::Url::parse(&self.server_url)
             .with_context(|| format!("{} isn't a URL", self.server_url))?;
         match url.scheme() {
-            "https" => Ok(()),
-            "http" if self.allow_insecure_http => Ok(()),
-            "http" => bail!(
-                "{} sends your key unencrypted. Use https, or add --allow-insecure-http on a network you trust.",
-                self.server_url
-            ),
+            "https" | "http" => Ok(()),
             scheme => bail!("Scanopy servers use https, not {scheme}"),
         }
+    }
+
+    /// Whether the key crosses a network in the clear.
+    pub fn is_unencrypted(&self) -> bool {
+        reqwest::Url::parse(&self.server_url)
+            .is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
     }
 
     /// Opens the server for calls, all over one HTTP client.
@@ -125,7 +124,7 @@ impl Server {
         if let Some(target) = response.headers().get("location") {
             let target = String::from_utf8_lossy(target.as_bytes()).into_owned();
             bail!(
-                "{server} redirects to {target}. Install again with --server-url set to the address it redirects to."
+                "{server} redirects to {target}. Open Scanopy at that address and copy a new command from there."
             );
         }
         let body: Value = response.json().await.unwrap_or_default();
@@ -194,13 +193,12 @@ mod tests {
         Connection {
             server_url: server_url.to_string(),
             key: key.to_string(),
-            allow_insecure_http: false,
             allow_self_signed_certs: false,
         }
     }
 
     #[test]
-    fn only_an_mcp_key_over_https_is_accepted() {
+    fn only_an_mcp_key_is_accepted() {
         assert!(
             connection("https://scanopy.example", "scp_m_x")
                 .check()
@@ -212,10 +210,15 @@ mod tests {
                 .is_err()
         );
         assert!(connection("https://scanopy.example", "x").check().is_err());
+        assert!(
+            connection("ftp://scanopy.example", "scp_m_x")
+                .check()
+                .is_err()
+        );
 
-        let mut plain = connection("http://scanopy.example", "scp_m_x");
-        assert!(plain.check().is_err());
-        plain.allow_insecure_http = true;
-        assert!(plain.check().is_ok());
+        let is_unencrypted = |url| connection(url, "scp_m_x").is_unencrypted();
+        assert!(is_unencrypted("http://scanopy.example"));
+        assert!(!is_unencrypted("https://scanopy.example"));
+        assert!(!is_unencrypted("http://localhost:60072"));
     }
 }

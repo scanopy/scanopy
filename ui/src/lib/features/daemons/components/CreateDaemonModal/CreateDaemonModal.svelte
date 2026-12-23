@@ -9,7 +9,15 @@
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
-	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
+	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
+	import {
+		backToMethod,
+		NO_AGENT_SETUP,
+		offersAiSetup,
+		setupTabs,
+		type AgentSetup,
+		type SetupMethod
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -104,11 +112,7 @@
 		daemons_installCopiedToastWindows,
 		daemons_installBackToInstall,
 		daemons_installReturnToCommands,
-		daemons_testingConnectionTo,
-		daemons_siteCannotChange,
-		setupWithAi_daemonPrompt,
-		setupWithAi_daemonWaitingDesc,
-		setupWithAi_daemonWaitingTitle
+		daemons_testingConnectionTo
 	} from '#lib/paraglide/messages.js';
 	import { credentialTypes } from '#lib/shared/stores/metadata.ts';
 
@@ -459,12 +463,16 @@
 	});
 
 	// --- Tab / step state ---
-	// Steps: Configure -> Credentials (optional) -> Install
-	let activeTab = $state('configure');
+	// Steps: Setup method, then Connect your agent, or Configure -> Credentials (optional) -> Install.
+	// Until AI setup ships there is one method, so the steps start at Configure.
+	const firstStep = offersAiSetup() ? 'method' : 'configure';
+	let setupMethod = $state<SetupMethod | null>(null);
+	let agentSetup = $state<AgentSetup>({ ...NO_AGENT_SETUP });
+	let activeTab = $state(firstStep);
 	let furthestReached = $state(0);
 	let showAdvanced = $state(false);
 
-	let tabs: ModalTab[] = $derived([
+	let manualTabs: ModalTab[] = $derived([
 		{ id: 'configure', label: common_configure(), icon: Settings },
 		{
 			id: 'credentials',
@@ -480,8 +488,15 @@
 		}
 	]);
 
+	let tabs = $derived(setupTabs(setupMethod, manualTabs));
+
+	function handleMethodNext() {
+		if (setupMethod == null) return;
+		trackEvent('setup_method_chosen', { target: 'daemon', method: setupMethod });
+		activeTab = setupMethod === 'ai' ? 'agent' : 'configure';
+	}
+
 	function handleTabChange(tabId: string) {
-		closeAiSetup();
 		showAdvanced = false;
 		activeTab = tabId;
 		// The Install step needs a provisioned daemon regardless of how it's reached — including
@@ -744,38 +759,31 @@
 		trackEvent('daemon_trouble_enable_self_signed');
 	}
 
-	// Setup by the user's AI agent, in place of the first step. The agent creates the daemon, so it
-	// is known by its site and by being newer than the key the agent was given. Both times are the
-	// server's.
-	let aiOpen = $state(false);
-	let aiKeyCreatedAt = $state<string | null>(null);
-	const daemonsQuery = useDaemonsQuery({ enabled: () => aiKeyCreatedAt != null });
-	let aiDaemon = $derived.by(() => {
-		const since = aiKeyCreatedAt;
-		if (!since) return null;
-		return (
-			(daemonsQuery.data ?? []).find(
-				(d) =>
-					d.site_id === selectedSiteId &&
-					d.last_seen &&
-					Date.parse(d.created_at) > Date.parse(since)
-			) ?? null
-		);
+	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
+	// set up is the first to connect of those that didn't exist when the step opened.
+	let knownDaemons = $state<Set<string> | null>(null);
+	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && activeTab === 'agent' });
+	$effect(() => {
+		if (activeTab !== 'agent' || knownDaemons != null) return;
+		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
+		knownDaemons = new Set(daemonsQuery.data.map((d) => d.id));
+	});
+	let agentDaemon = $derived.by(() => {
+		const known = knownDaemons;
+		if (activeTab !== 'agent' || connectionStatus === 'connected') return null;
+		if (!agentSetup.waiting || !known) return null;
+		return (daemonsQuery.data ?? []).find((d) => d.last_seen && !known.has(d.id)) ?? null;
 	});
 	$effect(() => {
-		if (!aiDaemon) return;
-		provisionedDaemonId = aiDaemon.id;
-		closeAiSetup();
-		installStepShown = true;
-		furthestReached = 1;
-		activeTab = 'install';
+		if (!agentDaemon) return;
+		provisionedDaemonId = agentDaemon.id;
+		selectedSiteId = agentDaemon.site_id;
 		untrack(markConnected);
 	});
-
-	function closeAiSetup() {
-		aiOpen = false;
-		aiKeyCreatedAt = null;
-	}
+	// The Install step shows the connected daemon, whoever installed it.
+	let showsInstall = $derived(
+		activeTab === 'install' || (activeTab === 'agent' && connectionStatus === 'connected')
+	);
 
 	function markConnected() {
 		connectionStatus = 'connected';
@@ -831,7 +839,9 @@
 		isProvisioning = false;
 		configureCommitted = false;
 		nameManuallyEdited = false;
-		activeTab = 'configure';
+		activeTab = firstStep;
+		setupMethod = null;
+		agentSetup = { ...NO_AGENT_SETUP };
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -852,12 +862,14 @@
 	}
 
 	function handleOpen() {
-		closeAiSetup();
+		knownDaemons = null;
 		trackEvent('daemon_wizard_opened');
 		staleReportAt = null;
 		downloadCopied = false;
 		nameManuallyEdited = false;
-		activeTab = 'configure';
+		activeTab = firstStep;
+		setupMethod = null;
+		agentSetup = { ...NO_AGENT_SETUP };
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -919,8 +931,19 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
-		if (aiOpen) {
-			return [{ role: 'secondary', label: common_back(), onClick: closeAiSetup }];
+		if (activeTab === 'method') {
+			return [
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleMethodNext,
+					disabled: provisionRefused || setupMethod == null,
+					large: true
+				}
+			];
+		}
+		if (activeTab === 'agent' && !showsInstall) {
+			return backToMethod(() => handleTabChange('method'));
 		}
 		if (activeTab === 'credentials') {
 			return [
@@ -947,6 +970,7 @@
 		}
 		if (activeTab === 'configure') {
 			return [
+				...backToMethod(() => handleTabChange('method')),
 				{
 					role: 'primary',
 					label: isTestingReachability
@@ -962,7 +986,7 @@
 				}
 			];
 		}
-		if (activeTab !== 'install') return [];
+		if (!showsInstall) return [];
 		if (connectionStatus === 'connected') {
 			return [{ role: 'primary', label: common_close(), onClick: handleOnClose }];
 		}
@@ -1043,61 +1067,37 @@
 		{:else}
 			<div class="flex-1 overflow-auto p-4 sm:p-6">
 				{#key activeTab}
-					{#if activeTab === 'configure'}
+					{#if activeTab === 'method' || activeTab === 'configure'}
 						{#if provisionRefused && provisionEligibilityQuery.data}
 							<!-- The configure fields stay hidden: none of the options uses them. -->
 							<ProvisionRefusedNotice
 								eligibility={provisionEligibilityQuery.data}
 								onClose={() => onClose()}
 							/>
+						{:else if activeTab === 'method'}
+							<SetupMethodStep bind:method={setupMethod} target="daemon" />
 						{:else}
-							<div class="space-y-4">
-								<SetupWithAi
-									bind:open={aiOpen}
-									target="daemon"
-									prompt={setupWithAi_daemonPrompt({
-										site: sitesData.find((s) => s.id === selectedSiteId)?.name ?? '',
-										id: selectedSiteId
-									})}
-									level="Admin"
-									siteIds={selectedSiteId ? [selectedSiteId] : []}
-									waitingTitle={setupWithAi_daemonWaitingTitle()}
-									waitingDescription={setupWithAi_daemonWaitingDesc()}
-									onKeyCreated={(key) => (aiKeyCreatedAt = key.created_at)}
-								>
-									{#snippet choices({ locked })}
-										{#if sitesData.length > 1}
-											<SelectSite
-												{selectedSiteId}
-												onSiteChange={(id) => (selectedSiteId = id)}
-												disabled={locked}
-												disabledReason={daemons_siteCannotChange()}
-											/>
-										{/if}
-									{/snippet}
-								</SetupWithAi>
-								{#if !aiOpen}
-									<ConfigureStep
-										{form}
-										{selectedOS}
-										onOsSelect={handleOsSelect}
-										osLocked={credentialIds.length > 0}
-										{formValues}
-										{selectedSiteId}
-										onSiteChange={(id) => (selectedSiteId = id)}
-										onNameInput={() => (nameManuallyEdited = true)}
-										identityLocked={configureCommitted}
-										{isFirstDaemon}
-										onReachabilityChange={(r) => {
-											serverPollReachable = r;
-											if (r === null) serverPollReachabilityResult = null;
-										}}
-										bind:reachabilityResult={serverPollReachabilityResult}
-									/>
-								{/if}
-							</div>
+							<ConfigureStep
+								{form}
+								{selectedOS}
+								onOsSelect={handleOsSelect}
+								osLocked={credentialIds.length > 0}
+								{formValues}
+								{selectedSiteId}
+								onSiteChange={(id) => (selectedSiteId = id)}
+								onNameInput={() => (nameManuallyEdited = true)}
+								identityLocked={configureCommitted}
+								{isFirstDaemon}
+								onReachabilityChange={(r) => {
+									serverPollReachable = r;
+									if (r === null) serverPollReachabilityResult = null;
+								}}
+								bind:reachabilityResult={serverPollReachabilityResult}
+							/>
 						{/if}
-					{:else if activeTab === 'install' && installStepShown}
+					{:else if activeTab === 'agent' && !showsInstall}
+						<SetupWithAi target="daemon" bind:progress={agentSetup} />
+					{:else if activeTab === 'agent' || installStepShown}
 						<InstallStep
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
@@ -1148,7 +1148,7 @@
 								{/if}
 							{/snippet}
 						</InstallStep>
-					{:else if activeTab === 'install'}
+					{:else}
 						<!-- Provisioning or the install-command fetch is in flight (reaching Install via
 						     the tab strip doesn't await it). Show nothing until the server's command and
 						     the key both exist. -->

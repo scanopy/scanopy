@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getLocalDateTimeMin } from '#lib/shared/utils/formatting.ts';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import { required, max } from '#lib/shared/components/forms/validators.ts';
@@ -93,16 +94,6 @@
 		isEditing ? common_editName({ name: apiKey?.name ?? '' }) : userApiKeys_createApiKey()
 	);
 
-	// Get minimum date (now) in local time format for datetime-local input
-	function getLocalDateTimeMin(): string {
-		const now = new Date();
-		const year = now.getFullYear();
-		const month = String(now.getMonth() + 1).padStart(2, '0');
-		const day = String(now.getDate()).padStart(2, '0');
-		const hours = String(now.getHours()).padStart(2, '0');
-		const minutes = String(now.getMinutes()).padStart(2, '0');
-		return `${year}-${month}-${day}T${hours}:${minutes}`;
-	}
 	const today = getLocalDateTimeMin();
 
 	function getDefaultValues(): UserApiKey {

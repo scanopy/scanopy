@@ -16,6 +16,15 @@
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
+	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
+	import {
+		backToMethod,
+		NO_AGENT_SETUP,
+		offersAiSetup,
+		setupTabs,
+		type AgentSetup,
+		type SetupMethod
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
@@ -113,10 +122,7 @@
 		settings_serverSetup_publicUrlUseInvites,
 		settings_serverSetup_title,
 		settings_serverSetup_verifyNo,
-		settings_serverSetup_verifyYes,
-		setupWithAi_serverPrompt,
-		setupWithAi_serverWaitingDesc,
-		setupWithAi_serverWaitingTitle
+		settings_serverSetup_verifyYes
 	} from '#lib/paraglide/messages.js';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
@@ -273,7 +279,11 @@
 	// Set when an unverified user asks for the email. The server would refuse it, so the click
 	// shows how to verify instead; the notice clears itself once the address is verified.
 	let emailAskedUnverified = $state(false);
-	type Step = 'deployment' | 'features' | 'configure' | 'install';
+	// 'agent' follows an AI setup method, and the rest a manual one.
+	type Step = 'method' | 'agent' | 'deployment' | 'features' | 'configure' | 'install';
+	// Until AI setup ships there is one method, so the steps start at the server type.
+	let setupMethod = $state<SetupMethod | null>(null);
+	let agentSetup = $state<AgentSetup>({ ...NO_AGENT_SETUP });
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
@@ -625,12 +635,20 @@
 		});
 	}
 
-	let tabs = $derived<ModalTab[]>([
+	let manualTabs = $derived<ModalTab[]>([
 		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
 		{ id: 'features', label: common_features(), disabled: deploymentBlocked },
 		{ id: 'configure', label: common_configure(), disabled: deploymentBlocked },
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
+
+	let tabs = $derived(setupTabs(setupMethod, manualTabs));
+
+	function handleMethodNext() {
+		if (setupMethod == null) return;
+		trackEvent('setup_method_chosen', { target: 'server', method: setupMethod });
+		activeTab = setupMethod === 'ai' ? 'agent' : 'deployment';
+	}
 
 	function resetProgress() {
 		status = 'idle';
@@ -649,13 +667,16 @@
 
 	function handleTabChange(id: string) {
 		if (
+			id === 'method' ||
+			id === 'agent' ||
 			id === 'deployment' ||
 			(id === 'features' && !deploymentBlocked) ||
 			(id === 'configure' && !deploymentBlocked) ||
 			(id === 'install' && settings != null)
 		) {
+			// Leaving the agent step ends its wait.
+			if (activeTab === 'agent') resetProgress();
 			activeTab = id;
-			closeAiSetup();
 		}
 	}
 
@@ -820,12 +841,10 @@
 		status = 'waiting';
 	}
 
-	// Setup by the user's AI agent, in place of the first step. It waits as a copied command does.
-	let aiOpen = $state(false);
-
-	function closeAiSetup() {
-		aiOpen = false;
-		resetProgress();
+	/** Back on the agent step, a server that connected in the meantime still counts. */
+	function waitForAgent() {
+		if (agentSetup.waiting) status = 'waiting';
+		else startWaiting();
 	}
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
@@ -840,13 +859,11 @@
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
 		if (!((status === 'waiting' || status === 'trouble') && arrived)) return;
-		if (aiOpen) {
+		if (activeTab === 'agent') {
 			// The agent saved this server and chose how it runs. This form's own settings aren't its.
 			settings = null;
 			setupServerId = newServer?.id ?? null;
 			method = newServer?.install_settings?.method ?? 'binary';
-			aiOpen = false;
-			activeTab = 'install';
 		}
 		status = 'connected';
 	});
@@ -861,8 +878,11 @@
 	}
 
 	function handleOpen() {
-		aiOpen = false;
-		activeTab = 'deployment';
+		// A server's own setup and a link to the server type have settled how it is set up.
+		const isManual = !offersAiSetup() || $modalState.id != null || $modalState.tab === 'deployment';
+		setupMethod = isManual ? 'manual' : null;
+		agentSetup = { ...NO_AGENT_SETUP };
+		activeTab = isManual ? 'deployment' : 'method';
 		generateError = null;
 		os = 'linux';
 		method = null;
@@ -889,9 +909,22 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
-		if (aiOpen) return [{ role: 'secondary', label: common_back(), onClick: closeAiSetup }];
+		if (activeTab === 'method') {
+			return [
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleMethodNext,
+					disabled: setupMethod == null
+				}
+			];
+		}
+		if (activeTab === 'agent' && status !== 'connected') {
+			return backToMethod(() => handleTabChange('method'));
+		}
 		if (activeTab === 'deployment') {
 			return [
+				...backToMethod(() => handleTabChange('method')),
 				{
 					role: 'primary',
 					label: common_next(),
@@ -1039,36 +1072,29 @@
 			class="flex-1 space-y-4 overflow-auto p-4 sm:p-6"
 			onsubmit={(e) => {
 				e.preventDefault();
-				if (advancing || aiOpen) return;
-				if (activeTab === 'deployment') handleDeploymentNext();
+				if (advancing) return;
+				if (activeTab === 'method') handleMethodNext();
+				else if (activeTab === 'deployment') handleDeploymentNext();
 				else if (activeTab === 'features') handleFeaturesNext();
 				else if (activeTab === 'configure') form.handleSubmit();
 			}}
 		>
-			{#if activeTab === 'deployment'}
-				<SetupWithAi
-					bind:open={aiOpen}
-					target="server"
-					prompt={setupWithAi_serverPrompt()}
-					level="Owner"
-					siteIds={null}
-					waitingTitle={setupWithAi_serverWaitingTitle()}
-					waitingDescription={setupWithAi_serverWaitingDesc()}
-					onKeyCreated={startWaiting}
+			{#if activeTab === 'method'}
+				<SetupMethodStep bind:method={setupMethod} target="server" />
+			{:else if activeTab === 'agent' && status !== 'connected'}
+				<SetupWithAi target="server" bind:progress={agentSetup} onWaiting={waitForAgent} />
+			{:else if activeTab === 'deployment'}
+				<ServerTypeStep
+					bind:deployment
+					{access}
+					{heldKeyType}
+					org={organizationQuery.data}
+					{trialPending}
+					{instanceUsage}
+					onUpgradeForAirGapped={upgradeForAirGapped}
+					onAddCardForAirGapped={addCardForAirGapped}
+					onChangePlan={changePlan}
 				/>
-				{#if !aiOpen}
-					<ServerTypeStep
-						bind:deployment
-						{access}
-						{heldKeyType}
-						org={organizationQuery.data}
-						{trialPending}
-						{instanceUsage}
-						onUpgradeForAirGapped={upgradeForAirGapped}
-						onAddCardForAirGapped={addCardForAirGapped}
-						onChangePlan={changePlan}
-					/>
-				{/if}
 			{:else if activeTab === 'features'}
 				<FeaturesStep
 					{form}

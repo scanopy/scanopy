@@ -8,7 +8,14 @@ import {
 	reopenGlobalSearch,
 	type GlobalSearchState
 } from '#lib/features/search/results.ts';
-import { registerUrlOwner, syncUrl, takeInitialParams, URL_SCOPES } from './url-state';
+import {
+	PREFILL_PARAMS,
+	registerUrlOwner,
+	syncUrl,
+	takeInitialParams,
+	URL_SCOPES,
+	type PrefillParam
+} from './url-state';
 
 export interface ModalState {
 	name: string | null;
@@ -26,22 +33,6 @@ export interface ModalState {
 	 */
 	prefill?: Partial<Record<PrefillParam, string>>;
 }
-
-/**
- * The URL params a modal can be pre-filled from. `daemon` and `run` name the run the bug report
- * dialog shows the log command for. `tagGroup` names the system tag group type a new tag starts in.
- */
-export const PREFILL_PARAMS = [
-	'integration',
-	'hosts',
-	'sites',
-	'unassignHosts',
-	'cidr',
-	'daemon',
-	'run',
-	'tagGroup'
-] as const;
-export type PrefillParam = (typeof PREFILL_PARAMS)[number];
 
 const EMPTY_STATE: ModalState = {
 	name: null,
