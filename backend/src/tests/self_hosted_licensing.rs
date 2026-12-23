@@ -144,7 +144,7 @@ pub(super) fn whole_seconds_from_now(days: i64) -> DateTime<Utc> {
     .unwrap()
 }
 
-async fn request_entitlement(state: &Arc<AppState>, key: String) -> Result<String, StatusCode> {
+pub(super) async fn request_entitlement(state: &Arc<AppState>, key: String) -> Result<String, StatusCode> {
     check_in(state, key, None, None)
         .await
         .map(|response| response.entitlement)

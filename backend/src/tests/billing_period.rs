@@ -364,11 +364,7 @@ async fn an_add_on_whose_price_is_missing_does_not_stop_the_other() {
 
 async fn update_addons(state: &AppState, billing: &BillingService, org_id: Uuid) {
     let org = reload(state, org_id).await;
-    let (sites, seats) = billing.site_and_seat_counts(org_id).await.unwrap();
-    billing
-        .update_addon_prices(org, sites, seats)
-        .await
-        .unwrap();
+    billing.update_addon_prices(org).await.unwrap();
 }
 
 #[tokio::test]

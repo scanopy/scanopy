@@ -12,7 +12,9 @@ use uuid::Uuid;
 use super::TestDb;
 use super::billing_period::{MONTHLY, YEARLY, pro};
 use super::paid_subscription::{logged, save};
-use super::self_hosted_licensing::{reload, test_state_with_email_dir};
+use super::self_hosted_licensing::{
+    reload, request_entitlement, test_state_with_email_dir, whole_seconds_from_now,
+};
 use super::site;
 use super::stripe_webhooks::{billing_with, checked_out_org, subscription_for};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
@@ -20,6 +22,9 @@ use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_s
 use crate::server::billing::service::BillingService;
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::AppState;
+use crate::server::license::key::LicenseKey;
+use crate::server::license::mint::tests::test_decoding_key;
+use crate::server::license::types::{LicensePlan, LicenseStatus};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 use crate::server::shared::types::error_codes::ErrorCode;
@@ -35,6 +40,7 @@ const PAY_PAGE: &str = "https://invoice.stripe.test/";
 
 const RENEWAL: &str = "in_renewal";
 const CHANGE: &str = "in_change";
+const NEXT_CHANGE: &str = "in_next_change";
 const EARLIER_CHANGE: &str = "in_earlier_change";
 
 type Form = Vec<(String, String)>;
@@ -43,6 +49,8 @@ struct Stripe {
     subscription: Value,
     invoices: Vec<Value>,
     card_works: bool,
+    /// Answers a subscription update with an error.
+    refuses_updates: bool,
     /// The type of the default payment method.
     pays_with: &'static str,
     /// The form of each subscription update.
@@ -61,6 +69,7 @@ impl Stripe {
             subscription,
             invoices: vec![],
             card_works: false,
+            refuses_updates: false,
             pays_with: "card",
             updates: vec![],
             retried: vec![],
@@ -109,14 +118,17 @@ impl Stripe {
             return self.write_metadata(&metadata_of(&form));
         }
         if !self.subscription["pending_update"].is_null() {
-            self.void(CHANGE);
+            let waiting = self.subscription["latest_invoice"].clone();
+            self.void(waiting.as_str().unwrap());
         }
         let waits = form.contains(&("payment_behavior".into(), "pending_if_incomplete".into()));
-        self.add_invoice(CHANGE, "subscription_update", "open");
+        let has_changed = self.invoices.iter().any(|i| i["id"] == CHANGE);
+        let id = if has_changed { NEXT_CHANGE } else { CHANGE };
+        self.add_invoice(id, "subscription_update", "open");
         self.subscription["pending_update"] =
             json!({ "expires_at": 1_900_000_000, "metadata": metadata_of(&form) });
         if self.card_works || !waits {
-            self.pay(CHANGE);
+            self.pay(id);
         }
     }
 
@@ -248,8 +260,19 @@ async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup 
             .into_iter()
             .flat_map(|encoded| url::form_urlencoded::parse(encoded).into_owned())
             .collect();
-        let answer = served.lock().unwrap().answer(method, &uri, form);
-        async move { (StatusCode::OK, answer.to_string()) }
+        let mut stripe = served.lock().unwrap();
+        let is_update = method == Method::POST && uri.path().starts_with("/v1/subscriptions/");
+        let answer = if stripe.refuses_updates && is_update {
+            let error =
+                json!({ "error": { "type": "invalid_request_error", "message": "Refused" } });
+            (StatusCode::BAD_REQUEST, error.to_string())
+        } else {
+            (
+                StatusCode::OK,
+                stripe.answer(method, &uri, form).to_string(),
+            )
+        };
+        async move { answer }
     });
     let billing = billing_with(&state, router).await;
     Setup {
@@ -311,15 +334,7 @@ impl Setup {
 
     async fn send_counts(&self) {
         let org = reload(&self.state, self.org_id).await;
-        let (sites, seats) = self
-            .billing
-            .site_and_seat_counts(self.org_id)
-            .await
-            .unwrap();
-        self.billing
-            .update_addon_prices(org, sites, seats)
-            .await
-            .unwrap();
+        self.billing.update_addon_prices(org).await.unwrap();
     }
 
     fn status(&self, id: &str) -> String {
@@ -407,11 +422,83 @@ async fn paying_the_change_voids_the_renewal_it_replaces() {
         org.report_subscription().await;
         assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
 
-        // A second delivery, and a later change, find nothing left to void.
+        // A second delivery finds nothing left to void.
         org.report_paid(CHANGE).await;
         let stripe = org.stripe.lock().unwrap();
         let left = &stripe.subscription["metadata"]["scanopy_replaced_invoices"];
         assert!(left.is_null(), "{left}");
+    }
+}
+
+/// Until `invoice.paid` is handled, the replaced renewal is still open in Stripe.
+#[tokio::test]
+async fn a_second_change_is_prorated_once_the_first_replaced_the_renewal() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| {
+        stripe.overdue();
+        stripe.card_works = true;
+    })
+    .await;
+    let (first, second) = tokio::join!(org.go_yearly(), org.go_yearly());
+    first.unwrap();
+    second.unwrap();
+
+    {
+        let stripe = org.stripe.lock().unwrap();
+        let sent = |update: &Form, key: &str| {
+            let value = update.iter().find(|(k, _)| k == key);
+            value.map(|(_, value)| value.clone())
+        };
+        let terms: Vec<_> = stripe
+            .updates
+            .iter()
+            .map(|update| {
+                (
+                    sent(update, "proration_behavior").unwrap(),
+                    sent(update, "billing_cycle_anchor"),
+                )
+            })
+            .collect();
+        assert_eq!(
+            terms,
+            [
+                ("none".to_string(), Some("now".to_string())),
+                ("always_invoice".to_string(), None)
+            ]
+        );
+    }
+    org.report_paid(CHANGE).await;
+    assert_eq!(org.status(RENEWAL), "void");
+}
+
+#[tokio::test]
+async fn a_replaced_renewal_is_voided_while_the_next_change_waits() {
+    let org = org_on_pro(PlanStatus::PastDue, |stripe| {
+        stripe.overdue();
+        stripe.card_works = true;
+    })
+    .await;
+    org.go_yearly().await.unwrap();
+    org.stripe.lock().unwrap().card_works = false;
+    org.go_yearly().await.unwrap_err();
+
+    org.report_paid(CHANGE).await;
+    assert_eq!(org.status(RENEWAL), "void");
+    assert_eq!(org.status(NEXT_CHANGE), "open");
+    org.pay(NEXT_CHANGE).await;
+    let stripe = org.stripe.lock().unwrap();
+    let left = &stripe.subscription["metadata"]["scanopy_replaced_invoices"];
+    assert!(left.is_null(), "{left}");
+}
+
+#[tokio::test]
+async fn a_change_paid_after_the_subscription_ended_is_logged() {
+    let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+    org.go_yearly().await.unwrap_err();
+    org.stripe.lock().unwrap().subscription["status"] = "canceled".into();
+
+    let ((), log) = logged(tracing::Level::ERROR, org.report_paid(CHANGE)).await;
+    for named in [CHANGE, &org.org_id.to_string()] {
+        assert!(log.contains(named), "{named}: {log}");
     }
 }
 
@@ -582,6 +669,33 @@ async fn a_waiting_license_change_leaves_the_paid_license_as_it_is() {
         let billing = org.billing.invoice_billing_status(org.org_id).await;
         let open_invoice = billing.unwrap().open_invoice;
         assert_eq!(open_invoice.is_none(), is_change, "{reason}");
+        if !is_change {
+            continue;
+        }
+
+        // The server's next check-in still says Standard. A buyer on Plus, who changes the billing
+        // period, still gets an air-gapped key.
+        let paid_through = whole_seconds_from_now(30);
+        row.base.license_paid_through = Some(paid_through);
+        save(&org.state, &mut row).await;
+        let issuer = org.state.license_issuer.clone().unwrap();
+        let now = crate::server::shared::clock::now();
+        let online = issuer.mint_online_key(&row, now).unwrap();
+        let entitlement = request_entitlement(&org.state, online).await.unwrap();
+        row.base.plan = get_self_hosted_plus_plan();
+        let air_gapped = issuer.mint_offline_key(&row, now, unpaid_from).unwrap();
+        for (key, plan) in [
+            (entitlement, LicensePlan::Standard),
+            (air_gapped, LicensePlan::Plus),
+        ] {
+            let LicenseStatus::Valid(claims) =
+                LicenseKey::new(key).validate_with(&test_decoding_key())
+            else {
+                panic!("the key is not valid");
+            };
+            assert_eq!(claims.plan, Some(plan));
+            assert_eq!(claims.paid_through, Some(paid_through.timestamp()));
+        }
     }
 }
 

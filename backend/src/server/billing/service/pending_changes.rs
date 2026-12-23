@@ -1,13 +1,15 @@
 //! Plan changes that wait for their payment, and the overdue renewals they replace.
 use super::checkout::{open_payment, payment_is_on_its_way};
 use super::*;
+use std::collections::HashMap;
 use stripe_billing::Invoice;
 use stripe_billing::invoice::{ListInvoice, RetrieveInvoice};
 use stripe_shared::{InvoiceBillingReason, InvoiceStatus, PaymentMethodType};
 
 impl BillingService {
     /// The open invoices of `sub` the customer owes. A plan change that waits for its payment is
-    /// left out: unpaid, it is dropped.
+    /// left out: unpaid, it is dropped. So is a renewal that a paid change replaced, until
+    /// [`Self::settle_replaced_renewals`] voids it.
     pub(super) async fn owed_invoices(&self, sub: &Subscription) -> Result<Vec<Invoice>, Error> {
         let mut open = ListInvoice::new()
             .subscription(sub.id.to_string())
@@ -15,7 +17,14 @@ impl BillingService {
             .send(&self.stripe)
             .await?
             .data;
-        open.retain(|invoice| !is_for_pending_change(invoice, sub));
+        let replaced = replaced_invoices(&sub.metadata);
+        let is_replaced = |invoice: &Invoice| {
+            invoice
+                .id
+                .as_ref()
+                .is_some_and(|id| replaced.iter().any(|replaced| id == replaced.as_str()))
+        };
+        open.retain(|invoice| !is_for_pending_change(invoice, sub) && !is_replaced(invoice));
         Ok(open)
     }
 
@@ -85,6 +94,13 @@ impl BillingService {
             return Ok(());
         }
         let Some(sub) = self.current_subscription(organization).await? else {
+            if is_for_plan_change(paid) {
+                tracing::error!(
+                    organization_id = %organization.id,
+                    invoice_id = ?paid.id,
+                    "A plan change was paid, and there is no subscription to apply it to. Check it for a refund"
+                );
+            }
             return Ok(());
         };
         if is_for_pending_change(paid, &sub) {
@@ -93,28 +109,24 @@ impl BillingService {
                 sub.id
             ));
         }
-        let replaced_by = |metadata| {
-            StripeSubscriptionMetadata::from_stripe(metadata)
-                .scanopy_replaced_invoices
-                .unwrap_or_default()
-        };
-
-        if let Some(pending) = &sub.pending_update {
-            let replaced = pending.metadata.as_ref().map(replaced_by);
-            let paid_id = paid.id.as_ref().map(|id| id.to_string());
-            if paid_id.is_some_and(|id| replaced.is_some_and(|replaced| replaced.contains(&id))) {
-                let invoice = self.latest_invoice(&sub).await?;
-                tracing::info!(
-                    organization_id = %organization.id,
-                    invoice_id = ?invoice.id,
-                    "Dropping a plan change: the renewal it replaces was paid"
-                );
-                self.void_unpaid_invoice(invoice).await?;
-            }
-            return Ok(());
+        let replaced = replaced_invoices(&sub.metadata);
+        if let Some(pending) = &sub.pending_update
+            && let Some(paid_id) = paid.id.as_ref().map(|id| id.to_string())
+            && !replaced.contains(&paid_id)
+            && pending
+                .metadata
+                .as_ref()
+                .is_some_and(|metadata| replaced_invoices(metadata).contains(&paid_id))
+        {
+            let invoice = self.latest_invoice(&sub).await?;
+            tracing::info!(
+                organization_id = %organization.id,
+                invoice_id = ?invoice.id,
+                "Dropping a plan change: the renewal it replaces was paid"
+            );
+            self.void_unpaid_invoice(invoice).await?;
         }
 
-        let replaced = replaced_by(&sub.metadata);
         if replaced.is_empty() {
             return Ok(());
         }
@@ -147,6 +159,13 @@ impl BillingService {
             .await?;
         Ok(())
     }
+}
+
+/// The renewals that a plan change replaced, by the metadata it wrote.
+pub(super) fn replaced_invoices(metadata: &HashMap<String, String>) -> Vec<String> {
+    StripeSubscriptionMetadata::from_stripe(metadata)
+        .scanopy_replaced_invoices
+        .unwrap_or_default()
 }
 
 /// The id of the subscription that `invoice` bills.

@@ -443,12 +443,17 @@ impl BillingService {
         .map_err(|e| anyhow!("Could not record the new subscription: {e}"))
     }
 
-    pub async fn update_addon_prices(
-        &self,
-        organization: Organization,
-        site_count: u64,
-        seat_count: u64,
-    ) -> Result<(), Error> {
+    /// Sends Stripe the org's seat and site counts of now. Takes the org's lock, so none is sent
+    /// while a plan change is on its way to Stripe, which would drop the change.
+    pub async fn update_addon_prices(&self, organization: Organization) -> Result<(), Error> {
+        self.one_purchase_at_a_time(organization.id, move |billing| async move {
+            billing.send_addon_counts(organization).await
+        })
+        .await
+    }
+
+    async fn send_addon_counts(&self, organization: Organization) -> Result<(), Error> {
+        let (site_count, seat_count) = self.site_and_seat_counts(organization.id).await?;
         tracing::info!(
             organization_id = %organization.id,
             site_count = %site_count,
@@ -554,9 +559,7 @@ impl BillingService {
         if !is_running(&sub.status) {
             return Ok(());
         }
-        let (site_count, seat_count) = self.site_and_seat_counts(organization.id).await?;
-        self.update_addon_prices(organization, site_count, seat_count)
-            .await
+        self.update_addon_prices(organization).await
     }
 
     /// The subscription items that charge for `plan`'s extra seats and sites, each on one item at
