@@ -41,7 +41,9 @@ pub struct ServerSetupChange {
     pub plan: Option<BillingPlan>,
 }
 
-/// Joins the effects a change's name lists. No effect holds it.
+/// Joins the effects a change's name lists. No effect holds it. A name also holds the organization
+/// and, for each effect that can come back, a value that has moved on by then. An agreement kept in
+/// a chat therefore can't be used a second time.
 const AND: char = '+';
 
 /// A change the user agreed to, sent with each step of its setup so that nothing else happens.
@@ -154,14 +156,16 @@ pub fn setup_change(
     }
 
     let price = price(&target);
-    let mut name = Vec::new();
+    let mut name = vec![format!("org-{}", organization.id)];
     let mut effects = Vec::new();
     if moves {
         name.push(format!(
-            "move-from-{}-to-{}-for-{}",
+            "move-from-{}-to-{}-for-{}-at-{}",
             current.id(),
             target.id(),
-            target.config().base_cents
+            target.config().base_cents,
+            // Every plan change updates the organization.
+            organization.updated_at.timestamp_micros()
         ));
         effects.push(format!(
             "Moves the plan from {} to {}.",
@@ -172,7 +176,12 @@ pub fn setup_change(
     if starts_trial {
         let days = target.current_trial_days();
         let end = now + Duration::days(days.into());
-        name.push(format!("start-trial-until-{}", end.format("%Y-%m-%d")));
+        name.push(format!(
+            "start-trial-of-{}-for-{}-until-{}",
+            target.id(),
+            target.config().base_cents,
+            end.format("%Y-%m-%d")
+        ));
         effects.push(format!(
             "Starts the {days}-day free trial of {}, which ends on {}. An organization gets one trial. Then the plan costs {price} plus tax.",
             target.name(),
@@ -200,14 +209,20 @@ pub fn setup_change(
         );
     }
     if held.is_some_and(|held| held != request.key_type) {
-        name.push("replace-license-key".to_string());
+        name.push(format!(
+            "replace-license-key-{}",
+            organization.base.license_key_version
+        ));
         effects.push(
             "Replaces the license key. Every server the organization runs needs the new key."
                 .to_string(),
         );
     }
     if air_gapped && held != Some(LicenseKeyType::Offline) {
-        name.push("air-gapped-key".to_string());
+        name.push(format!(
+            "air-gapped-key-{}",
+            organization.base.license_key_version
+        ));
         effects.push(
             "Issues an air-gapped license key. Until it expires, the organization can't move to another self-hosted plan or run a server that connects to the internet."
                 .to_string(),
@@ -425,6 +440,38 @@ mod tests {
             Some(crate::server::shared::clock::now() + Duration::days(30));
         assert!(change(&holder, Online).is_err());
         assert!(change(&holder, Offline).unwrap().is_none());
+    }
+
+    /// The plan returns to what it was, or the key to its old type. An agreement from before then
+    /// buys nothing, and no other organization can use it.
+    #[test]
+    fn an_agreement_is_used_once_and_by_its_own_organization() {
+        let mut pro = organization("Pro", Some(PlanStatus::Active));
+        pro.base.has_payment_method = true;
+        let agreed_to = |change: &ServerSetupChange| AgreedServerSetup {
+            setup: ServerSetupPreviewRequest {
+                key_type: Online,
+                non_production: false,
+                plan: None,
+            },
+            change: Some(change.name.clone()),
+        };
+        let agreed = agreed_to(&change(&pro, Online).unwrap().unwrap());
+        assert!(agreed.covers(&change(&pro, Online).unwrap().unwrap()));
+        let mut other = pro.clone();
+        other.id = uuid::Uuid::new_v4();
+        assert!(!agreed.covers(&change(&other, Online).unwrap().unwrap()));
+        pro.updated_at += Duration::hours(1);
+        assert!(!agreed.covers(&change(&pro, Online).unwrap().unwrap()));
+
+        let mut holder = organization("SelfHostedStandard", Some(PlanStatus::Active));
+        holder.base.license_key_type = Some(Offline);
+        let agreed = agreed_to(&change(&holder, Online).unwrap().unwrap());
+        // The rest of the same setup still goes through once the organization has been updated.
+        holder.updated_at += Duration::hours(1);
+        assert!(agreed.covers(&change(&holder, Online).unwrap().unwrap()));
+        holder.base.license_key_version += 1;
+        assert!(!agreed.covers(&change(&holder, Online).unwrap().unwrap()));
     }
 
     #[test]

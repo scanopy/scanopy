@@ -286,9 +286,13 @@ pub async fn create_license_key(
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
     // Before the organization is loaded, which starts its trial.
-    require_agreed(&state, &auth.entity, request.agreed.as_ref(), |setup| {
-        setup.key_type == request.key_type
-    })
+    require_agreed(
+        &state,
+        &auth.entity,
+        request.agreed.as_ref(),
+        None,
+        |setup| setup.key_type == request.key_type,
+    )
     .await?;
     let (organization, started_trial) =
         load_keyed_organization(&state, &auth.entity, organization_id).await?;

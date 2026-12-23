@@ -8,14 +8,14 @@ use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
 use crate::server::servers::handlers::require_agreed;
-use crate::server::servers::r#impl::setup_change::AgreedServerSetup;
 use crate::server::shared::types::ErrorCode;
 use crate::server::shared::types::api::{ApiError, ApiJson, ApiResult};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, EmptyApiResponse};
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::header::CACHE_CONTROL;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use std::sync::Arc;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -63,6 +63,36 @@ async fn get_billing_plans(
         ))
     } else {
         Err(ApiError::billing_setup_incomplete())
+    }
+}
+
+/// The answer to an agent whose user moved to `plan` while the money for it is missing. The plan
+/// has moved, so repeating the setup would not buy it again.
+fn moved_unpaid(plan: BillingPlan, error: anyhow::Error) -> ApiError {
+    let name = plan.name();
+    match error.downcast::<ApiError>() {
+        Ok(unpaid) => {
+            let pay = match &unpaid.error_code {
+                Some(ErrorCode::BillingPaymentUnfinished { url }) => format!("at {url}"),
+                _ => "in Settings > Billing in Scanopy".to_string(),
+            };
+            ApiError::new(
+                unpaid.status,
+                format!(
+                    "The plan changed to {name}, but its payment is open. {} The user pays {pay}. Set up the server again after that.",
+                    unpaid.message
+                ),
+            )
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "Could not read whether a plan change was paid");
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "The plan changed to {name}, but Stripe did not answer whether it is paid. The user checks Settings > Billing in Scanopy before the server is set up again."
+                ),
+            )
+        }
     }
 }
 
@@ -123,17 +153,15 @@ async fn choose_plan(
         }
 
         let agreed = request.agreed.as_ref();
-        let change = require_agreed(&state, &auth.entity, agreed, |_| true).await?;
-        if agreed.is_some() && change.and_then(|change| change.plan) != Some(request.plan) {
-            return Err(AgreedServerSetup::refusal());
-        }
+        require_agreed(&state, &auth.entity, agreed, Some(request.plan), |_| true).await?;
 
         let result = billing_service
             .choose_plan(organization_id, request.plan, auth.into_entity())
             .await?;
         // The setup goes on to a license key, which works only once the plan is paid.
         if request.agreed.is_some() {
-            billing_service.require_paid(organization_id).await?;
+            let paid = billing_service.require_paid(organization_id).await;
+            paid.map_err(|error| moved_unpaid(request.plan, error))?;
         }
         Ok(Json(ApiResponse::success(result)))
     } else {
