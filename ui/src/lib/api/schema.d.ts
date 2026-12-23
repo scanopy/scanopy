@@ -14010,6 +14010,9 @@ export interface components {
             type: "service_manager_missing";
         } | {
             /** @enum {string} */
+            type: "curl_missing";
+        } | {
+            /** @enum {string} */
             type: "docker_missing";
         } | {
             /** @enum {string} */
@@ -15701,7 +15704,7 @@ export interface components {
         McpInstallCommands: {
             /** @description For a terminal on Linux, macOS or FreeBSD. */
             unix: string;
-            /** @description For PowerShell on Windows, as an administrator. */
+            /** @description For PowerShell on Windows. It asks for administrator rights itself, for the CLI only. */
             windows: string;
         };
         /** @description One row of the members list: a user, or an invite still waiting to be accepted. */

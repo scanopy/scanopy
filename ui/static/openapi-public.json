@@ -37460,6 +37460,22 @@
           },
           {
             "type": "object",
+            "title": "CurlMissing",
+            "description": "curl, which the server's script downloads with, isn't installed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "curl_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "DockerMissing",
             "description": "Docker isn't installed.",
             "required": [
@@ -42044,7 +42060,7 @@
           },
           "windows": {
             "type": "string",
-            "description": "For PowerShell on Windows, as an administrator."
+            "description": "For PowerShell on Windows. It asks for administrator rights itself, for the CLI only."
           }
         }
       },
