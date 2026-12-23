@@ -237,14 +237,16 @@ impl BillingInvoice {
     }
 
     /// End of the latest service period this invoice pays for on any plan, cloud or self-hosted:
-    /// the subscription's next renewal once the invoice is paid. `None` when no line is for a
-    /// plan.
+    /// the subscription's next renewal once the invoice is paid. A plan change credits the old plan's
+    /// period, which can end later, so credits are left out. A line at $0 pays for its period.
+    /// `None` when no line is for a plan.
     pub fn plan_paid_through(&self) -> Option<DateTime<Utc>> {
         let plan_products: Vec<String> = BillingPlan::iter()
             .map(|plan| plan.stripe_product_id())
             .collect();
         self.line_items
             .iter()
+            .filter(|line| line.amount_cents >= 0)
             .filter(|line| {
                 line.product
                     .as_ref()
