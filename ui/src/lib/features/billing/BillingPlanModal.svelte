@@ -1,8 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
 	import RenewalConfirmModal from '#lib/features/billing/RenewalConfirmModal.svelte';
-	import { airGappedMoveWarning, renewalSummary } from '#lib/features/billing/renewal.ts';
+	import {
+		isLockedByAirGappedKey,
+		planMoveWarning,
+		renewalSummary
+	} from '#lib/features/billing/renewal.ts';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
@@ -83,6 +88,10 @@
 	// Mutations
 	const checkoutMutation = useCheckoutMutation();
 
+	function pickerTab(hosting: string | undefined): PlanPickerHosting | null {
+		return hosting === 'SelfHosted' ? 'self_hosted' : hosting === 'Cloud' ? 'cloud' : null;
+	}
+
 	// An org on a Stripe-managed plan (live or lapsed) opens on that plan's
 	// hosting. A lapsed org keeps its plan, so a licensed one lands on
 	// Self-Hosted from that alone. Otherwise the tab requested at signup
@@ -90,12 +99,13 @@
 	let planHosting = $derived.by((): PlanPickerHosting | null => {
 		const meta = billingPlanHelpers.getMetadata(organization?.plan?.type ?? null);
 		if (meta?.is_stripe_managed !== true) return null;
-		return meta.hosting === 'SelfHosted'
-			? 'self_hosted'
-			: meta.hosting === 'Cloud'
-				? 'cloud'
-				: null;
+		return pickerTab(meta.hosting);
 	});
+	// A linked plan opens on its own tab, so Cancel on its confirm step leaves it in view.
+	let linkedPlanType = $derived($modalState.name === name ? $modalState.prefill?.plan : undefined);
+	let linkedHosting = $derived(
+		linkedPlanType ? pickerTab(billingPlanHelpers.getMetadata(linkedPlanType)?.hosting) : null
+	);
 	// An opener can ask for a tab (Settings → License asks for Cloud), which wins
 	// over the current plan's.
 	let requestedHosting = $derived(
@@ -103,7 +113,7 @@
 			? $billingOverModal.entityData?.hosting
 			: $modalState.name === name
 				? $modalState.entityData?.hosting
-				: undefined) as PlanPickerHosting | undefined) ?? null
+				: undefined) as PlanPickerHosting | undefined) ?? linkedHosting
 	);
 	let initialHosting = $derived<PlanPickerHosting>(
 		!signingAvailable
@@ -115,13 +125,7 @@
 	// "Confirm" buys it.
 	let confirming = $state<BillingPlan | null>(null);
 	let confirmingSummary = $derived(confirming ? renewalSummary(confirming, organization) : null);
-	let leavesAirGappedKey = $derived(
-		airGappedMoveWarning(
-			organization,
-			confirming,
-			confirming != null && billingPlanHelpers.getMetadata(confirming.type)?.license_plan != null
-		)
-	);
+	let moveWarning = $derived(planMoveWarning(organization, confirming));
 	// Reopened, the picker starts on the plans again.
 	$effect(() => {
 		if (!isOpen) confirming = null;
@@ -193,6 +197,28 @@
 		}
 	}
 
+	// A link can name the plan (`?modal=billing-plan&plan=…`), as an AI agent's server setup does. The
+	// picker then goes straight to that plan's confirm step, or to the card it needs first. Once per
+	// open, so Cancel leaves the plans on screen. A plan whose card can't be picked opens nothing. Only a paid plan opens this way: Free is applied with no confirm step, and a
+	// link must not change the plan by itself.
+	let linkedPlanOpened = $state(false);
+	$effect(() => {
+		if (!isOpen) {
+			linkedPlanOpened = false;
+			return;
+		}
+		if (!linkedPlanType || linkedPlanOpened || organization == null || configQuery.data == null)
+			return;
+		linkedPlanOpened = true;
+		const offered = pickablePlans.filter((p) => p.type === linkedPlanType && p.base_cents > 0);
+		const linked = offered.find((p) => p.rate === organization.plan.rate) ?? offered[0];
+		if (!linked) return;
+		if (linked.type === currentPlanType && !isPlanLapsed(organization)) return;
+		if (isLockedByAirGappedKey(linked, currentPlanType, organization.air_gapped_key_current_until))
+			return;
+		untrack(() => void handlePlanSelect(linked));
+	});
+
 	// Stripe.js is ready before anyone opens the payment dialog from here.
 	usePreloadStripe(() => isOpen);
 </script>
@@ -237,7 +263,7 @@
 <!-- Stacked over the picker: what renews, confirmed before the plan is bought. -->
 <RenewalConfirmModal
 	summary={confirmingSummary}
-	warning={leavesAirGappedKey}
+	warning={moveWarning}
 	listsFeatures={false}
 	busy={checkoutMutation.isPending}
 	onConfirm={() => confirming && handlePlanSelect(confirming)}

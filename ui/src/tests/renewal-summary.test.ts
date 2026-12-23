@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
-import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
+import {
+	paymentSummaryPlan,
+	planMoveWarning,
+	renewalSummary
+} from '#lib/features/billing/renewal.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 
 const now = Date.UTC(2026, 9, 25);
 const day = 24 * 60 * 60 * 1000;
@@ -72,5 +78,32 @@ describe('paymentSummaryPlan', () => {
 		expect(paymentSummaryPlan(org({ plan_status: 'past_due' }), null, false, now)).toBeNull();
 		const free = org({ plan: plan('Month', { base_cents: 0 }) });
 		expect(paymentSummaryPlan(free, null, true, now)).toBeNull();
+	});
+});
+
+describe('planMoveWarning', () => {
+	const cloud = plan('Year');
+	const selfHosted = plan('Year', { type: 'SelfHostedStandard' });
+	const keyUntil = '2027-05-01T12:00:00Z';
+
+	it('says what closes when a cloud org moves to a self-hosted plan', () => {
+		expect(planMoveWarning(org({ plan: cloud }), selfHosted)).toBe(
+			m.billing_moveClosesCloudInventory()
+		);
+	});
+
+	it('says what a current air-gapped key loses when its org moves to a cloud plan', () => {
+		const holdsKey = org({ plan: selfHosted, air_gapped_key_current_until: keyUntil });
+		expect(planMoveWarning(holdsKey, cloud)).toBe(
+			m.billing_airGappedMoveToCloud({ date: formatLongDate(keyUntil) })
+		);
+	});
+
+	it('says nothing when the move gives up neither', () => {
+		const holdsKey = org({ plan: selfHosted, air_gapped_key_current_until: keyUntil });
+		expect(planMoveWarning(holdsKey, selfHosted)).toBeNull();
+		expect(planMoveWarning(org({ plan: selfHosted }), cloud)).toBeNull();
+		expect(planMoveWarning(org({ plan: cloud }), cloud)).toBeNull();
+		expect(planMoveWarning(org({ plan: cloud }), null)).toBeNull();
 	});
 });

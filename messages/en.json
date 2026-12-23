@@ -118,6 +118,7 @@
 	"billing_lapsedBannerAskOwner": "Ask an organization owner to choose a plan.",
 	"billing_lapsedBannerBody": "Your {plan} subscription has ended. Scanopy is read-only until you choose a paid plan.",
 	"billing_lapsedBannerCta": "Choose a plan",
+	"billing_moveClosesCloudInventory": "This closes your hosts, topology and scans in Scanopy Cloud, and daemons connected to it stop scanning. The new server starts empty. Moving back to a Cloud plan opens them again.",
 	"billing_nextRenewalOn": "Next renewal on {date}",
 	"billing_nonProductionCount": "{count} non-production",
 	"billing_payByCard": "Pay by card or bank account instead",

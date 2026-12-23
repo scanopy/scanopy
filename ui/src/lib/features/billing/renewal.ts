@@ -2,6 +2,7 @@ import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
 import { formatDate, formatLongDate } from '#lib/shared/utils/formatting.ts';
+import { billingPlans } from '#lib/shared/stores/metadata.ts';
 import { isInTrial, trialChargeDate } from '#lib/shared/utils/trial.ts';
 
 type OrgBase = components['schemas']['OrganizationBase'];
@@ -83,19 +84,37 @@ export function renewalSummary(
 	return { ...base, nextChargeAt: next, trialEnds: false };
 }
 
+/** Whether `type` is a self-hosted plan, which runs on a license key. */
+function isLicensed(type: BillingPlan['type']): boolean {
+	return billingPlans.getMetadata(type)?.license_plan != null;
+}
+
 /**
- * What the org gives up by moving to a cloud plan while an air-gapped key is still current: the move
- * credits none of the time the key covers. Null when the org holds no such key, or `plan` is
- * `selfHosted`.
+ * Whether an air-gapped key current until `keyUntil` keeps the org from picking `plan`: the key
+ * holds a self-hosted org on its plan.
  */
-export function airGappedMoveWarning(
+export function isLockedByAirGappedKey(
+	plan: BillingPlan,
+	currentPlanType: string | null,
+	keyUntil: string | null | undefined
+): boolean {
+	return keyUntil != null && plan.type !== currentPlanType && isLicensed(plan.type);
+}
+
+/**
+ * What the org gives up by moving to `plan`: its inventory in Scanopy Cloud when it leaves a cloud
+ * plan, or the time left on an air-gapped key when it leaves a self-hosted one, which the move
+ * doesn't credit. Null when it gives up neither.
+ */
+export function planMoveWarning(
 	org: Organization | null | undefined,
-	plan: BillingPlan | null,
-	selfHosted: boolean
+	plan: BillingPlan | null
 ): string | null {
-	const until = org?.air_gapped_key_current_until;
-	if (!plan || selfHosted || !until) return null;
-	return m.billing_airGappedMoveToCloud({ date: formatLongDate(until) });
+	if (!org || !plan) return null;
+	if (isLicensed(plan.type))
+		return isLicensed(org.plan.type) ? null : m.billing_moveClosesCloudInventory();
+	const until = org.air_gapped_key_current_until;
+	return until ? m.billing_airGappedMoveToCloud({ date: formatLongDate(until) }) : null;
 }
 
 /**
