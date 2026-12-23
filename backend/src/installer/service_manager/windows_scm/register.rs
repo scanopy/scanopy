@@ -125,9 +125,14 @@ pub fn restart_service(id: &str) -> Result<()> {
         }
         if !explained && started.elapsed() >= STOP_NOTICE {
             explained = true;
+            let when = if id == crate::server::launch::SERVICE_ID {
+                ""
+            } else {
+                " while it can't reach its server"
+            };
             println!(
-                "Waiting for service '{id}' to stop. This can take up to {} minutes while it can't \
-                 reach its server. It starts again afterwards, so leave this window open.",
+                "Waiting for service '{id}' to stop. This can take up to {} minutes{when}. It starts \
+                 again afterwards, so leave this window open.",
                 STOP_TIMEOUT.as_secs() / 60
             );
         }

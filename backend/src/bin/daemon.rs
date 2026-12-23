@@ -151,6 +151,10 @@ fn build_scan_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
+/// How long a stop waits for blocking work already started, such as a settings write. A name lookup
+/// can take longer, and nothing needs its result any more.
+const CONTROL_STOP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// Run the daemon on the control runtime, with sessions on the scan runtime, until `shutdown`
 /// resolves, also while it is still connecting. The foreground path passes Ctrl+C; the Windows
 /// service path passes the SCM stop signal.
@@ -172,6 +176,7 @@ fn run_on_runtimes<F: std::future::Future<Output = ()>>(
     });
     // A session stuck in synchronous code never yields its worker, so exit without waiting on it.
     scan.shutdown_background();
+    control.shutdown_timeout(CONTROL_STOP_TIMEOUT);
     result
 }
 
