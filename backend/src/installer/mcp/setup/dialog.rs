@@ -18,7 +18,10 @@ use serde_json::{Value, json};
 use crate::server::servers::r#impl::setup_change::ServerSetupChange;
 
 /// How long the dialog waits for the user. A later answer counts for nothing.
+#[cfg(not(test))]
 const WAIT: Duration = Duration::from_secs(10 * 60);
+#[cfg(test)]
+const WAIT: Duration = Duration::from_secs(3);
 
 /// The dialog's name in a call that is repeated with its answer.
 const QUESTION: &str = "agreement";
