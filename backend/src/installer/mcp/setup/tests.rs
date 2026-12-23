@@ -28,6 +28,8 @@ const PAY_PAGE: &str = "https://invoice.stripe.test/pay";
 struct Scanopy {
     calls: Vec<(SetupRoute, Value)>,
     has_moved: bool,
+    /// The preview once the plan has changed.
+    left_after_move: Value,
     payment_is_open: bool,
 }
 
@@ -41,7 +43,7 @@ impl Scanopy {
 
     fn answer(&mut self, route: SetupRoute, body: &Value) -> (StatusCode, Value) {
         let data = match route {
-            SetupRoute::PreviewServerSetup if self.has_moved => Value::Null,
+            SetupRoute::PreviewServerSetup if self.has_moved => self.left_after_move.clone(),
             SetupRoute::PreviewServerSetup => json!({
                 "name": CHANGE,
                 "effects": ["Charges the user now."],
@@ -173,8 +175,36 @@ async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
     let scanopy = scanopy.lock().unwrap();
     assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
     let mut calls = scanopy.calls.iter();
-    let (_, bought) = calls.find(|(r, _)| *r == SetupRoute::ChoosePlan).unwrap();
-    assert_eq!(bought["agreed"]["change"], CHANGE);
+    // Each step carries the agreement, for the server to check.
+    for step in [
+        SetupRoute::ChoosePlan,
+        SetupRoute::CreateLicenseKey,
+        SetupRoute::SaveServerSetup,
+    ] {
+        let (_, sent) = calls.find(|(r, _)| *r == step).unwrap();
+        assert_eq!(sent["agreed"]["change"], CHANGE, "{step:?}");
+    }
+}
+
+/// An effect that appears while the plan changes goes to the user before a key is issued.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
+    let scanopy = Arc::new(Mutex::new(Scanopy {
+        left_after_move: json!({
+            "name": "replace-license-key",
+            "effects": ["Replaces the license key."],
+            "plan": null,
+        }),
+        ..Default::default()
+    }));
+    let scanopy_api = serve(scanopy.clone()).await;
+    let answer = server::set_up(scanopy_api, setup(Some(CHANGE))).await;
+    let answer = answer.unwrap().to_string();
+    assert!(answer.contains("Replaces the license key."), "{answer}");
+    let scanopy = scanopy.lock().unwrap();
+    assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
+    assert_eq!(scanopy.count(SetupRoute::CreateLicenseKey), 0);
 }
 
 #[cfg(unix)]

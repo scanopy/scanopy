@@ -10,7 +10,7 @@ pub struct ChoosePlanRequest {
     /// Plan to move to.
     pub plan: BillingPlan,
     /// The server setup this belongs to and the change its user agreed to. The plan changes only
-    /// while the setup still brings that change.
+    /// while the setup still brings that change. An MCP key has to send it.
     #[serde(default)]
     pub agreed: Option<AgreedServerSetup>,
 }

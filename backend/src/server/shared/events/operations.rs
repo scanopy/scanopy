@@ -690,6 +690,7 @@ pub(crate) mod tests {
                 user_id: Uuid::new_v4(),
                 organization_id,
                 permissions: UserOrgPermissions::Member,
+                key_type: Default::default(),
                 access: Default::default(),
             },
         );

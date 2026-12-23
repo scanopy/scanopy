@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 
+use email_address::EmailAddress;
 use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -435,7 +436,7 @@ async fn mcp_lookups_say_when_they_stop_and_leave_out_dismissed_hosts() {
 }
 
 /// An MCP key of `permissions`, on every site of an Owner of the organization.
-async fn mcp_key(
+pub(super) async fn mcp_key(
     state: &AppState,
     owner: Uuid,
     organization_id: Uuid,
@@ -447,8 +448,10 @@ async fn mcp_key(
     key
 }
 
-async fn owner_of(state: &AppState, organization_id: Uuid) -> Uuid {
-    let owner = user(&organization_id);
+pub(super) async fn owner_of(state: &AppState, organization_id: Uuid) -> Uuid {
+    let mut owner = user(&organization_id);
+    // An address belongs to one user.
+    owner.base.email = EmailAddress::new_unchecked(format!("{}@example.test", Uuid::new_v4()));
     let users = &state.services.user_service;
     let mut owner = users
         .create(owner, AuthenticatedEntity::System)
@@ -535,6 +538,28 @@ async fn setup_needs_the_level_the_tool_names() {
         answers.push((status, answer["error"].clone()));
     }
     assert_eq!(answers[0], answers[1]);
+
+    let foreign_owner = owner_of(&state, foreign_org.id).await;
+    let foreign_key = mcp_key(&state, foreign_owner, foreign_org.id, Owner).await;
+    let (status, answer) = send(
+        addr,
+        Method::POST,
+        "/api/v1/daemons/provision",
+        &foreign_key,
+        Some(&daemon_on(foreign_site.id)),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    let foreign_daemon = answer["data"]["daemon"]["id"].as_str().unwrap().to_string();
+    for (key, id, expected) in [
+        (&foreign_key, &foreign_daemon, 200),
+        (&key, &foreign_daemon, 404),
+        (&key, &Uuid::new_v4().to_string(), 404),
+    ] {
+        let path = format!("/api/v1/daemons/{id}/install-command?purpose=install");
+        let (status, answer) = send(addr, Method::GET, &path, key, None).await;
+        assert_eq!(status, expected, "{answer}");
+    }
 }
 
 #[tokio::test]

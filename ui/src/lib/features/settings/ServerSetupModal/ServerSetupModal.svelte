@@ -870,6 +870,8 @@
 		staleReportAt = null;
 		// The last setup's server may have connected, which would end this one's wait at once.
 		setupServerId = null;
+		// An air-gapped setup reopened with the same settings still needs its server saved.
+		savedSettings = null;
 		resetProgress();
 		resetCopied();
 		serverName = '';
@@ -1050,7 +1052,6 @@
 					prompt={setupWithAi_serverPrompt()}
 					level="Owner"
 					siteIds={null}
-					hosting="self_hosted"
 					waitingTitle={setupWithAi_serverWaitingTitle()}
 					waitingDescription={setupWithAi_serverWaitingDesc()}
 					onKeyCreated={startWaiting}

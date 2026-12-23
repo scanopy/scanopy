@@ -6,14 +6,14 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::bail_validation;
-use crate::server::billing::types::base::{BillingPlan, BillingRate};
+use crate::server::billing::types::base::{BillingPlan, BillingRate, PlanStatus};
 use crate::server::email::service::format_timestamp as date;
 use crate::server::license::mint::covers_offline_key;
 use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::servers::r#impl::base::Server;
-use crate::server::shared::types::api::ValidationError;
+use crate::server::shared::types::api::{ApiError, ValidationError};
 use crate::server::shared::types::metadata::{HasId, TypeMetadataProvider};
 
 /// The server someone is about to set up.
@@ -41,13 +41,51 @@ pub struct ServerSetupChange {
     pub plan: Option<BillingPlan>,
 }
 
-/// A change the user agreed to, sent with it so that nothing else happens in its place.
+/// Joins the effects a change's name lists. No effect holds it.
+const AND: char = '+';
+
+/// A change the user agreed to, sent with each step of its setup so that nothing else happens.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AgreedServerSetup {
     /// The setup the change was previewed for.
     pub setup: ServerSetupPreviewRequest,
-    /// The change's name.
-    pub change: String,
+    /// The change's name. Unset when the preview named none.
+    #[serde(default)]
+    pub change: Option<String>,
+}
+
+impl AgreedServerSetup {
+    fn includes(&self, effect: &str) -> bool {
+        let agreed = self.change.as_deref().unwrap_or_default();
+        agreed.split(AND).any(|agreed| agreed == effect)
+    }
+
+    /// Whether the user agreed to all of `change`. Each step leaves less of it: once the plan has
+    /// moved, only the effects on the license key and the servers remain.
+    pub fn covers(&self, change: &ServerSetupChange) -> bool {
+        change.name.split(AND).all(|effect| self.includes(effect))
+    }
+
+    /// Whether the user agreed that this setup takes over the waiting `server`.
+    pub fn takes_over(&self, server: &Server) -> bool {
+        self.includes(&taking_over(server))
+    }
+
+    /// The answer to a step that would do more than the user agreed to.
+    pub fn refusal() -> ApiError {
+        ApiError::conflict(
+            "This setup now changes something the user has not agreed to, so this step was not done. Set up the server again to see the change.",
+        )
+    }
+}
+
+/// Names the waiting server as it is now. Another setup saved on it since makes this another effect.
+pub(crate) fn taking_over(server: &Server) -> String {
+    format!(
+        "take-over-{}-{}",
+        server.id,
+        server.updated_at.timestamp_micros()
+    )
 }
 
 /// The change the setup brings on `target`, or `None` when it brings none. Refuses a setup the
@@ -87,6 +125,11 @@ pub fn setup_change(
         );
     }
     if !moves {
+        if organization.base.plan_status == Some(PlanStatus::PastDue) {
+            bail_validation!(
+                "The payment for this organization's plan is overdue. The user pays it in Settings > Billing in Scanopy first."
+            );
+        }
         if organization.is_lapsed() || (organization.base.plan_status.is_none() && !starts_trial) {
             bail_validation!(
                 "This organization has no running subscription. The user chooses a plan in Settings > Billing in Scanopy first."
@@ -114,8 +157,12 @@ pub fn setup_change(
     let mut name = Vec::new();
     let mut effects = Vec::new();
     if moves {
-        name.push(format!("move-to-{}", target.id()));
-        name.push(target.config().base_cents.to_string());
+        name.push(format!(
+            "move-from-{}-to-{}-for-{}",
+            current.id(),
+            target.id(),
+            target.config().base_cents
+        ));
         effects.push(format!(
             "Moves the plan from {} to {}.",
             current.name(),
@@ -146,6 +193,7 @@ pub fn setup_change(
         ));
     }
     if moves && current.license_plan().is_none() {
+        name.push("close-cloud-inventory".to_string());
         effects.push(
             "Closes this organization's inventory in Scanopy Cloud: its hosts, topology and scans. The new server starts empty, and the daemons connected to Scanopy Cloud stop scanning. Moving back to a Cloud plan opens the inventory again."
                 .to_string(),
@@ -166,14 +214,14 @@ pub fn setup_change(
         );
     }
     if let Some(waiting) = waiting {
-        name.push(format!("take-over-{}", waiting.id));
+        name.push(taking_over(waiting));
         let called = waiting.base.name.as_deref().unwrap_or("without a name");
         effects.push(format!(
             "Takes over the setup of an earlier server ({called}) that hasn't connected yet. To install that one again, repeat its setup. To run both, let it connect first."
         ));
     }
     Ok((!effects.is_empty()).then(|| ServerSetupChange {
-        name: name.join("-"),
+        name: name.join(&AND.to_string()),
         effects,
         plan: moves.then_some(target),
     }))
@@ -240,7 +288,6 @@ fn price(plan: &BillingPlan) -> String {
 mod tests {
     use super::*;
     use crate::server::billing::plans::get_purchasable_plans;
-    use crate::server::billing::types::base::PlanStatus;
     use LicenseKeyType::{Offline, Online};
 
     fn organization(plan_id: &str, plan_status: Option<PlanStatus>) -> Organization {
@@ -360,8 +407,13 @@ mod tests {
         let change = taking_over(&waiting);
         assert!(change.plan.is_none());
         assert!(change.effects.iter().any(|e| e.contains("hq-server")));
+        let agreed = AgreedServerSetup {
+            setup: request.clone(),
+            change: Some(change.name.clone()),
+        };
+        assert!(agreed.covers(&change) && agreed.takes_over(&waiting));
         waiting.id = uuid::Uuid::new_v4();
-        assert_ne!(change.name, taking_over(&waiting).name);
+        assert!(!agreed.covers(&taking_over(&waiting)) && !agreed.takes_over(&waiting));
     }
 
     #[test]
@@ -373,5 +425,11 @@ mod tests {
             Some(crate::server::shared::clock::now() + Duration::days(30));
         assert!(change(&holder, Online).is_err());
         assert!(change(&holder, Offline).unwrap().is_none());
+    }
+
+    #[test]
+    fn no_server_is_set_up_while_the_plan_is_unpaid() {
+        let overdue = organization("SelfHostedStandard", Some(PlanStatus::PastDue));
+        assert!(change(&overdue, Online).is_err());
     }
 }
