@@ -140,9 +140,10 @@
 		displayComponent: ServiceTypeIdDisplay,
 		nameOf: (id: string) => serviceDefinitions.getName(id)
 	};
-	// Scans never identified unclaimed ports, and a runtime owns what it runs.
+	// A type nobody can add isn't software to correct, and a runtime owns what it runs.
 	let canChangeType = $derived(
-		serviceMetadata?.category !== 'OpenPorts' && !serviceMetadata?.metadata?.manages_virtualization
+		serviceMetadata?.metadata?.can_be_added !== false &&
+			!serviceMetadata?.metadata?.manages_virtualization
 	);
 	let isTypeChosen = $derived(service.source.type === 'Manual' || !!service.detected_definition);
 	/** What scans detect, where that differs from the type shown. */
@@ -150,16 +151,20 @@
 		service.detected_definition !== service.service_definition ? service.detected_definition : null
 	);
 
+	/** The name discovery gives this service as `type`: a generic container goes by its own name. */
+	function defaultName(type: string): string {
+		const container = service.virtualization_metadata?.details.container_name;
+		const isGeneric = serviceDefinitions.getMetadata(type)?.is_generic;
+		return (isGeneric && container) || serviceDefinitions.getName(type);
+	}
+
 	function handleTypeChange(value: string) {
 		const previous = service.service_definition;
 		if (value === previous) return;
 		const detected = service.detected_definition ?? previous;
 		const discovered = service.source.type !== 'Manual' && service.source.type !== 'System';
 		// A name nobody changed follows the type.
-		const name =
-			service.name === serviceDefinitions.getName(previous)
-				? serviceDefinitions.getName(value)
-				: service.name;
+		const name = service.name === defaultName(previous) ? defaultName(value) : service.name;
 		const updated = {
 			...service,
 			service_definition: value,

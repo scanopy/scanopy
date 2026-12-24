@@ -217,7 +217,7 @@ async fn crud_updates_move_updated_at_and_return_the_stored_value() {
     }
 }
 
-fn update_request(host: &Host, expected_updated_at: DateTime<Utc>) -> UpdateHostRequest {
+pub(super) fn update_request(host: &Host, expected_updated_at: DateTime<Utc>) -> UpdateHostRequest {
     UpdateHostRequest {
         id: host.id,
         name: HostName::unnamed().value().as_str().to_string(),

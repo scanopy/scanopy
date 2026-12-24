@@ -395,12 +395,9 @@ pub async fn update_user_api_key(
     let existing = service
         .get_by_id(&id)
         .await?
+        // Verify the user owns this key
+        .filter(|key| key.base.user_id == user_id)
         .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(id))?;
-
-    // Verify the user owns this key
-    if existing.base.user_id != user_id {
-        return Err(ApiError::entity_access_denied::<UserApiKey>(id));
-    }
 
     let revived = request.base.is_enabled && !existing.base.is_enabled;
     if revived && existing.base.key_type == ApiKeyType::Mcp {
@@ -470,10 +467,8 @@ pub async fn rotate_key_handler(
     let existing = service
         .get_by_id(&api_key_id)
         .await?
+        .filter(|key| key.base.user_id == user_id)
         .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(api_key_id))?;
-    if existing.base.user_id != user_id {
-        return Err(ApiError::entity_access_denied::<UserApiKey>(api_key_id));
-    }
     if existing.base.key_type == ApiKeyType::Mcp {
         feature.also_requires::<McpServerFeature>(&state).await?;
     }

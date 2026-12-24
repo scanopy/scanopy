@@ -542,12 +542,9 @@ impl HostService {
 
         // Transfer services, updating binding IDs using the maps
         for mut service in other_services {
-            // Check for duplicate by name and type, shown or detected
-            let duplicate_of = destination_services.iter().find(|dest_svc| {
-                dest_svc.base.name == service.base.name
-                    && (dest_svc.base.service_definition == service.base.service_definition
-                        || dest_svc.scanned_definition() == service.scanned_definition())
-            });
+            let duplicate_of = destination_services
+                .iter()
+                .find(|dest_svc| dest_svc.is_duplicate_of(&service));
 
             if let Some(dest_svc) = duplicate_of {
                 // A type a person chose outlives the copy it was chosen on.
@@ -557,6 +554,7 @@ impl HostService {
                 {
                     let mut kept = dest_svc.clone();
                     kept.keep_type_of(&service);
+                    kept.base.name = service.base.name.clone();
                     self.service_service
                         .update(
                             &mut kept,

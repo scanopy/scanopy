@@ -72,6 +72,11 @@ export interface ServiceColumnsContext {
 	ipBindingItems: (service: Service) => LabelledCardFieldItem[];
 }
 
+/** A service type as a table cell: its colored tag and logo. */
+function serviceTypeItem(id: string) {
+	return { id, ...serviceDefinitions.getTag(id), icon: serviceDefinitions.getIconComponent(id) };
+}
+
 /**
  * Columns from the entity field registry; this adds how each one searches, filters and sorts,
  * and keeps the tab's own cells where they show more than the registry's. Every
@@ -162,13 +167,7 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 				getGroupValue: (service) => service.service_definition,
 				display: {
 					order: 4,
-					getItems: (service) => [
-						{
-							id: service.service_definition,
-							...serviceDefinitions.getTag(service.service_definition),
-							icon: serviceDefinitions.getIconComponent(service.service_definition)
-						}
-					]
+					getItems: (service) => [serviceTypeItem(service.service_definition)]
 				}
 			},
 			created_at: { type: 'date', display: { hiddenByDefault: true } },
@@ -297,6 +296,14 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 			}
 		},
 		[
+			{
+				key: 'detected_definition',
+				display: {
+					hiddenByDefault: true,
+					getItems: (service) =>
+						service.detected_definition ? [serviceTypeItem(service.detected_definition)] : []
+				}
+			},
 			{
 				key: 'guest_state',
 				label: meta_entities_Service_field_guest_state_label(),

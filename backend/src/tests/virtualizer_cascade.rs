@@ -123,7 +123,7 @@ async fn an_emptied_runtime_is_not_deleted_by_a_handover() {
 }
 
 /// A stored service as the host modal sends it back on save.
-fn as_input(
+pub(super) fn as_input(
     service: &crate::server::services::r#impl::base::Service,
 ) -> crate::server::hosts::r#impl::api::ServiceInput {
     use crate::server::bindings::r#impl::base::BindingType;

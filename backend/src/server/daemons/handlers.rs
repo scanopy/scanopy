@@ -34,17 +34,17 @@ use crate::server::shared::handlers::query::{
     narrow_by_tags_and_search, on_requested_sites, serde_names,
 };
 use crate::server::shared::handlers::traits::{
-    CrudHandlers, ListScope, base_list_filter, update_handler,
+    ListScope, base_list_filter, load_accessible, load_for_bulk_delete, update_handler,
 };
 use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
-use crate::server::shared::services::traits::{CrudService, EventBusService};
+use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
-use crate::server::shared::validation::{validate_delete_access, validate_site_access};
+use crate::server::shared::validation::validate_site_access;
 use crate::server::{
     config::{AppState, DeploymentType, get_deployment_type},
     daemons::r#impl::{
@@ -272,53 +272,35 @@ fn active_session_error() -> ApiError {
     )
 }
 
-/// Clear the way to delete the daemons `ids`, or refuse. A daemon checking in that runs a session
+/// Clear the way to delete `daemons`, all of which the caller may delete, or refuse. A daemon checking in that runs a session
 /// the user can still cancel and hasn't refuses, since cancelling is the user's step. Otherwise
 /// every unfinished session of the daemon ends here, queued ones included, so none outlives it: an
 /// inactive daemon (never connected, or stopped checking in) can't confirm or end them, and a
 /// daemon whose sessions all have a cancel requested won't finish them once deleted. Every daemon
-/// is checked before any session ends, and one the caller can't delete returns the delete's own
-/// error.
-async fn end_sessions_of_deleted_daemons(
-    state: &AppState,
-    auth: &Authorized<Can<Daemon, Delete>>,
-    ids: &[Uuid],
-) -> ApiResult<()> {
+/// is checked for such a session before any session ends.
+async fn end_sessions_of_deleted_daemons(state: &AppState, daemons: &[Daemon]) -> ApiResult<()> {
     let discovery_service = &state.services.discovery_service;
     let mut ending = Vec::new();
-    for id in ids {
+    for daemon in daemons {
         let unfinished = discovery_service
-            .sessions_on_daemon(id)
+            .sessions_on_daemon(&daemon.id)
             .await
             .iter()
             .any(|s| !s.phase.is_terminal());
         if !unfinished {
             continue;
         }
-        let service = Daemon::get_service(state);
-        let daemon = service
-            .get_by_id(id)
-            .await
-            .map_err(|e| ApiError::internal_error(&e.to_string()))?
-            .ok_or_else(|| ApiError::entity_not_found::<Daemon>(*id))?;
-        validate_delete_access(
-            service.get_site_id(&daemon),
-            service.get_organization_id(&daemon),
-            &auth.site_ids(),
-            auth.organization_id()
-                .ok_or_else(ApiError::organization_required)?,
-        )?;
         let reason = if DaemonHealth::inactive(&daemon.base).is_some() {
             DiscoveryTerminalReason::DaemonOffline
         } else if discovery_service
-            .has_uncancelled_session_for_daemon(id)
+            .has_uncancelled_session_for_daemon(&daemon.id)
             .await
         {
             return Err(active_session_error());
         } else {
             DiscoveryTerminalReason::UserCancelled
         };
-        ending.push((*id, reason));
+        ending.push((daemon.id, reason));
     }
     for (id, reason) in ending {
         discovery_service
@@ -355,16 +337,9 @@ async fn update_daemon(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<Daemon>,
 ) -> ApiResult<Json<ApiResponse<Daemon>>> {
-    let site_ids = auth.site_ids();
-
-    let existing = Daemon::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
     // Tenant isolation: the caller must have access to the daemon's *current* site.
     // site_id is restored below, so an update cannot move a daemon between sites.
-    validate_site_access(Some(existing.base.site_id), &site_ids, "update")?;
+    let existing = load_accessible::<Daemon>(&state, &auth, &id).await?;
 
     // A DaemonPoll daemon dials out and is never dialed, so its url is unused — silently
     // storing one would suggest a reachability that does not exist.
@@ -493,13 +468,7 @@ async fn get_install_command(
     Query(query): Query<InstallCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<crate::server::daemons::r#impl::install_artifacts::InstallArtifacts>>>
 {
-    // A daemon on a site the caller has no access to reads as missing.
-    let site_ids = auth.site_ids();
-    let daemon = Daemon::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .filter(|daemon| site_ids.contains(&daemon.base.site_id))
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
+    let daemon = load_accessible::<Daemon>(&state, &auth, &id).await?;
 
     let install_config = query.install_config();
     let artifacts = crate::server::daemons::r#impl::install_artifacts::build_install_artifacts(
@@ -537,16 +506,7 @@ async fn get_upgrade_command(
     Path(id): Path<Uuid>,
     Query(query): Query<UpgradeCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<UpgradeArtifacts>>> {
-    let daemon = Daemon::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    validate_site_access(
-        Some(daemon.base.site_id),
-        &auth.site_ids(),
-        "get upgrade command",
-    )?;
+    let daemon = load_accessible::<Daemon>(&state, &auth, &id).await?;
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
@@ -734,7 +694,8 @@ async fn delete_daemon(
     auth: Authorized<Can<Daemon, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    end_sessions_of_deleted_daemons(&state, &auth, &[id]).await?;
+    let daemon = load_accessible::<Daemon>(&state, &auth, &id).await?;
+    end_sessions_of_deleted_daemons(&state, &[daemon]).await?;
     generated::delete(state, auth, Path(id)).await
 }
 
@@ -758,7 +719,8 @@ async fn bulk_delete_daemons(
     auth: Authorized<Can<Daemon, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    end_sessions_of_deleted_daemons(&state, &auth, &ids).await?;
+    let daemons = load_for_bulk_delete::<Daemon>(&state, &auth, &ids).await?;
+    end_sessions_of_deleted_daemons(&state, &daemons).await?;
     generated::bulk_delete(state, auth, ApiJson(ids)).await
 }
 
@@ -828,15 +790,7 @@ async fn email_install_command(
         .as_ref()
         .ok_or_else(|| ApiError::bad_request("Email service is not configured"))?;
 
-    let daemon = Daemon::get_service(&state)
-        .get_by_id(&request.daemon_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(request.daemon_id))?;
-    validate_site_access(
-        Some(daemon.base.site_id),
-        &auth.site_ids(),
-        "email install command",
-    )?;
+    let daemon = load_accessible::<Daemon>(&state, &auth, &request.daemon_id).await?;
 
     let artifacts = crate::server::daemons::r#impl::install_artifacts::build_install_artifacts(
         &state.config.public_url,
@@ -1104,19 +1058,7 @@ async fn get_by_id(
     auth: Authorized<Can<Daemon, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DaemonResponse>>> {
-    let site_ids = auth.site_ids();
-
-    let mut daemon = state
-        .services
-        .daemon_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    // Validate user has access to this daemon's site
-    if !site_ids.contains(&daemon.base.site_id) {
-        return Err(ApiError::entity_access_denied::<Daemon>(id));
-    }
+    let mut daemon = load_accessible::<Daemon>(&state, &auth, &id).await?;
 
     // Hydrate tags from junction table
     let tags_map = state
@@ -1213,6 +1155,7 @@ async fn daemon_startup(
         .map_err(|e| ApiError::internal_error(&format!("Failed to get daemon: {}", e)))?
         .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
 
+    // Not "not found": a daemon registers again on that answer.
     if daemon.base.site_id != daemon_site_id {
         return Err(ApiError::entity_access_denied::<Daemon>(id));
     }

@@ -8,10 +8,10 @@ use crate::server::shared::handlers::query::{
     FilterQueryExtractor, OrderDirection, PaginationParams, on_requested_sites,
 };
 use crate::server::shared::handlers::traits::{
-    CrudHandlers, ListScope, update_handler, validate_entity_references,
+    CrudHandlers, ListScope, load_accessible, load_all_accessible, update_handler,
+    validate_entity_references,
 };
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::services::traits::EventBusService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::types::api::{
@@ -19,7 +19,6 @@ use crate::server::shared::types::api::{
 };
 use crate::server::shared::types::entities::{EntitySource, EntitySourceDiscriminants};
 use crate::server::shared::types::metadata::HasId;
-use crate::server::shared::validation::{validate_read_access, validate_site_access};
 use crate::server::sites::r#impl::Site;
 use crate::server::{
     config::AppState, subnets::r#impl::base::Subnet,
@@ -274,25 +273,11 @@ async fn get_subnet_by_id(
     auth: Authorized<Can<Subnet, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<SubnetResponse>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
-    let service = &state.services.subnet_service;
-    let subnet = service
-        .get_by_id(&id)
-        .await?
-        // SCD2: closed historical copies are not addressable here, as in `get_by_id_handler`.
-        .filter(|s| s.is_live_row())
-        .ok_or_else(|| ApiError::entity_not_found::<Subnet>(id))?;
-
-    validate_read_access(
-        service.get_site_id(&subnet),
-        service.get_organization_id(&subnet),
-        &site_ids,
-        organization_id,
-    )?;
+    let subnet = load_accessible::<Subnet>(&state, &auth, &id).await?;
+    // SCD2: closed historical copies are not addressable here, as in `get_by_id_handler`.
+    if !subnet.is_live_row() {
+        return Err(ApiError::entity_not_found::<Subnet>(id));
+    }
 
     let response = subnet_responses(&state, vec![subnet], None)
         .await?
@@ -505,13 +490,7 @@ async fn update_subnet(
     ApiJson(mut subnet): ApiJson<Subnet>,
 ) -> ApiResult<Json<ApiResponse<Subnet>>> {
     // Check if CIDR is being changed
-    let current = state
-        .services
-        .subnet_service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<Subnet>(id))?;
+    let current = load_accessible::<Subnet>(&state, &auth, &id).await?;
 
     subnet.stamp_person_edit(&current);
 
@@ -618,18 +597,12 @@ async fn merge_subnet(
     Path(id): Path<Uuid>,
     ApiJson(request): ApiJson<MergeSubnetRequest>,
 ) -> ApiResult<Json<ApiResponse<Subnet>>> {
-    let source = state
-        .services
-        .subnet_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Subnet>(id))?;
-    // `merge_into` holds the target to the source's site, so this covers both.
-    validate_site_access(Some(source.base.site_id), &auth.site_ids(), "merge")?;
+    let subnet_service = &state.services.subnet_service;
+    for subnet_id in [id, request.into] {
+        load_accessible::<Subnet>(&state, &auth, &subnet_id).await?;
+    }
 
-    let merged = state
-        .services
-        .subnet_service
+    let merged = subnet_service
         .merge_into(id, request.into, auth.entity.clone())
         .await
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
@@ -659,31 +632,15 @@ async fn bulk_confirm_subnets(
     auth: Authorized<Can<Subnet, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<Vec<Subnet>>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    auth.organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    let site_ids = auth.site_ids();
     let subnet_service = &state.services.subnet_service;
-    let subnets = subnet_service
-        .get_all(StorableFilter::<Subnet>::new_from_entity_ids(&ids))
-        .await?;
-
-    // A missing subnet and one on a site outside the caller's scope answer alike.
-    let mut current = Vec::with_capacity(ids.len());
-    for id in &ids {
-        let subnet = subnets
-            .iter()
-            .find(|s| s.id == *id && site_ids.contains(&s.base.site_id))
-            .ok_or_else(|| ApiError::entity_not_found::<Subnet>(id))?;
+    let current = load_all_accessible::<Subnet>(&state, &auth, &ids).await?;
+    for subnet in &current {
         if !subnet.base.source.confirmation().is_unconfirmed() || !subnet.is_user_managed() {
             return Err(ApiError::bad_request(&format!(
                 "The range of {} is not assumed. Leave it out of the selection.",
                 subnet.base.cidr.value()
             )));
         }
-        current.push(subnet.clone());
     }
 
     let entity = auth.into_entity();

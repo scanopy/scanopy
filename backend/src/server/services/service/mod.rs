@@ -13,7 +13,7 @@ use crate::server::{
     hosts::{r#impl::base::Host, service::HostService},
     ip_addresses::r#impl::base::IPAddress,
     ports::r#impl::base::Port,
-    services::r#impl::{base::Service, patterns::MatchDetails},
+    services::r#impl::{base::Service, definitions::ServiceDefinitionExt, patterns::MatchDetails},
     shared::{
         entities::ChangeTriggersTopologyStaleness,
         events::{
@@ -238,6 +238,7 @@ impl CrudService<Service> for ServiceService {
                 // For non-discovery sources, validate bindings aren't already claimed by other services
                 // Discovery sources handle conflicts via partition_conflicting_bindings in create_with_children
                 if !service.base.source.is_from_discovery() {
+                    service.base.service_definition.require_known()?;
                     self.validate_bindings_available(
                         &service.base.host_id,
                         &service.id,
@@ -339,7 +340,7 @@ impl CrudService<Service> for ServiceService {
         // Only a person changes a type here. Any other caller carries a copy of the row it read
         // earlier, and a merge has settled the type itself.
         match &reason {
-            UpdateReason::EntityRequested => service.record_type_choice(&current_service),
+            UpdateReason::EntityRequested => service.record_type_choice(&current_service)?,
             UpdateReason::EntityMergedFrom { .. } => {}
             _ => service.keep_type_of(&current_service),
         }

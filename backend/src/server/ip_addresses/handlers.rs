@@ -6,16 +6,15 @@ use crate::server::ip_addresses::service::IPAddressService;
 use crate::server::shared::events::types::DeletionReason;
 use crate::server::shared::handlers::query::IPAddressQuery;
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, create_handler, update_handler,
+    BulkDeleteResponse, CrudHandlers, create_handler, load_accessible, load_for_bulk_delete,
+    update_handler,
 };
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
 };
-use crate::server::shared::validation::{validate_bulk_delete_access, validate_delete_access};
 use crate::server::subnets::r#impl::base::Subnet;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -161,6 +160,7 @@ async fn update_ip_address(
     path: Path<Uuid>,
     ApiJson(ip_address): ApiJson<IPAddress>,
 ) -> ApiResult<Json<ApiResponse<IPAddress>>> {
+    load_accessible::<IPAddress>(&state, &auth, &path).await?;
     validate_ip_address_consistency(&state, &ip_address).await?;
 
     // Validate position is within range and doesn't conflict
@@ -192,24 +192,12 @@ pub async fn delete_ip_address(
     auth: Authorized<Can<IPAddress, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
+    let host_id = load_accessible::<IPAddress>(&state, &auth, &id)
+        .await?
+        .base
+        .host_id;
     let entity_auth = auth.into_entity();
-
     let service = &state.services.ip_address_service;
-
-    // Fetch entity first to verify ownership and get host_id
-    let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<IPAddress>(id))?;
-
-    validate_delete_access(Some(entity.base.site_id), None, &site_ids, organization_id)?;
-
-    let host_id = entity.base.host_id;
 
     // Delete the IP address
     service
@@ -249,25 +237,12 @@ async fn bulk_delete_ip_addresses(
         return Err(ApiError::bulk_empty());
     }
 
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
+    let entities = load_for_bulk_delete::<IPAddress>(&state, &auth, &ids).await?;
     let entity_auth = auth.into_entity();
-
     let service = &state.services.ip_address_service;
-
-    // Fetch all entities by the requested IDs
-    let entity_filter = StorableFilter::<IPAddress>::new_from_entity_ids(&ids);
-    let entities = service.get_all(entity_filter).await?;
 
     // Collect affected host IDs for renumbering
     let affected_host_ids: HashSet<Uuid> = entities.iter().map(|e| e.base.host_id).collect();
-
-    // Verify ownership of ALL entities before deleting any
-    for entity in &entities {
-        validate_bulk_delete_access(Some(entity.base.site_id), None, &site_ids, organization_id)?;
-    }
 
     // Only delete entities that actually exist and user has access to
     let valid_ids: Vec<Uuid> = entities.iter().map(|e| e.id).collect();
