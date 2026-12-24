@@ -732,6 +732,7 @@ fn postgresqls_packages_come_from_the_mirror_for_their_architecture() {
 
 /// Runs the start of the offline install script as a host would, up to its first change, and
 /// returns the PostgreSQL archive it picks for the host's `/etc/os-release`.
+#[cfg(unix)]
 #[test]
 fn the_offline_script_names_the_archive_the_download_fetched() {
     use strum::IntoEnumIterator;
