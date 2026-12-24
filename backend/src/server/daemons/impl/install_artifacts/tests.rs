@@ -344,6 +344,7 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         heartbeat_interval: Some(45),
+        interfaces: Some(vec![r"Office\, Floor 2,Wi-Fi".to_string()]),
         ..Default::default()
     };
     let artifacts = build_install_artifacts(
@@ -364,6 +365,8 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     assert!(compose.contains(&format!("SCANOPY_DAEMON_API_KEY={API_KEY_PLACEHOLDER}")));
     assert!(compose.contains("SCANOPY_LOG_LEVEL=debug"));
     assert!(compose.contains("SCANOPY_HEARTBEAT_INTERVAL=45"));
+    // The escaped comma reaches the daemon as typed.
+    assert!(compose.contains(r"SCANOPY_INTERFACES=Office\, Floor 2,Wi-Fi"));
     // Docker-only: logs must land on the mounted volume.
     assert!(compose.contains("SCANOPY_LOG_FILE=/var/log/scanopy/edge-01.log"));
     // The env lines are also exposed structurally.
