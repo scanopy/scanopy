@@ -28,15 +28,22 @@ pub fn in_data_folder(path: &Path) -> bool {
 /// Limits all it can, then fails with what it found: a link, or something that isn't an
 /// administrator's. Does nothing on other systems.
 pub fn limit_data_folder() -> anyhow::Result<()> {
+    data_folder().map_or(Ok(()), |folder| limit(&folder))
+}
+
+/// [`limit_data_folder`] for `folder`.
+pub fn limit(folder: &Path) -> anyhow::Result<()> {
     #[cfg(windows)]
-    if let Some(folder) = data_folder() {
-        return windows_acl::limit(&folder).or_else(|_| {
-            // A file that is being deleted, or another Scanopy service doing the same.
-            std::thread::sleep(Duration::from_secs(1));
-            windows_acl::limit(&folder)
-        });
+    return windows_acl::limit(folder).or_else(|_| {
+        // A file that is being deleted, or another Scanopy service doing the same.
+        std::thread::sleep(Duration::from_secs(1));
+        windows_acl::limit(folder)
+    });
+    #[cfg(not(windows))]
+    {
+        let _ = folder;
+        Ok(())
     }
-    Ok(())
 }
 
 /// [`limit_data_folder`] with a time limit, so a service starts even when the check hangs.
@@ -88,7 +95,7 @@ fn shown(name: &str) -> String {
 /// character that isn't plain, since the person pastes the command.
 #[cfg(any(windows, test))]
 fn icacls(path: &str, change: &str) -> Option<String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_".contains(c);
+    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
     path.chars()
         .all(plain)
         .then(|| format!("icacls '{path}' {change} /L"))
@@ -104,7 +111,7 @@ mod tests {
     #[test]
     fn only_a_plain_path_gets_a_command() {
         let folder = r"C:\ProgramData\Scanopy\daemon-bundle\";
-        assert!(icacls(&format!("{folder}version 2_a.txt"), "/reset").is_some());
+        assert!(icacls(&format!("{folder}version 2_a~1.txt"), "/reset").is_some());
         for name in [
             "$(calc)",
             "a`b",
