@@ -38,7 +38,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 
-use super::{icacls, shown};
+use super::{Purpose, icacls, shown};
 
 /// Owned by administrators, full access for them and SYSTEM, nothing inherited.
 const FOLDER: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
@@ -54,13 +54,28 @@ const LOG_KEPT: u64 = 16 * 1024 * 1024;
 #[derive(Clone, Copy, PartialEq)]
 enum Place {
     /// The data folder itself.
-    Top,
+    Top(Purpose),
     /// Directly in it, where a daemon run by hand writes its log as its own user.
-    InTop,
+    InTop(Purpose),
     Deeper,
 }
 
-pub(super) fn limit(folder: &Path) -> Result<()> {
+impl Place {
+    fn is_top(self) -> bool {
+        matches!(self, Place::Top(_))
+    }
+
+    /// Where an uninstall needs what is there. Removing the settings would lose the only record of the
+    /// database.
+    fn is_needed(self) -> bool {
+        matches!(
+            self,
+            Place::Top(Purpose::Uninstall) | Place::InTop(Purpose::Uninstall)
+        )
+    }
+}
+
+pub(super) fn limit(folder: &Path, purpose: Purpose) -> Result<()> {
     let person = Person::current()?;
     if let Some(parent) = folder.parent() {
         remove_leftovers(parent);
@@ -68,8 +83,8 @@ pub(super) fn limit(folder: &Path) -> Result<()> {
     // One that is there is checked below like any other.
     make(folder)?;
     let mut problems = Vec::new();
-    if let Some(held) = limit_item(folder, true, Place::Top, &person)? {
-        limit_contents(folder, &held, Place::InTop, &person, &mut problems);
+    if let Some(held) = limit_item(folder, true, Place::Top(purpose), &person)? {
+        limit_contents(folder, &held, Place::InTop(purpose), &person, &mut problems);
     }
     let Some(first) = problems.first() else {
         return Ok(());
@@ -78,6 +93,14 @@ pub(super) fn limit(folder: &Path) -> Result<()> {
         1 => bail!("{first}"),
         count => bail!("{count} problems. {}", problems[..count.min(3)].join(" ")),
     }
+}
+
+/// Whether the item is a plain file or folder that only administrators and SYSTEM have access to.
+pub(super) fn is_limited(path: &Path) -> Result<bool> {
+    let file = open(path, FILE_ACCESS_RIGHTS(0), FILE_SHARE_DELETE)?;
+    let item = Item { path, file: &file };
+    let is_folder = item.is_plain_folder(Place::Deeper)?;
+    Descriptor::of(item.handle())?.is_limited(is_folder, false)
 }
 
 /// Makes the folder with its permissions already set. Returns `false` when something is there.
@@ -194,7 +217,7 @@ fn limit_item(path: &Path, is_folder: bool, place: Place, person: &Person) -> Re
     let file = match opened {
         Ok(file) => file,
         // A running daemon replaced it.
-        Err(e) if e.kind() == ErrorKind::NotFound && place != Place::Top => return Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound && !place.is_top() => return Ok(None),
         Err(e) if is_folder && e.kind() == ErrorKind::PermissionDenied => bail!(
             "Can't open {}: {e} If another program has it open, restart Windows and try again.",
             name(path)
@@ -216,7 +239,7 @@ fn limit_item(path: &Path, is_folder: bool, place: Place, person: &Person) -> Re
         }
         Checked::OthersLog => {
             drop(file);
-            replace_log(path, person)?;
+            replace_log(path, place, person)?;
             Ok(None)
         }
     }
@@ -270,12 +293,12 @@ fn replace_empty_folder(path: &Path, place: Place, person: &Person) -> Result<bo
 
 /// Copies a log another account owns into a new file, which that account has no handle to. One over
 /// [`LOG_KEPT`] starts empty.
-fn replace_log(path: &Path, person: &Person) -> Result<()> {
+fn replace_log(path: &Path, place: Place, person: &Person) -> Result<()> {
     let replacing = || format!("Can't replace the log {}", name(path));
     let mut file =
         open(path, FILE_READ_DATA | DELETE, FILE_SHARE_DELETE).with_context(replacing)?;
     // Refuses a link that took its place.
-    Item { path, file: &file }.check(Place::InTop, person)?;
+    Item { path, file: &file }.check(place, person)?;
     let fresh = beside(path);
     let result = File::create_new(&fresh)
         .and_then(|new| Ok((new, open(&fresh, FILE_ACCESS_RIGHTS(0), FILE_SHARE_DELETE)?)))
@@ -286,7 +309,7 @@ fn replace_log(path: &Path, person: &Person) -> Result<()> {
                 path: &fresh,
                 file: &limited,
             }
-            .set(false, Place::InTop)?;
+            .set(false, place)?;
             copy_log(&mut file, &mut new).with_context(replacing)
         })
         .and_then(|()| Item { path, file: &file }.delete().with_context(replacing));
@@ -348,7 +371,7 @@ impl Item<'_> {
         let owner = found.owner()?;
         let owned = is_administrator(owner) || person.is(owner);
         let changeable = !is_folder && found.others_can_change(person)?;
-        let is_log = !is_folder && place == Place::InTop && is_log(self.path);
+        let is_log = !is_folder && matches!(place, Place::InTop(_)) && is_log(self.path);
         if is_log {
             // A running service writes to its own log, so that one is limited in place.
             return Ok(if owned {
@@ -359,15 +382,26 @@ impl Item<'_> {
         }
         if !owned {
             let all = if is_folder { " /T" } else { "" };
-            let own = icacls(
+            let command = icacls(
                 &self.path.to_string_lossy(),
                 &format!("/setowner '*S-1-5-32-544'{all}"),
-            )
+            );
+            if place.is_needed() {
+                let own = command.map_or_else(
+                    || "make that group its owner".into(),
+                    |command| format!("run {command} in PowerShell"),
+                );
+                bail!(
+                    "{path} belongs to {}, not to the Administrators group. To uninstall, {own} and try again.",
+                    account_name(owner)
+                );
+            }
+            let own = command
                 .map(|command| {
                     format!(" If an administrator put it there, run {command} in PowerShell and try again. If not,")
                 })
                 .unwrap_or_else(|| " To go on,".into());
-            let then = if place == Place::Top {
+            let then = if place.is_top() {
                 "stop the Scanopy services, rename the folder and try again. That makes a new folder. Copy the settings you still need into it from the renamed one."
             } else {
                 "remove it and try again."
@@ -378,7 +412,15 @@ impl Item<'_> {
             );
         }
         if changeable {
-            let reset = icacls(&self.path.to_string_lossy(), "/reset")
+            let command = icacls(&self.path.to_string_lossy(), "/reset");
+            if place.is_needed() {
+                let reset = command.map_or_else(
+                    || "take that access away".into(),
+                    |command| format!("run {command} in PowerShell"),
+                );
+                bail!("Another account can change {path}. To uninstall, {reset} and try again.");
+            }
+            let reset = command
                 .map(|command| {
                     format!(" If an administrator gave that access, run {command} in PowerShell and try again.")
                 })
@@ -397,7 +439,7 @@ impl Item<'_> {
     /// Sets owner and permissions in one call, unless they are right already.
     fn set(&self, is_folder: bool, place: Place) -> Result<()> {
         let path = name(self.path);
-        if Descriptor::of(self.handle())?.is_limited(is_folder, place == Place::Top)? {
+        if Descriptor::of(self.handle())?.is_limited(is_folder, place.is_top())? {
             return Ok(());
         }
         let wanted = Descriptor::parse(if is_folder { FOLDER } else { FILE })?;
@@ -459,7 +501,7 @@ impl Item<'_> {
         unsafe { GetFileInformationByHandle(self.handle(), &mut info) }
             .with_context(|| format!("Can't read {path}"))?;
         if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
-            if place == Place::Top {
+            if place.is_top() {
                 bail!(
                     "{path} is a link. Scanopy needs a folder there. Stop the Scanopy services, remove the link, move the folder it points to into its place, then try again."
                 );
@@ -692,6 +734,7 @@ fn account_name(sid: PSID) -> String {
 /// These need an administrator, as a CI runner is.
 #[cfg(test)]
 mod tests {
+    use super::super::{is_log_limited, limit_for_uninstall};
     use super::*;
 
     /// Everyone may read.
@@ -705,12 +748,22 @@ mod tests {
         unsafe { SetKernelObjectSecurity(item.handle(), parts, wanted.0) }.unwrap();
     }
 
+    fn limit(folder: &Path) -> Result<()> {
+        super::limit(folder, Purpose::Use)
+    }
+
     fn is_limited(path: &Path) -> bool {
-        let file = open(path, FILE_ACCESS_RIGHTS(0), FILE_SHARE_DELETE).unwrap();
-        Descriptor::of(HANDLE(file.as_raw_handle() as isize))
-            .unwrap()
-            .is_limited(path.is_dir(), false)
-            .unwrap()
+        super::is_limited(path).unwrap()
+    }
+
+    /// The Guests group stands for another account.
+    fn give_away(path: &Path) {
+        let given = std::process::Command::new("icacls")
+            .arg(path)
+            .args(["/setowner", "*S-1-5-32-546"])
+            .output()
+            .unwrap();
+        assert!(given.status.success());
     }
 
     /// An open folder with a file in it.
@@ -814,7 +867,6 @@ mod tests {
     fn a_log_is_copied_only_when_another_account_owns_it() {
         let (_dir, folder, _) = data_folder();
         let log = folder.join("daemon.log");
-        // The Guests group stands for the other account.
         for (owner, size, is_same, len) in [
             ("BA", 3, true, 3),
             ("BG", 3, false, 3),
@@ -824,12 +876,7 @@ mod tests {
             File::create(&log).unwrap().set_len(size).unwrap();
             set(&log, "O:BAD:P(A;;FA;;;BA)(A;;FA;;;WD)");
             if owner == "BG" {
-                let given = std::process::Command::new("icacls")
-                    .arg(&log)
-                    .args(["/setowner", "*S-1-5-32-546"])
-                    .output()
-                    .unwrap();
-                assert!(given.status.success());
+                give_away(&log);
             }
             let before = id(&log);
             limit(&folder).unwrap();
@@ -841,6 +888,70 @@ mod tests {
                 assert!(std::fs::metadata(&log).unwrap().len() < 1024);
             }
         }
+    }
+
+    #[test]
+    fn an_uninstall_stops_at_a_junction_and_keeps_the_folder_in_place() {
+        let (dir, folder, _) = data_folder();
+        let missing = dir.path().join("missing");
+        limit_for_uninstall(&missing).unwrap();
+        assert!(!missing.exists());
+
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("config.json"), "{}").unwrap();
+        let link = folder.join("daemon");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&link, &elsewhere])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        assert!(limit_for_uninstall(&folder).is_err());
+        std::fs::remove_dir(&link).unwrap();
+        limit_for_uninstall(&folder).unwrap();
+
+        // Neither way out loses the settings.
+        let way_out = || {
+            let error = limit_for_uninstall(&folder).unwrap_err().to_string();
+            assert!(
+                !error.contains("rename") && !error.contains("remove"),
+                "{error}"
+            );
+            error
+        };
+        let settings = folder.join("server.env");
+        std::fs::write(&settings, "A=b").unwrap();
+        set(&settings, "O:BAD:P(A;;FA;;;BA)(A;;FW;;;WD)");
+        assert!(way_out().contains("/reset"));
+        give_away(&settings);
+        assert!(way_out().contains("/setowner"));
+        std::fs::remove_file(&settings).unwrap();
+        give_away(&folder);
+        assert!(way_out().contains("/setowner"));
+    }
+
+    #[test]
+    fn a_log_is_used_only_where_no_other_account_can_reach_it() {
+        let (dir, folder, config) = data_folder();
+        let log = folder.join("daemon.log");
+        limit(&folder).unwrap();
+        assert!(is_log_limited(&log, &folder));
+        std::fs::write(&log, "").unwrap();
+        limit(&folder).unwrap();
+
+        // Another file's problem leaves the log usable.
+        set(&config, "O:BAD:P(A;;FA;;;BA)(A;;FW;;;WD)");
+        assert!(limit(&folder).is_err());
+        assert!(is_log_limited(&log, &folder));
+
+        std::fs::hard_link(&log, dir.path().join("second")).unwrap();
+        assert!(!is_log_limited(&log, &folder));
+        std::fs::remove_file(dir.path().join("second")).unwrap();
+        assert!(is_log_limited(&log, &folder));
+
+        set(&folder, OPEN);
+        assert!(!is_log_limited(&log, &folder));
     }
 
     #[test]

@@ -379,16 +379,14 @@ fn drop_linux_database() -> Result<()> {
 /// The data folder and the settings file in it, read once only administrators can change them. `None`
 /// without a settings file.
 fn windows_settings(data: &Path) -> Result<Option<(PathBuf, String)>> {
-    // The check makes a missing folder.
-    if !data.exists() {
+    data_folder::limit_for_uninstall(data)?;
+    let env_file = data.join("server.env");
+    if !env_file.exists() {
         return Ok(None);
     }
-    data_folder::limit(data)?;
-    let env_file = data.join("server.env");
-    Ok(env_file.exists().then(|| {
-        let env = std::fs::read_to_string(&env_file).unwrap_or_default();
-        (data.to_path_buf(), env)
-    }))
+    let env = std::fs::read_to_string(&env_file)
+        .with_context(|| format!("Failed to read {}", env_file.display()))?;
+    Ok(Some((data.to_path_buf(), env)))
 }
 
 /// The Windows service, its firewall rule and program, and with `--purge` the data folder (the env
@@ -617,6 +615,16 @@ mod tests {
             .output()
             .unwrap();
         assert!(given.status.success());
+        assert!(windows_settings(&data).is_err());
+    }
+
+    /// Without its settings, a purge would keep the database and still delete the folder.
+    #[test]
+    fn unreadable_settings_stop_the_uninstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("Scanopy");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("server.env"), [0xff, 0xfe]).unwrap();
         assert!(windows_settings(&data).is_err());
     }
 

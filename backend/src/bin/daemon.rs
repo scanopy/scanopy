@@ -207,6 +207,8 @@ async fn run_daemon(
         Ok(())
     };
 
+    log_path = log_path.filter(|path| scanopy::installer::data_folder::may_log_to(path, &limited));
+
     // A log file the daemon can't create falls back to stdout instead of panicking: in a
     // container with `restart: unless-stopped` the panic became a restart loop that never
     // reached the server.

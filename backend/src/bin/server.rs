@@ -17,6 +17,7 @@ use axum::{
 };
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
+use scanopy::installer::data_folder::{in_data_folder, limit_data_folder_at_start, may_log_to};
 use scanopy::server::metrics::db::DbTimingLayer;
 use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
@@ -26,6 +27,7 @@ use scanopy::server::{
     },
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
+    daemons::r#impl::install_artifacts::{daemon_bundle_dir, refuse_daemon_bundle},
     github::latest_release::run_latest_release_checks,
     launch::{
         SERVICE_LOG_FILE, ServerCommand, ServerLaunch, enter_env_file, record_startup_error,
@@ -120,6 +122,16 @@ async fn run(
     log_file: Option<PathBuf>,
     shutdown: impl Future<Output = std::io::Result<()>>,
 ) -> anyhow::Result<()> {
+    // The Windows service, which alone has a log file, runs from its env file's folder. Checked
+    // before the log opens, since the check can replace the log.
+    let is_service = log_file.is_some();
+    let limited = if is_service {
+        limit_data_folder_at_start()
+    } else {
+        Ok(())
+    };
+    let log_file = log_file.filter(|path| may_log_to(path, &limited));
+
     // Load configuration using figment
     let config = ServerConfig::load(cli).inspect_err(|err| {
         record_startup_error(log_file.as_deref(), err);
@@ -138,12 +150,6 @@ async fn run(
             "scanopy={lvl},server={lvl},request_log={lvl},events={lvl}",
             lvl = config.log_level
         ))
-    };
-    // The Windows service, which alone has a log file, runs from the data folder. Checked before the
-    // log opens, since the check can replace the log.
-    let limited = match &log_file {
-        Some(_) => scanopy::installer::data_folder::limit_data_folder_at_start(),
-        None => Ok(()),
     };
     // Written synchronously, as the daemon's log file is, so the lines before a crash aren't lost
     // in a queue.
@@ -174,11 +180,21 @@ async fn run(
         .with(DbTimingLayer.with_filter(DbTimingLayer::filter()))
         .init();
 
+    let bundle = daemon_bundle_dir();
+    let is_outside = is_service && !in_data_folder(&bundle);
+    if is_outside || limited.is_err() {
+        refuse_daemon_bundle(bundle.clone());
+    }
+    if is_outside {
+        tracing::warn!(
+            target: LOG_TARGET,
+            "This server gives daemon hosts no files from {}, because the folder is outside Scanopy's \
+             data folder. Move server.env and daemon-bundle to %ProgramData%\\Scanopy, then run \
+             scanopy-server.exe install --env-file with the new path.",
+            bundle.display()
+        );
+    }
     if let Err(e) = limited {
-        use scanopy::server::daemons::r#impl::install_artifacts::{
-            daemon_bundle_dir, refuse_daemon_bundle,
-        };
-        refuse_daemon_bundle(daemon_bundle_dir());
         tracing::error!(
             target: LOG_TARGET,
             "Scanopy's data folder isn't limited to administrators, so this server gives daemon hosts \
