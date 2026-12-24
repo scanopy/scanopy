@@ -666,13 +666,17 @@ impl EmailService {
     pub async fn send_self_hosted_payment_failed_email(
         &self,
         to: EmailAddress,
-        key_expires: &str,
+        key_stops_at: Option<DateTime<Utc>>,
         air_gapped: bool,
     ) -> Result<()> {
+        let now = crate::server::shared::clock::now();
         self.send(
             to,
             &SelfHostedPaymentFailed {
-                key_expires,
+                key_stops: &key_stops_at
+                    .map(format_timestamp)
+                    .unwrap_or_else(|| "your renewal date".to_string()),
+                stopped: key_stops_at.is_some_and(|at| at <= now),
                 air_gapped,
             },
         )

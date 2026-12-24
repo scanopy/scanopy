@@ -17,6 +17,7 @@
 //! daemon's server) go through [`local_client`] and are not listed.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use reqwest::{Method, RequestBuilder, Url};
 use serde::Serialize;
@@ -659,10 +660,14 @@ pub fn smtp_relay(
     }
 }
 
+/// How long one Stripe request may take. The client has no limit of its own, and webhooks make
+/// their requests while holding the organization's lock.
+const STRIPE_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The Stripe client builder for [`OutboundConnection::Stripe`].
 #[allow(clippy::disallowed_methods)]
 pub fn stripe_client(secret: &str) -> stripe::ClientBuilder {
-    stripe::ClientBuilder::new(secret)
+    stripe::ClientBuilder::new(secret).timeout(STRIPE_REQUEST_TIMEOUT)
 }
 
 #[cfg(test)]

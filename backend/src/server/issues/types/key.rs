@@ -114,6 +114,17 @@ pub struct OpenIssue {
     pub open_since: DateTime<Utc>,
 }
 
+impl OpenIssue {
+    /// Whether it alerts at `priority` once open this long: its type alerts and the priority's
+    /// [`IssuePriority::stuck_after`] has passed.
+    pub(crate) fn past_threshold(&self, priority: IssuePriority, now: DateTime<Utc>) -> bool {
+        self.key.issue_type().alerts()
+            && priority
+                .stuck_after()
+                .is_some_and(|stuck_after| now - self.open_since >= stuck_after)
+    }
+}
+
 /// An Issue the sweep reported stuck. It stays on the reported list while open, so it is reported
 /// once however long it stays open at that priority, and for that priority's
 /// [`IssuePriority::reemail_after`] once it clears, so a reopen inside that window isn't

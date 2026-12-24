@@ -781,20 +781,14 @@ impl HostService {
     /// Live hosts waiting for a person to confirm, merge or dismiss them, counted per site of
     /// these. A site with none is absent.
     pub async fn unconfirmed_count_by_site(&self, site_ids: &[Uuid]) -> Result<Vec<(Uuid, u64)>> {
-        let groups = self
-            .storage
-            .count_by_group(
-                StorableFilter::<Host>::new_from_site_ids(site_ids)
-                    .live()
-                    .not_dismissed()
-                    .unconfirmed(true),
-                "hosts.site_id",
-            )
-            .await?;
-        Ok(groups
-            .into_iter()
-            .filter_map(|(site_id, count)| Some((site_id?.parse().ok()?, count)))
-            .collect())
+        self.count_by_id(
+            StorableFilter::<Host>::new_from_site_ids(site_ids)
+                .live()
+                .not_dismissed()
+                .unconfirmed(true),
+            "hosts.site_id",
+        )
+        .await
     }
 }
 

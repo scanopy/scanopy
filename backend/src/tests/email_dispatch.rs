@@ -27,6 +27,7 @@ use crate::server::email::EmailService;
 use crate::server::email::dispatch::EmailDispatchService;
 use crate::server::email::rate_limit;
 use crate::server::email::transport::SES_MESSAGE_TAGS;
+use crate::server::issues::service::IssueService;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::events::types::UpdateReason;
@@ -56,6 +57,17 @@ pub(super) fn dispatch_billed(
     email_service: EmailService,
     billing_service: Option<Arc<BillingService>>,
 ) -> EmailDispatchService {
+    let issue_service = state.services.issue_service.clone();
+    dispatch_reading(state, email_service, billing_service, issue_service)
+}
+
+/// [`dispatch_billed`], reading the Issues from `issue_service`.
+pub(super) fn dispatch_reading(
+    state: &AppState,
+    email_service: EmailService,
+    billing_service: Option<Arc<BillingService>>,
+    issue_service: Arc<IssueService>,
+) -> EmailDispatchService {
     let services = &state.services;
     let deployment_type = email_service.deployment_type;
     EmailDispatchService::new(
@@ -66,7 +78,7 @@ pub(super) fn dispatch_billed(
         services.daemon_service.clone(),
         services.site_service.clone(),
         services.host_service.clone(),
-        services.issue_service.clone(),
+        issue_service,
         services.setup_service.clone(),
         services.access_service.clone(),
         deployment_type,
@@ -115,7 +127,12 @@ async fn owner(state: &AppState) -> User {
 
 /// Store `user_id`'s `role` on `site_ids`, as signup and invites do. The dispatcher sends each
 /// recipient only the Issues the access a session of theirs holds can read.
-async fn grant(state: &AppState, user_id: Uuid, role: UserOrgPermissions, site_ids: &[Uuid]) {
+pub(super) async fn grant(
+    state: &AppState,
+    user_id: Uuid,
+    role: UserOrgPermissions,
+    site_ids: &[Uuid],
+) {
     state
         .services
         .access_service
@@ -125,6 +142,24 @@ async fn grant(state: &AppState, user_id: Uuid, role: UserOrgPermissions, site_i
             &Assignment::for_person(role, site_ids),
             AuthenticatedEntity::System,
         )
+        .await
+        .unwrap();
+}
+
+/// An unreachable daemon on `site_id`, installed by `user_id`.
+pub(super) async fn create_unreachable_daemon(state: &AppState, site_id: Uuid, user_id: Uuid) {
+    let services = &state.services;
+    let daemon_host = services
+        .host_service
+        .create(host(&site_id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let mut unreachable = daemon(&site_id, &daemon_host.id);
+    unreachable.base.user_id = user_id;
+    unreachable.base.is_unreachable = true;
+    services
+        .daemon_service
+        .create(unreachable, AuthenticatedEntity::System)
         .await
         .unwrap();
 }
@@ -149,23 +184,9 @@ async fn org_with_unreachable_daemon(state: &AppState) -> Organization {
         .create(site(&org.id), AuthenticatedEntity::System)
         .await
         .unwrap();
-    let daemon_host = state
-        .services
-        .host_service
-        .create(host(&site.id), AuthenticatedEntity::System)
-        .await
-        .unwrap();
     let owner_id = owner(state).await.id;
     grant(state, owner_id, UserOrgPermissions::Owner, &[]).await;
-    let mut unreachable = daemon(&site.id, &daemon_host.id);
-    unreachable.base.user_id = owner_id;
-    unreachable.base.is_unreachable = true;
-    state
-        .services
-        .daemon_service
-        .create(unreachable, AuthenticatedEntity::System)
-        .await
-        .unwrap();
+    create_unreachable_daemon(state, site.id, owner_id).await;
     org
 }
 
@@ -233,21 +254,7 @@ async fn an_alert_reaches_the_owner_and_installers_with_issue_alerts_on() {
             .await
             .unwrap();
         grant(&state, member.id, UserOrgPermissions::Member, &[site.id]).await;
-        let daemon_host = state
-            .services
-            .host_service
-            .create(host(&site.id), AuthenticatedEntity::System)
-            .await
-            .unwrap();
-        let mut unreachable = daemon(&site.id, &daemon_host.id);
-        unreachable.base.user_id = member.id;
-        unreachable.base.is_unreachable = true;
-        state
-            .services
-            .daemon_service
-            .create(unreachable, AuthenticatedEntity::System)
-            .await
-            .unwrap();
+        create_unreachable_daemon(&state, site.id, member.id).await;
     }
     let now = crate::server::shared::clock::now();
     state.services.issue_service.sweep_all(now).await.unwrap();

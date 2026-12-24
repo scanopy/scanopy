@@ -168,6 +168,13 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
         .unwrap();
 
     let host_copy: Host = one_closed(&storage, snapshot.id).await;
+    // The copy counts against no plan limit, whichever count is read.
+    let live = StorableFilter::<Host>::new_for_server_wide_job().live();
+    let hosts = services.host_service.clone();
+    assert_eq!(
+        hosts.count_by_id(live, "hosts.site_id").await.unwrap(),
+        [(s.id, hosts.count_for_sites(&[s.id]).await.unwrap())]
+    );
     let subnet_copy: Subnet = one_closed(&storage, snapshot.id).await;
     let vlan_copy: Vlan = one_closed(&storage, snapshot.id).await;
     let ip_copy: IPAddress = one_closed(&storage, snapshot.id).await;

@@ -18,7 +18,10 @@ use axum::routing::{get, post};
 use email_address::EmailAddress;
 use uuid::Uuid;
 
-use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
+use super::email_dispatch::count;
+use super::self_hosted_licensing::{
+    create_org, reload, test_state_with_email_dir, whole_seconds_from_now,
+};
 use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
@@ -28,6 +31,7 @@ use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
 use crate::server::email::logging::LoggingEmailProvider;
+use crate::server::email::service::format_timestamp;
 use crate::server::email::transport::EmailTransport;
 use crate::server::license::handlers::{
     create_license_key, get_current_license_key, rotate_license_key,
@@ -482,4 +486,59 @@ async fn a_trial_ending_with_a_quote_out_asks_for_the_quote_not_a_card() {
         !sent.contains(&campaign("self_hosted_trial_ending_no_payment")),
         "{sent}"
     );
+}
+
+/// Every failed attempt is emailed, on Cloud and license plans alike.
+#[tokio::test]
+async fn every_failed_payment_attempt_is_emailed() {
+    for (plan, slug) in [
+        (get_enterprise_plan(), "payment_failed"),
+        (
+            get_self_hosted_standard_plan(),
+            "self_hosted_payment_failed",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let org = create_org(&state, plan, Some(whole_seconds_from_now(0))).await;
+        create_owner(&state, org.id).await;
+        for attempt_count in 1..=3 {
+            fail_payment(&state, org.id, plan, attempt_count).await;
+        }
+        assert_eq!(count(dir.path(), slug), 3, "{slug}");
+    }
+}
+
+/// The license email names the day the key stops, and once that day has passed says the key has
+/// stopped: Stripe keeps retrying for longer than the key keeps working.
+#[tokio::test]
+async fn a_failed_license_payment_says_whether_the_key_still_works() {
+    for (paid_through_days, works) in [(0, true), (-20, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let plan = get_self_hosted_standard_plan();
+        let paid_through = whole_seconds_from_now(paid_through_days);
+        let org = create_org(&state, plan, Some(paid_through)).await;
+        create_owner(&state, org.id).await;
+        fail_payment(&state, org.id, plan, 2).await;
+
+        let sent = sent(dir.path());
+        let stops = format_timestamp(org.license_lockout_at().unwrap());
+        assert!(sent.contains(&stops), "{stops} not in {sent}");
+        assert_eq!(sent.contains("has stopped working"), !works, "{sent}");
+    }
+}
+
+async fn fail_payment(state: &AppState, org_id: Uuid, plan: BillingPlan, attempt_count: u32) {
+    handle_billing(
+        state,
+        org_id,
+        BillingOperation::PaymentFailed {
+            invoice_id: "in_failed".to_string().into(),
+            amount_cents: 1_000,
+            plan,
+            attempt_count,
+        },
+    )
+    .await;
 }

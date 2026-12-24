@@ -349,35 +349,26 @@ impl Subscriber<BillingOperation> for EmailService {
                             .await?;
                     }
                 }
-                BillingOperation::PaymentFailed {
-                    plan,
-                    attempt_count,
-                    ..
-                } => {
-                    // Stripe retries a failed invoice several times over about
-                    // three weeks and raises this each time; one email is
-                    // enough, and the past-due banner carries the rest.
+                // Stripe retries a failed invoice several times over about three weeks and raises
+                // this each time. Every attempt is emailed, on every plan.
+                BillingOperation::PaymentFailed { plan, .. } => {
                     if plan.license_plan().is_some() {
-                        if attempt_count <= 1 {
-                            let organization = self
-                                .organization_service
-                                .get_by_id(&event.scope.organization_id)
-                                .await?;
-                            let key_expires = organization
-                                .as_ref()
-                                .and_then(|org| org.base.license_paid_through)
-                                .map(|at| at.format("%B %-d, %Y").to_string())
-                                .unwrap_or_else(|| "your renewal date".to_string());
-                            let air_gapped = organization.is_some_and(|org| {
-                                org.base.license_key_type == Some(LicenseKeyType::Offline)
-                            });
-                            self.send_self_hosted_payment_failed_email(
-                                org_owner,
-                                &key_expires,
-                                air_gapped,
-                            )
+                        let organization = self
+                            .organization_service
+                            .get_by_id(&event.scope.organization_id)
                             .await?;
-                        }
+                        let key_stops_at = organization
+                            .as_ref()
+                            .and_then(|org| org.license_lockout_at());
+                        let air_gapped = organization.is_some_and(|org| {
+                            org.base.license_key_type == Some(LicenseKeyType::Offline)
+                        });
+                        self.send_self_hosted_payment_failed_email(
+                            org_owner,
+                            key_stops_at,
+                            air_gapped,
+                        )
+                        .await?;
                     } else {
                         self.send_payment_failed_email(org_owner).await?;
                     }
