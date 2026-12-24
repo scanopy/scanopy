@@ -401,6 +401,8 @@ jobs:
 
       - name: Fail if the npm publish didn't start
         if: ${{ !cancelled() && steps.npm.outcome == 'failure' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          echo "::error::The npm publish didn't start. Run publish_npm.yml by hand with release_tag=${{ inputs.release_tag }}."
+          echo "::error::The npm publish didn't start. Run publish_npm.yml by hand with release_tag=$RELEASE_TAG."
           exit 1

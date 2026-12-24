@@ -11,17 +11,17 @@ function fail(message) {
 
 function binaryPath() {
 	const { platform, arch } = process;
-	if (!platforms.some(({ os, cpu }) => os === platform && cpu === arch)) {
+	const own = platforms.find(({ os, cpu }) => os === platform && cpu === arch);
+	if (!own) {
 		fail(
 			`Scanopy has no release for ${platform} ${arch}. Supported: ${platforms.map((p) => p.label).join(', ')}.`
 		);
 	}
-	const name = `@scanopy/cli-${platform}-${arch}`;
 	try {
-		return require.resolve(`${name}/bin/scanopy${platform === 'win32' ? '.exe' : ''}`);
+		return require.resolve(`${own.package}/${own.binary}`);
 	} catch {
 		fail(
-			`${name} isn't installed. npm skips it when optional dependencies are off. Run: npm install -g scanopy --include=optional`
+			`${own.package} isn't installed. npm skips it when optional dependencies are off. Run: npm install -g scanopy --include=optional`
 		);
 	}
 }

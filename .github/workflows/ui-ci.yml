@@ -7,11 +7,13 @@ on:
     paths:
       - 'ui/**'
       - 'messages/**'
+      - 'npm/**'
       - '.github/workflows/ui-ci.yml'
   pull_request:
     paths:
       - 'ui/**'
       - 'messages/**'
+      - 'npm/**'
       - '.github/workflows/ui-ci.yml'
 
 permissions:
@@ -91,6 +93,10 @@ jobs:
         env:
           SCANOPY_SKIP_ONLINE_TESTS: 1
         run: npm test
+
+      - name: Test the npm launcher
+        working-directory: .
+        run: node --test npm/cli/pack.test.mjs
       
       - name: Build
         run: npm run build

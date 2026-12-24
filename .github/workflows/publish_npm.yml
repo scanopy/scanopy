@@ -44,6 +44,9 @@ jobs:
       - name: Install npm
         run: npm install -g npm@11.21.3
 
+      - name: Test the launcher
+        run: node --test npm/cli/pack.test.mjs
+
       - name: Publish
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
