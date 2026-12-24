@@ -17,7 +17,6 @@ mod database;
 pub mod diagnose;
 pub mod download;
 mod existing;
-mod own_files;
 pub mod package_postgresql;
 mod run;
 mod settings;

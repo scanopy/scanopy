@@ -647,6 +647,9 @@ mod windows;
 
 /// The Windows server binary's release asset, which the air-gapped download saves under the same name.
 pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
+/// The CLI and the PostgreSQL installer in an air-gapped Windows server's folder.
+pub(crate) const WINDOWS_CLI_FILE: &str = windows::CLI_EXE;
+pub(crate) const POSTGRES_INSTALLER: &str = windows::POSTGRES_INSTALLER;
 /// The PostgreSQL service a Windows install with a local database registers.
 pub const WINDOWS_POSTGRES_SERVICE: &str = windows::POSTGRES_SERVICE;
 pub use commands::*;

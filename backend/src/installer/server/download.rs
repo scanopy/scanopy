@@ -19,7 +19,8 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, NEW_SUFFIX, ServerArch, ServerInstallSettings, ServerInstallValues, ServerOs,
+    COMPOSE_FILE, InstallMethod, NEW_SUFFIX, POSTGRES_INSTALLER, ServerArch, ServerDistro,
+    ServerInstallSettings, ServerInstallValues, ServerOs, WINDOWS_CLI_FILE, WINDOWS_SERVER_ASSET,
     render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
@@ -260,15 +261,76 @@ fn write_cli(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The files a download puts in a Compose server's folder besides the compose file and the daemon
-/// files.
-pub(super) fn compose_download_files() -> Vec<String> {
+/// The air-gapped download in a folder, told by its setup file or its license key.
+pub(super) struct Download {
+    settings: bool,
+    key: bool,
+    names: Vec<String>,
+}
+
+impl Download {
+    pub(super) fn in_folder(folder: &Path) -> Self {
+        let settings = std::fs::read(folder.join(SETTINGS_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<super::CopiedSetup>(&bytes).ok())
+            .is_some_and(|setup| setup.settings.air_gapped);
+        // Every license key is a JWT, which starts so.
+        let key = std::fs::read_to_string(folder.join(LICENSE_KEY_FILE))
+            .is_ok_and(|key| key.trim_start().starts_with("ey"));
+        Self {
+            settings,
+            key,
+            names: download_names(),
+        }
+    }
+
+    pub(super) fn is_here(&self) -> bool {
+        self.settings || self.key
+    }
+
+    /// Whether the download put the file `name` in its folder.
+    pub(super) fn has(&self, name: &str) -> bool {
+        match name {
+            SETTINGS_FILE => self.settings,
+            LICENSE_KEY_FILE => self.key,
+            _ => {
+                let name = name.strip_suffix(".part").unwrap_or(name);
+                self.is_here() && self.names.iter().any(|own| own == name)
+            }
+        }
+    }
+}
+
+/// The files a download puts in its folder besides the setup, the key and the daemon files, with
+/// the names v0.20.6 and v0.20.7 saved some of them under.
+fn download_names() -> Vec<String> {
     use strum::IntoEnumIterator;
-    [SETTINGS_FILE, LICENSE_KEY_FILE, CLI_FILE]
-        .map(str::to_string)
+    let earlier = [
+        "scanopy-server",
+        "scanopy-daemon",
+        "scanopy-images.tar",
+        "postgresql.tar",
+    ];
+    [
+        CLI_FILE,
+        COMPOSE_FILE,
+        WINDOWS_CLI_FILE,
+        WINDOWS_SERVER_ASSET,
+        POSTGRES_INSTALLER,
+    ]
+    .into_iter()
+    .chain(earlier)
+    .map(str::to_string)
+    .chain(ServerArch::iter().flat_map(|arch| {
+        [
+            arch.cli_asset(),
+            arch.server_asset(),
+            arch.compose_images_asset(),
+        ]
         .into_iter()
-        .chain(ServerArch::iter().flat_map(|arch| [arch.cli_asset(), arch.compose_images_asset()]))
-        .collect()
+        .chain(ServerDistro::iter().map(move |distro| distro.postgresql_asset(arch)))
+    }))
+    .collect()
 }
 
 /// Writes the fetched setup into the folder, where `scanopy server install` reads it.

@@ -6,7 +6,7 @@ use super::*;
 /// Print a uniform per-item disposition line for uninstall, e.g.
 /// `Config at /etc/…/config.json: Deleted` or
 /// `Binary at /usr/local/bin/scanopy-daemon: Kept (re-run with --purge to delete)`.
-pub(crate) fn report_disposition(label: &str, deleted: bool) {
+fn report_disposition(label: &str, deleted: bool) {
     if deleted {
         println!("{label}: Deleted");
     } else {
