@@ -2,11 +2,8 @@
 
 use serde_json::{Map, Value, json};
 
-use super::catalog;
-use crate::server::shared::{
-    entities::EntityDiscriminants,
-    types::entity_field::{EntityField, Hop},
-};
+use super::catalog::{RecordField, RecordType};
+use crate::server::shared::entities::EntityDiscriminants;
 
 /// The largest answer a tool returns, about 8,000 tokens.
 pub const MAX_ANSWER_BYTES: usize = 32 * 1024;
@@ -19,20 +16,15 @@ const LAST_SEEN: &str = "last_seen_at";
 const DISMISSED: &str = "dismissed_at";
 
 /// `record` as its id, its registry `summary` fields and the `extra` fields.
-pub fn summarize(
-    entity: EntityDiscriminants,
-    record: &Value,
-    extra: &[String],
-) -> Map<String, Value> {
+pub fn summarize(record_type: &RecordType, record: &Value, extra: &[String]) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("id".to_string(), record["id"].clone());
-    for field in catalog::fields(entity) {
-        let asked = extra.iter().any(|name| name == field.id);
-        if !field.summary && !asked && field.id != LAST_SEEN {
-            continue;
-        }
-        if let Some(value) = read(field, record) {
-            out.insert(field.id.to_string(), value);
+    for field in &record_type.fields {
+        let id = field.field.id;
+        if (field.field.summary || extra.iter().any(|name| name == id))
+            && let Some(value) = read(field, record)
+        {
+            out.insert(id.to_string(), value);
         }
     }
     for key in [LAST_SEEN, DISMISSED] {
@@ -44,52 +36,51 @@ pub fn summarize(
 }
 
 /// Every field of `record` a caller can read.
-pub fn full(entity: EntityDiscriminants, record: &Value) -> Value {
-    match entity {
+pub fn full(record_type: &RecordType, record: &Value) -> Value {
+    use EntityDiscriminants as E;
+    match record_type.entity {
         // Its JSON holds the credential's settings. The registry fields name them without secrets.
-        EntityDiscriminants::Credential => {
-            let all: Vec<String> = catalog::fields(entity).map(|f| f.id.to_string()).collect();
-            Value::Object(summarize(entity, record, &all))
+        E::Credential
+        // `catalog::is_readable` keeps these from the tools.
+        | E::DaemonApiKey
+        | E::UserApiKey
+        | E::Invite
+        | E::Share
+        | E::Topology
+        | E::Organization => {
+            Value::Object(summarize(record_type, record, &record_type.field_names()))
         }
-        _ => without_nulls(record.clone()),
-    }
-}
-
-/// Refuses a field name the record type doesn't have. Every record carries its id, asked for or
-/// not.
-pub fn check_fields(entity: EntityDiscriminants, names: &[String]) -> Result<(), String> {
-    let known: Vec<&str> = catalog::fields(entity).map(|f| f.id).collect();
-    match names
-        .iter()
-        .find(|name| *name != "id" && !known.contains(&name.as_str()))
-    {
-        None => Ok(()),
-        Some(name) => Err(format!(
-            "{} has no field '{name}'. Fields: {}",
-            <&str>::from(entity),
-            known.join(", ")
-        )),
+        E::Snapshot
+        | E::Dependency
+        | E::Site
+        | E::Vlan
+        | E::Subnet
+        | E::Host
+        | E::Service
+        | E::IPAddress
+        | E::Interface
+        | E::Port
+        | E::Binding
+        | E::Discovery
+        | E::Daemon
+        | E::Tag
+        | E::TagGroup
+        | E::User
+        | E::Server => without_nulls(record.clone()),
     }
 }
 
 /// A field's value, when `record` carries it: a value of its own, the id of a related record, or
 /// the names of the child records listed on it.
-fn read(field: &EntityField, record: &Value) -> Option<Value> {
-    let value = match field.path {
-        [] => at(record, field.field?).clone(),
-        [Hop::Parent { key, .. }] => record[*key].clone(),
-        [Hop::Children { entity, .. }] => {
-            let list_path = &catalog::of(*entity).ok()?.list_path;
-            let key = list_path.rsplit('/').next()?.replace('-', "_");
-            let children = record[key.as_str()].as_array()?;
-            Value::Array(
-                children
-                    .iter()
-                    .filter_map(|child| name(*entity, child).cloned())
-                    .collect(),
-            )
-        }
-        _ => return None,
+fn read(field: &RecordField, record: &Value) -> Option<Value> {
+    let found = at(record, &field.json_path);
+    let value = match field.children {
+        None => found,
+        Some(entity) => found
+            .as_array()?
+            .iter()
+            .filter_map(|child| name(entity, child).cloned())
+            .collect(),
     };
     let empty = value.is_null() || value.as_array().is_some_and(Vec::is_empty);
     (!empty).then_some(value)
@@ -104,9 +95,20 @@ pub fn name(entity: EntityDiscriminants, record: &Value) -> Option<&Value> {
         .find(|value| !value.is_null())
 }
 
-/// The value at a dotted path.
-fn at<'a>(value: &'a Value, path: &str) -> &'a Value {
-    path.split('.').fold(value, |value, key| &value[key])
+/// The value at a dotted path. A list on the way gives the values of all its items.
+fn at(value: &Value, path: &str) -> Value {
+    path.split('.')
+        .fold(value.clone(), |value, key| match value {
+            Value::Array(items) => items
+                .iter()
+                .flat_map(|item| match &item[key] {
+                    Value::Array(values) => values.clone(),
+                    Value::Null => Vec::new(),
+                    value => vec![value.clone()],
+                })
+                .collect(),
+            value => value[key].clone(),
+        })
 }
 
 fn without_nulls(value: Value) -> Value {
@@ -149,6 +151,11 @@ pub fn fit(mut answer: Map<String, Value>) -> String {
         }
         let original = originals.entry(key.clone()).or_insert(json!(len)).clone();
         let rest = match answer.get("offset").and_then(Value::as_u64) {
+            // The next page would start with the same record.
+            Some(offset) if kept == 0 => format!(
+                "The first one is too large to return. Read on with offset {}.",
+                offset + 1
+            ),
             Some(offset) => format!("Read on with offset {}.", offset + kept as u64),
             None => "Ask about a smaller part for the rest.".to_string(),
         };
@@ -180,6 +187,16 @@ mod tests {
         let note = value["cut"]["ports"].as_str().unwrap();
         assert!(note.contains(&format!("{left} of 2000")), "{note}");
         assert!(note.ends_with(&format!("offset {}.", 100 + left)), "{note}");
+
+        // One row over the limit is named and passed, so the next page starts after it.
+        let row = json!({ "name": "x".repeat(MAX_ANSWER_BYTES) });
+        let answer = Map::from_iter([
+            ("offset".to_string(), json!(7)),
+            ("issues".to_string(), json!([row, { "name": "small" }])),
+        ]);
+        let value: Value = serde_json::from_str(&fit(answer)).unwrap();
+        let note = value["cut"]["issues"].as_str().unwrap();
+        assert!(note.ends_with("offset 8."), "{note}");
 
         let blob = Map::from_iter([("text".to_string(), json!("x".repeat(MAX_ANSWER_BYTES)))]);
         assert!(fit(blob).len() <= MAX_ANSWER_BYTES);
