@@ -54,6 +54,9 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
 /// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
@@ -158,7 +161,7 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
             continue;
         };
         assert!(
-            svg.contains("currentColor") && !svg.contains("<script"),
+            svg.contains("currentColor") && !can_run_script(&svg),
             "{} is drawn in the text color, so it must use currentColor and carry no script",
             file.display()
         );
@@ -1047,9 +1050,33 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> b
     failed.is_empty()
 }
 
+/// Whether an SVG drawn inline in the page could run a script.
+fn can_run_script(svg: &str) -> bool {
+    static SCRIPTABLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)<script|<foreignObject|javascript:|\son\w+\s*=").expect("valid pattern")
+    });
+    SCRIPTABLE.is_match(svg)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_svg_that_could_run_a_script_is_found() {
+        for svg in [
+            r#"<svg><SCRIPT>x()</SCRIPT></svg>"#,
+            r#"<svg onload="x()"></svg>"#,
+            "<svg><path\nonclick = 'x()'/></svg>",
+            r#"<svg><a href="javascript:x()"/></svg>"#,
+            "<svg><foreignObject><p>x</p></foreignObject></svg>",
+        ] {
+            assert!(can_run_script(svg), "{svg}");
+        }
+        assert!(!can_run_script(
+            r#"<svg fill="currentColor"><path d="M0 0" transform="rotate(1)"/></svg>"#
+        ));
+    }
 
     #[test]
     fn readme_generated_spans_are_current() {
