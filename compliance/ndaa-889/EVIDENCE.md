@@ -8,19 +8,19 @@
 | Field | Value |
 |-------|-------|
 | Standard | NDAA FY2019 Section 889 (covered-entity components) |
-| Generated (UTC) | 2026-12-21T15:09:51Z |
+| Generated (UTC) | 2026-12-24T04:59:05Z |
 | Repository | `scanopy/scanopy` |
-| Assessed commit | `cb092b769201efb27376980125d17156451050a9` (cb092b7-dirty) |
+| Assessed commit | `197473fbef2a8cb9669402738d712fcaa02759fd` (197473f-dirty) |
 | Components assessed | 9974 |
 | Prohibited-entity hits | 0 |
 | Reviewed exceptions | 1 |
 | SBOM generator | syft 1.45.1 |
-| Matcher | `tools/889/check-889.sh` @ cb092b7 |
-| Vendor list | `tools/889/889-vendors.txt` @ cb092b7 (sha256 `b83a1d5c7a298f522c600973a9d6ff574b9ba991f967d0092852a70db79b5a16`) |
+| Matcher | `tools/889/check-889.sh` @ 197473f |
+| Vendor list | `tools/889/889-vendors.txt` @ 197473f (sha256 `b83a1d5c7a298f522c600973a9d6ff574b9ba991f967d0092852a70db79b5a16`) |
 
 ## Scope assessed
 
-- Source tree at commit `cb092b769201efb27376980125d17156451050a9`
+- Source tree at commit `197473fbef2a8cb9669402738d712fcaa02759fd`
 - Image: `server` (`latest`)
 - Image: `daemon` (`latest`)
 

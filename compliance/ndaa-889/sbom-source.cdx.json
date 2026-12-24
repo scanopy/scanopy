@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d98183c8-8cf6-4d3d-b17d-f8761563b111",
+  "serialNumber": "urn:uuid:e8f068b1-6f6f-452a-8f35-5170717df314",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T15:09:53Z",
+    "timestamp": "2026-12-24T04:59:06Z",
     "tools": {
       "components": [
         {
@@ -45393,12 +45393,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/scanopy-server@0.20.6?package-id=9c280ce554b7aa07",
+      "bom-ref": "pkg:cargo/scanopy-server@0.20.7?package-id=a2a7a7ae93a8d9d0",
       "type": "library",
       "name": "scanopy-server",
-      "version": "0.20.6",
-      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.6:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/scanopy-server@0.20.6",
+      "version": "0.20.7",
+      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.7:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/scanopy-server@0.20.7",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -45418,23 +45418,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -45443,12 +45443,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/scanopy-ui@0.20.6?package-id=b66e2ddd8de8d7e1",
+      "bom-ref": "pkg:npm/scanopy-ui@0.20.7?package-id=7da16b0e9870755b",
       "type": "library",
       "name": "scanopy-ui",
-      "version": "0.20.6",
-      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.6:*:*:*:*:*:*:*",
-      "purl": "pkg:npm/scanopy-ui@0.20.6",
+      "version": "0.20.7",
+      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.7:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/scanopy-ui@0.20.7",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -45468,23 +45468,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.6:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -62202,11 +62202,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "fbff5486b2119052efc088181786f7c5aa9ff7a4"
+          "content": "c63cd8fd93595cebceaf0c16ae74da2633a78ebe"
         },
         {
           "alg": "SHA-256",
-          "content": "ce3eff5a9fbee6ee1e6cbc33838d8544add75398c846119f1d395eb5c61932e3"
+          "content": "452bd5722d33e931a53bd7f17ad4fe894f1104a8f5d80a49ac0ceca0e87e8679"
         }
       ]
     },
@@ -62232,11 +62232,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "bf327dfcedd4b8794436a109cd082d5651355693"
+          "content": "c17b1f7ff0400067585c54ad6ad5eefa9c246fb0"
         },
         {
           "alg": "SHA-256",
-          "content": "5c2d33b72865cd1d579ffac4e3fe2a771f9bc4374d194d5b3a1224560f8f0f2b"
+          "content": "a6a7985813cd6d177bba661d86231d50d8fe3f61988b11bec9ff9eae80ec0bc4"
         }
       ]
     },
@@ -62247,11 +62247,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "1b03405c39a30c4471cba93ccf1ca3c074b83e89"
+          "content": "10134c94b62f686430a5535c92d9ad85e4dd2397"
         },
         {
           "alg": "SHA-256",
-          "content": "1e08f5c015a30232bff470d0000f7511b48662916f4bce1ba96184f57bc55722"
+          "content": "a848106084bf7cc325899f9cd7409c5c885b9b5163839abf0ddec71d438eb381"
         }
       ]
     },
@@ -62322,11 +62322,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "74fc87f1f105de1d9122844cb98c9721c91e8b7f"
+          "content": "0c8ab11804c48249cf630ffd7650857d25b93cf8"
         },
         {
           "alg": "SHA-256",
-          "content": "937de554eb9e2faa778393d19a98a58959640661a8560365586ef72af7ee92d3"
+          "content": "0541ff7a5d2afdbdab04d18d030f8ab6ae675a02c66f73159b69877e122120df"
         }
       ]
     },
@@ -62352,11 +62352,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "1038cf4ebc3284084d4eca15a2adac7785a0aef8"
+          "content": "0223b10bd971878e62289b428e68b963aae7f111"
         },
         {
           "alg": "SHA-256",
-          "content": "973aee336d6789752871c6550428c8717cc8a9ac761b2a78ee1829f41d3f8442"
+          "content": "6f31929a880e1c975631b2d4d3c613631d9ec37a1eaa99ca12923c2a5f83059b"
         }
       ]
     }
@@ -66914,7 +66914,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/scanopy-server@0.20.6?package-id=9c280ce554b7aa07",
+      "ref": "pkg:cargo/scanopy-server@0.20.7?package-id=a2a7a7ae93a8d9d0",
       "dependsOn": [
         "pkg:cargo/anstyle-query@1.1.5?package-id=3eb3e92be11ef569",
         "pkg:cargo/anyhow@1.0.103?package-id=cc88ccfde1e2cc6a",
@@ -69586,7 +69586,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/scanopy-ui@0.20.6?package-id=b66e2ddd8de8d7e1",
+      "ref": "pkg:npm/scanopy-ui@0.20.7?package-id=7da16b0e9870755b",
       "dependsOn": [
         "pkg:npm/%40beyonk/gdpr-cookie-consent-banner@16.0.3?package-id=43a0ad131a5330ac",
         "pkg:npm/%40lucide/svelte@1.65.0?package-id=ef6522c6d3967f38",
