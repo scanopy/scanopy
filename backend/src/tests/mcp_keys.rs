@@ -11,20 +11,21 @@ use super::api_key_site_access::{send, serve, set_user_access, user_key, user_ke
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
 use super::tier_search::link;
-use super::{access_on, host, service, site, user};
+use super::{access_on, host, ip_address, port, service, site, subnet, user};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::demo_mode::demo_mode_middleware;
 use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
-use crate::server::interfaces::r#impl::base::Interface;
+use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
 use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
 };
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::handlers::factory::create_router;
+use crate::server::shared::outbound::local_client;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::{filter::StorableFilter, traits::Storage};
 use crate::server::shared::types::metadata::HasId;
@@ -104,6 +105,48 @@ async fn an_mcp_key_opens_only_its_routes() {
     )
     .await;
     assert_eq!(status, 401, "an MCP prefix on a user key");
+}
+
+/// An address that doesn't exist answers 404 to everyone, and the MCP server opens to an MCP key only.
+#[tokio::test]
+async fn an_unknown_address_is_not_the_mcp_server() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let (_, key) = user_key(&state, org.id, UserOrgPermissions::Owner, vec![]).await;
+    let session = AuthenticatedEntity::User {
+        user_id: owner_of(&state, org.id).await,
+        organization_id: org.id,
+        permissions: UserOrgPermissions::Owner,
+        access: access_on(UserOrgPermissions::Owner, &[]),
+        email: EmailAddress::new_unchecked("owner@example.test"),
+        email_verified: true,
+        terms_accepted_at: None,
+    };
+    let (router, _) = create_router(state.clone());
+    let app = router.with_state(state.clone());
+
+    for (caller, app, key, refused) in [
+        ("no login", app.clone(), None, 401),
+        ("a user key", app.clone(), Some(&key), 403),
+        ("a session", app.layer(axum::Extension(session)), None, 401),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let service = app.into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+        for (path, expected) in [("/api/v1/no-such-thing", 404), ("/mcp", refused)] {
+            let mut request = local_client()
+                .build()
+                .unwrap()
+                .post(format!("http://{addr}{path}"));
+            if let Some(key) = key {
+                request = request.bearer_auth(key);
+            }
+            let status = request.send().await.unwrap().status();
+            assert_eq!(status, expected, "{caller} on {path}");
+        }
+    }
 }
 
 /// Calls an MCP tool over HTTP. Returns whether it succeeded, with its answer or error text.
@@ -356,10 +399,9 @@ async fn a_keys_type_is_set_once() {
     .await;
     let real = serve(&state).await;
     for path in ["/mcp/", "/mcp/tools"] {
-        // An MCP key opens only its own routes, so it is refused before the path is looked up.
-        for (key, expected) in [(plaintext, 403), (user_plaintext.as_str(), 404)] {
+        for key in [plaintext, user_plaintext.as_str()] {
             let (status, _) = send(real, Method::POST, path, key, Some(&json!({}))).await;
-            assert_eq!(status, expected, "{path}");
+            assert_eq!(status, 404, "{path}");
         }
     }
 }
@@ -767,19 +809,64 @@ async fn an_mcp_query_returns_the_fields_it_offers() {
         .create(&service)
         .await
         .unwrap();
+    let subnet = subnet(&site.id);
+    services
+        .subnet_service
+        .storage()
+        .create(&subnet)
+        .await
+        .unwrap();
+    let mut address = ip_address(&site.id, &subnet.id);
+    address.base.host_id = host.id;
+    address.base.ip_address = "fe80::1".parse().unwrap();
+    services
+        .ip_address_service
+        .storage()
+        .create(&address)
+        .await
+        .unwrap();
+    let port = port(&site.id, &host.id);
+    services.port_service.storage().create(&port).await.unwrap();
+    let interface = Interface::new(InterfaceBase {
+        host_id: host.id,
+        site_id: site.id,
+        if_index: Some(1),
+        if_name: Some("Gi1/0/1".to_string()),
+        ..Default::default()
+    });
+    services
+        .interface_service
+        .storage()
+        .create(&interface)
+        .await
+        .unwrap();
     let owner = owner_of(&state, org.id).await;
     let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
     let addr = serve(&state).await;
 
-    let query = json!({ "record_type": "Host", "fields": ["services"] });
-    let (ok, text) = call(addr, &key, "scanopy_query", query).await;
-    assert!(ok, "{text}");
-    let answer: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        answer["records"][0]["services"],
-        json!([service.base.name]),
-        "{text}"
-    );
+    // A host always comes with its addresses, and with its other children when asked.
+    for (fields, carried) in [
+        (json!([]), vec!["interface_ip"]),
+        (
+            json!(["services", "ports", "interfaces"]),
+            vec!["interface_ip", "services", "ports", "interfaces"],
+        ),
+    ] {
+        let query = json!({ "record_type": "Host", "fields": fields });
+        let (ok, text) = call(addr, &key, "scanopy_query", query).await;
+        assert!(ok, "{text}");
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        for field in carried {
+            let children = answer["records"][0][field].as_array();
+            assert_eq!(children.map(Vec::len), Some(1), "{field}: {text}");
+        }
+    }
+
+    for spelling in ["FE80::1", "fe80:0:0:0:0:0:0:1"] {
+        let profile = json!({ "host": spelling });
+        let (ok, text) = call(addr, &key, "scanopy_host_profile", profile).await;
+        assert!(ok && text.contains(&host.id.to_string()), "{text}");
+    }
 
     for (record_type, field) in [("IPAddress", "services"), ("Site", "subnets")] {
         let query = json!({ "record_type": record_type, "fields": [field] });
