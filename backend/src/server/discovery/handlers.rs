@@ -33,9 +33,7 @@ use crate::server::{
             },
             error_codes::ErrorCode,
         },
-        validation::validate_site_access,
     },
-    sites::r#impl::Site,
 };
 use axum::http::StatusCode;
 use axum::{
@@ -563,25 +561,25 @@ pub async fn update_discovery(
         ));
     }
 
-    let existing = state.services.discovery_service.get_by_id(&id).await?;
-
     // Ahead of the gates below, which read the daemon and credentials the body names and quote
     // them in their refusals.
-    if let Some(existing) = &existing {
-        validate_site_access(Some(existing.base.site_id), &auth.site_ids(), "update")?;
-    }
+    let organization_id = auth.require_organization_id()?;
+    let existing = state
+        .services
+        .discovery_service
+        .get_accessible(&id, &auth.site_ids(), organization_id)
+        .await?;
     validate_entity_references::<Discovery>(
         &state,
         &discovery,
-        existing.as_ref(),
+        Some(&existing),
         &auth.entity,
-        auth.require_organization_id()?,
+        organization_id,
     )
     .await?;
 
     // Reject changing a legacy discovery's type
-    if let Some(existing) = &existing
-        && existing.base.discovery_type.is_legacy()
+    if existing.base.discovery_type.is_legacy()
         && std::mem::discriminant(&existing.base.discovery_type)
             != std::mem::discriminant(&discovery.base.discovery_type)
     {
@@ -708,21 +706,14 @@ async fn start_session(
     ApiJson(discovery_id): ApiJson<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DiscoveryUpdatePayload>>> {
     let site_ids = auth.site_ids();
+    let organization_id = auth.require_organization_id()?;
     let entity = auth.into_entity();
 
     let discovery = state
         .services
         .discovery_service
-        .get_by_id(&discovery_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Discovery>(discovery_id))?;
-
-    // Validate user has access to this discovery's site
-    if !site_ids.contains(&discovery.base.site_id) {
-        return Err(ApiError::entity_access_denied::<Site>(
-            discovery.base.site_id,
-        ));
-    }
+        .get_accessible(&discovery_id, &site_ids, organization_id)
+        .await?;
     let running = state
         .services
         .discovery_service
@@ -840,17 +831,15 @@ async fn cancel_discovery(
     auth: Authorized<Can<Discovery, Write>>,
     Path(session_id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    // Get session and validate user has access to this session's site
+    let site_ids = auth.site_ids();
     let session = state
         .services
         .discovery_service
         .get_session(&session_id)
         .await
+        .filter(|session| site_ids.contains(&session.site_id))
         .ok_or_else(|| ApiError::discovery_session_not_found(session_id))?;
 
-    if !auth.site_ids().contains(&session.site_id) {
-        return Err(ApiError::entity_access_denied::<Site>(session.site_id));
-    }
     if session.phase == DiscoveryPhase::Starting {
         return Err(session_starting_error());
     }

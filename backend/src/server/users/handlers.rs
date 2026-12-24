@@ -71,16 +71,7 @@ pub async fn get_user_by_id(
     }
     let service = User::get_service(&state);
 
-    let mut user = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<User>(id))?;
-
-    // Validate user is in the same organization
-    if user.base.organization_id != auth_org_id {
-        return Err(ApiError::permission_denied());
-    }
+    let mut user = service.get_accessible(&id, &[], auth_org_id).await?;
 
     // Hydrate site_ids from junction table
     state
@@ -194,9 +185,8 @@ pub async fn delete_user(
     let user_to_be_deleted = state
         .services
         .user_service
-        .get_by_id(&id.0)
-        .await?
-        .ok_or_else(|| ApiError::not_found(format!("User {} does not exist", id.0)))?;
+        .get_accessible(&id, &[], organization_id)
+        .await?;
 
     let target_access = state
         .services
@@ -324,20 +314,11 @@ async fn admin_update_user(
 
     let service = User::get_service(&state);
 
-    // Verify target user exists
-    let existing = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<User>(id))?;
-
     // Target must belong to the admin's own organization. This handler calls
     // service.update directly (bypassing the generic org-scoped handler), so
     // without this check an admin could modify a lower-privileged user in
     // another org by id.
-    if existing.base.organization_id != organization_id {
-        return Err(ApiError::permission_denied());
-    }
+    let existing = service.get_accessible(&id, &[], organization_id).await?;
 
     // Cannot edit yourself through this endpoint
     if admin_user_id == id {

@@ -226,6 +226,11 @@ async fn update_binding(
     path: Path<Uuid>,
     ApiJson(binding): ApiJson<Binding>,
 ) -> ApiResult<Json<ApiResponse<Binding>>> {
+    state
+        .services
+        .binding_service
+        .get_accessible(&path, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
     // Guard tenancy before the conflict scan reads by the caller-supplied
     // site_id (update_handler validates access afterward).
     validate_site_access(Some(binding.site_id()), &auth.site_ids(), "access")?;

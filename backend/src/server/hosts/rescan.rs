@@ -30,7 +30,6 @@ use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult,
 };
-use crate::server::shared::validation::validate_read_access;
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -79,9 +78,8 @@ async fn rescan_host(
     let host = state
         .services
         .host_service
-        .get_by_id(&host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(host_id))?;
+        .get_accessible(&host_id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     let mut sessions = rescan(&state, auth, vec![host]).await?;
     let session = sessions
@@ -124,7 +122,12 @@ async fn bulk_rescan_hosts(
         .host_service
         .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
         .await?;
-    if let Some(missing) = ids.iter().find(|id| !hosts.iter().any(|h| h.id == **id)) {
+    let site_ids = auth.site_ids();
+    if let Some(missing) = ids.iter().find(|id| {
+        !hosts
+            .iter()
+            .any(|h| h.id == **id && site_ids.contains(&h.base.site_id))
+    }) {
         return Err(ApiError::entity_not_found::<Host>(missing));
     }
 
@@ -132,22 +135,17 @@ async fn bulk_rescan_hosts(
     Ok(Json(ApiResponse::success(sessions)))
 }
 
-/// Checks every host, then starts one rescan per daemon. Nothing starts unless every host
-/// can be rescanned.
+/// Checks that each of `hosts`, all on the caller's sites, can be rescanned, then starts one
+/// rescan per daemon. Nothing starts unless every host can be rescanned.
 async fn rescan(
     state: &Arc<AppState>,
     auth: Authorized<Can<Discovery, Write>>,
     hosts: Vec<Host>,
 ) -> Result<Vec<DiscoveryUpdatePayload>, ApiError> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let several = hosts.len() > 1;
 
     let mut targets = Vec::with_capacity(hosts.len());
     for host in hosts {
-        validate_read_access(Some(host.base.site_id), None, &site_ids, organization_id)?;
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
         let (name, target) = rescan_target(state, &host).await?;

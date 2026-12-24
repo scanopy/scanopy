@@ -44,7 +44,7 @@ use crate::server::shared::trusted_ca::TrustedCaBundle;
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
-use crate::server::shared::validation::{validate_delete_access, validate_site_access};
+use crate::server::shared::validation::{validate_bulk_delete_access, validate_site_access};
 use crate::server::{
     config::{AppState, DeploymentType, get_deployment_type},
     daemons::r#impl::{
@@ -301,7 +301,7 @@ async fn end_sessions_of_deleted_daemons(
             .await
             .map_err(|e| ApiError::internal_error(&e.to_string()))?
             .ok_or_else(|| ApiError::entity_not_found::<Daemon>(*id))?;
-        validate_delete_access(
+        validate_bulk_delete_access(
             service.get_site_id(&daemon),
             service.get_organization_id(&daemon),
             &auth.site_ids(),
@@ -355,16 +355,11 @@ async fn update_daemon(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<Daemon>,
 ) -> ApiResult<Json<ApiResponse<Daemon>>> {
-    let site_ids = auth.site_ids();
-
-    let existing = Daemon::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
     // Tenant isolation: the caller must have access to the daemon's *current* site.
     // site_id is restored below, so an update cannot move a daemon between sites.
-    validate_site_access(Some(existing.base.site_id), &site_ids, "update")?;
+    let existing = Daemon::get_service(&state)
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     // A DaemonPoll daemon dials out and is never dialed, so its url is unused — silently
     // storing one would suggest a reachability that does not exist.
@@ -538,15 +533,8 @@ async fn get_upgrade_command(
     Query(query): Query<UpgradeCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<UpgradeArtifacts>>> {
     let daemon = Daemon::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    validate_site_access(
-        Some(daemon.base.site_id),
-        &auth.site_ids(),
-        "get upgrade command",
-    )?;
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
@@ -734,6 +722,9 @@ async fn delete_daemon(
     auth: Authorized<Can<Daemon, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    Daemon::get_service(&state)
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
     end_sessions_of_deleted_daemons(&state, &auth, &[id]).await?;
     generated::delete(state, auth, Path(id)).await
 }
@@ -829,14 +820,12 @@ async fn email_install_command(
         .ok_or_else(|| ApiError::bad_request("Email service is not configured"))?;
 
     let daemon = Daemon::get_service(&state)
-        .get_by_id(&request.daemon_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(request.daemon_id))?;
-    validate_site_access(
-        Some(daemon.base.site_id),
-        &auth.site_ids(),
-        "email install command",
-    )?;
+        .get_accessible(
+            &request.daemon_id,
+            &auth.site_ids(),
+            auth.require_organization_id()?,
+        )
+        .await?;
 
     let artifacts = crate::server::daemons::r#impl::install_artifacts::build_install_artifacts(
         &state.config.public_url,
@@ -1104,19 +1093,11 @@ async fn get_by_id(
     auth: Authorized<Can<Daemon, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DaemonResponse>>> {
-    let site_ids = auth.site_ids();
-
     let mut daemon = state
         .services
         .daemon_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-
-    // Validate user has access to this daemon's site
-    if !site_ids.contains(&daemon.base.site_id) {
-        return Err(ApiError::entity_access_denied::<Daemon>(id));
-    }
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     // Hydrate tags from junction table
     let tags_map = state
@@ -1213,6 +1194,7 @@ async fn daemon_startup(
         .map_err(|e| ApiError::internal_error(&format!("Failed to get daemon: {}", e)))?
         .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
 
+    // Not "not found": a daemon registers again on that answer.
     if daemon.base.site_id != daemon_site_id {
         return Err(ApiError::entity_access_denied::<Daemon>(id));
     }

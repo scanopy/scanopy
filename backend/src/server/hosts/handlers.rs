@@ -37,7 +37,7 @@ use crate::server::shared::types::api::{ApiErrorResponse, EmptyApiResponse};
 use crate::server::shared::types::entities::EntitySourceDiscriminants;
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::shared::types::metadata::HasId;
-use crate::server::shared::validation::{validate_read_access, validate_site_access};
+use crate::server::shared::validation::validate_site_access;
 use crate::server::sites::r#impl::Site;
 use crate::server::{
     config::AppState,
@@ -628,18 +628,14 @@ async fn get_host_by_id(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
     let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
 
     let mut host = state
         .services
         .host_service
         .get_host_response(&id)
         .await?
+        .filter(|host| site_ids.contains(&host.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(Some(host.site_id), None, &site_ids, organization_id)?;
 
     // Hydrate tags from junction table
     let tags_map = state
@@ -1091,28 +1087,18 @@ async fn update_host(
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
 
+    let host_service = &state.services.host_service;
+    let existing_host = host_service
+        .get_accessible(&id, &site_ids, organization_id)
+        .await?;
+
     // Validate request (name length, etc.)
     request
         .validate()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
 
-    let host_service = &state.services.host_service;
-
     // Path ID is canonical - override any ID in the body
     request.id = id;
-
-    // Fetch existing host to validate site access
-    let existing_host = host_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(
-        Some(existing_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     validate_host_request(
         &state,
@@ -1311,31 +1297,15 @@ async fn merge_hosts(
     let host_service = &state.services.host_service;
 
     let destination_host = host_service
-        .get_by_id(&destination_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(destination_host_id))?;
+        .get_accessible(&destination_host_id, &site_ids, organization_id)
+        .await?;
     let other_host = host_service
-        .get_by_id(&other_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(other_host_id))?;
+        .get_accessible(&other_host_id, &site_ids, organization_id)
+        .await?;
     // An unconfirmed host can be merged away (that settles it), never merged into.
     destination_host
         .require_confirmed()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-
-    // Validate user has access to both hosts
-    validate_read_access(
-        Some(destination_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
-    validate_read_access(
-        Some(other_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     // Make sure hosts are on same site
     if destination_host.base.site_id != other_host.base.site_id {
@@ -1396,11 +1366,14 @@ pub async fn delete_host(
     auth: Authorized<Can<Host, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    let host = state
+        .services
+        .host_service
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
     // An unconfirmed host is dismissed, not deleted: a deleted one comes back on the next scan.
-    if let Some(host) = state.services.host_service.get_by_id(&id).await? {
-        host.require_confirmed()
-            .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-    }
+    host.require_confirmed()
+        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     // Pre-validation: Can't delete a host with an associated daemon
     let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&[id]);
     if state.services.daemon_service.exists(daemon_filter).await? {

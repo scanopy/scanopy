@@ -242,16 +242,10 @@ pub async fn update_daemon_api_key(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<DaemonApiKey>,
 ) -> ApiResult<Json<ApiResponse<DaemonApiKey>>> {
-    let site_ids = auth.site_ids();
-
     // Fetch existing to preserve immutable fields
     let existing = DaemonApiKey::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<DaemonApiKey>(id))?;
-
-    // Validate user has access to this key's site
-    validate_site_access(Some(existing.base.site_id), &site_ids, "update")?;
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     // Preserve the key hash - don't allow it to be changed via update
     request.preserve_immutable_fields(&existing);
@@ -285,11 +279,13 @@ pub async fn rotate_key_handler(
 
     let service = DaemonApiKey::get_service(&state);
 
-    let existing = service
-        .get_by_id(&api_key_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<DaemonApiKey>(api_key_id))?;
-    validate_site_access(Some(existing.base.site_id), &auth.site_ids(), "rotate")?;
+    service
+        .get_accessible(
+            &api_key_id,
+            &auth.site_ids(),
+            auth.require_organization_id()?,
+        )
+        .await?;
 
     let key = service
         .rotate_key(api_key_id, ip, user_agent, auth.into_entity())

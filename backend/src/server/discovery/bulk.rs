@@ -24,7 +24,6 @@ use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
 };
-use crate::server::sites::r#impl::Site;
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -48,17 +47,12 @@ async fn load_all(
         .discovery_service
         .get_all(StorableFilter::<Discovery>::new_from_entity_ids(ids))
         .await?;
-    if let Some(missing) = ids
-        .iter()
-        .find(|id| !discoveries.iter().any(|d| d.id == **id))
-    {
+    if let Some(missing) = ids.iter().find(|id| {
+        !discoveries
+            .iter()
+            .any(|d| d.id == **id && site_ids.contains(&d.base.site_id))
+    }) {
         return Err(ApiError::entity_not_found::<Discovery>(missing));
-    }
-    if let Some(outside) = discoveries
-        .iter()
-        .find(|d| !site_ids.contains(&d.base.site_id))
-    {
-        return Err(ApiError::entity_access_denied::<Site>(outside.base.site_id));
     }
     Ok(discoveries)
 }

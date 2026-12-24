@@ -197,7 +197,7 @@ async fn a_viewer_creates_rotates_and_deletes_their_own_key_and_no_one_elses() {
     let (foreign, _) = user_key(&state, org.id, UserOrgPermissions::Viewer, vec![]).await;
     let path = format!("/{foreign}/rotate");
     let response = client.post(url(&path)).send().await.unwrap();
-    assert_eq!(response.status().as_u16(), 403);
+    assert_eq!(response.status().as_u16(), 404);
 
     let path = format!("/{key_id}");
     let response = client.delete(url(&path)).send().await.unwrap();
@@ -529,7 +529,7 @@ async fn an_owner_key_on_some_sites_stays_limited_and_keeps_owner_resources() {
 
     let path = format!("/api/v1/sites/{}", other.id);
     let (status, _) = send(addr, reqwest::Method::GET, &path, &key, None).await;
-    assert_eq!(status, 403);
+    assert_eq!(status, 404);
 
     let path = "/api/billing/save-offer-coupon";
     let (status, body) = send(addr, reqwest::Method::GET, path, &key, None).await;

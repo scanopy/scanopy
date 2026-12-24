@@ -15,7 +15,7 @@ use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
 };
-use crate::server::shared::validation::{validate_bulk_delete_access, validate_delete_access};
+use crate::server::shared::validation::validate_bulk_delete_access;
 use crate::server::subnets::r#impl::base::Subnet;
 use axum::Json;
 use axum::extract::{Path, State};
@@ -202,12 +202,8 @@ pub async fn delete_ip_address(
 
     // Fetch entity first to verify ownership and get host_id
     let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<IPAddress>(id))?;
-
-    validate_delete_access(Some(entity.base.site_id), None, &site_ids, organization_id)?;
+        .get_accessible(&id, &site_ids, organization_id)
+        .await?;
 
     let host_id = entity.base.host_id;
 

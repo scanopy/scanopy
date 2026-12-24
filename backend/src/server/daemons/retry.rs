@@ -25,10 +25,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 }
 
 /// Why the caller can't retry this daemon's connection, if they can't.
-fn retry_refusal(daemon: &Daemon, site_ids: &[Uuid]) -> Option<ApiError> {
-    if !site_ids.contains(&daemon.base.site_id) {
-        Some(ApiError::entity_access_denied::<Daemon>(daemon.id))
-    } else if daemon.base.mode != DaemonMode::ServerPoll {
+fn retry_refusal(daemon: &Daemon) -> Option<ApiError> {
+    if daemon.base.mode != DaemonMode::ServerPoll {
         Some(ApiError::bad_request(&format!(
             "Connection retry is only available for ServerPoll mode daemons, and \"{}\" isn't one.",
             daemon.base.name
@@ -65,10 +63,9 @@ async fn retry_connection(
     let mut daemon = state
         .services
         .daemon_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?;
-    if let Some(refusal) = retry_refusal(&daemon, &auth.site_ids()) {
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
+    if let Some(refusal) = retry_refusal(&daemon) {
         return Err(refusal);
     }
 
@@ -114,11 +111,15 @@ async fn bulk_retry_connection(
         .daemon_service
         .get_all(StorableFilter::<Daemon>::new_from_entity_ids(&ids))
         .await?;
-    if let Some(missing) = ids.iter().find(|id| !daemons.iter().any(|d| d.id == **id)) {
+    let site_ids = auth.site_ids();
+    if let Some(missing) = ids.iter().find(|id| {
+        !daemons
+            .iter()
+            .any(|d| d.id == **id && site_ids.contains(&d.base.site_id))
+    }) {
         return Err(ApiError::entity_not_found::<Daemon>(missing));
     }
-    let site_ids = auth.site_ids();
-    if let Some(refusal) = daemons.iter().find_map(|d| retry_refusal(d, &site_ids)) {
+    if let Some(refusal) = daemons.iter().find_map(retry_refusal) {
         return Err(refusal);
     }
 

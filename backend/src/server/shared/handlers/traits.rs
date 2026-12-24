@@ -21,8 +21,8 @@ use crate::server::{
         },
         types::entities::EntitySource,
         validation::{
-            validate_bulk_delete_access, validate_create_access, validate_delete_access,
-            validate_entity, validate_read_access, validate_update_access,
+            validate_bulk_delete_access, validate_create_access, validate_entity,
+            validate_organization_access, validate_site_access,
         },
     },
 };
@@ -393,38 +393,10 @@ where
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
-    let user_id = auth.user_id();
 
-    let service = T::get_service(&state);
-    let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                error = %e,
-                "Failed to fetch entity by ID"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                "Entity not found"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
-
-    validate_read_access(
-        service.get_site_id(&entity),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
+    let entity = T::get_service(&state)
+        .get_accessible(&id, &site_ids, organization_id)
+        .await?;
 
     // SCD2: closed historical copies are not addressable from frontend-facing
     // endpoints. Return 404 to match the live-only model.
@@ -456,27 +428,8 @@ where
     // Fetch existing entity and verify ownership BEFORE any updates
     // The path ID is canonical - we use it to find the existing entity
     let existing = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                error = %e,
-                "Failed to fetch entity for update"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                "Entity not found for update"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
+        .get_accessible(&id, &site_ids, organization_id)
+        .await?;
 
     // Preserve immutable fields from existing entity.
     // These fields cannot be changed via the API - the existing values are authoritative.
@@ -489,13 +442,12 @@ where
     // Validate entity (e.g., name length limits)
     validate_entity(|| CrudHandlers::validate(&entity), T::entity_name())?;
 
-    validate_update_access(
-        service.get_site_id(&existing),
-        service.get_organization_id(&existing),
-        service.get_site_id(&entity),
+    // The existing entity is the caller's; so must be the site it is saved to.
+    validate_site_access(service.get_site_id(&entity), &site_ids, "update")?;
+    validate_organization_access(
         service.get_organization_id(&entity),
-        &site_ids,
         organization_id,
+        "update",
     )?;
 
     validate_entity_references::<T>(
@@ -553,33 +505,9 @@ where
     let service = T::get_service(&state);
 
     // Fetch entity first to verify ownership
-    let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                error = %e,
-                "Failed to fetch entity for deletion"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                "Entity not found for deletion"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
-
-    validate_delete_access(
-        service.get_site_id(&entity),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
+    service
+        .get_accessible(&id, &site_ids, organization_id)
+        .await?;
 
     service
         .delete(&id, auth.into_entity(), DeletionReason::EntityRequested)

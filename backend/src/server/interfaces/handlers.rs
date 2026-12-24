@@ -208,12 +208,8 @@ async fn get_interface_neighbours(
     let interface = state
         .services
         .interface_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Interface>(id))?;
-    if !auth.site_ids().contains(&interface.base.site_id) {
-        return Err(ApiError::forbidden("You don't have access to this site"));
-    }
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     let neighbour_service = &state.services.interface_neighbor_service;
     let neighbours = neighbour_service.resolved_for_interface(&id).await?;

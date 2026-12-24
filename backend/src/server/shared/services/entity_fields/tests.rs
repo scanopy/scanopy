@@ -458,11 +458,7 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
     ("ScannedEntityIds", "service_ids", "retain_scanned_on_site"),
     ("ScannedEntityIds", "subnet_ids", "retain_scanned_on_site"),
     ("ScannedEntityIds", "vlan_ids", "retain_scanned_on_site"),
-    (
-        "EmailInstallCommandRequest",
-        "daemon_id",
-        "validate_site_access",
-    ),
+    ("EmailInstallCommandRequest", "daemon_id", "get_accessible"),
     (
         "EntitlementRequest",
         "instance_id",
