@@ -14,6 +14,7 @@ use crate::server::daemons::r#impl::api::{
     TestReachabilityRequest, TestReachabilityResponse,
 };
 use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::daemons::ssrf::{DaemonUrlPolicy, may_connect, resolve_daemon_url};
 use crate::server::license::install_artifacts::InstallMethod;
 use crate::server::metrics::dependency::{Dependency, observe_http};
 use crate::server::openapi::tags as api_tags;
@@ -371,6 +372,11 @@ async fn update_daemon(
         return Err(ApiError::bad_request(
             "url only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
         ));
+    }
+    if !DaemonUrlPolicy::from_config(&state.config)
+        .accepts_address(&request.base.url, Some(&existing.base.url))
+    {
+        return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
     }
 
     request.preserve_immutable_fields(&existing);
@@ -1702,18 +1708,9 @@ async fn check_reachability(
         .host_str()
         .ok_or_else(|| ApiError::bad_request("URL must contain a host"))?;
 
-    let port = parsed.port().unwrap_or(match parsed.scheme() {
-        "https" => 443,
-        _ => 80,
-    });
-
-    // Resolve hostname to IP for SSRF check. A name that doesn't resolve is a reachability
-    // answer, not a bad request: it's what the wizard shows.
-    let addr_str = format!("{}:{}", host, port);
-    let addrs: Vec<std::net::SocketAddr> = match tokio::net::lookup_host(&addr_str).await {
-        Ok(addrs) => addrs.collect(),
-        Err(_) => Vec::new(),
-    };
+    // A name that doesn't resolve is a reachability answer, not a bad request: it's what the
+    // wizard shows.
+    let addrs = resolve_daemon_url(&parsed).await?;
     if addrs.is_empty() {
         return Ok(Json(ApiResponse::success(unreachable(
             DaemonReachProblem::Dns,
@@ -1723,16 +1720,13 @@ async fn check_reachability(
 
     // SSRF protection: reject private IPs in cloud mode only.
     // Self-hosted deployments (Commercial/Community) need to reach LAN daemons.
-    if crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(&state.config).requires_public() {
-        for addr in &addrs {
-            if crate::server::daemons::ssrf::is_private_ip(&addr.ip()) {
-                return Err(ApiError::bad_request(
-                    "Cannot test reachability to private/loopback addresses",
-                ));
-            }
-        }
+    if !may_connect(&addrs, DaemonUrlPolicy::from_config(&state.config)) {
+        return Err(ApiError::bad_request(
+            "Cannot test reachability to private/loopback addresses",
+        ));
     }
 
+    let port = addrs[0].port();
     if let Err((problem, message)) =
         dial(&addrs, host, port, std::time::Duration::from_secs(5)).await
     {

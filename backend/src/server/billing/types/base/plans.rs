@@ -377,6 +377,12 @@ impl BillingPlan {
         !self.is_enterprise() && self.config().base_cents == 0
     }
 
+    /// The plan's published base price per billing period. `None` for a free plan, and for
+    /// Enterprise, which is priced by hand.
+    pub fn list_price_cents(&self) -> Option<i64> {
+        Some(self.config().base_cents).filter(|cents| *cents > 0)
+    }
+
     /// Plans where the customer hosts Scanopy themselves and Stripe is not in
     /// the loop. Use this to skip checks that only make sense for cloud plans.
     pub fn is_self_hosted(&self) -> bool {

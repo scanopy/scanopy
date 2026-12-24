@@ -24,6 +24,10 @@ impl Email for Verification<'_> {
         EmailCategory::Auth
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "verification"
     }

@@ -1,9 +1,16 @@
 use super::*;
+use crate::server::billing::plans::{
+    get_enterprise_plan, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
+};
+use crate::server::billing::types::base::UpcomingInvoice;
 use crate::server::digest::payload::DiscoveryDigestPayload;
+use crate::server::email::dispatch::LimitResource;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::events::types::TrialExtensionSource;
 use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
+use crate::tests::plan_choice::pro;
+use chrono::TimeZone;
 use uuid::Uuid;
 
 use crate::server::license::install_artifacts::{
@@ -14,6 +21,54 @@ const COMPOSE_REQUIREMENT: InstallRequirement = InstallRequirement {
     prerequisite: InstallPrerequisite::DockerCompose,
     purpose: InstallPurpose::ServerContainers,
 };
+
+fn date(year: i32, month: u32, day: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+}
+
+fn exact(plan: BillingPlan, bills_by_invoice: bool, bills_at: DateTime<Utc>) -> ComingCharge {
+    ComingCharge {
+        upcoming: Some(UpcomingInvoice {
+            amount_cents: 10_750,
+            currency: "usd".to_string(),
+            bills_at,
+        }),
+        ..at_plan_price(plan, bills_by_invoice, bills_at)
+    }
+}
+
+fn at_plan_price(
+    plan: BillingPlan,
+    bills_by_invoice: bool,
+    expected_at: DateTime<Utc>,
+) -> ComingCharge {
+    ComingCharge {
+        plan,
+        bills_by_invoice,
+        expected_at,
+        upcoming: None,
+    }
+}
+
+/// A cloud plan, one priced by hand, and a license plan in each state of its key.
+fn converting_plans() -> Vec<(BillingPlan, Option<ConvertingLicense>)> {
+    vec![
+        (pro(), None),
+        (get_enterprise_plan(), None),
+        (
+            get_self_hosted_standard_plan(),
+            Some(ConvertingLicense::NoServerYet),
+        ),
+        (
+            get_self_hosted_standard_plan(),
+            Some(ConvertingLicense::Online),
+        ),
+        (
+            get_self_hosted_plus_plan(),
+            Some(ConvertingLicense::AirGapped),
+        ),
+    ]
+}
 
 /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
 /// in a digest goes without one. Run `make generate-fixtures` when this fails.
@@ -334,31 +389,26 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "trial_started",
         &TrialStarted {
-            plan_name: "Pro",
+            plan: pro(),
             trial_days: 14,
-            billing_period: "Monthly",
         },
     );
-    f(
-        "trial_ending_has_payment",
-        &TrialEnding {
-            has_payment: true,
-            plan_name: "Pro",
-            billing_period: "Monthly",
-            hosts_count: 12,
-            sites_count: 3,
-            daemons_count: 2,
-            services_count: 20,
-            days_into_trial: 11,
-            can_extend: true,
-        },
-    );
+    for bills_by_invoice in [false, true] {
+        for (plan, license) in converting_plans() {
+            f(
+                "trial_converting",
+                &TrialConverting {
+                    charge: at_plan_price(plan, bills_by_invoice, date(2027, 1, 5)),
+                    can_extend: true,
+                    license,
+                },
+            );
+        }
+    }
     f(
         "trial_ending_no_payment",
         &TrialEnding {
-            has_payment: false,
-            plan_name: "Pro",
-            billing_period: "Monthly",
+            plan: pro(),
             hosts_count: 12,
             sites_count: 3,
             daemons_count: 2,
@@ -367,16 +417,15 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
         },
     );
-    f(
-        "trial_expired",
-        &TrialExpired {
-            plan_name: "Pro",
-            billing_period: "Monthly",
-        },
-    );
+    f("trial_expired", &TrialExpired { plan: pro() });
     for source in [TrialExtensionSource::User, TrialExtensionSource::Staff] {
         for end in [
-            ExtendedTrialEnd::Converts,
+            ExtendedTrialEnd::Converts {
+                bills_by_invoice: false,
+            },
+            ExtendedTrialEnd::Converts {
+                bills_by_invoice: true,
+            },
             ExtendedTrialEnd::NoPaymentMethod,
             ExtendedTrialEnd::CancellationScheduled,
         ] {
@@ -385,10 +434,9 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
                     &format!("trial_extended_{source}_{end:?}_{key_expires:?}"),
                     &TrialExtended {
                         source,
-                        plan_name: "Pro",
-                        billing_period: "Monthly",
+                        plan: pro(),
                         days_added: 7,
-                        new_trial_end: "March 1, 2027",
+                        new_trial_end: date(2027, 3, 1),
                         end,
                         key_expires,
                     },
@@ -396,31 +444,25 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             }
         }
     }
-    f(
-        "trial_converted",
-        &TrialConverted {
-            plan_name: "Pro",
-            billing_period: "Monthly",
-        },
-    );
+    f("trial_converted", &TrialConverted { plan: pro() });
     f(
         "plan_changed",
         &PlanChanged {
-            plan_name: "Pro",
+            plan: pro(),
             ended_license: None,
         },
     );
     f(
         "plan_changed_from_self_hosted",
         &PlanChanged {
-            plan_name: "Pro",
+            plan: pro(),
             ended_license: Some(LicenseKeyType::Online),
         },
     );
     f(
         "plan_changed_from_self_hosted_airgapped",
         &PlanChanged {
-            plan_name: "Pro",
+            plan: pro(),
             ended_license: Some(LicenseKeyType::Offline),
         },
     );
@@ -432,7 +474,14 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     );
     f("payment_method_added", &PaymentMethodAdded);
     f("payment_method_removed", &PaymentMethodRemoved);
-    f("payment_recovered", &PaymentRecovered { amount: "$14.99" });
+    f(
+        "payment_recovered",
+        &PaymentRecovered {
+            plan: pro(),
+            invoice_id: "in_123",
+            amount_cents: 1499,
+        },
+    );
     f("payment_failed", &PaymentFailed);
     f(
         "payment_action_required",
@@ -443,9 +492,11 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "invoice_issued_with_po",
         &InvoiceIssued {
-            plan_name: "Self-Hosted Standard",
-            amount: "$4,000.00",
-            due_date: "October 18, 2026",
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
             po_number: Some("PO-4471"),
             cta_href: "https://billing.example.test/invoice/abc",
         },
@@ -453,9 +504,11 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "invoice_issued",
         &InvoiceIssued {
-            plan_name: "Self-Hosted Standard",
-            amount: "$4,000.00",
-            due_date: "October 18, 2026",
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
             po_number: None,
             cta_href: "https://billing.example.test/invoice/abc",
         },
@@ -463,23 +516,27 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "invoice_finalization_failed",
         &InvoiceFinalizationFailed {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             reason: "We could not determine the customer's tax location.",
         },
     );
     f(
         "invoice_credited",
         &InvoiceCredited {
-            plan_name: "Self-Hosted Standard",
-            credit: "$1,999.98",
+            plan: get_self_hosted_standard_plan(),
+            credit_cents: 199_998,
+            currency: "usd",
+            invoice_id: "in_123",
         },
     );
     f(
         "invoice_overdue_with_po",
         &InvoiceOverdue {
-            plan_name: "Self-Hosted Standard",
-            amount: "$4,000.00",
-            due_date: "October 18, 2026",
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
             key_expires: "November 17, 2026",
             po_number: Some("PO-4471"),
             cta_href: "https://billing.example.test/invoice/abc",
@@ -488,9 +545,11 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "invoice_overdue",
         &InvoiceOverdue {
-            plan_name: "Self-Hosted Standard",
-            amount: "$4,000.00",
-            due_date: "October 18, 2026",
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
             key_expires: "November 17, 2026",
             po_number: None,
             cta_href: "https://billing.example.test/invoice/abc",
@@ -520,28 +579,40 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f("subscription_resumed", &SubscriptionResumed);
     f(
         "checkout_completed",
-        &CheckoutCompleted { plan_name: "Pro" },
+        &CheckoutCompleted {
+            plan: pro(),
+            renews_at: Some(date(2027, 1, 5)),
+        },
     );
     f(
         "self_hosted_welcome_trial",
         &SelfHostedWelcome {
-            plan_name: "Self-Hosted Standard",
-            trial_days: Some(14),
-            onboarding_call: false,
+            plan: get_self_hosted_standard_plan(),
+            start: LicenseStart::Trial { days: 14 },
         },
     );
     f(
         "self_hosted_welcome_onboarding_call",
         &SelfHostedWelcome {
-            plan_name: "Self-Hosted Plus",
-            trial_days: None,
-            onboarding_call: true,
+            plan: get_self_hosted_plus_plan(),
+            start: LicenseStart::Paid {
+                renews_at: Some(date(2027, 1, 5)),
+            },
+        },
+    );
+    f(
+        "self_hosted_welcome_trial_continues",
+        &SelfHostedWelcome {
+            plan: get_self_hosted_plus_plan(),
+            start: LicenseStart::TrialContinues {
+                ends_at: Some(date(2026, 10, 1)),
+            },
         },
     );
     f(
         "airgap_renewal",
         &AirgapRenewal {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             current_key_expires: "October 15, 2026",
             renewed_through: "October 1, 2027",
         },
@@ -549,29 +620,35 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "airgap_expiring",
         &AirgapExpiring {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             key_expires: "October 15, 2026",
-            renews_at: "October 1, 2026",
-            amount: "$6,000.00",
-            bills_by_invoice: false,
+            renewal: Some(exact(get_self_hosted_plus_plan(), false, date(2026, 10, 1))),
         },
     );
     f(
         "airgap_expiring_invoice",
         &AirgapExpiring {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             key_expires: "October 15, 2026",
-            renews_at: "October 1, 2026",
-            amount: "$6,000.00",
-            bills_by_invoice: true,
+            renewal: Some(at_plan_price(
+                get_self_hosted_plus_plan(),
+                true,
+                date(2026, 10, 1),
+            )),
+        },
+    );
+    f(
+        "airgap_expiring_no_renewal",
+        &AirgapExpiring {
+            plan: get_self_hosted_plus_plan(),
+            key_expires: "October 15, 2026",
+            renewal: None,
         },
     );
     f(
         "annual_renewal_reminder",
         &AnnualRenewalReminder {
-            plan_name: "Self-Hosted Standard",
-            renews_at: "October 1, 2026",
-            amount: "$4,000.00",
+            charge: exact(get_self_hosted_standard_plan(), false, date(2026, 10, 1)),
         },
     );
     f(
@@ -589,24 +666,9 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         },
     );
     f(
-        "self_hosted_trial_ending_has_payment",
-        &SelfHostedTrialEnding {
-            plan_name: "Self-Hosted Standard",
-            billing_period: "Yearly",
-            has_payment: true,
-            key_expires: "October 8, 2026",
-            can_extend: true,
-            server_connected: true,
-            air_gapped: false,
-            quote_pending: false,
-        },
-    );
-    f(
         "self_hosted_trial_ending_no_payment",
         &SelfHostedTrialEnding {
-            plan_name: "Self-Hosted Standard",
-            billing_period: "Yearly",
-            has_payment: false,
+            plan: get_self_hosted_standard_plan(),
             key_expires: "October 8, 2026",
             can_extend: true,
             server_connected: true,
@@ -617,9 +679,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_trial_ending_no_server",
         &SelfHostedTrialEnding {
-            plan_name: "Self-Hosted Standard",
-            billing_period: "Yearly",
-            has_payment: false,
+            plan: get_self_hosted_standard_plan(),
             key_expires: "October 8, 2026",
             can_extend: true,
             server_connected: false,
@@ -630,7 +690,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_ended_trial",
         &SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
             key_expires: "March 22, 2026",
@@ -641,7 +701,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_ended_trial_no_server",
         &SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
             key_expires: "March 22, 2026",
@@ -652,7 +712,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_ended_cancelled_online",
         &SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: false,
             key_expires: "March 22, 2026",
@@ -663,7 +723,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_ended_cancelled_airgapped",
         &SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: true,
             key_expires: "March 22, 2026",
@@ -674,7 +734,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_ended_defaulted",
         &SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             was_trial: false,
             air_gapped: false,
             key_expires: "March 22, 2026",
@@ -685,7 +745,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_resumed_online",
         &SelfHostedLicenseResumed {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             resumes_through: "March 22, 2027",
             air_gapped: false,
         },
@@ -693,7 +753,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_license_resumed_airgapped",
         &SelfHostedLicenseResumed {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             resumes_through: "March 22, 2027",
             air_gapped: true,
         },
@@ -701,14 +761,14 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_plan_changed_online",
         &SelfHostedPlanChanged {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             air_gapped: false,
         },
     );
     f(
         "self_hosted_plan_changed_airgapped",
         &SelfHostedPlanChanged {
-            plan_name: "Self-Hosted Plus",
+            plan: get_self_hosted_plus_plan(),
             air_gapped: true,
         },
     );
@@ -716,8 +776,12 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "usage_summary_attached",
         &UsageSummary {
             period: "Dec 1, 2025 – Jan 1, 2026",
-            invoice_date: "January 1, 2026",
-            total: "$14.99",
+            invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: false,
+            total_cents: 1499,
+            currency: "usd",
+            invoice_id: "in_123",
+            next_charge_at: Some(date(2026, 2, 1)),
             attachment: Some(EmailAttachment {
                 filename: "scanopy-invoice-in_123.pdf".to_string(),
                 content_type: "application/pdf".to_string(),
@@ -727,11 +791,29 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         },
     );
     f(
+        "usage_summary_paid_by_hand",
+        &UsageSummary {
+            period: "Dec 1, 2025 – Jan 1, 2026",
+            invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: true,
+            total_cents: 1499,
+            currency: "usd",
+            invoice_id: "in_123",
+            next_charge_at: None,
+            attachment: None,
+            hosted_invoice_url: None,
+        },
+    );
+    f(
         "usage_summary_hosted_link",
         &UsageSummary {
             period: "Dec 1, 2025 – Jan 1, 2026",
-            invoice_date: "January 1, 2026",
-            total: "$14.99",
+            invoice_date: date(2026, 1, 1),
+            paid_outside_stripe: false,
+            total_cents: 1499,
+            currency: "usd",
+            invoice_id: "in_123",
+            next_charge_at: Some(date(2026, 2, 1)),
             attachment: None,
             hosted_invoice_url: Some("https://billing.example.test/invoice/abc"),
         },
@@ -740,10 +822,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "plan_limit_approaching_overage",
         &PlanLimitApproaching {
             first_name: None,
-            limit_type: "hosts",
+            resource: LimitResource::Hosts,
             current_count: 8,
             limit: 10,
-            plan_name: "Pro",
+            plan: pro(),
             has_overage: true,
         },
     );
@@ -751,10 +833,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "plan_limit_approaching_no_overage",
         &PlanLimitApproaching {
             first_name: None,
-            limit_type: "hosts",
+            resource: LimitResource::Hosts,
             current_count: 8,
             limit: 10,
-            plan_name: "Pro",
+            plan: pro(),
             has_overage: false,
         },
     );
@@ -762,10 +844,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "plan_limit_reached_overage",
         &PlanLimitReached {
             first_name: Some("Ada"),
-            limit_type: "hosts",
+            resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,
-            plan_name: "Pro",
+            plan: pro(),
             has_overage: true,
         },
     );
@@ -773,10 +855,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "plan_limit_reached_no_overage",
         &PlanLimitReached {
             first_name: Some("Ada"),
-            limit_type: "hosts",
+            resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,
-            plan_name: "Pro",
+            plan: pro(),
             has_overage: false,
         },
     );
@@ -910,9 +992,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
     let offer = trial_extension_offer();
     for can_extend in [true, false] {
         let cloud = TrialEnding {
-            has_payment: false,
-            plan_name: "Pro",
-            billing_period: "Monthly",
+            plan: pro(),
             hosts_count: 0,
             sites_count: 0,
             daemons_count: 0,
@@ -921,9 +1001,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
             can_extend,
         };
         let self_hosted = SelfHostedTrialEnding {
-            plan_name: "Self-Hosted Standard",
-            billing_period: "Yearly",
-            has_payment: true,
+            plan: get_self_hosted_standard_plan(),
             key_expires: "October 8, 2026",
             can_extend,
             server_connected: true,
@@ -942,9 +1020,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
 fn license_emails_send_an_org_with_no_server_to_the_setup() {
     for server_connected in [true, false] {
         let ending = SelfHostedTrialEnding {
-            plan_name: "Self-Hosted Standard",
-            billing_period: "Yearly",
-            has_payment: false,
+            plan: get_self_hosted_standard_plan(),
             key_expires: "October 8, 2026",
             can_extend: false,
             server_connected,
@@ -956,7 +1032,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
         assert_eq!(ending.contains("October 8, 2026"), server_connected);
 
         let ended = SelfHostedLicenseEnded {
-            plan_name: "Self-Hosted Standard",
+            plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
             key_expires: "March 22, 2026",
@@ -973,15 +1049,17 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
 #[test]
 fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
     let email = |bills_by_invoice| AirgapExpiring {
-        plan_name: "Self-Hosted Plus",
+        plan: get_self_hosted_plus_plan(),
         key_expires: "October 15, 2026",
-        renews_at: "October 1, 2026",
-        amount: "$6,000.00",
-        bills_by_invoice,
+        renewal: Some(exact(
+            get_self_hosted_plus_plan(),
+            bills_by_invoice,
+            date(2026, 10, 1),
+        )),
     };
     let invoice = email(true).body_html();
     assert!(
-        invoice.contains("the invoice for $6,000.00 plus applicable taxes is sent that day"),
+        invoice.contains("We'll send an invoice for $107.50 on October 1, 2026."),
         "{invoice}"
     );
     assert!(
@@ -990,4 +1068,90 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
     );
     let card = email(false).body_html();
     assert!(!card.contains("invoice"), "{card}");
+}
+
+/// The amount and date a billing record holds are the ones the email states, so the record is
+/// evidence of what the customer read.
+#[test]
+fn a_billing_record_states_what_the_email_states() {
+    use crate::server::email::service::{format_cents, format_timestamp};
+    let mut with_amount = 0;
+    for_each_email(|name, email| {
+        let Some(EmailRecord::Billing(facts)) = email.record() else {
+            return;
+        };
+        let text = format!(
+            "{} {}",
+            email.subject(),
+            email.render_html("https://app.example.test", false)
+        );
+        if let Some(cents) = facts.amount_cents.or(facts.plan_price_cents) {
+            let amount = format_cents(cents.abs(), facts.currency.as_deref().unwrap());
+            assert!(
+                text.contains(&amount),
+                "{name}: {amount} isn't in the email"
+            );
+            with_amount += 1;
+        }
+        if let Some(at) = facts.charge_date {
+            let date = format_timestamp(at);
+            assert!(text.contains(&date), "{name}: {date} isn't in the email");
+        }
+    });
+    assert!(with_amount > 0);
+}
+
+/// Every tag holds only the characters SES accepts, whatever the plan name or version is.
+#[test]
+fn every_email_sends_tags_ses_accepts() {
+    use crate::server::email::transport::ses_message_tags;
+    let user = crate::tests::user(&Uuid::nil());
+    for_each_email(|name, email| {
+        for tag in ses_message_tags(email, Some(&user), Some("cus_123")).split(", ") {
+            let (key, value) = tag.split_once('=').unwrap();
+            assert!(
+                !value.is_empty()
+                    && value.len() <= 256
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+                "{name}: {key}={value}"
+            );
+        }
+    });
+}
+
+/// A legal notice, and only a legal notice, is tagged with its terms version.
+#[test]
+fn only_legal_notices_are_tagged_with_a_terms_version() {
+    use crate::server::email::transport::ses_message_tags;
+    let user = crate::tests::user(&Uuid::nil());
+    for_each_email(|name, email| {
+        let tags = ses_message_tags(email, Some(&user), Some("cus_123"));
+        assert_eq!(
+            tags.contains("terms_version="),
+            email.category() == EmailCategory::Legal,
+            "{name}: {tags}"
+        );
+    });
+}
+
+/// An org billed by sent invoice is told an invoice is coming, never that it will be charged.
+#[test]
+fn notices_of_a_coming_charge_tell_an_invoice_org_about_the_invoice() {
+    for bills_by_invoice in [true, false] {
+        let converting = TrialConverting {
+            charge: exact(pro(), bills_by_invoice, date(2027, 1, 5)),
+            can_extend: false,
+            license: None,
+        };
+        let renewal = AnnualRenewalReminder {
+            charge: at_plan_price(pro(), bills_by_invoice, date(2027, 1, 5)),
+        };
+        for email in [&converting as &dyn Email, &renewal] {
+            let text = format!("{} {}", email.preview(), email.body_html());
+            assert_eq!(text.contains("invoice"), bills_by_invoice, "{text}");
+            assert_eq!(text.contains("We'll charge"), !bills_by_invoice, "{text}");
+        }
+    }
 }

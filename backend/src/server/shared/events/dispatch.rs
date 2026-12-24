@@ -49,6 +49,14 @@ const SUBSCRIBER_RETRY_MIN_DELAY: Duration = Duration::from_millis(200);
 /// Retries after the first attempt.
 const SUBSCRIBER_RETRY_TIMES: usize = 2;
 
+/// The waits between attempts of a failing subscriber. A subscriber with several side effects retries
+/// each with it, then reports what still failed as [`NonRetryable`].
+pub fn subscriber_backoff() -> backon::ExponentialBuilder {
+    backon::ExponentialBuilder::default()
+        .with_min_delay(SUBSCRIBER_RETRY_MIN_DELAY)
+        .with_max_times(SUBSCRIBER_RETRY_TIMES)
+}
+
 /// How a delivery that hit an error ended. The `outcome` label of
 /// `scanopy_event_subscriber_errors_total`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
@@ -211,16 +219,12 @@ async fn handle_with_retry<Op: Operation>(
     reporter: Option<&Arc<dyn SubscriberFailureReporter>>,
 ) {
     use crate::server::metrics::subscriber::record_subscriber_error;
-    use backon::{ExponentialBuilder, Retryable};
+    use backon::Retryable;
 
     let mut retries = 0usize;
     let mut last_reason = SubscriberErrorReason::Other;
     let result = (|| subscriber.handle(events.to_vec()))
-        .retry(
-            ExponentialBuilder::default()
-                .with_min_delay(SUBSCRIBER_RETRY_MIN_DELAY)
-                .with_max_times(SUBSCRIBER_RETRY_TIMES),
-        )
+        .retry(subscriber_backoff())
         .when(|e| SubscriberErrorReason::of(e).is_retryable())
         .notify(|e, delay| {
             retries += 1;

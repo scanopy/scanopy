@@ -1,4 +1,9 @@
+use chrono::{DateTime, Utc};
+
 use super::{Body, Content, Email, EmailCategory};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::email::service::{format_cents, format_timestamp};
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// A sent licence invoice passed its due date unpaid.
 ///
@@ -8,11 +13,11 @@ use super::{Body, Content, Email, EmailCategory};
 /// The key keeps working for a grace period, so this names the date it stops
 /// rather than treating the due date as a cut-off.
 pub struct InvoiceOverdue<'a> {
-    pub plan_name: &'a str,
-    /// Formatted amount outstanding, e.g. "$4,000.00".
-    pub amount: &'a str,
-    /// Formatted due date that has passed, e.g. "October 18, 2026".
-    pub due_date: &'a str,
+    pub plan: BillingPlan,
+    pub amount_cents: i64,
+    pub currency: &'a str,
+    pub invoice_id: &'a str,
+    pub due_date: Option<DateTime<Utc>>,
     /// Formatted date the licence key stops working.
     pub key_expires: &'a str,
     /// Purchase order number printed on the invoice, when the buyer gave one.
@@ -27,7 +32,10 @@ impl Email for InvoiceOverdue<'_> {
     }
 
     fn subject(&self) -> String {
-        format!("Your Scanopy invoice of {} is overdue", self.amount)
+        format!(
+            "Your Scanopy invoice of {} is overdue",
+            format_cents(self.amount_cents, self.currency)
+        )
     }
 
     fn preview(&self) -> String {
@@ -41,6 +49,17 @@ impl Email for InvoiceOverdue<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts {
+            plan: Some(self.plan),
+            amount_cents: Some(self.amount_cents),
+            currency: Some(self.currency.to_string()),
+            charge_date: self.due_date,
+            invoice_id: Some(self.invoice_id.to_string()),
+            ..Default::default()
+        }))
+    }
+
     fn campaign(&self) -> &'static str {
         "invoice_overdue"
     }
@@ -51,7 +70,9 @@ impl Email for InvoiceOverdue<'_> {
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "The invoice for {} of {} was due on {} and we have not received payment.",
-                self.plan_name, self.amount, self.due_date
+                self.plan.name(),
+                format_cents(self.amount_cents, self.currency),
+                self.due_date.map(format_timestamp).unwrap_or_default()
             ));
 
         if let Some(po_number) = self.po_number {

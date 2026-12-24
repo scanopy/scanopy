@@ -57,6 +57,7 @@
 	"errors_daemon_plan_required": "Your plan includes one daemon. Choose a plan to add more.",
 	"errors_daemon_site_mismatch": "Cannot send updates for a different site",
 	"errors_daemon_standby": "The daemon is on standby because it has not completed a discovery in over 30 days. Restart the daemon or start a discovery to resume.",
+	"errors_daemon_url_requires_https": "Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address.",
 	"errors_daemon_version_too_old": "Daemon version {daemon_version} is no longer supported. This server accepts daemons newer than {last_unsupported_version}. Update the daemon.",
 	"errors_database_duplicate_entry": "A record with this {field} already exists",
 	"errors_database_error": "A database error occurred",

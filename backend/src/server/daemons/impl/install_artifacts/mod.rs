@@ -27,7 +27,7 @@ mod bundle;
 pub use bundle::{
     CopiedFolderDownload, DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DAEMON_BUNDLE_VERSION_FILE,
     DaemonBundleContents, DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
-    daemon_image, serve_bundle_file,
+    daemon_image, refuse_daemon_bundle, serve_bundle_file,
 };
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the

@@ -40,6 +40,10 @@ impl Email for InactiveOrganizationNotice<'_> {
         EmailCategory::Account
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         if self.final_notice {
             "inactive_org_notice_7"
