@@ -8,9 +8,11 @@
 use mac_address::MacAddress;
 
 use super::*;
+use crate::server::hosts::service::discovery::address_holder;
 use crate::server::hosts::service::mac_identity::{self, MacQuality};
 use crate::server::interfaces::r#impl::base::InterfaceBase;
 use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
+use crate::server::shared::storage::lock::SessionLockGuard;
 
 /// One switch port's forwarding table, as far as minting is concerned.
 pub(super) struct LearnedPort<'a> {
@@ -58,6 +60,39 @@ pub(super) fn mint_candidates(
         .collect();
     candidates.sort_by_key(|(mac, _)| mac.bytes());
     candidates
+}
+
+/// Which of a device's interfaces is the port behind a MAC a switch learned.
+enum PortForMac<'a> {
+    /// This interface, as it is stored.
+    Stored(Uuid),
+    /// This interface, which has no address link yet and is the one that holds the learned address
+    /// ([`address_holder`]).
+    TakesAddress(&'a Interface),
+    /// Several ports share the MAC and nothing says which one the switch learned. The link ends on
+    /// the device.
+    Shared,
+    /// None of them.
+    Missing,
+}
+
+impl<'a> PortForMac<'a> {
+    /// `carrying` is the device's interfaces with the learned MAC.
+    fn among(carrying: &[&'a Interface], ip_address_id: Option<Uuid>) -> Self {
+        match port_named_by_mac(carrying.iter().copied()) {
+            IdentityResolution::Resolved(id) => carrying
+                .iter()
+                .find(|port| {
+                    port.id == id
+                        && ip_address_id.is_some()
+                        && port.base.ip_address_id.is_none()
+                        && address_holder(carrying) == Some(id)
+                })
+                .map_or(Self::Stored(id), |port| Self::TakesAddress(port)),
+            IdentityResolution::Ambiguous(_) => Self::Shared,
+            IdentityResolution::NotFound | IdentityResolution::NoStrategy => Self::Missing,
+        }
+    }
 }
 
 impl HostService {
@@ -191,18 +226,19 @@ impl HostService {
         Ok(minted)
     }
 
-    /// An inferred port on each known device a switch's forwarding table reaches without one: its
-    /// MAC is on an address, and none of its interfaces carries the MAC or holds that address.
+    /// A port on each known device a switch's forwarding table reaches without one: its MAC is on an
+    /// address, and none of its interfaces holds that address.
     ///
-    /// A MAC learned behind a switch port is a NIC on the device, so the port is recorded where
-    /// the link ends: the MAC, the address it carries, and `ForwardingTable` as the source. This is
-    /// the recoverable case GH #668 allows (evidence attached to a host that exists), not a host
-    /// conjured from a third party's report. Uses the port `fdb::learned_hosts` places each MAC
-    /// on, which is the port L2 draws the link from. Idempotent: the new port holds the address,
-    /// so the next pass reaches the device through it.
+    /// A MAC learned behind a switch port is a NIC on the device. When one of the device's
+    /// interfaces already is that NIC ([`PortForMac`]), the link ends there.
+    /// Otherwise the port is recorded: the MAC, the address it carries, and `ForwardingTable` as the
+    /// source. This is the recoverable case GH #668 allows (evidence attached to a host that
+    /// exists), not a host conjured from a third party's report. Uses the port
+    /// `fdb::learned_hosts` places each MAC on, which is the port L2 draws the link from. Idempotent:
+    /// a recorded port carries the MAC, so the next pass finds it.
     ///
     /// A port that already names the device with a host-level row (an earlier pass placed it there
-    /// with no port to point at) is moved to the new port, so the link is drawn port to port.
+    /// with no port to point at) is moved to that port, so the link is drawn port to port.
     pub(super) async fn mint_forwarding_table_ports(
         &self,
         site_id: Uuid,
@@ -240,78 +276,159 @@ impl HostService {
                 .push((row.neighbor, row.source));
         }
 
+        let mut interfaces_by_mac: HashMap<(Uuid, MacAddress), Vec<&Interface>> = HashMap::new();
+        for interface in &interfaces {
+            if let Some(mac) = mac_of(&interface.base.mac_address) {
+                interfaces_by_mac
+                    .entry((interface.base.host_id, mac))
+                    .or_default()
+                    .push(interface);
+            }
+        }
+        let mut address_by_mac: HashMap<(Uuid, MacAddress), Uuid> = HashMap::new();
+        for address in &ip_addresses {
+            if let Some(mac) = mac_of(&address.base.mac_address) {
+                address_by_mac
+                    .entry((address.base.host_id, mac))
+                    .or_insert(address.id);
+            }
+        }
+
         let mut ports: Vec<_> = learned.iter().collect();
         ports.sort_by_key(|(port_id, _)| **port_id);
+        let mut dedup_guard = None;
+        let mut links: HashMap<Uuid, Vec<DesiredNeighbor>> = HashMap::new();
         let mut minted = 0;
         for (port_id, devices) in ports {
             for device in devices.iter().filter(|d| d.interface_ids.is_empty()) {
                 for mac in &device.macs {
-                    let address = ip_addresses.iter().find(|ip| {
-                        ip.base.host_id == device.host_id
-                            && ip.base.mac_address.as_ref().map(|m| m.value().0) == Some(*mac)
-                    });
-                    let mut interface = Interface::new(InterfaceBase {
-                        site_id,
-                        host_id: device.host_id,
-                        if_descr: Some(mac.to_string()),
-                        mac_address: Some(MacEvidence::new(
-                            MacEvidenceValue(*mac),
-                            AttributeSource::ForwardingTable,
-                        )),
-                        interface_source: AttributeSource::ForwardingTable,
-                        ip_address_id: address.map(|a| a.id),
-                        ..Default::default()
-                    });
-                    interface.refresh_scan_timestamps(scan_time);
-                    interface.originate_scan_timestamps(scan_time);
-                    let created = match self
-                        .interface_service
-                        .create(interface, AuthenticatedEntity::System)
-                        .await
-                    {
-                        Ok(created) => created,
-                        Err(e) => {
-                            tracing::warn!(
-                                site_id = %site_id,
-                                host_id = %device.host_id,
-                                %mac,
-                                error = %e,
-                                "Could not record the port a forwarding table reached"
-                            );
-                            continue;
+                    let key = (device.host_id, *mac);
+                    let ip_address_id = address_by_mac.get(&key).copied();
+                    let carrying = interfaces_by_mac
+                        .get(&key)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
+                    let port = match PortForMac::among(carrying, ip_address_id) {
+                        PortForMac::Stored(id) => id,
+                        PortForMac::Shared => continue,
+                        PortForMac::TakesAddress(_) | PortForMac::Missing => {
+                            match self
+                                .write_port_for_mac(
+                                    &mut dedup_guard,
+                                    site_id,
+                                    key,
+                                    ip_address_id,
+                                    scan_time,
+                                )
+                                .await
+                            {
+                                Ok(Some(port)) => port,
+                                Ok(None) => continue,
+                                Err(e) => {
+                                    tracing::warn!(
+                                        site_id = %site_id,
+                                        host_id = %device.host_id,
+                                        %mac,
+                                        error = %e,
+                                        "Could not record the port a forwarding table reached"
+                                    );
+                                    continue;
+                                }
+                            }
                         }
                     };
-                    minted += 1;
+                    minted += u32::from(!carrying.iter().any(|i| i.id == port));
 
                     if let Some([(Neighbor::Host(host_id), source)]) =
                         host_rows.get(port_id).map(Vec::as_slice)
                         && *host_id == device.host_id
                         && *source != AttributeSource::Manual
                     {
-                        self.interface_neighbor_service
-                            .reconcile_interface_neighbors(
-                                site_id,
-                                *port_id,
-                                &[
-                                    crate::server::interface_neighbors::service::DesiredNeighbor {
-                                        neighbor: Neighbor::Interface(created.id),
-                                        seen_at: Some(scan_time),
-                                        source: AttributeSource::ForwardingTable,
-                                    },
-                                ],
-                                scan_time,
-                                None,
-                            )
-                            .await?;
+                        links.insert(
+                            *port_id,
+                            vec![DesiredNeighbor {
+                                neighbor: Neighbor::Interface(port),
+                                seen_at: Some(scan_time),
+                                source: AttributeSource::ForwardingTable,
+                            }],
+                        );
                     }
                 }
             }
         }
+        if let Some(guard) = dedup_guard {
+            guard.release().await?;
+        }
+        self.interface_neighbor_service
+            .reconcile_neighbors(site_id, &links, scan_time, None)
+            .await?;
 
         if minted > 0 {
             tracing::debug!(site_id = %site_id, minted, "Recorded forwarding-table ports");
         }
         Ok(minted)
+    }
+
+    /// Record the port a forwarding table learned, or give a stored one its address. `None` when
+    /// the ports turned out to share the MAC.
+    ///
+    /// Decided again on the host's current rows under the site's `HostDedup` lock, which the first
+    /// write of the pass takes for the rest of it: a discovery write could otherwise add the same
+    /// port after the pass loaded the site.
+    async fn write_port_for_mac(
+        &self,
+        dedup_guard: &mut Option<SessionLockGuard>,
+        site_id: Uuid,
+        (host_id, mac): (Uuid, MacAddress),
+        ip_address_id: Option<Uuid>,
+        scan_time: DateTime<Utc>,
+    ) -> Result<Option<Uuid>> {
+        if dedup_guard.is_none() {
+            *dedup_guard = Some(self.lock_host_dedup(site_id).await?);
+        }
+        let current = self.interface_service.get_for_host(&host_id).await?;
+        let carrying: Vec<&Interface> = current
+            .iter()
+            .filter(|i| mac_of(&i.base.mac_address) == Some(mac))
+            .collect();
+        match PortForMac::among(&carrying, ip_address_id) {
+            PortForMac::Stored(id) => Ok(Some(id)),
+            PortForMac::Shared => Ok(None),
+            PortForMac::TakesAddress(port) => {
+                let mut port = port.clone();
+                port.base.ip_address_id = ip_address_id;
+                port.refresh_scan_timestamps(scan_time);
+                self.interface_service
+                    .update(
+                        &mut port,
+                        AuthenticatedEntity::System,
+                        UpdateReason::InterfaceLinkedByMac,
+                    )
+                    .await?;
+                Ok(Some(port.id))
+            }
+            PortForMac::Missing => {
+                let mut interface = Interface::new(InterfaceBase {
+                    site_id,
+                    host_id,
+                    if_descr: Some(mac.to_string()),
+                    mac_address: Some(MacEvidence::new(
+                        MacEvidenceValue(mac),
+                        AttributeSource::ForwardingTable,
+                    )),
+                    interface_source: AttributeSource::ForwardingTable,
+                    ip_address_id,
+                    ..Default::default()
+                });
+                interface.refresh_scan_timestamps(scan_time);
+                interface.originate_scan_timestamps(scan_time);
+                let created = self
+                    .interface_service
+                    .create(interface, AuthenticatedEntity::System)
+                    .await?;
+                Ok(Some(created.id))
+            }
+        }
     }
 }
 

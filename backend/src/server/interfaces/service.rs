@@ -957,5 +957,23 @@ mod tests {
                 Some(CLIENT_PORT)
             );
         }
+
+        /// Only a source that read the device's own address table knows which port is IP-configured,
+        /// so a lower-ranked source reporting the same port can't clear it.
+        #[test]
+        fn a_lower_ranked_reading_leaves_the_port_ip_configured() {
+            let mut walked = usw_snmp();
+            walked[0].base.ip_configured = true;
+            let name = walked[0].base.if_name.clone().unwrap();
+            let reported = row(
+                AttributeSource::ForwardingTable,
+                1,
+                &name,
+                &name,
+                if_type::ETHERNET_CSMA_CD,
+            );
+            let rows = scan(scan(vec![], walked), vec![reported]);
+            assert!(named(&rows, &name).base.ip_configured);
+        }
     }
 }

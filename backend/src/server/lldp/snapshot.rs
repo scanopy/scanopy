@@ -25,9 +25,10 @@ use async_trait::async_trait;
 use mac_address::MacAddress;
 use uuid::Uuid;
 
+use super::resolver::port_named_by_mac;
 use super::{IdentityResolution, LldpResolver};
 use crate::server::hosts::r#impl::base::Host;
-use crate::server::interfaces::r#impl::base::{Interface, if_type::EXCLUDED_IF_TYPES};
+use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::ip_addresses::r#impl::base::{IPAddress, mac_of};
 use crate::server::shared::attribution::text_of;
 use crate::server::shared::storage::traits::Unique;
@@ -107,11 +108,8 @@ pub struct LldpInventorySnapshot {
     /// `interfaces.if_descr` → host, site-wide, walked rows (`if_index` set) only.
     host_by_interface_descr: HashMap<String, Claim>,
 
-    /// `(host, MAC)` → interface, physical rows only.
-    interface_by_host_mac: HashMap<(Uuid, MacAddress), Claim>,
-    /// `(host, MAC)` → interface, physical rows with `ip_configured` set only. Consulted as a tie-break
-    /// when `interface_by_host_mac` comes back `Claim::Many` — see `find_interface_by_mac`.
-    interface_by_host_mac_ip_configured: HashMap<(Uuid, MacAddress), Claim>,
+    /// `(host, MAC)` → the port the MAC names ([`port_named_by_mac`]).
+    port_by_host_mac: HashMap<(Uuid, MacAddress), IdentityResolution>,
     /// `(host, if_descr)` → interface.
     interface_by_host_descr: HashMap<(Uuid, String), Claim>,
     /// `(host, if_name)` → interface.
@@ -140,8 +138,7 @@ impl LldpInventorySnapshot {
             host_by_address_mac: HashMap::new(),
             hosts_by_interface_mac: HashMap::new(),
             host_by_interface_descr: HashMap::new(),
-            interface_by_host_mac: HashMap::new(),
-            interface_by_host_mac_ip_configured: HashMap::new(),
+            port_by_host_mac: HashMap::new(),
             interface_by_host_descr: HashMap::new(),
             interface_by_host_name: HashMap::new(),
             interface_by_host_alias: HashMap::new(),
@@ -176,35 +173,16 @@ impl LldpInventorySnapshot {
             );
         }
 
+        let mut by_host_mac: HashMap<(Uuid, MacAddress), Vec<&Interface>> = HashMap::new();
         for interface in interfaces {
             let host_id = interface.base.host_id;
 
             if let Some(mac) = mac_of(&interface.base.mac_address) {
                 claim(&mut snapshot.hosts_by_interface_mac, mac, host_id);
-                // Virtual rows are excluded from the per-host lookup only. A VLAN interface is not
-                // the far end of a cable, and letting it contest the MAC turned lookups ambiguous
-                // that no physical port would have contested. An unread `if_type` counts as
-                // physical, matching `physical_if_types()`.
-                if interface
-                    .base
-                    .if_type
-                    .is_none_or(|if_type| !EXCLUDED_IF_TYPES.contains(&if_type))
-                {
-                    claim(
-                        &mut snapshot.interface_by_host_mac,
-                        (host_id, mac),
-                        interface.id,
-                    );
-                    // Same population, narrowed to rows the device's own ipAddrTable binds an
-                    // address to — see `InterfaceBase::ip_configured`.
-                    if interface.base.ip_configured {
-                        claim(
-                            &mut snapshot.interface_by_host_mac_ip_configured,
-                            (host_id, mac),
-                            interface.id,
-                        );
-                    }
-                }
+                by_host_mac
+                    .entry((host_id, mac))
+                    .or_default()
+                    .push(interface);
             }
 
             if let Some(ref if_descr) = interface.base.if_descr {
@@ -253,6 +231,10 @@ impl LldpInventorySnapshot {
             }
         }
 
+        snapshot.port_by_host_mac = by_host_mac
+            .into_iter()
+            .map(|(key, carrying)| (key, port_named_by_mac(carrying)))
+            .collect();
         snapshot
     }
 
@@ -311,21 +293,10 @@ impl LldpResolver for LldpInventorySnapshot {
         let Ok(mac_addr) = mac.parse::<MacAddress>() else {
             return IdentityResolution::NotFound;
         };
-        let key = (host_id, mac_addr);
-        match Claim::resolution(self.interface_by_host_mac.get(&key)) {
-            // Several physical rows share this MAC — see if exactly one of them is also the one
-            // the device's own ipAddrTable binds an address to (mirrors `LldpResolverImpl`'s
-            // `get_all`-then-narrow; this index already holds only that subset). Zero matches
-            // here is still a tie among the physical candidates, not a fresh "not found" — the
-            // base lookup already proved at least two rows exist.
-            IdentityResolution::Ambiguous(candidates) => {
-                match Claim::verdict(self.interface_by_host_mac_ip_configured.get(&key)) {
-                    Unique::One(id) => IdentityResolution::Resolved(id),
-                    Unique::None | Unique::Multiple => IdentityResolution::Ambiguous(candidates),
-                }
-            }
-            verdict => verdict,
-        }
+        self.port_by_host_mac
+            .get(&(host_id, mac_addr))
+            .cloned()
+            .unwrap_or(IdentityResolution::NotFound)
     }
 
     async fn find_interface_by_name(&self, name: &str, host_id: Uuid) -> Option<Uuid> {

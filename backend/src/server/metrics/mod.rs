@@ -179,7 +179,7 @@ pub fn describe_metrics() {
     describe_counter!(
         "scanopy_discovery_warnings_total",
         Unit::Count,
-        "Discovery warning occurrences by code and integration"
+        "Discovery warning occurrences by code and integration, an unconfirmed host only the first time a scan reports it"
     );
     describe_counter!(
         "scanopy_discovery_terminal_total",

@@ -475,6 +475,16 @@ pub struct InterfaceBase {
 }
 
 impl InterfaceBase {
+    fn has_vlan_membership(&self) -> bool {
+        self.native_vlan_id.is_some() || self.vlan_ids.is_some()
+    }
+
+    fn copy_vlan_membership(&mut self, from: &Self) {
+        self.native_vlan_id = from.native_vlan_id;
+        self.vlan_ids = from.vlan_ids.clone();
+        self.vlan_membership_source = from.vlan_membership_source;
+    }
+
     /// Set each ifTable-shaped field (identity, statuses, speed, address) to `preferred`'s value,
     /// or `fallback`'s where `preferred` has none.
     ///
@@ -672,6 +682,71 @@ impl Interface {
         "Interface".to_string()
     }
 
+    /// Whether a cable can end on this interface. A VLAN, loopback or other virtual interface is
+    /// not a port. An unread `if_type` counts as physical, matching `physical_if_types()`.
+    pub fn is_physical(&self) -> bool {
+        self.base
+            .if_type
+            .is_none_or(|if_type| !if_type::EXCLUDED_IF_TYPES.contains(&if_type))
+    }
+
+    /// Whether this row's MAC is all that identifies it: a switch's forwarding table or a neighbour
+    /// reported the port, and nothing that lists the device's own interfaces has. A row a person
+    /// entered or labelled is never one.
+    pub fn is_known_only_by_mac(&self) -> bool {
+        let Some(mac) = &self.base.mac_address else {
+            return false;
+        };
+        self.base.if_index.is_none()
+            && self.base.if_name.is_none()
+            && self.base.if_alias.is_none()
+            && self.base.interface_source != AttributeSource::Manual
+            && self.base.if_descr.as_deref().is_none_or(|descr| {
+                descr.is_empty()
+                    || descr
+                        .parse::<mac_address::MacAddress>()
+                        .is_ok_and(|named| named == mac.value().0)
+            })
+    }
+
+    /// Take in `duplicate`, a second stored row for this port that is known only by its MAC
+    /// ([`Self::is_known_only_by_mac`]).
+    ///
+    /// This row's own values stand and `duplicate` fills what it left empty. Of two rows known only
+    /// by their MAC, the port belongs to the higher-ranked source. The address link is the
+    /// caller's, which knows whether other interfaces share the MAC.
+    pub fn take_in(&mut self, duplicate: &Self) {
+        let own = self.base.clone();
+        let mut fill = duplicate.base.clone();
+        if self.is_known_only_by_mac() {
+            if fill.interface_source.rank() > own.interface_source.rank() {
+                self.base.interface_source = fill.interface_source;
+            }
+        } else {
+            // The MAC written out, which would replace this port's own name where it is shown.
+            fill.if_descr = None;
+        }
+        self.base.merge_port_fields(&own, &fill);
+        if !own.has_vlan_membership() {
+            self.base.copy_vlan_membership(&fill);
+        }
+        if let Some(mac) = fill.mac_address {
+            Attributed::apply(&mut self.base.mac_address, mac);
+        }
+        self.base.ip_configured |= fill.ip_configured;
+        self.base.fdb_macs = own.fdb_macs.or(fill.fdb_macs);
+
+        if duplicate.created_at < self.created_at {
+            self.created_at = duplicate.created_at;
+            self.first_discovery_id = duplicate.first_discovery_id;
+        }
+        self.valid_from = self.valid_from.min(duplicate.valid_from);
+        if duplicate.last_seen_at > self.last_seen_at {
+            self.last_seen_at = duplicate.last_seen_at;
+            self.last_discovery_id = duplicate.last_discovery_id;
+        }
+    }
+
     /// Keep the stored values for any group of data this scan did not finish reading.
     ///
     /// LLDP/CDP evidence moved off this struct in GH #701 — see
@@ -701,17 +776,16 @@ impl Interface {
             self.base.fdb_macs = existing.base.fdb_macs.clone();
         }
 
-        let has_membership =
-            |base: &InterfaceBase| base.native_vlan_id.is_some() || base.vlan_ids.is_some();
         let vlan_taken_over = takes_over_group(
             self.base.vlan_membership_source,
-            has_membership(&self.base),
-            has_membership(&existing.base).then_some(existing.base.vlan_membership_source),
+            self.base.has_vlan_membership(),
+            existing
+                .base
+                .has_vlan_membership()
+                .then_some(existing.base.vlan_membership_source),
         );
         if !collected.vlan_membership || !vlan_taken_over {
-            self.base.native_vlan_id = existing.base.native_vlan_id;
-            self.base.vlan_ids = existing.base.vlan_ids.clone();
-            self.base.vlan_membership_source = existing.base.vlan_membership_source;
+            self.base.copy_vlan_membership(&existing.base);
         }
     }
 
@@ -726,7 +800,8 @@ impl Interface {
     ///   it leaves empty keeps the stored value, such as a controller's port label in `if_alias`
     ///   on a switch whose SNMP agent serves no ifAlias.
     /// - A reading from a lower-ranked source fills only fields the row has empty, and its
-    ///   address link only when the row has none.
+    ///   address link only when the row has none. It never clears `ip_configured`, which only a
+    ///   source that read the device's own address table can set.
     pub fn defer_to_owning_source(&mut self, existing: &Self, incoming_source: AttributeSource) {
         let owner = self.base.interface_source;
         let reading = self.base.clone();
@@ -741,6 +816,8 @@ impl Interface {
         if existing.base.ip_address_id.is_some() {
             self.base.ip_address_id = existing.base.ip_address_id;
             self.base.ip_configured = existing.base.ip_configured;
+        } else {
+            self.base.ip_configured |= existing.base.ip_configured;
         }
     }
 

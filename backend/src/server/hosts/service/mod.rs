@@ -29,7 +29,10 @@ use crate::server::{
         r#impl::base::{IPAddress, mac_of},
         service::IPAddressService,
     },
-    lldp::{IdentityResolution, LldpInventorySnapshot, LldpResolver, resolver::LldpResolverImpl},
+    lldp::{
+        IdentityResolution, LldpInventorySnapshot, LldpResolver,
+        resolver::{LldpResolverImpl, port_named_by_mac},
+    },
     organizations::service::OrganizationService,
     ports::{r#impl::base::Port, service::PortService},
     services::{

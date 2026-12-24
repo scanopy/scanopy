@@ -52,6 +52,10 @@ pub struct DiscoveryWarningScope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration: Option<CredentialQueryPayloadDiscriminants>,
     pub warning: DiscoveryWarning,
+    /// Whether an earlier run on this site already reported this unconfirmed host. Every run
+    /// reports a host until a person confirms it, so the metric counts only the first report.
+    #[serde(default)]
+    pub unconfirmed_host_reported_before: bool,
 }
 
 impl EventScope for DiscoveryWarningScope {
@@ -125,6 +129,7 @@ impl DiscoveryWarningScope {
         session_id: Uuid,
         daemon: &WarningDaemon,
         warning: DiscoveryWarning,
+        unconfirmed_host_reported_before: bool,
     ) -> Self {
         Self {
             site_id,
@@ -134,6 +139,7 @@ impl DiscoveryWarningScope {
             daemon_os: daemon.os,
             integration: warning.integration(),
             warning,
+            unconfirmed_host_reported_before,
         }
     }
 }

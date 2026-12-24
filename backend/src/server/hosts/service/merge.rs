@@ -821,7 +821,7 @@ impl HostService {
 
     /// Point every host presented by interface `from` at interface `to`, for a merge that maps
     /// `from` onto `to`. Deleting `from` would otherwise null the reference.
-    async fn repoint_virtualization_interface(
+    pub(super) async fn repoint_virtualization_interface(
         &self,
         from: &Uuid,
         to: Uuid,

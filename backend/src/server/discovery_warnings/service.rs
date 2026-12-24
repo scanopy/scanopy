@@ -5,7 +5,7 @@ use anyhow::Result;
 use uuid::Uuid;
 
 use crate::{
-    daemon::discovery::types::warnings::DiscoveryWarning,
+    daemon::discovery::types::warnings::{DiscoveryWarning, DiscoveryWarningCode},
     server::{
         discovery_warnings::r#impl::base::{DiscoveryWarningRecord, RangeEvidence},
         shared::storage::{
@@ -84,7 +84,11 @@ impl DiscoveryWarningService {
         let host_ids: Vec<Uuid> = site_of.keys().copied().collect();
         let site_ids: Vec<Uuid> = site_of.values().copied().collect();
         let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(&site_ids)
-            .uuids_column("host_id", &host_ids);
+            .uuids_column("host_id", &host_ids)
+            .text_column_in(
+                "code",
+                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
+            );
         let records = self
             .storage
             .get_all_ordered(filter, "created_at ASC, id ASC")
@@ -99,9 +103,7 @@ impl DiscoveryWarningService {
             if found.contains_key(&host_id) || site_of.get(&host_id) != Some(&record.base.site_id) {
                 continue;
             }
-            if let DiscoveryWarning::UnconfirmedHostInferred(_) = record.into_warning() {
-                found.insert(host_id, discovery_id);
-            }
+            found.insert(host_id, discovery_id);
         }
         Ok(found)
     }
