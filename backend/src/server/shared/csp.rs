@@ -22,7 +22,8 @@ pub fn inline_script_hashes(html: &str) -> Vec<String> {
     let html = html.replace("\r\n", "\n").replace('\r', "\n");
     SCRIPT
         .captures_iter(&html)
-        .map(|script| script[1].to_string())
+        .filter_map(|script| script.get(1))
+        .map(|body| body.as_str())
         .filter(|body| !body.is_empty())
         .map(|body| {
             let hash = Base64::encode_string(&Sha256::digest(body.as_bytes()));

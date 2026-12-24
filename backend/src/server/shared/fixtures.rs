@@ -54,9 +54,10 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
-use regex::Regex;
+use quick_xml::XmlVersion;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::reader::Reader;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
 /// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
@@ -1050,12 +1051,35 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> b
     failed.is_empty()
 }
 
-/// Whether an SVG drawn inline in the page could run a script.
+/// Whether an SVG drawn inline in the page could run a script. One that doesn't parse counts,
+/// because a browser draws what it can of it.
 fn can_run_script(svg: &str) -> bool {
-    static SCRIPTABLE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)<script|<foreignObject|javascript:|\son\w+\s*=").expect("valid pattern")
-    });
-    SCRIPTABLE.is_match(svg)
+    let mut reader = Reader::from_str(svg);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) if element_can_run_script(&e) => return true,
+            Ok(Event::Eof) => return false,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+    }
+}
+
+fn element_can_run_script(element: &BytesStart<'_>) -> bool {
+    let name = element.local_name().as_ref().to_lowercase();
+    ["script", "foreignobject"].contains(&name.as_str())
+        || element.attributes().any(|attribute| {
+            let Ok(attribute) = attribute else {
+                return true;
+            };
+            let Ok(value) = attribute.normalized_value(XmlVersion::Implicit1_0) else {
+                return true;
+            };
+            // A browser ignores white space inside a URL's scheme.
+            let value: String = value.split_whitespace().collect();
+            attribute.key.as_ref().to_lowercase().starts_with("on")
+                || value.to_lowercase().contains("javascript:")
+        })
 }
 
 #[cfg(test)]
@@ -1069,6 +1093,7 @@ mod tests {
             r#"<svg onload="x()"></svg>"#,
             "<svg><path\nonclick = 'x()'/></svg>",
             r#"<svg><a href="javascript:x()"/></svg>"#,
+            r#"<svg><a href="java&#115;cript:x()"/></svg>"#,
             "<svg><foreignObject><p>x</p></foreignObject></svg>",
         ] {
             assert!(can_run_script(svg), "{svg}");

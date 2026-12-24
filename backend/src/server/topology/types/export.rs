@@ -18,16 +18,16 @@ fn short_id(id: &Uuid) -> String {
 /// `s` on one line, with each character `escape` maps replaced. A line break in a name would
 /// otherwise start a line of its own in the export.
 fn escape_line(s: &str, escape: impl Fn(char) -> Option<&'static str>) -> String {
-    let line = s
-        .split(['\r', '\n'])
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
     let mut out = String::with_capacity(s.len());
-    for c in line.chars() {
-        match escape(c) {
-            Some(escaped) => out.push_str(escaped),
-            None => out.push(c),
+    for part in s.split(['\r', '\n']).filter(|part| !part.is_empty()) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        for c in part.chars() {
+            match escape(c) {
+                Some(escaped) => out.push_str(escaped),
+                None => out.push(c),
+            }
         }
     }
     out

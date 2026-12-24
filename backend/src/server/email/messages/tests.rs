@@ -832,7 +832,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_approaching_overage",
         &PlanLimitApproaching {
-            first_name: None,
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 8,
             limit: 10,

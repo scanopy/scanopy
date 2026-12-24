@@ -156,30 +156,26 @@ impl WebUi {
                     .await
             }
         };
-        match self.as_ref() {
-            WebUi::External { path } => router
-                // ServeDir would send the file without the page's policy.
-                .route("/index.html", any(page.clone()))
-                .fallback_service(
-                    ServeDir::new(path)
-                        .append_index_html_on_directories(false)
-                        .fallback(any(page)),
-                ),
-            WebUi::Embedded => {
-                router
-                    .route("/index.html", any(page.clone()))
-                    .fallback(move |uri: Uri| {
-                        let page = page.clone();
-                        async move {
-                            match embedded_asset(&uri) {
-                                Some(asset) => asset,
-                                None => page().await,
-                            }
-                        }
-                    })
-            }
-            WebUi::Disabled => router,
-        }
+        let index = any(page.clone());
+        let router = match self.as_ref() {
+            WebUi::External { path } => router.fallback_service(
+                ServeDir::new(path)
+                    .append_index_html_on_directories(false)
+                    .fallback(any(page)),
+            ),
+            WebUi::Embedded => router.fallback(move |uri: Uri| {
+                let page = page.clone();
+                async move {
+                    match embedded_asset(&uri) {
+                        Some(asset) => asset,
+                        None => page().await,
+                    }
+                }
+            }),
+            WebUi::Disabled => return router,
+        };
+        // Served as an asset, the file would go out without the page's policy.
+        router.route(&format!("/{INDEX}"), index)
     }
 }
 
