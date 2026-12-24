@@ -70,6 +70,19 @@ impl DiscoveryWarningService {
         Ok(by_run)
     }
 
+    /// The `UnconfirmedHostInferred` warnings on these sites that name one of these hosts.
+    fn unconfirmed_host_filter(
+        site_ids: &[Uuid],
+        host_ids: &[Uuid],
+    ) -> StorableFilter<DiscoveryWarningRecord> {
+        StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(site_ids)
+            .uuids_column("host_id", host_ids)
+            .text_column_in(
+                "code",
+                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
+            )
+    }
+
     /// For each of these unconfirmed hosts, given with its site, the scan that first reported it:
     /// the oldest `UnconfirmedHostInferred` warning naming it. A host no scan reported (one from
     /// before these warnings existed) is absent.
@@ -83,12 +96,7 @@ impl DiscoveryWarningService {
         let site_of: HashMap<Uuid, Uuid> = hosts.iter().copied().collect();
         let host_ids: Vec<Uuid> = site_of.keys().copied().collect();
         let site_ids: Vec<Uuid> = site_of.values().copied().collect();
-        let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(&site_ids)
-            .uuids_column("host_id", &host_ids)
-            .text_column_in(
-                "code",
-                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
-            );
+        let filter = Self::unconfirmed_host_filter(&site_ids, &host_ids);
         let records = self
             .storage
             .get_all_ordered(filter, "created_at ASC, id ASC")
@@ -117,12 +125,7 @@ impl DiscoveryWarningService {
         if host_ids.is_empty() {
             return Ok(HashSet::new());
         }
-        let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(&[site_id])
-            .uuids_column("host_id", host_ids)
-            .text_column_in(
-                "code",
-                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
-            );
+        let filter = Self::unconfirmed_host_filter(&[site_id], host_ids);
         Ok(self
             .storage
             .count_by_group(filter, "host_id")

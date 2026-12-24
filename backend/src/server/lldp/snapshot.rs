@@ -25,7 +25,7 @@ use async_trait::async_trait;
 use mac_address::MacAddress;
 use uuid::Uuid;
 
-use super::resolver::port_named_by_mac;
+use super::resolver::{interfaces_by_host_mac, port_named_by_mac};
 use super::{IdentityResolution, LldpResolver};
 use crate::server::hosts::r#impl::base::Host;
 use crate::server::interfaces::r#impl::base::Interface;
@@ -173,16 +173,11 @@ impl LldpInventorySnapshot {
             );
         }
 
-        let mut by_host_mac: HashMap<(Uuid, MacAddress), Vec<&Interface>> = HashMap::new();
         for interface in interfaces {
             let host_id = interface.base.host_id;
 
             if let Some(mac) = mac_of(&interface.base.mac_address) {
                 claim(&mut snapshot.hosts_by_interface_mac, mac, host_id);
-                by_host_mac
-                    .entry((host_id, mac))
-                    .or_default()
-                    .push(interface);
             }
 
             if let Some(ref if_descr) = interface.base.if_descr {
@@ -231,7 +226,7 @@ impl LldpInventorySnapshot {
             }
         }
 
-        snapshot.port_by_host_mac = by_host_mac
+        snapshot.port_by_host_mac = interfaces_by_host_mac(interfaces)
             .into_iter()
             .map(|(key, carrying)| (key, port_named_by_mac(carrying)))
             .collect();

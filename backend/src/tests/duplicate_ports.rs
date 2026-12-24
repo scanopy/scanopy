@@ -26,7 +26,8 @@ use crate::server::{
         service::DesiredNeighbor,
     },
     interfaces::r#impl::base::{
-        FdbMacs, FdbMacsValue, Interface, InterfaceBase, InterfaceDataComplete, if_type,
+        FdbMacs, FdbMacsValue, IfOperStatus, Interface, InterfaceBase, InterfaceDataComplete,
+        if_type,
     },
     ip_addresses::r#impl::base::{IPAddress, IPAddressBase, MacEvidence, MacEvidenceValue},
     lldp::{LldpChassisId, LldpPortId},
@@ -834,6 +835,15 @@ async fn a_bonded_host_behind_a_crowded_port_is_linked() {
             vec![first.id]
         );
     }
+
+    // A report that names no member adds a row for whichever answered. It isn't a better end.
+    let report = mac_only(device.id, AttributeSource::ProfinetDcp, None);
+    lab.report(&device, vec![report]).await;
+    assert_eq!(lab.ports(device.id).await.len(), 3);
+    assert_eq!(
+        lab.drawn_between(access.id, device.id).await,
+        vec![first.id]
+    );
 }
 
 /// A link that can't be written fails the whole write, so links it would have replaced stay.
@@ -948,7 +958,10 @@ async fn a_host_write_gets_its_turn_while_a_large_site_is_merged() {
     };
     let ((), waiting) = tokio::join!(scan, host_write);
 
-    assert!(waiting > 0, "the write waited for every merge");
+    assert!(
+        (1..PAIRS).contains(&waiting),
+        "the write went after some merges and before others, not with {waiting} of {PAIRS} pairs left"
+    );
     let rows = live().await;
     assert_eq!(rows.len(), PAIRS);
     assert_eq!(
@@ -1061,4 +1074,150 @@ async fn an_interface_created_through_the_api_is_never_merged_away() {
         .unwrap();
 
     assert_eq!(interfaces.get_for_host(&device.id).await.unwrap().len(), 2);
+}
+
+/// A report that is only a MAC says nothing about the port it matches, whatever its source ranks.
+/// The port keeps its name, address and owner, and the next walk still updates it.
+#[tokio::test]
+async fn a_report_of_a_mac_leaves_the_walked_port_to_its_walk() {
+    let lab = Lab::new().await;
+    let windows = lab.host("windows").await;
+    let address = lab.address(windows.id).await;
+    let table = |oper_status| {
+        vec![
+            InterfaceBase {
+                ip_configured: true,
+                oper_status: Some(oper_status),
+                ..walked(windows.id, 1, "Ethernet", Some(mac(SNMP)))
+            },
+            walked(windows.id, 2, "Ethernet-WFP-0000", Some(mac(SNMP))),
+        ]
+    };
+    lab.walk(&windows, table(IfOperStatus::Up)).await;
+    let before = content(lab.ports(windows.id).await);
+    assert!(
+        before
+            .iter()
+            .any(|(_, _, port)| port.ip_address_id == Some(address.id))
+    );
+
+    let report = mac_only(windows.id, AttributeSource::ProfinetDcp, None);
+    lab.report(&windows, vec![report]).await;
+    let content_after = content(lab.ports(windows.id).await);
+    // The MAC itself may be attributed to the report, which heard it from the device.
+    let without_mac = |rows: Vec<(Uuid, DateTime<Utc>, InterfaceBase)>| {
+        rows.into_iter()
+            .map(|(id, created_at, mut base)| {
+                base.mac_address = None;
+                (id, created_at, base)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(without_mac(content_after), without_mac(before));
+
+    lab.walk(&windows, table(IfOperStatus::Down)).await;
+    let port = lab
+        .ports(windows.id)
+        .await
+        .into_iter()
+        .find(|p| p.base.if_name.as_deref() == Some("Ethernet"))
+        .unwrap();
+    assert_eq!(port.base.oper_status, Some(IfOperStatus::Down));
+    assert_eq!(port.base.ip_address_id, Some(address.id));
+}
+
+/// Recording a large site's ports gives the host lock back along the way too. What another write
+/// changes meanwhile counts: a port it added is used, and a device whose address it removed gets
+/// no port.
+#[tokio::test]
+async fn ports_are_recorded_from_current_rows_after_another_write_had_the_lock() {
+    const DEVICES: usize = 40;
+    let lab = Lab::new().await;
+    let switch = lab.host("switch").await;
+    let mut devices = Vec::new();
+    for n in 0..DEVICES {
+        let device = lab.host(&format!("device-{n}")).await;
+        let raw = format!("f8:bc:12:dc:21:{n:02x}");
+        let nic = MacEvidence::new(
+            MacEvidenceValue(raw.parse().unwrap()),
+            AttributeSource::ArpReply,
+        );
+        let address = IPAddress::new(IPAddressBase {
+            mac_address: Some(nic.clone()),
+            ..lab.address(device.id).await.base
+        });
+        let old = StorableFilter::<IPAddress>::new_from_host_ids(&[device.id]);
+        lab.storage
+            .ip_addresses
+            .delete_by_filter(old)
+            .await
+            .unwrap();
+        lab.storage.ip_addresses.create(&address).await.unwrap();
+        let access = lab
+            .store(InterfaceBase {
+                fdb_macs: Some(FdbMacs::new(FdbMacsValue(vec![raw]), SNMP)),
+                ..walked(switch.id, n as i32 + 1, &format!("Gi0/{n}"), None)
+            })
+            .await;
+        lab.link(
+            access.id,
+            Neighbor::Host(device.id),
+            AttributeSource::ForwardingTable,
+        )
+        .await;
+        devices.push((device.id, address.id, nic, access.id));
+    }
+    let hosts = lab.services.host_service.clone();
+
+    let first = hosts.lock_host_dedup(lab.site_id).await.unwrap();
+    let scan = async {
+        let scan_time = crate::server::shared::clock::now();
+        hosts
+            .resolve_fdb_links(lab.site_id, scan_time)
+            .await
+            .unwrap();
+    };
+    let host_write = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let queued = hosts.lock_host_dedup(lab.site_id);
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            first.release().await.unwrap();
+        };
+        let (turn, ()) = tokio::join!(queued, release);
+        let mut waiting = Vec::new();
+        for device in &devices {
+            if lab.ports(device.0).await.is_empty() {
+                waiting.push(device.clone());
+            }
+        }
+        assert!(
+            (2..DEVICES).contains(&waiting.len()),
+            "the write went between two groups, not with {} of {DEVICES} devices left",
+            waiting.len()
+        );
+        let (listed, _, nic, listed_access) = waiting[0].clone();
+        let port = lab.store(walked(listed, 1, "eth0", Some(nic))).await;
+        let (moved, address, _, _) = waiting[1].clone();
+        lab.storage.ip_addresses.delete(&address).await.unwrap();
+        turn.unwrap().release().await.unwrap();
+        (port, listed_access, moved)
+    };
+    let ((), (port, listed_access, moved)) = tokio::join!(scan, host_write);
+
+    assert_eq!(
+        lab.port_ids(port.base.host_id).await,
+        HashSet::from([port.id])
+    );
+    let linked: Vec<Neighbor> = lab
+        .links(listed_access)
+        .await
+        .into_iter()
+        .map(|row| row.neighbor)
+        .collect();
+    assert_eq!(linked, vec![Neighbor::Interface(port.id)]);
+    assert!(lab.ports(moved).await.is_empty());
+    for (device, ..) in devices.iter().filter(|d| d.0 != moved) {
+        assert_eq!(lab.ports(*device).await.len(), 1);
+    }
 }

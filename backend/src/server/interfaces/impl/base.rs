@@ -475,6 +475,24 @@ pub struct InterfaceBase {
 }
 
 impl InterfaceBase {
+    /// A port something else reported by its MAC alone, which [`Interface::is_known_only_by_mac`]
+    /// recognizes. `if_descr` carries the MAC because it is all there is to call the port by.
+    pub(crate) fn known_only_by_mac(
+        site_id: Uuid,
+        host_id: Uuid,
+        mac: MacEvidence,
+        interface_source: AttributeSource,
+    ) -> Self {
+        Self {
+            site_id,
+            host_id,
+            if_descr: Some(mac.value().0.to_string()),
+            mac_address: Some(mac),
+            interface_source,
+            ..Default::default()
+        }
+    }
+
     fn has_vlan_membership(&self) -> bool {
         self.native_vlan_id.is_some() || self.vlan_ids.is_some()
     }
@@ -727,11 +745,38 @@ impl Interface {
     /// by their MAC, the port belongs to the higher-ranked source. The address link is the
     /// caller's, which knows whether other interfaces share the MAC.
     pub fn take_in(&mut self, duplicate: &Self) {
+        // Every field by name: the duplicate is deleted afterwards, so one left out is lost.
+        let InterfaceBase {
+            // The same on both rows.
+            host_id: _,
+            site_id: _,
+            // `merge_port_fields` takes these.
+            if_index: _,
+            if_descr: _,
+            if_name: _,
+            if_alias: _,
+            if_type: _,
+            speed_bps: _,
+            admin_status: _,
+            oper_status: _,
+            // `copy_vlan_membership` takes these.
+            native_vlan_id: _,
+            vlan_ids: _,
+            vlan_membership_source: _,
+            // The caller moves these.
+            ip_address_id: _,
+            neighbor_candidates: _,
+            mac_address,
+            ip_configured,
+            fdb_macs,
+            interface_source,
+        } = &duplicate.base;
+
         let own = self.base.clone();
         let mut fill = duplicate.base.clone();
         if self.is_known_only_by_mac() {
-            if fill.interface_source.rank() > own.interface_source.rank() {
-                self.base.interface_source = fill.interface_source;
+            if interface_source.rank() > own.interface_source.rank() {
+                self.base.interface_source = *interface_source;
             }
         } else {
             // The MAC written out, which would replace this port's own name where it is shown.
@@ -741,11 +786,11 @@ impl Interface {
         if !own.has_vlan_membership() {
             self.base.copy_vlan_membership(&fill);
         }
-        if let Some(mac) = fill.mac_address {
+        if let Some(mac) = mac_address.clone() {
             Attributed::apply(&mut self.base.mac_address, mac);
         }
-        self.base.ip_configured |= fill.ip_configured;
-        self.base.fdb_macs = own.fdb_macs.or(fill.fdb_macs);
+        self.base.ip_configured |= ip_configured;
+        self.base.fdb_macs = own.fdb_macs.or_else(|| fdb_macs.clone());
 
         if duplicate.created_at < self.created_at {
             self.created_at = duplicate.created_at;
@@ -813,10 +858,17 @@ impl Interface {
     /// - A reading from a lower-ranked source fills only fields the row has empty, and its
     ///   address link only when the row has none. It never clears `ip_configured`, which only a
     ///   source that read the device's own address table can set.
-    pub fn defer_to_owning_source(&mut self, existing: &Self, incoming_source: AttributeSource) {
+    /// - A reading that is only a MAC (`describes_port` false) fills like a lower-ranked one, whatever
+    ///   its source ranks: a PROFINET answer outranks an SNMP walk and says nothing about the port.
+    pub fn defer_to_owning_source(
+        &mut self,
+        existing: &Self,
+        incoming_source: AttributeSource,
+        describes_port: bool,
+    ) {
         let owner = self.base.interface_source;
         let reading = self.base.clone();
-        if incoming_source.rank() >= owner.rank() {
+        if describes_port && incoming_source.rank() >= owner.rank() {
             self.base.merge_port_fields(&reading, &existing.base);
             if incoming_source.rank() > owner.rank() {
                 self.base.interface_source = incoming_source;

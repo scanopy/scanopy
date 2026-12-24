@@ -323,15 +323,12 @@ impl DiscoveryService {
                 HashSet::new()
             });
         for warning in warnings {
-            let unconfirmed_host_reported_before = warning
-                .unconfirmed_host_id()
-                .is_some_and(|host_id| reported_before.contains(&host_id));
             let scope = DiscoveryWarningScope::new(
                 site_id,
                 session_id,
                 &daemon,
                 warning.clone(),
-                unconfirmed_host_reported_before,
+                &reported_before,
             );
             let code = warning.code();
             self.event_bus

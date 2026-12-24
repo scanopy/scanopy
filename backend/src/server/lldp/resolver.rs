@@ -4,16 +4,21 @@
 //! - `LldpResolver` trait for LLDP neighbor resolution database lookups
 //! - `LldpResolverImpl` production implementation using database services
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use mac_address::MacAddress;
 use uuid::Uuid;
 
 use crate::server::{
     hosts::r#impl::base::Host,
     interfaces::{r#impl::base::Interface, service::InterfaceService},
-    ip_addresses::{r#impl::base::IPAddress, service::IPAddressService},
+    ip_addresses::{
+        r#impl::base::{IPAddress, mac_of},
+        service::IPAddressService,
+    },
     shared::{
         services::traits::CrudService,
         storage::{
@@ -25,6 +30,22 @@ use crate::server::{
 };
 
 use super::IdentityResolution;
+
+/// Interfaces by host and MAC, the group each shared-MAC rule below decides over.
+pub(crate) fn interfaces_by_host_mac<'a>(
+    interfaces: impl IntoIterator<Item = &'a Interface>,
+) -> HashMap<(Uuid, MacAddress), Vec<&'a Interface>> {
+    let mut grouped: HashMap<_, Vec<&Interface>> = HashMap::new();
+    for interface in interfaces {
+        if let Some(mac) = mac_of(&interface.base.mac_address) {
+            grouped
+                .entry((interface.base.host_id, mac))
+                .or_default()
+                .push(interface);
+        }
+    }
+    grouped
+}
 
 /// The port a MAC names, given a host's rows that carry it.
 ///
@@ -61,6 +82,26 @@ pub(crate) fn port_named_by_mac<'a>(
     match (ip_configured.next(), ip_configured.next()) {
         (Some(port), None) => IdentityResolution::Resolved(port.id),
         _ => IdentityResolution::Ambiguous(physical.iter().map(|i| i.id).collect()),
+    }
+}
+
+/// The stored row that evidence naming only a MAC describes, given a host's interfaces that carry the
+/// MAC.
+///
+/// The port the MAC names among the interfaces the device lists. When it names none of them, the rows
+/// known only by their MAC describe one port between them, and the oldest stands for it.
+pub(crate) fn row_known_by_mac<'a>(carrying: &[&'a Interface]) -> Option<&'a Interface> {
+    let (mac_only, listed): (Vec<&Interface>, Vec<&Interface>) = carrying
+        .iter()
+        .copied()
+        .partition(|i| i.is_known_only_by_mac());
+    match port_named_by_mac(listed.iter().copied()) {
+        IdentityResolution::Resolved(port) => listed.into_iter().find(|i| i.id == port),
+        IdentityResolution::Ambiguous(_)
+        | IdentityResolution::NotFound
+        | IdentityResolution::NoStrategy => {
+            mac_only.into_iter().min_by_key(|i| (i.created_at, i.id))
+        }
     }
 }
 

@@ -8,6 +8,12 @@ use crate::server::daemons::r#impl::api::ScannedEntityIds;
 use crate::server::shared::services::traits::ObservationRefresher;
 use crate::server::shared::storage::snapshot::DiscoveryTracked;
 
+/// Ports merged or recorded before the site's host lock is given back. Each takes up to about a
+/// dozen queries, and a host submission waits at most [`DEFAULT_LOCK_TIMEOUT`] for the lock.
+///
+/// [`DEFAULT_LOCK_TIMEOUT`]: crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT
+const WRITES_PER_HOST_LOCK: usize = 25;
+
 /// What makes two advertised ports on one far end the same port: the name when one was advertised,
 /// the MAC otherwise. Stored rows key the same way, so a pass and the rows it already wrote agree.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -709,17 +715,10 @@ impl HostService {
 
         // First, so a port stored twice is one row when the passes below resolve links onto it.
         let mut merged_ports: Vec<Uuid> = Vec::new();
-        match self.merge_duplicate_ports(site_id).await {
-            Ok(merges) => {
-                for merge in merges {
-                    if run_interface_ids.contains(&merge.duplicate) {
-                        run_interface_ids.insert(merge.kept);
-                        merged_ports.push(merge.kept);
-                    }
-                }
-            }
-            Err(e) => {
-                tracing::warn!(%site_id, error = %e, "Could not merge ports stored twice")
+        for merge in self.merge_duplicate_ports(site_id).await {
+            if run_interface_ids.contains(&merge.duplicate) {
+                run_interface_ids.insert(merge.kept);
+                merged_ports.push(merge.kept);
             }
         }
 

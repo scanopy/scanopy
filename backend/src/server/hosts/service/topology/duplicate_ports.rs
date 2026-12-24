@@ -6,13 +6,7 @@
 
 use super::*;
 use crate::server::hosts::service::discovery::address_holder;
-use crate::server::interfaces::service::row_known_by_mac;
-
-/// Merges made before the site's host lock is given back. A merge takes about a dozen queries, and
-/// a host submission waits at most [`DEFAULT_LOCK_TIMEOUT`] for the lock.
-///
-/// [`DEFAULT_LOCK_TIMEOUT`]: crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT
-const MERGES_PER_LOCK: usize = 25;
+use crate::server::lldp::resolver::{interfaces_by_host_mac, row_known_by_mac};
 
 /// One stored row to merge into another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,18 +25,11 @@ pub(super) struct PortMerge {
 /// members, VLAN interfaces, a switch repeating its chassis MAC) all stay. It goes into the row
 /// [`row_known_by_mac`] picks, the one a new reading of the same MAC would update.
 fn plan_port_merges(interfaces: &[Interface]) -> Vec<PortMerge> {
-    let mut by_mac: HashMap<(Uuid, MacAddress), Vec<&Interface>> = HashMap::new();
-    for interface in interfaces {
-        if let Some(mac) = mac_of(&interface.base.mac_address) {
-            by_mac
-                .entry((interface.base.host_id, mac))
-                .or_default()
-                .push(interface);
-        }
-    }
-
     let mut merges = Vec::new();
-    for ((host_id, _), rows) in by_mac.into_iter().filter(|(_, rows)| rows.len() > 1) {
+    for ((host_id, _), rows) in interfaces_by_host_mac(interfaces)
+        .into_iter()
+        .filter(|(_, rows)| rows.len() > 1)
+    {
         let Some(kept) = row_known_by_mac(&rows) else {
             continue;
         };
@@ -67,46 +54,74 @@ fn plan_port_merges(interfaces: &[Interface]) -> Vec<PortMerge> {
 impl HostService {
     /// Merge every port on the site that is stored twice, and return the merges made.
     ///
-    /// Reads stored rows, not what a scan reported, so a device that is offline is merged too. A
-    /// merge that fails is logged and left for the next scan.
-    pub(super) async fn merge_duplicate_ports(&self, site_id: Uuid) -> Result<Vec<PortMerge>> {
+    /// Reads stored rows, not what a scan reported, so a device that is offline is merged too. The
+    /// merges made are the caller's to stamp, so an error ends the run and keeps them. The next
+    /// scan merges the rest.
+    pub(super) async fn merge_duplicate_ports(&self, site_id: Uuid) -> Vec<PortMerge> {
         let mut tried: HashSet<Uuid> = HashSet::new();
         let mut merged = Vec::new();
         loop {
-            let interfaces = self
-                .interface_service
-                .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
-                .await?;
-            let batch: Vec<PortMerge> = plan_port_merges(&interfaces)
-                .into_iter()
-                .filter(|merge| !tried.contains(&merge.duplicate))
-                .take(MERGES_PER_LOCK)
-                .collect();
-            if batch.is_empty() {
-                break;
-            }
-
-            let dedup_guard = self.lock_host_dedup(site_id).await?;
-            for merge in batch {
-                tried.insert(merge.duplicate);
-                match self.merge_duplicate_port(site_id, merge).await {
-                    Ok(done) => merged.extend(done),
-                    Err(e) => tracing::warn!(
+            match self
+                .merge_port_batch(site_id, &mut tried, &mut merged)
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(e) => {
+                    tracing::warn!(
                         %site_id,
-                        duplicate = %merge.duplicate,
-                        kept = %merge.kept,
+                        merged = merged.len(),
                         error = %e,
-                        "Could not merge a port stored twice"
-                    ),
+                        "Stopped merging ports stored twice"
+                    );
+                    break;
                 }
             }
-            dedup_guard.release().await?;
         }
 
         if !merged.is_empty() {
             tracing::info!(%site_id, merged = merged.len(), "Merged ports stored twice");
         }
-        Ok(merged)
+        merged
+    }
+
+    /// Merge up to [`WRITES_PER_HOST_LOCK`] ports not in `tried` under one hold of the site's host
+    /// lock. `false` when there were none. A merge that fails is logged and left for the next scan.
+    async fn merge_port_batch(
+        &self,
+        site_id: Uuid,
+        tried: &mut HashSet<Uuid>,
+        merged: &mut Vec<PortMerge>,
+    ) -> Result<bool> {
+        let interfaces = self
+            .interface_service
+            .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
+            .await?;
+        let batch: Vec<PortMerge> = plan_port_merges(&interfaces)
+            .into_iter()
+            .filter(|merge| !tried.contains(&merge.duplicate))
+            .take(WRITES_PER_HOST_LOCK)
+            .collect();
+        if batch.is_empty() {
+            return Ok(false);
+        }
+
+        let dedup_guard = self.lock_host_dedup(site_id).await?;
+        for merge in batch {
+            tried.insert(merge.duplicate);
+            match self.merge_duplicate_port(site_id, merge).await {
+                Ok(done) => merged.extend(done),
+                Err(e) => tracing::warn!(
+                    %site_id,
+                    duplicate = %merge.duplicate,
+                    kept = %merge.kept,
+                    error = %e,
+                    "Could not merge a port stored twice"
+                ),
+            }
+        }
+        dedup_guard.release().await?;
+        Ok(true)
     }
 
     /// Merge `planned.duplicate`, and return the merge made. `None` when the host's rows no longer

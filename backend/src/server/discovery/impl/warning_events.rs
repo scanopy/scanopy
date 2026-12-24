@@ -14,6 +14,7 @@
 //! it directly, and the log line name itself after it.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -124,12 +125,13 @@ impl Operation for DiscoveryWarningCode {
 
 impl DiscoveryWarningScope {
     /// The scope for one warning from one session, reported by `daemon`.
+    /// `unconfirmed_hosts_reported` is the hosts earlier runs on the site reported as unconfirmed.
     pub fn new(
         site_id: Uuid,
         session_id: Uuid,
         daemon: &WarningDaemon,
         warning: DiscoveryWarning,
-        unconfirmed_host_reported_before: bool,
+        unconfirmed_hosts_reported: &HashSet<Uuid>,
     ) -> Self {
         Self {
             site_id,
@@ -138,8 +140,10 @@ impl DiscoveryWarningScope {
             daemon_version: daemon.version.clone(),
             daemon_os: daemon.os,
             integration: warning.integration(),
+            unconfirmed_host_reported_before: warning
+                .unconfirmed_host_id()
+                .is_some_and(|host_id| unconfirmed_hosts_reported.contains(&host_id)),
             warning,
-            unconfirmed_host_reported_before,
         }
     }
 }
