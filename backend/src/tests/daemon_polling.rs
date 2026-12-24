@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::email_verification::{
     create_org_on, create_site, create_user, provision_request, session_entity,
 };
-use super::paid_subscription::logged;
+use super::logged;
 use super::self_hosted_licensing::test_state_from;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::config::ServerConfig;

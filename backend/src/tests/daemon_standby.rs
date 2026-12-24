@@ -15,6 +15,7 @@ use super::email_verification::{
     create_org_on, create_site, create_user, provision_request, serve_routes, session_entity,
     state_with_email,
 };
+use super::tenant_isolation::post;
 use super::{TestDb, host, ip_address, subnet};
 use crate::daemon::runtime::state::DaemonStatus;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
@@ -86,9 +87,9 @@ fn hours_ago(hours: i64) -> chrono::DateTime<chrono::Utc> {
     crate::server::shared::clock::now() - Duration::hours(hours)
 }
 
-fn health(daemon: &Daemon) -> &'static str {
+fn health(daemon: &Daemon) -> DaemonHealth {
     let version = DaemonVersionPolicy::default().evaluate(daemon.base.version.as_ref());
-    DaemonHealth::of(&daemon.base, &version, false).into()
+    DaemonHealth::of(&daemon.base, &version, false)
 }
 
 impl Setup {
@@ -156,25 +157,10 @@ impl Setup {
         post(
             addr,
             &format!("/{}/request-work", self.daemon.id),
-            serde_json::to_value(status).unwrap(),
+            &serde_json::to_value(status).unwrap(),
         )
         .await
     }
-}
-
-async fn post(addr: SocketAddr, path: &str, body: serde_json::Value) -> (u16, serde_json::Value) {
-    let response = crate::server::shared::outbound::local_client()
-        .build()
-        .unwrap()
-        .post(format!("http://{addr}{path}"))
-        .json(&body)
-        .send()
-        .await
-        .unwrap();
-    (
-        response.status().as_u16(),
-        response.json().await.unwrap_or_default(),
-    )
 }
 
 /// The request shows the daemon runs, so the app keeps saying Standby instead of Not checking in.
@@ -187,7 +173,7 @@ async fn a_work_request_on_standby_records_only_that_the_daemon_checked_in() {
 
     let mut after = setup.reload().await;
     assert!(after.base.last_seen.unwrap() > hours_ago(0) - Duration::minutes(1));
-    assert_eq!(health(&after), "standby");
+    assert_eq!(health(&after), DaemonHealth::Standby);
     assert_eq!(setup.sessions().await, 0);
     after.base.last_seen = before.base.last_seen;
     assert_eq!(after.base, before.base);
@@ -211,44 +197,61 @@ async fn only_a_parked_daemon_needs_a_restart_before_a_scan() {
     let came_back = |d: &mut Daemon| {
         d.base.standby_cleared_at = Some(hours_ago(2));
     };
+    let restarted_then_quiet = |d: &mut Daemon| d.base.standby_cleared_at = d.base.last_seen;
     let server_poll = |d: &mut Daemon| {
         d.base.mode = DaemonMode::ServerPoll;
         d.base.standby = true;
     };
     type Change = fn(&mut Daemon);
-    let cases: [(&str, Option<Version>, Change, &str); 7] = [
-        ("parked", Some(PARKS), on_standby, "restart_needed"),
-        ("no version", None, on_standby, "restart_needed"),
+    let cases: [(&str, Option<Version>, Change, DaemonHealth); 8] = [
+        (
+            "parked",
+            Some(PARKS),
+            on_standby,
+            DaemonHealth::RestartNeeded,
+        ),
+        ("no version", None, on_standby, DaemonHealth::RestartNeeded),
         (
             "woken in vain",
             Some(PARKS),
             woken_in_vain,
-            "restart_needed",
+            DaemonHealth::RestartNeeded,
         ),
         (
             "went quiet later",
             Some(PARKS),
             came_back,
-            "not_checking_in",
+            DaemonHealth::NotCheckingIn,
+        ),
+        (
+            "restarted, then quiet",
+            Some(PARKS),
+            restarted_then_quiet,
+            DaemonHealth::NotCheckingIn,
         ),
         (
             "asks again, quiet",
             Some(ASKS_AGAIN),
             on_standby,
-            "not_checking_in",
+            DaemonHealth::NotCheckingIn,
         ),
         (
             "asks again, woken",
             Some(ASKS_AGAIN),
             woken_in_vain,
-            "not_checking_in",
+            DaemonHealth::NotCheckingIn,
         ),
-        ("ServerPoll", Some(PARKS), server_poll, "standby"),
+        (
+            "ServerPoll",
+            Some(PARKS),
+            server_poll,
+            DaemonHealth::Standby,
+        ),
     ];
     for (case, version, change, expected) in cases {
         let setup = setup(version, change).await;
         assert_eq!(health(&setup.reload().await), expected, "{case}");
-        let is_parked = expected == "restart_needed";
+        let is_parked = expected == DaemonHealth::RestartNeeded;
 
         let scan = setup.scan().await;
         let addr = setup.discovery_routes().await;
@@ -256,7 +259,7 @@ async fn only_a_parked_daemon_needs_a_restart_before_a_scan() {
             ("/start-session", serde_json::json!(scan.id)),
             ("/bulk-start-session", serde_json::json!([scan.id])),
         ] {
-            let (status, body) = post(addr, path, body).await;
+            let (status, body) = post(addr, path, &body).await;
             if is_parked {
                 assert_eq!(status, 409, "{case} {path}: {body}");
                 assert_eq!(body["code"], "daemon_restart_needed", "{case} {path}");
@@ -314,7 +317,7 @@ async fn a_rescan_on_a_parked_daemon_is_refused_and_leaves_nothing() {
     let (status, body) = post(
         addr,
         &format!("/{}/rescan", found.id),
-        serde_json::Value::Null,
+        &serde_json::Value::Null,
     )
     .await;
     assert_eq!(status, 409, "{body}");
@@ -369,4 +372,18 @@ async fn a_server_poll_daemon_is_polled_again_once_woken() {
     let mut daemon = setup.reload().await;
     daemons.wake_from_standby(&mut daemon).await.unwrap();
     assert_eq!(polled().await.unwrap().len(), 1);
+}
+
+/// A daemon that restarts and then goes quiet did come back, so it isn't parked.
+#[tokio::test]
+async fn a_restart_records_one_time_for_the_check_in_and_the_end_of_standby() {
+    let setup = setup(Some(PARKS), |d| d.base.standby = true).await;
+    let daemons = &setup.state.services.daemon_service;
+    daemons
+        .process_startup(setup.daemon.id, PARKS, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let daemon = setup.reload().await;
+    assert!(!daemon.base.standby);
+    assert_eq!(daemon.base.standby_cleared_at, daemon.base.last_seen);
 }

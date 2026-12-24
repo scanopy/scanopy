@@ -152,9 +152,9 @@ impl DaemonService {
     }
 
     /// Record that a daemon on standby asked for work, and nothing else. Skipped while its last
-    /// check-in is under [`STANDBY_CHECK_IN_EVERY`] old. Returns the daemon as stored: off standby
-    /// when a scan started on it since the caller read it, which writing the caller's copy would
-    /// undo.
+    /// check-in is under [`STANDBY_CHECK_IN_EVERY`] old, and then the caller's copy comes back.
+    /// Otherwise returns the daemon as stored: off standby when a scan started on it since the
+    /// caller read it, which writing the caller's copy would undo.
     pub async fn check_in_on_standby(&self, daemon: &Daemon) -> Result<Daemon, anyhow::Error> {
         let now = crate::server::shared::clock::now();
         if daemon
@@ -299,8 +299,10 @@ impl DaemonService {
 
         let was_pre_unified = !supports_unified_discovery(daemon.base.version.as_ref());
 
+        // One reading for both times: `is_parked` compares them.
+        let now = crate::server::shared::clock::now();
         daemon.base.version = Some(version.clone());
-        daemon.base.last_seen = Some(crate::server::shared::clock::now());
+        daemon.base.last_seen = Some(now);
 
         // A daemon that just booted and reached /startup is by definition active
         // again. Clear standby and grant a bounded grace period — the nightly
@@ -309,7 +311,7 @@ impl DaemonService {
         // inactivity is re-evaluated.
         if daemon.base.standby {
             daemon.base.standby = false;
-            daemon.base.standby_cleared_at = Some(crate::server::shared::clock::now());
+            daemon.base.standby_cleared_at = Some(now);
         }
 
         self.update(&mut daemon, auth, UpdateReason::DaemonStarted)

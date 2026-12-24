@@ -683,7 +683,8 @@ impl DaemonResponse {
 /// A daemon's status, the most severe that applies, in that order.
 ///
 /// Unsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a
-/// symptom and the version is the actionable cause. The daemons list sorts and groups by it, and
+/// symptom and the version is the actionable cause. Restart needed ranks above Not checking in for the
+/// same reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and
 /// filters on its value, which reads the same in every language.
 #[derive(
     Debug,

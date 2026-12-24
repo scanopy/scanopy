@@ -220,6 +220,7 @@ impl DiscoveryService {
                                     daemon_id = %fresh.base.daemon_id,
                                     is_unreachable = daemon.base.is_unreachable,
                                     standby = daemon.base.standby,
+                                    is_parked = daemon.base.is_parked(),
                                     "Skipping scheduled discovery — daemon is not available"
                                 );
                                 return;

@@ -16,8 +16,9 @@ use uuid::Uuid;
 use super::TestDb;
 use super::api_key_site_access::{send, serve, user_key_of};
 use super::billing_period::{MONTHLY, YEARLY, pro};
+use super::logged;
 use super::mcp_keys::{mcp_key, owner_of};
-use super::paid_subscription::{logged, save};
+use super::paid_subscription::save;
 use super::self_hosted_licensing::{
     reload, request_entitlement, test_state_from, test_state_with_email_dir, whole_seconds_from_now,
 };
