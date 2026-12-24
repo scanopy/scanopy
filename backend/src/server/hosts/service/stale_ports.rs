@@ -361,6 +361,9 @@ impl HostService {
 
     /// Count a service whose type a person chose as seen while one of its ports answers, though no
     /// report matched it. Scans may stop recognizing what it runs, and the person already said.
+    ///
+    /// Not a container: its runtime reports it, and the port row it is bound to is shared with every
+    /// container on that port number.
     pub(crate) async fn mark_corrected_services_seen(
         &self,
         turnover: &PortTurnover<'_>,
@@ -370,6 +373,7 @@ impl HostService {
     ) -> Result<()> {
         for service in services.iter().filter(|s| {
             s.has_chosen_type()
+                && s.base.virtualization_metadata.is_none()
                 && !turnover.present.contains(&s.id)
                 && s.base
                     .bindings
