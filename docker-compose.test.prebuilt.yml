@@ -1,0 +1,44 @@
+# Applied over docker-compose.test.yml when SCANOPY_TEST_COMPOSE_OVERRIDE names it (release.yml).
+# The server and daemons run the debug binaries already in backend/target instead of compiling in
+# the container. Only on a Linux host with the glibc of the image below.
+
+x-prebuilt-build: &prebuilt-build
+  dockerfile_inline: |
+    FROM ubuntu:24.04
+    RUN apt-get update && apt-get install -y \
+        ca-certificates curl iproute2 iputils-ping net-tools procps tcpdump \
+        && rm -rf /var/lib/apt/lists/*
+    RUN mkdir -p /root/.config/scanopy/daemon \
+        && ln -s /root/.config/scanopy/daemon /root/.config/daemon
+    WORKDIR /app
+
+# The binaries record compatibility fixtures under the path they were compiled in, so the checkout
+# is mounted there too.
+services:
+  server:
+    build: !override
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/server"]
+    volumes: !override
+      - ./backend:/app
+      - .:${GITHUB_WORKSPACE:?}
+      - data-volume:/data
+      - ui-build:/app/static:ro
+
+  daemon:
+    build: !override
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/daemon"]
+    volumes: !override
+      - ./backend:/app
+      - .:${GITHUB_WORKSPACE:?}
+      - ./data/daemon_config:/root/.config/scanopy/daemon
+
+  daemon-serverpoll:
+    build: !override
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/daemon"]
+    volumes: !override
+      - ./backend:/app
+      - .:${GITHUB_WORKSPACE:?}
+      - ./data/daemon_serverpoll_config:/root/.config/scanopy/daemon

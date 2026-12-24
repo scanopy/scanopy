@@ -50,6 +50,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+          # release.yml reads this cache. A run can read only its own branch's caches and main's.
+          shared-key: backend-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config

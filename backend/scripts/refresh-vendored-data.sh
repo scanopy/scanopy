@@ -7,8 +7,8 @@
 # backend/src/server/shared/oui.rs and backend/src/server/auth/disposable_email.rs.
 #
 # Invoked by `make refresh-vendored-data` and by the release workflow
-# (.github/workflows/release.yml, test-and-update-fixtures job), which
-# commits the refreshed file back to the release branch after `cargo test`.
+# (.github/workflows/release.yml, release-inputs job), whose commit-fixtures job
+# commits the refreshed files to the release branch once every check passed.
 #
 # Failure semantics: best-effort. A failed download or a result below its
 # sanity floor keeps the committed copy and warns; the script only exits
