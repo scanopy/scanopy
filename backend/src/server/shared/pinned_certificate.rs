@@ -96,9 +96,21 @@ impl ServerCertVerifier for OnlyAccepted {
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider
+        let mut schemes = self
+            .provider
             .signature_verification_algorithms
-            .supported_schemes()
+            .supported_schemes();
+        // A server whose key `ring` can't verify is still any server. Without its scheme on offer
+        // it would end the connection itself.
+        if matches!(self.accepted, Some(Accepted::Anything)) {
+            schemes.extend([
+                SignatureScheme::ECDSA_NISTP521_SHA512,
+                SignatureScheme::ED448,
+                SignatureScheme::ECDSA_SHA1_Legacy,
+                SignatureScheme::RSA_PKCS1_SHA1,
+            ]);
+        }
+        schemes
     }
 }
 

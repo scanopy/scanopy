@@ -1227,7 +1227,7 @@ impl TypeMetadataProvider for DaemonReachProblem {
                 "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
             }
             Self::OtherCertificate => {
-                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, say so in the daemon's settings. Otherwise another service uses that port."
+                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, turn on \"A reverse proxy answers at this address\" in the daemon's settings. Otherwise another service uses that port."
             }
             Self::NoHttps => {
                 "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."

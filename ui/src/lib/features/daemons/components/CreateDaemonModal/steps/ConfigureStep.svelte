@@ -107,13 +107,21 @@
 	// Read when the field validates, so it holds for a config that arrives later.
 	let requiresHttps = $derived(configQuery.data?.daemon_url_requires_https ?? false);
 	const daemonUrlValidators = {
-		onBlur: ({ value }: { value: FormValue }) =>
+		onBlur: ({ value, fieldApi }: { value: FormValue; fieldApi: AnyFieldApi }) =>
 			getValidators(daemonUrlDef.id).onBlur?.({ value }) ??
-			(formValues.behindProxy ? url(value) : urlWithoutPort(value)) ??
+			(fieldApi.form.getFieldValue('behindProxy') ? url(value) : urlWithoutPort(value)) ??
 			(requiresHttps && !isHttpsUrl(String(value ?? ''))
 				? errors_daemon_url_requires_https()
 				: undefined)
 	};
+
+	// Which addresses are valid depends on the proxy checkbox, so an address already entered is
+	// checked again when it changes.
+	function recheckDaemonUrl() {
+		if (form.getFieldMeta(daemonUrlDef.id)?.isTouched) {
+			form.validateField(daemonUrlDef.id, 'blur');
+		}
+	}
 
 	let isServerPoll = $derived(formValues.mode === 'server_poll');
 
@@ -269,7 +277,7 @@
 			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />
 		{/if}
 
-		<form.Field name="behindProxy">
+		<form.Field name="behindProxy" listeners={{ onChange: recheckDaemonUrl }}>
 			{#snippet children(field: AnyFieldApi)}
 				<Checkbox
 					label={daemons_config_behindProxy()}

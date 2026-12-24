@@ -15,6 +15,7 @@ impl DaemonService {
     /// Start the ServerPoll polling loop. Should be called once from main.
     pub async fn start_polling_loop(self: Arc<Self>) {
         tokio::spawn(self.clone().start_install_watch_loop());
+        tokio::spawn(self.clone().start_resume_loop());
         let poll_interval = Duration::from_secs(DEFAULT_POLL_INTERVAL_SECS);
         let mut interval = tokio::time::interval(poll_interval);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -22,10 +23,21 @@ impl DaemonService {
         loop {
             interval.tick().await;
 
-            let (polled, resumed) =
-                tokio::join!(self.poll_all_daemons(), self.resume_reachable_daemons());
-            if let Err(e) = polled.and(resumed) {
+            if let Err(e) = self.poll_all_daemons().await {
                 tracing::warn!("Daemon poller cycle failed: {}", e);
+            }
+        }
+    }
+
+    /// Look for unreachable daemons that answer again. Apart from the polling loop, so the ones that
+    /// stay silent don't hold up the polls of the others.
+    async fn start_resume_loop(self: Arc<Self>) {
+        let mut interval = tokio::time::interval(Duration::from_secs(DEFAULT_POLL_INTERVAL_SECS));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            if let Err(e) = self.resume_reachable_daemons().await {
+                tracing::warn!("Checking the unreachable daemons failed: {}", e);
             }
         }
     }
@@ -150,7 +162,6 @@ impl DaemonService {
             .into_iter()
             .filter(Daemon::serves_own_https)
             .map(|daemon| async move {
-                let _permit = self.poll_semaphore.acquire().await.expect("Semaphore closed");
                 let Ok(api_key) = self.get_daemon_api_key(&daemon).await else {
                     return;
                 };
@@ -165,7 +176,10 @@ impl DaemonService {
                     tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't resume polling a daemon");
                 }
             });
-        join_all(checks).await;
+        stream::iter(checks)
+            .buffer_unordered(MAX_CONCURRENT_POLLS)
+            .collect::<()>()
+            .await;
         Ok(())
     }
 

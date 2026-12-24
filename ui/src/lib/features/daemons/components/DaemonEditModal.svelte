@@ -359,7 +359,7 @@
 								<detailsForm.Field
 									name="url"
 									validators={{
-										onBlurListenTo: ['port', 'behind_proxy'],
+										onBlurListenTo: ['port'],
 										onBlur: ({ value, fieldApi }) =>
 											required(value) ??
 											daemonUrlError(
@@ -395,7 +395,10 @@
 								</div>
 							</div>
 
-							<detailsForm.Field name="behind_proxy">
+							<detailsForm.Field
+								name="behind_proxy"
+								listeners={{ onChange: () => detailsForm.validateField('url', 'blur') }}
+							>
 								{#snippet children(field)}
 									<Checkbox
 										label={daemons_config_behindProxy()}
