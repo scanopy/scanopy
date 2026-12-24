@@ -123,15 +123,16 @@ fn verify_token_impl(share: &Share, token: &str) -> Result<(), ApiError> {
 ///
 /// - If the org lacks the embed feature, framing is blocked (`'none'`).
 /// - Otherwise, `allowed_domains` (filtered through `validate_csp_domain`)
-///   is used; empty/None means allow all (`*`).
+///   is used. Empty/None means allow all (`*`), and a list with no valid domain blocks framing.
 pub fn build_frame_ancestors(share: &Share, has_sharing_feature: bool) -> String {
     if !has_sharing_feature {
         return "frame-ancestors 'none'".to_string();
     }
 
-    let Some(ref domains) = share.base.allowed_domains else {
+    let domains = share.base.allowed_domains.as_deref().unwrap_or_default();
+    if domains.is_empty() {
         return "frame-ancestors *".to_string();
-    };
+    }
 
     let safe_domains: Vec<&String> = domains
         .iter()
@@ -139,7 +140,7 @@ pub fn build_frame_ancestors(share: &Share, has_sharing_feature: bool) -> String
         .collect();
 
     if safe_domains.is_empty() {
-        "frame-ancestors *".to_string()
+        "frame-ancestors 'none'".to_string()
     } else {
         format!(
             "frame-ancestors {}",
@@ -198,6 +199,21 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+
+    #[test]
+    fn a_share_restricted_to_invalid_domains_cannot_be_embedded() {
+        let framing = |domains: &[&str]| {
+            let mut share = make_share(None);
+            share.base.allowed_domains = Some(domains.iter().map(|d| d.to_string()).collect());
+            build_frame_ancestors(&share, true)
+        };
+        assert_eq!(framing(&["a; script-src *"]), "frame-ancestors 'none'");
+        assert_eq!(
+            framing(&["a; script-src *", "example.com"]),
+            "frame-ancestors example.com"
+        );
+        assert_eq!(framing(&[]), "frame-ancestors *");
     }
 
     const TEST_HASH: &str =
