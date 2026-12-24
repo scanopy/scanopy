@@ -84,16 +84,24 @@ fn unpaid_setup(progress: String, unpaid: ApiError) -> ApiError {
     )
 }
 
-/// The answer to an agent whose move to `plan` failed. Stripe holds a change until it is paid.
+/// The answer to an agent whose move to `plan` failed. Stripe holds a change until it is paid, and
+/// drops one whose card was declined, so then there is nothing to pay, only a card to replace.
 fn not_moved(plan: BillingPlan, error: anyhow::Error) -> ApiError {
     let error = ApiError::from(error);
     if error.status != StatusCode::PAYMENT_REQUIRED {
         return error;
     }
-    unpaid_setup(
-        format!("The plan hasn't changed to {} yet.", plan.name()),
-        error,
-    )
+    let progress = format!("The plan hasn't changed to {} yet.", plan.name());
+    if matches!(error.error_code, Some(ErrorCode::BillingCardDeclined)) {
+        return ApiError::new(
+            error.status,
+            format!(
+                "{progress} {} The user updates the payment method in Settings > Billing in Scanopy. Set up the server again after that.",
+                error.message
+            ),
+        );
+    }
+    unpaid_setup(progress, error)
 }
 
 /// The answer to an agent whose user moved to `plan` while the money for it is missing. The plan

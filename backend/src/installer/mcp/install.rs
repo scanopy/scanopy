@@ -75,6 +75,13 @@ enum AiClient {
 }
 
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
+    let platform = Platform::current();
+    // sudo may keep the user's home folder, and then root would own the key file and settings there.
+    if platform.elevated && std::env::var_os("SUDO_UID").is_some() {
+        bail!(
+            "Run `scanopy mcp install` without sudo. It sets up the AI agent of the user who runs it."
+        );
+    }
     let settings = AgentInstall {
         args,
         launch: Launch::current()?,
@@ -89,7 +96,7 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
         platform: Platform {
             // The questions go to stdout.
             interactive: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
-            ..Platform::current()
+            ..platform
         },
         reporter: None,
     };
@@ -201,13 +208,6 @@ impl InstallStep<AgentInstall> for CheckKey {
         "Checking your key"
     }
     async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
-        // sudo may keep the user's home folder, and then root would own the key file and settings there.
-        if ctx.platform.elevated && std::env::var_os("SUDO_UID").is_some() {
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                "Run it without sudo. It sets up the AI agent of the user who runs it.",
-            ));
-        }
         let connection = ctx
             .settings
             .args

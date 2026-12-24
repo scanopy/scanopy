@@ -91,12 +91,16 @@
 		setup.key = { id: created.apiKey.id, commands: created.mcpInstall, usedBefore: null };
 	}
 
+	/** Whether the last try could settle for a key already in use, so "Try again" repeats that try. */
+	let triedConnected = true;
+
 	/**
 	 * Finds or creates the key for the command. `setup` is this opening of the modal: an answer that
 	 * arrives after the modal closed doesn't reach the next one.
 	 */
 	async function prepare(setup: AgentSetup, useConnected: boolean) {
 		if (setup.preparing) return;
+		triedConnected = useConnected;
 		setup.preparing = true;
 		setup.failed = false;
 		setup.key = null;
@@ -148,13 +152,19 @@
 	</button>
 {/snippet}
 
-{#snippet help()}
-	<div class="space-y-3 text-left">
+<!-- The command contacts Scanopy before it looks for agents, so it needs help with agents only after that. -->
+{#snippet helpRun()}
+	<div class="text-left">
 		<ChecklistItem label={setupWithAi_helpRunLabel()}>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{setupWithAi_helpRunDesc()}</p>
 			{/snippet}
 		</ChecklistItem>
+	</div>
+{/snippet}
+
+{#snippet helpNoAgent()}
+	<div class="text-left">
 		<ChecklistItem label={setupWithAi_helpNoAgentLabel()}>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{setupWithAi_helpNoAgentDesc()}</p>
@@ -166,8 +176,10 @@
 <div class="space-y-6">
 	{#if progress.failed}
 		<InlineDanger title={setupWithAi_keyFailed()}>
-			<button type="button" class="btn-secondary text-sm" onclick={() => prepare(progress, true)}
-				>{common_tryAgain()}</button
+			<button
+				type="button"
+				class="btn-secondary text-sm"
+				onclick={() => prepare(progress, triedConnected)}>{common_tryAgain()}</button
 			>
 		</InlineDanger>
 	{:else if progress.key == null}
@@ -232,7 +244,7 @@
 				</div>
 				<div class="w-full">
 					<CollapsibleCard title={setupWithAi_helpTitle()} expanded={false}>
-						{@render help()}
+						{@render helpNoAgent()}
 					</CollapsibleCard>
 				</div>
 				{@render manualLink()}
@@ -242,7 +254,7 @@
 					<AlertTriangle class="h-6 w-6 shrink-0 text-yellow-400" />
 					<h3 class="text-base font-semibold text-primary">{setupWithAi_commandTroubleTitle()}</h3>
 				</div>
-				{@render help()}
+				{@render helpRun()}
 				{@render manualLink()}
 			{/snippet}
 		</ConnectionWait>
