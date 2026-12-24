@@ -574,6 +574,38 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         },
     );
     f(
+        "invoice_overdue_no_date",
+        &InvoiceOverdue {
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
+            key_stops_at: None,
+            po_number: None,
+            cta_href: "https://billing.example.test/invoice/abc",
+        },
+    );
+    f(
+        "airgap_renewal_no_date",
+        &AirgapRenewal {
+            plan: get_self_hosted_plus_plan(),
+            current_key_stops_at: None,
+            renewed_through: "October 1, 2027",
+        },
+    );
+    f(
+        "self_hosted_trial_ending_no_date",
+        &SelfHostedTrialEnding {
+            plan: get_self_hosted_standard_plan(),
+            key_stops_at: None,
+            can_extend: false,
+            server_connected: true,
+            air_gapped: false,
+            quote_pending: false,
+        },
+    );
+    f(
         "cancellation_initiated",
         &CancellationInitiated {
             period_end: "January 1, 2026",
@@ -639,7 +671,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_stops_at: date(2026, 10, 15),
+            paid_through: date(2026, 10, 1),
             renewal: Some(exact(get_self_hosted_plus_plan(), false, date(2026, 10, 1))),
         },
     );
@@ -647,7 +679,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_invoice",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_stops_at: date(2026, 10, 15),
+            paid_through: date(2026, 10, 1),
             renewal: Some(at_plan_price(
                 get_self_hosted_plus_plan(),
                 true,
@@ -659,7 +691,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_no_renewal",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_stops_at: date(2026, 10, 15),
+            paid_through: date(2026, 10, 1),
             renewal: None,
         },
     );
@@ -1105,7 +1137,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
 fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
     let email = |bills_by_invoice| AirgapExpiring {
         plan: get_self_hosted_plus_plan(),
-        key_stops_at: date(2026, 10, 15),
+        paid_through: date(2026, 10, 1),
         renewal: Some(exact(
             get_self_hosted_plus_plan(),
             bills_by_invoice,
@@ -1118,7 +1150,7 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
         "{invoice}"
     );
     assert!(
-        invoice.contains("valid until 30 days after the invoice's due date"),
+        invoice.contains("it works until 44 days after the invoice's due date"),
         "{invoice}"
     );
     let card = email(false).body_html();

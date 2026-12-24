@@ -644,7 +644,7 @@ impl EmailDispatchService {
             (ScheduledEmail::AirGapKeyExpiring, Covers::PaidThrough(paid_through), renewal) => {
                 Rendered::AirGap {
                     plan,
-                    key_stops_at: crate::server::license::mint::key_stops_at(*paid_through),
+                    paid_through: *paid_through,
                     renewal,
                 }
             }

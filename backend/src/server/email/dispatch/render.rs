@@ -33,7 +33,7 @@ pub(super) enum Rendered<'a> {
     Terms(&'a Update),
     AirGap {
         plan: BillingPlan,
-        key_stops_at: DateTime<Utc>,
+        paid_through: DateTime<Utc>,
         renewal: Option<ComingCharge>,
     },
     Renewal(AnnualRenewalReminder),
@@ -119,11 +119,11 @@ impl Rendered<'_> {
             Self::Terms(update) => Box::new(TermsUpdate { update }),
             Self::AirGap {
                 plan,
-                key_stops_at,
+                paid_through,
                 renewal,
             } => Box::new(AirgapExpiring {
                 plan: *plan,
-                key_stops_at: *key_stops_at,
+                paid_through: *paid_through,
                 renewal: renewal.clone(),
             }),
             Self::Renewal(email) => Box::new(email.clone()),
