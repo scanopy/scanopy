@@ -497,7 +497,10 @@
 	}
 
 	function switchToManual() {
-		trackEvent('setup_with_ai_switched_to_manual', { target: 'daemon', command: agentSetup.command });
+		trackEvent('setup_with_ai_switched_to_manual', {
+			target: 'daemon',
+			command: agentSetup.command
+		});
 		setupMethod = 'manual';
 		handleTabChange('configure');
 	}
@@ -1102,11 +1105,7 @@
 							/>
 						{/if}
 					{:else if activeTab === 'agent' && !showsInstall}
-						<SetupWithAi
-							target="daemon"
-							bind:progress={agentSetup}
-							onManual={switchToManual}
-						/>
+						<SetupWithAi target="daemon" bind:progress={agentSetup} onManual={switchToManual} />
 					{:else if activeTab === 'agent' || installStepShown}
 						<InstallStep
 							{selectedOS}

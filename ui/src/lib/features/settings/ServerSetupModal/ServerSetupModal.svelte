@@ -651,7 +651,10 @@
 	}
 
 	function switchToManual() {
-		trackEvent('setup_with_ai_switched_to_manual', { target: 'server', command: agentSetup.command });
+		trackEvent('setup_with_ai_switched_to_manual', {
+			target: 'server',
+			command: agentSetup.command
+		});
 		setupMethod = 'manual';
 		handleTabChange('deployment');
 	}

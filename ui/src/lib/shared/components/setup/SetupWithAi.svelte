@@ -166,10 +166,8 @@
 <div class="space-y-6">
 	{#if progress.failed}
 		<InlineDanger title={setupWithAi_keyFailed()}>
-			<button
-				type="button"
-				class="btn-secondary text-sm"
-				onclick={() => prepare(progress, true)}>{common_tryAgain()}</button
+			<button type="button" class="btn-secondary text-sm" onclick={() => prepare(progress, true)}
+				>{common_tryAgain()}</button
 			>
 		</InlineDanger>
 	{:else if progress.key == null}
@@ -187,7 +185,8 @@
 							windows: `${setupWithAi_windowsHint()} ${setupWithAi_installHintWindows()} ${setupWithAi_agents()}`
 						}
 					: { unix: setupWithAi_connectedHint(), windows: setupWithAi_connectedHintWindows() }}
-				onCopy={() => trackEvent('setup_with_ai_copied', { target, key: isNewKey ? 'new' : 'saved' })}
+				onCopy={() =>
+					trackEvent('setup_with_ai_copied', { target, key: isNewKey ? 'new' : 'saved' })}
 			/>
 			{#if isNewKey}
 				<p class="text-sm text-secondary">

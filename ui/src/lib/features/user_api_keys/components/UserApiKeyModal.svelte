@@ -412,7 +412,6 @@
 					onRotate={handleRotateKey}
 					result={connectAgent ? mcpKey : undefined}
 				/>
-
 			</div>
 		</div>
 
