@@ -1013,7 +1013,7 @@ export interface paths {
         };
         /**
          * Export bindings to CSV
-         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_bindings_csv"];
         put?: never;
@@ -1124,7 +1124,7 @@ export interface paths {
         };
         /**
          * Export credentials to CSV
-         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_credentials_csv"];
         put?: never;
@@ -1201,7 +1201,7 @@ export interface paths {
         };
         /**
          * Export daemon API keys to CSV
-         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemon_api_keys_csv"];
         put?: never;
@@ -1390,7 +1390,7 @@ export interface paths {
         };
         /**
          * Export daemons to CSV
-         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemons_csv"];
         put?: never;
@@ -1663,7 +1663,7 @@ export interface paths {
         };
         /**
          * Export dependencies to CSV
-         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_dependencies_csv"];
         put?: never;
@@ -1827,7 +1827,7 @@ export interface paths {
         };
         /**
          * Export discoveries to CSV
-         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_discoveries_csv"];
         put?: never;
@@ -2089,7 +2089,7 @@ export interface paths {
         };
         /**
          * Export hosts to CSV
-         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_hosts_csv"];
         put?: never;
@@ -2342,7 +2342,7 @@ export interface paths {
         };
         /**
          * Export interfaces to CSV
-         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_interfaces_csv"];
         put?: never;
@@ -2503,7 +2503,7 @@ export interface paths {
         };
         /**
          * Export IP addresses to CSV
-         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ip_addresses_csv"];
         put?: never;
@@ -2942,7 +2942,7 @@ export interface paths {
         };
         /**
          * Export ports to CSV
-         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ports_csv"];
         put?: never;
@@ -3080,7 +3080,7 @@ export interface paths {
         };
         /**
          * Export servers to CSV
-         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_servers_csv"];
         put?: never;
@@ -3350,7 +3350,7 @@ export interface paths {
         };
         /**
          * Export services to CSV
-         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_services_csv"];
         put?: never;
@@ -3477,7 +3477,7 @@ export interface paths {
         };
         /**
          * Export shares to CSV
-         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_shares_csv"];
         put?: never;
@@ -3636,7 +3636,7 @@ export interface paths {
         };
         /**
          * Export sites to CSV
-         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_sites_csv"];
         put?: never;
@@ -3801,7 +3801,7 @@ export interface paths {
         };
         /**
          * Export subnets to CSV
-         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_subnets_csv"];
         put?: never;
@@ -4099,7 +4099,7 @@ export interface paths {
         };
         /**
          * Export tags to CSV
-         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_tags_csv"];
         put?: never;
@@ -4206,7 +4206,7 @@ export interface paths {
         };
         /**
          * Export topologies to CSV
-         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_topologies_csv"];
         put?: never;
@@ -4340,7 +4340,7 @@ export interface paths {
         };
         /**
          * Export user API keys to CSV
-         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_user_api_keys_csv"];
         put?: never;
@@ -4450,7 +4450,7 @@ export interface paths {
         };
         /**
          * Export users to CSV
-         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_users_csv"];
         put?: never;
@@ -4593,7 +4593,7 @@ export interface paths {
         };
         /**
          * Export VLANs to CSV
-         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_vlans_csv"];
         put?: never;

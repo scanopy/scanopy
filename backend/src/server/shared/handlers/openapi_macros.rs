@@ -296,7 +296,7 @@ macro_rules! crud_export_csv_handler {
         const __EXPORT_CSV_OP_ID: &str = const_format::concatcp!("export_", <$entity as $crate::server::shared::storage::traits::Entity>::ENTITY_NAME_PLURAL, "_csv");
         const __EXPORT_CSV_NAME: &str = $crate::api_text_name!(<$entity as $crate::server::shared::storage::traits::Entity>::ENTITY_NAME_PLURAL);
         const __EXPORT_CSV_SUMMARY: &str = const_format::concatcp!("Export ", __EXPORT_CSV_NAME, " to CSV");
-        const __EXPORT_CSV_DESC: &str = const_format::concatcp!("Export all ", __EXPORT_CSV_NAME, " matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.");
+        const __EXPORT_CSV_DESC: &str = const_format::concatcp!("Export all ", __EXPORT_CSV_NAME, " matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.");
         const __EXPORT_CSV_RESP_DESC: &str = const_format::concatcp!("CSV file containing ", <$entity as $crate::server::shared::storage::traits::Entity>::ENTITY_NAME_PLURAL);
 
         #[utoipa::path(
