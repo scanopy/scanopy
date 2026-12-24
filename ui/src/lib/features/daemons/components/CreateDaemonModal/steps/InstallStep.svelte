@@ -360,7 +360,9 @@
 							{:else}
 								<InlineDanger
 									title={healthResult.error ?? daemons_troubleshoot_healthUnreachable()}
-									body={daemons_troubleshoot_healthUnreachableDesc()}
+									body={healthResult.problem
+										? daemonReachProblems.getDescription(healthResult.problem)
+										: daemons_troubleshoot_healthUnreachableDesc()}
 								/>
 							{/if}
 						</div>
