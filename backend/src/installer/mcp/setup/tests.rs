@@ -380,6 +380,7 @@ async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
                 docker,
                 credentials: vec![],
                 server_calls_daemon_at: None,
+                listen_port: None,
                 daemon_id: None,
             };
             let answer = daemon::set_up(scanopy_api.clone(), args).await;
@@ -389,6 +390,28 @@ async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
             assert!(std::fs::read_to_string(&file).unwrap().contains(SECRET));
             std::fs::remove_file(file).unwrap();
         }
+    }
+}
+
+#[tokio::test]
+async fn the_port_behind_a_reverse_proxy_reaches_the_server() {
+    for listen_port in [Some(60073), None] {
+        let scanopy = Arc::<Mutex<Scanopy>>::default();
+        let mut args = json!({
+            "site_id": Uuid::nil(),
+            "name": "edge",
+            "os": DaemonOs::Linux,
+            "ssh_host": "root@10.0.0.5",
+            "server_calls_daemon_at": "https://edge.example",
+        });
+        if let Some(port) = listen_port {
+            args["listen_port"] = json!(port);
+        }
+        let args = serde_json::from_value(args).unwrap();
+        let answer = daemon::set_up(serve(scanopy.clone()).await, args).await;
+        std::fs::remove_file(key_file(&answer.unwrap().to_string())).unwrap();
+        let sent = scanopy.lock().unwrap().calls[0].1["listen_port"].clone();
+        assert_eq!(sent, json!(listen_port));
     }
 }
 
