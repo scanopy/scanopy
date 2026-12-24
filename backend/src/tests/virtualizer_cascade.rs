@@ -130,7 +130,7 @@ fn as_input(
     use crate::server::hosts::r#impl::api::{BindingInput, ServiceInput};
     ServiceInput {
         id: service.id,
-        service_definition: service.base.service_definition.clone(),
+        service_definition: Some(service.base.service_definition.clone()),
         name: service.base.name.clone(),
         bindings: service
             .base

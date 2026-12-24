@@ -250,6 +250,7 @@ export function createDefaultService(
 		host_id,
 		tags: [],
 		service_definition: serviceType,
+		detected_definition: null,
 		name: serviceType,
 		bindings: [],
 		virtualization_metadata: null,

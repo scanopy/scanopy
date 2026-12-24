@@ -149,7 +149,8 @@ async fn an_emptied_open_ports_names_its_claimant() {
     );
 }
 
-/// A generic container placeholder goes as the service it was identified as.
+/// A generic container placeholder goes as the service it was identified as, where that service is
+/// already stored: here the network scan found it first, on another port.
 #[tokio::test]
 async fn an_absorbed_placeholder_names_its_identification() {
     let (storage, services, _container) = test_services().await;
@@ -157,8 +158,15 @@ async fn an_absorbed_placeholder_names_its_identification() {
     let (lan, p3001) = (lab.lan_ip(), lab.tcp(3001));
     let runtime = lab.runtime(&lan);
     let placeholder = lab.container_as("Docker Container", "kuma", &runtime, vec![(&p3001, &lan)]);
-    lab.scan(vec![lan], vec![p3001], vec![runtime, placeholder])
-        .await;
+    let p3002 = lab.tcp(3002);
+    let mut found = lab.service("UptimeKuma", vec![(&p3002, &lan)]);
+    found.base.name = "Uptime Kuma".to_string();
+    lab.scan(
+        vec![lan],
+        vec![p3001, p3002],
+        vec![runtime, placeholder, found],
+    )
+    .await;
     let placeholder = lab.named("kuma").await.unwrap();
     let deletions = listen(&services).await;
 

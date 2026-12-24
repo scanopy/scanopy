@@ -16827,19 +16827,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T17:37:29.476339Z",
+              "created_at": "2026-12-24T18:52:05.007738Z",
               "first_discovery_id": null,
-              "id": "25282114-7dac-4319-ac61-17f342897779",
+              "id": "29ef13ca-5823-4b19-883b-04be0d12a6d5",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.476339Z",
+              "last_seen_at": "2026-12-24T18:52:05.007738Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.476339Z",
-              "valid_from": "2026-12-24T17:37:29.476339Z",
+              "updated_at": "2026-12-24T18:52:05.007738Z",
+              "valid_from": "2026-12-24T18:52:05.007738Z",
               "valid_to": null
             }
           },
@@ -18757,23 +18757,24 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T17:37:29.438875Z",
+                      "created_at": "2026-12-24T18:52:04.963642Z",
                       "first_discovery_id": null,
-                      "id": "b51f1f49-8c7e-4a59-ba24-d67f3fe57798",
+                      "id": "8ddaac20-9545-4d30-bc03-aff5626b4337",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T17:37:29.438875Z",
+                      "last_seen_at": "2026-12-24T18:52:04.963642Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T17:37:29.438875Z",
-                      "valid_from": "2026-12-24T17:37:29.438875Z",
+                      "updated_at": "2026-12-24T18:52:04.963642Z",
+                      "valid_from": "2026-12-24T18:52:04.963642Z",
                       "valid_to": null
                     }
                   ],
                   "created_at": "2026-01-15T10:30:00Z",
+                  "detected_definition": null,
                   "first_discovery_id": null,
                   "host_id": "550e8400-e29b-41d4-a716-446655440003",
                   "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18782,7 +18783,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "MeTube",
+                  "service_definition": "Confluence",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20858,23 +20859,24 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.468931Z",
+                  "created_at": "2026-12-24T18:52:04.999050Z",
                   "first_discovery_id": null,
-                  "id": "191ba6c8-ffc6-42d6-9e5f-822d91e85402",
+                  "id": "5c3e8c97-bca7-4492-b1bd-1c7d8d2cfc9d",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.468931Z",
+                  "last_seen_at": "2026-12-24T18:52:04.999050Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.468931Z",
-                  "valid_from": "2026-12-24T17:37:29.468931Z",
+                  "updated_at": "2026-12-24T18:52:04.999050Z",
+                  "valid_from": "2026-12-24T18:52:04.999050Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -20883,7 +20885,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Confluence",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24457,23 +24459,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.435609Z",
+                        "created_at": "2026-12-24T18:52:04.959846Z",
                         "first_discovery_id": null,
-                        "id": "70f9cf9a-3402-4918-ad68-642f5b51f8b4",
+                        "id": "eb03e6fb-7e6e-4d59-9fcd-755def849fad",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.435609Z",
+                        "last_seen_at": "2026-12-24T18:52:04.959846Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.435609Z",
-                        "valid_from": "2026-12-24T17:37:29.435609Z",
+                        "updated_at": "2026-12-24T18:52:04.959846Z",
+                        "valid_from": "2026-12-24T18:52:04.959846Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -24482,7 +24485,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Confluence",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25784,19 +25787,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T17:37:29.439648Z",
+          "created_at": "2026-12-24T18:52:04.964503Z",
           "first_discovery_id": null,
-          "id": "5051d7d3-c982-42b7-9fde-5212deb629f9",
+          "id": "218e38ad-03f5-4637-8530-fb30089cbacd",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T17:37:29.439648Z",
+          "last_seen_at": "2026-12-24T18:52:04.964503Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T17:37:29.439648Z",
-          "valid_from": "2026-12-24T17:37:29.439648Z",
+          "updated_at": "2026-12-24T18:52:04.964503Z",
+          "valid_from": "2026-12-24T18:52:04.964503Z",
           "valid_to": null
         }
       },
@@ -26994,7 +26997,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Confluence",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36362,23 +36365,24 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.437979Z",
+                  "created_at": "2026-12-24T18:52:04.962613Z",
                   "first_discovery_id": null,
-                  "id": "a03764cf-0a9c-4e75-aed0-f73a06e5a918",
+                  "id": "e81de7f2-4888-4cb5-b360-5f31cd8b7dfc",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.437979Z",
+                  "last_seen_at": "2026-12-24T18:52:04.962613Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.437979Z",
-                  "valid_from": "2026-12-24T17:37:29.437979Z",
+                  "updated_at": "2026-12-24T18:52:04.962613Z",
+                  "valid_from": "2026-12-24T18:52:04.962613Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -36387,7 +36391,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Confluence",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44164,23 +44168,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.415486Z",
+                        "created_at": "2026-12-24T18:52:04.936460Z",
                         "first_discovery_id": null,
-                        "id": "0a52dd78-65b2-4c6c-bb81-2cfe1038eee8",
+                        "id": "c94c5dc7-776a-46c2-8d39-9687123b9623",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.415486Z",
+                        "last_seen_at": "2026-12-24T18:52:04.936460Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.415486Z",
-                        "valid_from": "2026-12-24T17:37:29.415486Z",
+                        "updated_at": "2026-12-24T18:52:04.936460Z",
+                        "valid_from": "2026-12-24T18:52:04.936460Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44189,7 +44194,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Confluence",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44526,23 +44531,24 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T17:37:29.467982Z",
+                    "created_at": "2026-12-24T18:52:04.997948Z",
                     "first_discovery_id": null,
-                    "id": "273811b9-bb4b-410d-bcd7-2b4ff802443c",
+                    "id": "524dcb35-7a95-4cf0-b876-5f4d69d48a1c",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T17:37:29.467982Z",
+                    "last_seen_at": "2026-12-24T18:52:04.997948Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T17:37:29.467982Z",
-                    "valid_from": "2026-12-24T17:37:29.467982Z",
+                    "updated_at": "2026-12-24T18:52:04.997948Z",
+                    "valid_from": "2026-12-24T18:52:04.997948Z",
                     "valid_to": null
                   }
                 ],
                 "created_at": "2026-01-15T10:30:00Z",
+                "detected_definition": null,
                 "first_discovery_id": null,
                 "host_id": "550e8400-e29b-41d4-a716-446655440003",
                 "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44551,7 +44557,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "MeTube",
+                "service_definition": "Confluence",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47962,23 +47968,24 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T17:37:29.439354Z",
+              "created_at": "2026-12-24T18:52:04.964171Z",
               "first_discovery_id": null,
-              "id": "3d360876-948f-42a8-bfcd-5530fc8837fb",
+              "id": "307acc02-ed1a-4b73-8d62-dfb7b405a694",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.439354Z",
+              "last_seen_at": "2026-12-24T18:52:04.964171Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.439354Z",
-              "valid_from": "2026-12-24T17:37:29.439354Z",
+              "updated_at": "2026-12-24T18:52:04.964171Z",
+              "valid_from": "2026-12-24T18:52:04.964171Z",
               "valid_to": null
             }
           ],
           "created_at": "2026-01-15T10:30:00Z",
+          "detected_definition": null,
           "first_discovery_id": null,
           "host_id": "550e8400-e29b-41d4-a716-446655440003",
           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -47987,7 +47994,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "MeTube",
+          "service_definition": "Confluence",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48006,6 +48013,7 @@
           "host_id",
           "site_id",
           "service_definition",
+          "detected_definition",
           "name",
           "bindings",
           "virtualization_service_id",
@@ -48020,6 +48028,14 @@
               "$ref": "#/components/schemas/Binding"
             },
             "description": "Ports and IP addresses this service is reachable on."
+          },
+          "detected_definition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type scans detect, set only while a person's choice of `service_definition` is in effect.\nSetting `service_definition` to this type hands it back to scans.",
+            "readOnly": true
           },
           "host_id": {
             "type": "string",
@@ -48128,7 +48144,6 @@
         "description": "Input for creating or updating a service.\nUsed in both CreateHostRequest and UpdateHostRequest.\nClient must provide a UUID for the service.",
         "required": [
           "id",
-          "service_definition",
           "name"
         ],
         "properties": {
@@ -48157,8 +48172,11 @@
             "description": "Position in the host's service list (for ordering).\nIf omitted on create: appends to end of list.\nIf omitted on update: existing services keep their positions; new services append.\nMust be all specified or all omitted across all services in the request."
           },
           "service_definition": {
-            "type": "string",
-            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\")"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\"). Required for a new service. For an\nexisting one, send it only to change the type, which then stays whatever scans detect."
           },
           "tags": {
             "type": "array",
@@ -51195,7 +51213,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "422fa279-a18a-45a0-a0b1-c65520689ca5",
+                  "id": "13e5eab7-6ca2-4ef5-8aff-b859c189f092",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51205,23 +51223,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "9c4e568f-c5b1-4ae0-a89d-07c3dea83e71",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "25ab99f4-960f-4f15-bc82-d6f3de9dea85",
+                  "id": "09528f8d-fe86-49b3-8cc7-4c10e42b90a4",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "5366c246-177a-4884-b4e5-9053283c8721",
+                  "id": "611e6ed4-702f-4218-b6d2-e98f91185499",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "9c4e568f-c5b1-4ae0-a89d-07c3dea83e71",
                   "rule": "ByHost"
                 }
               ]
@@ -51251,19 +51269,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "83088b7e-a3a7-42f3-b8ba-e085ff90e2cb",
+                "id": "513e9b33-9d11-4288-acd3-57bbd5a6be16",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "5147c8c9-d359-42b5-a3c7-72cc1a9d5196",
+                "id": "4f477cd2-ede8-4d92-9ed1-b1db206df6d3",
                 "rule": "ByVLAN"
               },
               {
-                "id": "6a6e5396-f708-4960-a12a-59ceb0e9e9cf",
+                "id": "9419cf41-9dd9-4885-8651-791eac964e49",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c5ecc001-164f-4da4-bcb9-1bf20ba1bfca",
+                "id": "f9fae29f-3fea-40b0-8c1a-428c02787a58",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51284,7 +51302,7 @@
                 }
               },
               {
-                "id": "92868188-8548-42e1-acd4-ed847d77dc6d",
+                "id": "c0ae1e72-2212-4fc2-8869-2b068805b34b",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51293,19 +51311,19 @@
                 }
               },
               {
-                "id": "b3540104-9b58-4f74-b5ab-b1aaa4f5d9f7",
+                "id": "a3cd56f7-55cb-4f10-80ce-383f668bb0a0",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "cd6a6a75-9120-43a8-85ac-6d09fa40a287",
+                "id": "a837f489-bab2-425c-a5f4-0bd4f43fb562",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "567daedc-899b-49ce-bfdf-1a35254ce92b",
+                "id": "66af034a-75f7-4b9b-88b3-fe2202945c4b",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "fdde972e-81a6-47e7-a46f-e562bf8141e6",
+                "id": "eb9bad8f-4fb0-427f-be06-d03e76e265f3",
                 "rule": "ByStack"
               }
             ]

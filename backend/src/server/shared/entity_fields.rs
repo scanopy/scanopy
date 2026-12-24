@@ -347,6 +347,10 @@ const SERVICE: &[F] = &[
     F::new("service_definition", "Service Type", G::Identity)
         .metadata(Fx::ServiceDefinitions)
         .summary(),
+    F::new("detected_definition", "Detected Type", G::Identity)
+        .metadata(Fx::ServiceDefinitions)
+        .detail()
+        .server_owned(pin!(Service, base.detected_definition)),
     F::new("host", "Host", G::Relationships)
         .entity(&[Hop::owner(&R::SERVICE_HOST)])
         .summary(),

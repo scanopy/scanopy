@@ -232,6 +232,12 @@ impl SqlValue {
             // JSON serialized to *text*, not jsonb — these columns are varchar/text.
             Self::IpCidr(v) => Bound::Text(PgText::owned(serde_json::to_string(v)?)),
             Self::ServiceDefinition(v) => Bound::Text(PgText::owned(serde_json::to_string(v)?)),
+            Self::OptionalServiceDefinition(v) => Bound::OptText(
+                v.as_ref()
+                    .map(serde_json::to_string)
+                    .transpose()?
+                    .map(PgText::owned),
+            ),
             Self::DaemonMode(v) => Bound::Text(PgText::owned(serde_json::to_string(v)?)),
             Self::OptionalOsFamily(v) => Bound::OptText(
                 v.as_ref()

@@ -168,6 +168,10 @@ export interface CreateHostWithServicesRequest {
 	services: Service[] | null;
 }
 
+/** A service in a host save. It names its type only when it is new or a person picked another. */
+export type ServiceToSave = Omit<Service, 'service_definition'> &
+	Partial<Pick<Service, 'service_definition'>>;
+
 // Request type for updating a host with children
 export interface UpdateHostWithServicesRequest {
 	host: Host;
@@ -176,7 +180,7 @@ export interface UpdateHostWithServicesRequest {
 	/** Ports to sync - if provided, will create/update/delete to match */
 	ports: Port[] | null;
 	/** Services to sync - if provided, will create/update/delete to match */
-	services: Service[] | null;
+	services: ServiceToSave[] | null;
 	/**
 	 * Interfaces to sync. The server creates, updates and deletes only the ones a person made;
 	 * discovered interfaces stay as they are. Omitted or null leaves every interface alone.

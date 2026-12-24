@@ -841,6 +841,7 @@ mod tests {
             base: ServiceBase {
                 host_id,
                 service_definition: Box::new(RegularDef),
+                detected_definition: None,
                 name: name.to_string(),
                 virtualization_metadata: Some(ServiceVirtualization::Docker(
                     DockerVirtualization {

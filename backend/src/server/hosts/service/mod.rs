@@ -235,6 +235,7 @@ mod removed_guests;
 mod same_device;
 mod self_report;
 mod stale_ports;
+mod stored_services;
 pub(crate) mod subnet_vlans;
 mod tiers;
 mod topology;

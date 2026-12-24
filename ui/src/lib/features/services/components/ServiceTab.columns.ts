@@ -29,6 +29,7 @@ import {
 	common_unknownSite,
 	services_notContainerized,
 	services_notDiscovered,
+	services_typeEntered,
 	meta_entities_Service_field_guest_state_label
 } from '#lib/paraglide/messages.js';
 import {
@@ -235,10 +236,13 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 				// The confidences some match carries.
 				filterOptions: fieldValueOptions(ctx.matchConfidenceValues()),
 				filterLabel: (id) => matchConfidences.getName(id),
+				// A type a person entered was not matched. The details are about the detected type.
 				getValue: (item) =>
-					item.source.type == 'DiscoveryWithMatch'
-						? matchConfidences.getName(item.source.details.confidence)
-						: services_notDiscovered(),
+					item.detected_definition
+						? services_typeEntered()
+						: item.source.type == 'DiscoveryWithMatch'
+							? matchConfidences.getName(item.source.details.confidence)
+							: services_notDiscovered(),
 				// The server groups on the raw confidence id, null for services matched
 				// without one.
 				getGroupValue: (item) =>

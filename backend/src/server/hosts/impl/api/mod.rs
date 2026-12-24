@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use crate::server::shared::types::api::ValidationError;
 use crate::server::{
     bindings::r#impl::base::{Binding, BindingBase, BindingType},
     credentials::r#impl::types::CredentialAssignment,
@@ -500,9 +501,11 @@ impl PortInput {
 pub struct ServiceInput {
     /// Client-provided UUID for this service
     pub id: Uuid,
-    /// Service definition ID (e.g., "Nginx", "PostgreSQL")
-    #[schema(value_type = String)]
-    pub service_definition: Box<dyn ServiceDefinition>,
+    /// Service definition ID (e.g., "Nginx", "PostgreSQL"). Required for a new service. For an
+    /// existing one, send it only to change the type, which then stays whatever scans detect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub service_definition: Option<Box<dyn ServiceDefinition>>,
     /// Display name for this service
     pub name: String,
     /// Bindings that associate this service with ports/interfaces
@@ -525,9 +528,20 @@ pub struct ServiceInput {
 }
 
 impl ServiceInput {
-    /// Convert to Service entity with the given host_id, site_id, and source.
+    /// Convert to Service entity with the given host_id, site_id, and source. `stored` is the
+    /// service it updates, whose type it keeps when it names none. A new service must name one.
     /// Position must be resolved before calling this (via `resolve_and_validate_input_positions`).
-    pub fn into_service(self, host_id: Uuid, site_id: Uuid, source: EntitySource) -> Service {
+    pub fn into_service(
+        self,
+        host_id: Uuid,
+        site_id: Uuid,
+        source: EntitySource,
+        stored: Option<&Service>,
+    ) -> Result<Service, ValidationError> {
+        let service_definition = self
+            .service_definition
+            .or_else(|| stored.map(|s| s.base.service_definition.clone()))
+            .ok_or_else(|| ValidationError::new("A new service needs a service_definition"))?;
         let now = crate::server::shared::clock::now();
         let service_id = self.id;
 
@@ -538,7 +552,7 @@ impl ServiceInput {
             .map(|b| b.into_binding(service_id, site_id))
             .collect();
 
-        Service {
+        Ok(Service {
             valid_from: now,
             valid_to: None,
             lineage_id: None,
@@ -551,7 +565,8 @@ impl ServiceInput {
             base: ServiceBase {
                 host_id,
                 site_id,
-                service_definition: self.service_definition,
+                service_definition,
+                detected_definition: None,
                 name: self.name,
                 bindings,
                 virtualization_metadata: self.virtualization_metadata,
@@ -560,7 +575,7 @@ impl ServiceInput {
                 tags: self.tags,
                 position: self.position.unwrap_or(0),
             },
-        }
+        })
     }
 }
 

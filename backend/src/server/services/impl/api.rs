@@ -131,6 +131,7 @@ impl CreateServiceRequest {
                 host_id,
                 site_id,
                 service_definition,
+                detected_definition: None,
                 name,
                 bindings,
                 virtualization_metadata,

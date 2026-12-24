@@ -195,10 +195,18 @@ impl CrudService<Service> for ServiceService {
         // Auto-assign position for new services (next available position on host)
         let next_pos = next_position(&existing_services);
 
-        let service_from_storage = match existing_services
-            .into_iter()
-            .find(|existing: &Service| *existing == service)
-        {
+        // The caller may have matched this service to a stored one of another type, so its id goes
+        // before the natural key.
+        let existing = existing_services
+            .iter()
+            .find(|existing| existing.id == service.id)
+            .or_else(|| {
+                existing_services
+                    .iter()
+                    .find(|existing| **existing == service)
+            })
+            .cloned();
+        let service_from_storage = match existing {
             // If both are from discovery, or if they have the same ID but for some reason the create route is being used, upsert data
             Some(existing_service)
                 if (service.base.source.is_from_discovery()
@@ -322,6 +330,14 @@ impl CrudService<Service> for ServiceService {
             .get_by_id(&service.id)
             .await?
             .ok_or_else(|| anyhow!("Could not find service"))?;
+
+        // Only a person changes a type here. Any other caller carries a copy of the row it read
+        // earlier, and a merge has settled the type itself.
+        match &reason {
+            UpdateReason::EntityRequested => service.record_type_choice(&current_service),
+            UpdateReason::EntityMergedFrom { .. } => {}
+            _ => service.keep_type_of(&current_service),
+        }
 
         // Deduplicate bindings before validation
         service.base.bindings =

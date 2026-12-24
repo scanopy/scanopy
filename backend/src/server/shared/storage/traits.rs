@@ -413,6 +413,7 @@ pub enum SqlValue {
     AttributeSource(AttributeSource),
     EntityDiscriminant(EntityDiscriminants),
     ServiceDefinition(Box<dyn ServiceDefinition>),
+    OptionalServiceDefinition(Option<Box<dyn ServiceDefinition>>),
     OptionalServiceVirtualization(Option<ServiceVirtualization>),
     OptionalHostVirtualization(Option<HostVirtualization>),
     Ports(Vec<Port>),
@@ -882,7 +883,8 @@ impl SqlValue {
             SqlValueDiscriminants::EntitySource => EntitySource::contribute(out),
             SqlValueDiscriminants::AttributeSource => AttributeSource::contribute(out),
             SqlValueDiscriminants::EntityDiscriminant => EntityDiscriminants::contribute(out),
-            SqlValueDiscriminants::ServiceDefinition => {
+            SqlValueDiscriminants::ServiceDefinition
+            | SqlValueDiscriminants::OptionalServiceDefinition => {
                 <Box<dyn ServiceDefinition>>::contribute(out)
             }
             SqlValueDiscriminants::OptionalServiceVirtualization => {

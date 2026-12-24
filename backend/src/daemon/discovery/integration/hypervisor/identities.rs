@@ -115,6 +115,7 @@ pub fn guest_services(guest: &Host, identities: &[NetworkIdentity]) -> Vec<Servi
         site_id: guest.base.site_id,
         name: ServiceDefinition::name(&NetworkIdentities).to_string(),
         service_definition: Box::new(NetworkIdentities),
+        detected_definition: None,
         bindings: vec![],
         virtualization_metadata: None,
         virtualization_service_id: None,

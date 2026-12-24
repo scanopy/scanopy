@@ -270,8 +270,9 @@ impl HostService {
         Ok(())
     }
 
-    /// Fold into `claimant` the generic placeholders stored for its container. Returns them, cleared
-    /// of their bindings, for [`Self::finish_absorbing`] once `claimant` is stored.
+    /// Fold into `claimant` the generic placeholders stored for its container, and any second record
+    /// of it whose ports the claimant reports. Returns them, cleared of their bindings, for
+    /// [`Self::finish_absorbing`] once `claimant` is stored.
     ///
     /// A container the daemon couldn't identify is stored as a generic container. Once a scan
     /// identifies it, the runtime reports the same container id on the same runtime, so the
@@ -290,7 +291,7 @@ impl HostService {
             .filter(|s| {
                 s.base.source.is_from_discovery()
                     && !turnover.present.contains(&s.id)
-                    && s.is_placeholder_for(claimant)
+                    && (s.is_placeholder_for(claimant) || s.is_emptied_in_container_by(claimant))
             })
             .cloned()
             .collect();
@@ -354,6 +355,28 @@ impl HostService {
                     },
                 )
                 .await?;
+        }
+        Ok(())
+    }
+
+    /// Count a service whose type a person chose as seen while one of its ports answers, though no
+    /// report matched it. Scans may stop recognizing what it runs, and the person already said.
+    pub(crate) async fn mark_corrected_services_seen(
+        &self,
+        turnover: &PortTurnover<'_>,
+        answered: &HashSet<Uuid>,
+        services: &[Service],
+        seen_at: DateTime<Utc>,
+    ) -> Result<()> {
+        for service in services.iter().filter(|s| {
+            s.has_chosen_type()
+                && !turnover.present.contains(&s.id)
+                && s.base
+                    .bindings
+                    .iter()
+                    .any(|b| b.port_id().is_some_and(|id| answered.contains(&id)))
+        }) {
+            self.service_service.mark_seen(&service.id, seen_at).await?;
         }
         Ok(())
     }

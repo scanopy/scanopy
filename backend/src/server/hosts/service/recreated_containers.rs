@@ -14,7 +14,7 @@ use crate::server::hosts::r#impl::base::Host;
 use crate::server::hosts::r#impl::virtualization::HostVirtualization;
 use crate::server::services::r#impl::base::Service;
 
-/// The stored service `incoming` is the recreation of: the same definition on the same host, in a
+/// The stored service `incoming` is the recreation of: the same detected type on the same host, in a
 /// container of the same runtime whose ID changed and whose identity
 /// ([`ContainerIdentity::same_container`]) did not. A host holds one runtime service per runtime,
 /// so the runtime decides which containers' names are unique together.
@@ -36,7 +36,7 @@ pub(crate) fn recreated_container<'a>(
             s.id != incoming.id
                 && s.base.host_id == incoming.base.host_id
                 && s.base.site_id == incoming.base.site_id
-                && s.base.service_definition.id() == incoming.base.service_definition.id()
+                && s.scanned_definition().id() == incoming.scanned_definition().id()
                 && s.base
                     .virtualization_metadata
                     .as_ref()
