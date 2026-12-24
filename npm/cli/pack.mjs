@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [assets, version, out] = process.argv.slice(2);
@@ -36,16 +36,15 @@ function writePackage(folder, manifest) {
 }
 
 const optionalDependencies = {};
-for (const { os, cpu, label, asset } of platforms) {
+for (const { os, cpu, label, asset, package: name, binary: path } of platforms) {
 	const binary = readFileSync(join(assets, asset));
 	const digest = createHash('sha256').update(binary).digest('hex');
 	if (digest !== checksums.get(asset)) {
 		throw new Error(`${asset} doesn't match the release's SHA256SUMS`);
 	}
 
-	const name = `@scanopy/cli-${os}-${cpu}`;
-	const folder = join(out, `cli-${os}-${cpu}`);
-	const file = join(folder, 'bin', os === 'win32' ? 'scanopy.exe' : 'scanopy');
+	const folder = join(out, basename(name));
+	const file = join(folder, path);
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, binary);
 	chmodSync(file, 0o755);
@@ -62,7 +61,7 @@ for (const { os, cpu, label, asset } of platforms) {
 		repository,
 		os: [os],
 		cpu: [cpu],
-		files: ['bin', NOTICES],
+		files: [path, NOTICES],
 		preferUnplugged: true
 	});
 	optionalDependencies[name] = version;
