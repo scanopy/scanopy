@@ -1355,7 +1355,7 @@ jobs:
           else
             gh pr create \
               --title "chore: regenerate db_enum_baseline for ${{ github.event.release.tag_name }}" \
-              --body "Automated baseline refresh after ${{ github.event.release.tag_name }} was published. Merges the new set of DB-backed enum variants into the baseline so the next release cycle's coexistence checks compare against the just-released binary.$'\n\n'Review: confirm the diff matches the enum changes in this release. If a rename shipped with a \`#[serde(alias)]\`, keep the old name in the fixture manually." \
+              --body "Automated baseline refresh after ${{ github.event.release.tag_name }} was published. Lists the names the released binary can write to the database, so the next release cycle's coexistence checks compare against it.$'\n\n'Review: confirm the diff matches the enum changes in this release." \
               --base dev \
               --head "$BRANCH"
           fi
