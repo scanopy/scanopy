@@ -110,7 +110,7 @@ fn below_minimum(
 ) -> Option<String> {
     (running < floor).then(|| {
         format!(
-            "this host runs {} {running}, and Scanopy supports {} or later. The install continues.",
+            "this host runs {} {running}, and Scanopy supports {} or later",
             os.version_subject(),
             os.release_name(target, floor)
         )

@@ -248,9 +248,15 @@ pub(crate) fn failure_line(
     line
 }
 
+/// The terminal line for a warning: what went wrong and its remedy, as a failure has them.
 fn warning_line(err: &StepError) -> String {
     use crate::server::shared::types::metadata::TypeMetadataProvider;
-    format!("{}: {}", err.failure.name(), err.detail)
+    format!(
+        "{}. {}\n    Details: {}",
+        err.failure.name(),
+        err.failure.description(),
+        err.detail
+    )
 }
 
 #[cfg(test)]
@@ -258,6 +264,17 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    /// A warning doesn't stop the install, so its line is all the user sees of it.
+    #[test]
+    fn every_warning_says_what_to_do() {
+        use crate::server::shared::types::metadata::TypeMetadataProvider;
+        for failure in InstallFailure::all() {
+            let line = warning_line(&StepError::warning(failure, "the detail"));
+            assert!(line.contains(failure.description()), "{line}");
+            assert!(line.contains("the detail"), "{line}");
+        }
+    }
 
     #[test]
     fn reports_stop_once_the_destination_does_not_answer_but_not_on_an_error_status() {
