@@ -4,7 +4,7 @@ use super::*;
 
 use std::collections::HashMap;
 
-use crate::daemon::discovery::types::warnings::{DiscoveryWarning, DiscoveryWarningCode};
+use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::discovery::r#impl::warning_events::{DiscoveryWarningScope, WarningDaemon};
 
 impl DiscoveryService {
@@ -311,8 +311,7 @@ impl DiscoveryService {
         // Read before this run's own warnings are recorded, so only earlier runs' are found.
         let unconfirmed_hosts: Vec<(Uuid, Uuid)> = warnings
             .iter()
-            .filter(|w| w.code() == DiscoveryWarningCode::UnconfirmedHostInferred)
-            .filter_map(|w| w.host_id())
+            .filter_map(DiscoveryWarning::unconfirmed_host_id)
             .map(|host_id| (host_id, site_id))
             .collect();
         let reported_before = self
@@ -325,17 +324,15 @@ impl DiscoveryService {
                 HashMap::new()
             });
         for warning in warnings {
-            let previously_reported = warning.code()
-                == DiscoveryWarningCode::UnconfirmedHostInferred
-                && warning
-                    .host_id()
-                    .is_some_and(|host_id| reported_before.contains_key(&host_id));
+            let unconfirmed_host_reported_before = warning
+                .unconfirmed_host_id()
+                .is_some_and(|host_id| reported_before.contains_key(&host_id));
             let scope = DiscoveryWarningScope::new(
                 site_id,
                 session_id,
                 &daemon,
                 warning.clone(),
-                previously_reported,
+                unconfirmed_host_reported_before,
             );
             let code = warning.code();
             self.event_bus

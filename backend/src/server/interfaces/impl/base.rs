@@ -475,6 +475,16 @@ pub struct InterfaceBase {
 }
 
 impl InterfaceBase {
+    fn has_vlan_membership(&self) -> bool {
+        self.native_vlan_id.is_some() || self.vlan_ids.is_some()
+    }
+
+    fn copy_vlan_membership(&mut self, from: &Self) {
+        self.native_vlan_id = from.native_vlan_id;
+        self.vlan_ids = from.vlan_ids.clone();
+        self.vlan_membership_source = from.vlan_membership_source;
+    }
+
     /// Set each ifTable-shaped field (identity, statuses, speed, address) to `preferred`'s value,
     /// or `fallback`'s where `preferred` has none.
     ///
@@ -717,16 +727,14 @@ impl Interface {
             fill.if_descr = None;
         }
         self.base.merge_port_fields(&own, &fill);
+        if !own.has_vlan_membership() {
+            self.base.copy_vlan_membership(&fill);
+        }
         if let Some(mac) = fill.mac_address {
             Attributed::apply(&mut self.base.mac_address, mac);
         }
         self.base.ip_configured |= fill.ip_configured;
         self.base.fdb_macs = own.fdb_macs.or(fill.fdb_macs);
-        if own.native_vlan_id.is_none() && own.vlan_ids.is_none() {
-            self.base.native_vlan_id = fill.native_vlan_id;
-            self.base.vlan_ids = fill.vlan_ids;
-            self.base.vlan_membership_source = fill.vlan_membership_source;
-        }
 
         if duplicate.created_at < self.created_at {
             self.created_at = duplicate.created_at;
@@ -768,17 +776,16 @@ impl Interface {
             self.base.fdb_macs = existing.base.fdb_macs.clone();
         }
 
-        let has_membership =
-            |base: &InterfaceBase| base.native_vlan_id.is_some() || base.vlan_ids.is_some();
         let vlan_taken_over = takes_over_group(
             self.base.vlan_membership_source,
-            has_membership(&self.base),
-            has_membership(&existing.base).then_some(existing.base.vlan_membership_source),
+            self.base.has_vlan_membership(),
+            existing
+                .base
+                .has_vlan_membership()
+                .then_some(existing.base.vlan_membership_source),
         );
         if !collected.vlan_membership || !vlan_taken_over {
-            self.base.native_vlan_id = existing.base.native_vlan_id;
-            self.base.vlan_ids = existing.base.vlan_ids.clone();
-            self.base.vlan_membership_source = existing.base.vlan_membership_source;
+            self.base.copy_vlan_membership(&existing.base);
         }
     }
 

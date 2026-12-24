@@ -55,7 +55,7 @@ pub struct DiscoveryWarningScope {
     /// Whether an earlier run on this site already reported this unconfirmed host. Every run
     /// reports a host until a person confirms it, so the metric counts only the first report.
     #[serde(default)]
-    pub previously_reported: bool,
+    pub unconfirmed_host_reported_before: bool,
 }
 
 impl EventScope for DiscoveryWarningScope {
@@ -129,7 +129,7 @@ impl DiscoveryWarningScope {
         session_id: Uuid,
         daemon: &WarningDaemon,
         warning: DiscoveryWarning,
-        previously_reported: bool,
+        unconfirmed_host_reported_before: bool,
     ) -> Self {
         Self {
             site_id,
@@ -139,7 +139,7 @@ impl DiscoveryWarningScope {
             daemon_os: daemon.os,
             integration: warning.integration(),
             warning,
-            previously_reported,
+            unconfirmed_host_reported_before,
         }
     }
 }

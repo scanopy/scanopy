@@ -24,6 +24,15 @@ impl DiscoveryWarning {
             .and_then(|slot| *slot)
     }
 
+    /// The host an [`DiscoveryWarning::UnconfirmedHostInferred`] reports. `None` for every other
+    /// warning.
+    pub fn unconfirmed_host_id(&self) -> Option<Uuid> {
+        match self {
+            Self::UnconfirmedHostInferred(host) => host.host_id,
+            _ => None,
+        }
+    }
+
     pub fn entity_id_slots(&mut self) -> EntityIdSlots<'_> {
         let mut slots = EntityIdSlots {
             credential_id: None,

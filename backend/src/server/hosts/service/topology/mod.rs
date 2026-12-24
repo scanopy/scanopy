@@ -267,8 +267,8 @@ impl HostService {
     ///
     /// GH #701: a port can carry several candidates now, so this loops per candidate (grouped by
     /// interface where interface-level context — existing bindings, `fdb_macs`, host id — is
-    /// needed) and writes the whole desired adjacency set for an interface in one
-    /// `reconcile_interface_neighbors` call, rather than one `interface.base.neighbor` field write.
+    /// needed) and writes every interface's desired adjacency set in one
+    /// `reconcile_neighbors` call, rather than one `interface.base.neighbor` field write each.
     async fn resolve_neighbours_once(
         &self,
         site_id: Uuid,
@@ -1262,7 +1262,7 @@ impl HostService {
     ///
     /// Only a port whose every stored link this pass wrote (`ForwardingTable`) and which carries no
     /// LLDP/CDP evidence: links another pass resolved are that pass's to keep. A person-set link is
-    /// never deleted (`reconcile_interface_neighbors`).
+    /// never deleted (`reconcile_neighbors`).
     async fn clear_displaced_fdb_links(
         &self,
         site_id: Uuid,
@@ -1299,6 +1299,7 @@ impl HostService {
             .collect();
 
         let by_id: HashMap<Uuid, &Interface> = interfaces.iter().map(|i| (i.id, i)).collect();
+        let mut displaced: HashMap<Uuid, Vec<DesiredNeighbor>> = HashMap::new();
         for (port_id, _) in rows_by_port {
             if with_evidence.contains(&port_id) {
                 continue;
@@ -1317,11 +1318,11 @@ impl HostService {
                 continue;
             };
             if *placed_port != port_id {
-                self.interface_neighbor_service
-                    .reconcile_interface_neighbors(site_id, port_id, &[], scan_time, None)
-                    .await?;
+                displaced.insert(port_id, Vec::new());
             }
         }
-        Ok(())
+        self.interface_neighbor_service
+            .reconcile_neighbors(site_id, &displaced, scan_time, None)
+            .await
     }
 }

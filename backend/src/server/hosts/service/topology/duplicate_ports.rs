@@ -72,14 +72,12 @@ impl HostService {
 
         // Planned again under the lock, because a discovery write may have changed these rows.
         let dedup_guard = self.lock_host_dedup(site_id).await?;
-        let mut rows: HashMap<Uuid, Interface> = self
+        let current = self
             .interface_service
             .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
-            .await?
-            .into_iter()
-            .map(|i| (i.id, i))
-            .collect();
-        let planned = plan_port_merges(&rows.values().cloned().collect::<Vec<_>>());
+            .await?;
+        let planned = plan_port_merges(&current);
+        let mut rows: HashMap<Uuid, Interface> = current.into_iter().map(|i| (i.id, i)).collect();
 
         let mut merged = Vec::new();
         for merge in planned {

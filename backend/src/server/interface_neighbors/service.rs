@@ -274,15 +274,14 @@ impl InterfaceNeighborService {
     }
 
     /// Reconcile the resolved adjacency sets of several local interfaces, keyed by interface,
-    /// against what one resolution pass concluded. Reads both link tables once and writes each
-    /// batch at once, so a site's pass costs the same few round trips however many ports it has.
+    /// against what one resolution pass concluded. Reads both link tables once, and deletes and
+    /// creates in one statement each. Updates share one transaction, with a statement per changed row.
     ///
     /// Each value is every neighbour this pass resolved for that interface: the reciprocal tier
     /// and the chassis/CDP ladder have already run and already deduped by remote host, so this is
     /// purely a diff-and-write against storage. A row its interface's set does not name is deleted
-    /// outright:
-    /// ordinary discovery writes retire what stopped being true the same way `create.rs`'s
-    /// end-of-scan interface prune does (a hard `delete`, not a soft SCD2 close) — closed
+    /// outright: ordinary discovery writes retire what stopped being true the same way
+    /// `create.rs`'s end-of-scan interface prune does (a hard `delete`, not a soft SCD2 close) — closed
     /// historical copies exist only where a taken `Snapshot`'s close-and-clone produced them
     /// (`SnapshotService::run_close_and_clone`), which is a different, coarser-grained mechanism
     /// than a per-scan reconcile. A row whose `neighbor_seen_at` is unchanged is left untouched
@@ -592,6 +591,37 @@ impl InterfaceNeighborService {
     // Host merge — carrying adjacencies onto the surviving records
     // ========================================================================
 
+    /// Move one end of `links` to the port `to`. A link `to` already has (`held`) stays, and keeps a
+    /// person's statement the moved one carried.
+    async fn move_port_links(
+        &self,
+        links: Vec<InterfaceNeighborInterface>,
+        held: &[InterfaceNeighborInterface],
+        to: Uuid,
+        moved_end: fn(&mut InterfaceNeighborInterfaceBase) -> &mut Uuid,
+        other_end: fn(&InterfaceNeighborInterfaceBase) -> Uuid,
+    ) -> Result<()> {
+        for mut row in links {
+            let other = other_end(&row.base);
+            *moved_end(&mut row.base) = to;
+            let survivor = held.iter().find(|h| other_end(&h.base) == other);
+            if other != to && survivor.is_none() {
+                self.resolved_interfaces.update(&mut row).await?;
+                continue;
+            }
+            if let Some(survivor) = survivor
+                && row.base.source == AttributeSource::Manual
+                && survivor.base.source != AttributeSource::Manual
+            {
+                let mut survivor = survivor.clone();
+                survivor.base.source = AttributeSource::Manual;
+                self.resolved_interfaces.update(&mut survivor).await?;
+            }
+            self.resolved_interfaces.delete(&row.id).await?;
+        }
+        Ok(())
+    }
+
     /// Move every resolved adjacency of interface `from` onto interface `to`, on either end, with
     /// the neighbour evidence `from` heard.
     ///
@@ -604,31 +634,18 @@ impl InterfaceNeighborService {
             .resolved_interfaces
             .get_for(&R::NEIGHBOR_INTERFACE_LOCAL.at(to))
             .await?;
-        for mut row in self
+        let from_interfaces = self
             .resolved_interfaces
             .get_for(&R::NEIGHBOR_INTERFACE_LOCAL.at(from))
-            .await?
-        {
-            let neighbor = row.base.neighbor_interface_id;
-            let survivor = to_interfaces
-                .iter()
-                .find(|r| r.base.neighbor_interface_id == neighbor);
-            if neighbor == to || survivor.is_some() {
-                // The survivor keeps a person's statement the merged-away row carried.
-                if let Some(survivor) = survivor
-                    && row.base.source == AttributeSource::Manual
-                    && survivor.base.source != AttributeSource::Manual
-                {
-                    let mut survivor = survivor.clone();
-                    survivor.base.source = AttributeSource::Manual;
-                    self.resolved_interfaces.update(&mut survivor).await?;
-                }
-                self.resolved_interfaces.delete(&row.id).await?;
-            } else {
-                row.base.interface_id = to;
-                self.resolved_interfaces.update(&mut row).await?;
-            }
-        }
+            .await?;
+        self.move_port_links(
+            from_interfaces,
+            &to_interfaces,
+            to,
+            |link| &mut link.interface_id,
+            |link| link.neighbor_interface_id,
+        )
+        .await?;
 
         let pointing_at_from = self
             .resolved_interfaces
@@ -646,24 +663,14 @@ impl InterfaceNeighborService {
                     .live(),
             )
             .await?;
-        for mut row in pointing_at_from {
-            let local = row.base.interface_id;
-            let survivor = pointing_at_to.iter().find(|r| r.base.interface_id == local);
-            if local == to || survivor.is_some() {
-                if let Some(survivor) = survivor
-                    && row.base.source == AttributeSource::Manual
-                    && survivor.base.source != AttributeSource::Manual
-                {
-                    let mut survivor = survivor.clone();
-                    survivor.base.source = AttributeSource::Manual;
-                    self.resolved_interfaces.update(&mut survivor).await?;
-                }
-                self.resolved_interfaces.delete(&row.id).await?;
-            } else {
-                row.base.neighbor_interface_id = to;
-                self.resolved_interfaces.update(&mut row).await?;
-            }
-        }
+        self.move_port_links(
+            pointing_at_from,
+            &pointing_at_to,
+            to,
+            |link| &mut link.neighbor_interface_id,
+            |link| link.interface_id,
+        )
+        .await?;
 
         let to_hosts = self
             .resolved_hosts
