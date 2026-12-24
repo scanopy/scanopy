@@ -226,9 +226,11 @@ pub(super) fn is_for_plan_change(invoice: &Invoice) -> bool {
 }
 
 /// Whether `invoice` bills the difference after a plan change, with a credit for the time left on
-/// the old plan.
+/// the old plan. A renewal's credit is for add-ons removed during the last term. Any other invoice
+/// counts, since a revision made in Stripe has the billing reason `manual`.
 fn credits_paid_time(invoice: &Invoice) -> bool {
-    is_for_plan_change(invoice) && invoice.lines.data.iter().any(|line| line.amount < 0)
+    invoice.billing_reason != Some(InvoiceBillingReason::SubscriptionCycle)
+        && invoice.lines.data.iter().any(|line| line.amount < 0)
 }
 
 /// Whether `invoice` is for a plan change of `sub` that Stripe applies once it is paid. Leaving it

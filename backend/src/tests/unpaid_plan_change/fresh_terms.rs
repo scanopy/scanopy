@@ -73,11 +73,13 @@ async fn a_retry_after_a_failed_change_credits_no_unpaid_license() {
     assert_eq!(charged, pro(YEARLY).config().base_cents);
 }
 
-/// The open invoice credits the term that was paid. Voided, that credit would be lost.
+/// The open invoice credits the term that was paid. Voided, that credit would be lost. A revision
+/// of it made in Stripe has another billing reason.
 #[tokio::test]
 async fn an_unpaid_difference_is_paid_before_the_next_change() {
     let org = org_on_pro(PlanStatus::Active, Stripe::sends_invoices).await;
     org.go_yearly().await.unwrap();
+    org.stripe.lock().unwrap().invoice(CHANGE)["billing_reason"] = "manual".into();
 
     let error = org.go_yearly().await.unwrap_err();
     assert!(matches!(
