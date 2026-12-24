@@ -315,7 +315,11 @@ mod tests {
         assert!(target_os(Some(DaemonOs::FreeBsd), None).is_err());
 
         let linux = Some(DaemonOs::Linux);
-        assert_eq!(target_os(linux, Some("a@b")).unwrap(), DaemonOs::Linux);
+        // Installing over SSH works from Linux and macOS only.
+        assert_eq!(
+            target_os(linux, Some("a@b")).ok(),
+            cfg!(unix).then_some(DaemonOs::Linux)
+        );
         assert!(target_os(None, Some("a@b")).is_err());
         assert!(target_os(linux, Some("-oProxyCommand=x")).is_err());
         assert!(target_os(Some(DaemonOs::Windows), Some("a@b")).is_err());
