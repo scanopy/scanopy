@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::email::service::{format_cents, format_timestamp};
@@ -77,7 +78,7 @@ impl Email for InvoiceIssued<'_> {
         if let Some(po_number) = self.po_number {
             content = content.paragraph(&format!(
                 "It carries your purchase order number, {}.",
-                po_number
+                html_escape(po_number)
             ));
         }
 

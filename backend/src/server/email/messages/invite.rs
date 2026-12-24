@@ -1,3 +1,4 @@
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory};
 
 /// Sent to invite a recipient to join an existing Scanopy organization.
@@ -39,7 +40,7 @@ impl Email for Invite<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "{} has invited you to join their Scanopy instance to visualize and explore their network infrastructure.",
-                        self.inviter
+                        html_escape(self.inviter)
                     ))
                     .paragraph("Click the button below to accept the invitation and create your account:"),
             )
