@@ -1,5 +1,7 @@
 #[cfg(target_family = "windows")]
 use crate::daemon::utils::base::DaemonUtils;
+#[cfg(target_family = "windows")]
+use crate::server::ip_addresses::r#impl::base::WINDOWS_DEVICE_PREFIX;
 
 #[cfg(target_family = "windows")]
 use anyhow::{Error, Result, anyhow};
@@ -42,7 +44,7 @@ impl DaemonUtils for WindowsDaemonUtils {
                 .into_iter()
                 .map(|address| {
                     (
-                        format!(r"\Device\NPF_{}", address.adapter_name),
+                        format!("{WINDOWS_DEVICE_PREFIX}{}", address.adapter_name),
                         address.name,
                     )
                 })
