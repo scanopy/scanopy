@@ -326,8 +326,19 @@ async fn a_keys_type_is_set_once() {
 
     let (status, rotated) = send(addr, Method::POST, &format!("{update}/rotate"), "", None).await;
     assert_eq!(status, 200, "{rotated}");
-    let plaintext = rotated["data"].as_str().unwrap();
+    let plaintext = rotated["data"]["key"].as_str().unwrap();
     assert_eq!(ApiKeyType::from_key(plaintext), (ApiKeyType::Mcp, true));
+    let command = rotated["data"]["mcp_install"]["unix"].as_str().unwrap();
+    assert!(command.contains(plaintext), "{command}");
+
+    // Only an MCP key has a command.
+    let (status, created) = send(addr, Method::POST, path, "", Some(&body("user"))).await;
+    assert_eq!(status, 200, "{created}");
+    let id = created["data"]["api_key"]["id"].as_str().unwrap();
+    let rotate = format!("{path}/{id}/rotate");
+    let (status, rotated) = send(addr, Method::POST, &rotate, "", None).await;
+    assert_eq!(status, 200, "{rotated}");
+    assert!(rotated["data"]["mcp_install"].is_null(), "{rotated}");
 
     // No key of either type gets anywhere below the MCP server's own path.
     let (_, user_plaintext) = user_key_of(

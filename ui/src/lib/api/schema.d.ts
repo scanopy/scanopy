@@ -14099,6 +14099,12 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "server_cant_reach";
+        } | {
+            /** @enum {string} */
+            type: "agent_missing";
+        } | {
+            /** @enum {string} */
+            type: "agent_refused";
         };
         /**
          * @description How a server or a daemon is installed.
@@ -14156,12 +14162,12 @@ export interface components {
          *     stage means every earlier stage that applies to its target passed.
          * @enum {string}
          */
-        InstallStage: "preflight" | "settings" | "download" | "database" | "place" | "write_config" | "service" | "start" | "connect";
+        InstallStage: "preflight" | "settings" | "download" | "database" | "place" | "write_config" | "service" | "start" | "connect" | "add_to_agent";
         /**
          * @description What an install is installing.
          * @enum {string}
          */
-        InstallTarget: "daemon" | "server";
+        InstallTarget: "daemon" | "server" | "agent";
         /**
          * @description Server instances an online key has checked in from within the last
          *     `LICENSE_SILENCE_THRESHOLD_DAYS`, and how many the organization's licence
@@ -15711,7 +15717,9 @@ export interface components {
         McpInstallCommands: {
             /** @description For a terminal on Linux, macOS or FreeBSD. */
             unix: string;
-            /** @description For PowerShell on Windows. It asks for administrator rights itself, for the CLI only. */
+            /** @description The address of the MCP server, for an agent that connects with the key and without the CLI. */
+            url: string;
+            /** @description For PowerShell on Windows, opened as administrator: the CLI goes to Program Files. */
             windows: string;
         };
         /** @description One row of the members list: a user, or an invite still waiting to be accepted. */
@@ -32009,7 +32017,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
+                    "application/json": components["schemas"]["ApiResponse_UserApiKeyResponse"];
                 };
             };
             /** @description Not authorized to rotate this key */

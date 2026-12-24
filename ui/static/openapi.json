@@ -24162,7 +24162,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_String"
+                  "$ref": "#/components/schemas/ApiResponse_UserApiKeyResponse"
                 }
               }
             }
@@ -47286,6 +47286,38 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "title": "AgentMissing",
+            "description": "The user has none of the AI agents Scanopy can add itself to.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "agent_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AgentRefused",
+            "description": "An AI agent's command or settings file didn't take Scanopy.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "agent_refused"
+                ]
+              }
+            }
           }
         ],
         "description": "The coded cause an install stage failed with."
@@ -47438,7 +47470,8 @@
           "write_config",
           "service",
           "start",
-          "connect"
+          "connect",
+          "add_to_agent"
         ]
       },
       "InstallTarget": {
@@ -47446,7 +47479,8 @@
         "description": "What an install is installing.",
         "enum": [
           "daemon",
-          "server"
+          "server",
+          "agent"
         ]
       },
       "InstanceUsage": {
@@ -51449,16 +51483,21 @@
         "description": "The command that connects an AI agent on a machine, with the key in it.",
         "required": [
           "unix",
-          "windows"
+          "windows",
+          "url"
         ],
         "properties": {
           "unix": {
             "type": "string",
             "description": "For a terminal on Linux, macOS or FreeBSD."
           },
+          "url": {
+            "type": "string",
+            "description": "The address of the MCP server, for an agent that connects with the key and without the CLI."
+          },
           "windows": {
             "type": "string",
-            "description": "For PowerShell on Windows. It asks for administrator rights itself, for the CLI only."
+            "description": "For PowerShell on Windows, opened as administrator: the CLI goes to Program Files."
           }
         }
       },

@@ -14,8 +14,8 @@ use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, EmptyApiR
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::header::CACHE_CONTROL;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use std::sync::Arc;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -66,24 +66,45 @@ async fn get_billing_plans(
     }
 }
 
+/// `unpaid` for an agent: how far the plan change got, and what its user does before the agent goes
+/// on with the setup.
+fn unpaid_setup(progress: String, unpaid: ApiError) -> ApiError {
+    let next = match &unpaid.error_code {
+        // The message says to wait, and there is nothing to pay.
+        Some(ErrorCode::BillingPaymentProcessing) => String::new(),
+        Some(ErrorCode::BillingPaymentUnfinished { url }) => {
+            format!(" The user pays at {url}. Set up the server again after that.")
+        }
+        _ => " The user pays in Settings > Billing in Scanopy. Set up the server again after that."
+            .to_string(),
+    };
+    ApiError::new(
+        unpaid.status,
+        format!("{progress} {}{next}", unpaid.message),
+    )
+}
+
+/// The answer to an agent whose move to `plan` failed. Stripe holds a change until it is paid.
+fn not_moved(plan: BillingPlan, error: anyhow::Error) -> ApiError {
+    let error = ApiError::from(error);
+    if error.status != StatusCode::PAYMENT_REQUIRED {
+        return error;
+    }
+    unpaid_setup(
+        format!("The plan hasn't changed to {} yet.", plan.name()),
+        error,
+    )
+}
+
 /// The answer to an agent whose user moved to `plan` while the money for it is missing. The plan
 /// has moved, so repeating the setup would not buy it again.
 fn moved_unpaid(plan: BillingPlan, error: anyhow::Error) -> ApiError {
     let name = plan.name();
     match error.downcast::<ApiError>() {
-        Ok(unpaid) => {
-            let pay = match &unpaid.error_code {
-                Some(ErrorCode::BillingPaymentUnfinished { url }) => format!("at {url}"),
-                _ => "in Settings > Billing in Scanopy".to_string(),
-            };
-            ApiError::new(
-                unpaid.status,
-                format!(
-                    "The plan changed to {name}, but its payment is open. {} The user pays {pay}. Set up the server again after that.",
-                    unpaid.message
-                ),
-            )
-        }
+        Ok(unpaid) => unpaid_setup(
+            format!("The plan changed to {name}, but its payment is open."),
+            unpaid,
+        ),
         Err(error) => {
             tracing::error!(error = %error, "Could not read whether a plan change was paid");
             ApiError::internal_error(&format!(
@@ -154,12 +175,14 @@ async fn choose_plan(
 
         let result = billing_service
             .choose_plan(organization_id, request.plan, auth.into_entity())
-            .await?;
-        // The setup goes on to a license key, which works only once the plan is paid.
-        if request.agreed.is_some() {
-            let paid = billing_service.require_paid(organization_id).await;
-            paid.map_err(|error| moved_unpaid(request.plan, error))?;
+            .await;
+        if request.agreed.is_none() {
+            return Ok(Json(ApiResponse::success(result?)));
         }
+        let result = result.map_err(|error| not_moved(request.plan, error))?;
+        // The setup goes on to a license key, which works only once the plan is paid.
+        let paid = billing_service.require_paid(organization_id).await;
+        paid.map_err(|error| moved_unpaid(request.plan, error))?;
         Ok(Json(ApiResponse::success(result)))
     } else {
         Err(ApiError::billing_setup_incomplete())

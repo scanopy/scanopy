@@ -1,3 +1,4 @@
+use crate::installer::report::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::extractors::Query;
@@ -310,6 +311,12 @@ pub async fn create_user_api_key(
         }
     }
 
+    if set_up == Some(InstallTarget::Agent) {
+        return Err(ApiError::bad_request(
+            "set_up takes a daemon or a server. An MCP key connects the agent on its own",
+        ));
+    }
+
     refuse_unreachable_key_sites(&auth, &api_key)?;
     refuse_key_escalation(&state, &auth, organization_id, &api_key).await?;
 
@@ -322,15 +329,7 @@ pub async fn create_user_api_key(
 
     let site_ids = api_key.base.site_ids.clone();
 
-    let mcp_install = match key_type {
-        ApiKeyType::Mcp => Some(McpInstallCommands::new(
-            DownloadSource::for_server(&state).await,
-            &state.config.public_url,
-            &plaintext,
-            set_up,
-        )),
-        ApiKeyType::User | ApiKeyType::Daemon => None,
-    };
+    let mcp_install = mcp_install(&state, key_type, &plaintext, set_up).await;
 
     let api_key = state
         .services
@@ -351,6 +350,24 @@ pub async fn create_user_api_key(
         api_key,
         mcp_install,
     })))
+}
+
+/// The command that connects an AI agent with `key`, for an MCP key.
+async fn mcp_install(
+    state: &AppState,
+    key_type: ApiKeyType,
+    key: &str,
+    set_up: Option<InstallTarget>,
+) -> Option<McpInstallCommands> {
+    match key_type {
+        ApiKeyType::Mcp => Some(McpInstallCommands::new(
+            DownloadSource::for_server(state).await,
+            &state.config.public_url,
+            key,
+            set_up,
+        )),
+        ApiKeyType::User | ApiKeyType::Daemon => None,
+    }
 }
 
 /// Update user API key
@@ -438,7 +455,7 @@ pub async fn update_user_api_key(
     operation_id = "rotate_user_api_key",
     params(("id" = Uuid, Path, description = "API key ID")),
     responses(
-        (status = 200, description = "API key rotated, returns new key", body = ApiResponse<String>),
+        (status = 200, description = "API key rotated, returns new key", body = ApiResponse<UserApiKeyResponse>),
         (status = 403, description = "Not authorized to rotate this key", body = ApiErrorResponse),
         (status = 404, description = "API key not found", body = ApiErrorResponse),
     ),
@@ -451,7 +468,7 @@ pub async fn rotate_key_handler(
     ClientIp(ip): ClientIp,
     user_agent: Option<TypedHeader<UserAgent>>,
     Path(api_key_id): Path<Uuid>,
-) -> ApiResult<Json<ApiResponse<String>>> {
+) -> ApiResult<Json<ApiResponse<UserApiKeyResponse>>> {
     let user_id = auth.require_user_id()?;
     let user_agent = user_agent.map(|u| u.to_string());
 
@@ -480,7 +497,19 @@ pub async fn rotate_key_handler(
             ApiError::internal_error(&e.to_string())
         })?;
 
-    Ok(Json(ApiResponse::success(key)))
+    let mut rotated = [service
+        .get_by_id(&api_key_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(api_key_id))?];
+    service.hydrate_site_ids(&mut rotated).await?;
+    let [api_key] = rotated;
+    let mcp_install = mcp_install(&state, api_key.base.key_type, &key, None).await;
+
+    Ok(Json(ApiResponse::success(UserApiKeyResponse {
+        api_key,
+        key,
+        mcp_install,
+    })))
 }
 
 /// Get user API key by ID

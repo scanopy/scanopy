@@ -8,14 +8,17 @@ use crate::installer::report::InstallTarget;
 use crate::server::daemons::r#impl::install_artifacts::{DownloadSource, WINDOWS_CLI};
 use crate::server::license::install_artifacts::{quote_bash, quote_powershell};
 use crate::server::license::service::CLOUD_BASE_URL;
+use crate::server::shared::api_key_common::MCP_PATH;
 
 /// The command that connects an AI agent on a machine, with the key in it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct McpInstallCommands {
     /// For a terminal on Linux, macOS or FreeBSD.
     pub unix: String,
-    /// For PowerShell on Windows. It asks for administrator rights itself, for the CLI only.
+    /// For PowerShell on Windows, opened as administrator: the CLI goes to Program Files.
     pub windows: String,
+    /// The address of the MCP server, for an agent that connects with the key and without the CLI.
+    pub url: String,
 }
 
 impl McpInstallCommands {
@@ -42,25 +45,14 @@ impl McpInstallCommands {
                 source.unix_cli_bootstrap(),
                 install(quote_bash)
             ),
-            windows: windows(source, &install(quote_powershell)),
+            windows: format!(
+                "{}; {WINDOWS_CLI} {}",
+                source.windows_cli_bootstrap(),
+                install(quote_powershell)
+            ),
+            url: format!("{}{MCP_PATH}", server_url.trim_end_matches('/')),
         }
     }
-}
-
-/// The CLI goes to Program Files, so its install asks for administrator rights. What follows runs as
-/// the user, whose settings and AI agent it is for. That window closes when the install ends, so a
-/// failure waits there to be read.
-fn windows(source: DownloadSource, install: &str) -> String {
-    let elevated = format!(
-        "try {{ {}; exit 0 }} catch {{ Write-Host $_ -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }}",
-        source.windows_cli_bootstrap()
-    );
-    let arguments = quote_powershell(&format!(
-        "-NoProfile -ExecutionPolicy Bypass -Command {elevated}"
-    ));
-    format!(
-        "$cli = $null; try {{ $cli = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList {arguments} }} catch {{ }}; if ($cli.ExitCode -eq 0) {{ {WINDOWS_CLI} {install} }} else {{ Write-Host 'The Scanopy CLI was not installed, so nothing was set up. Paste the command again and choose Yes when Windows asks for permission.' }}"
-    )
 }
 
 #[cfg(all(test, unix))]
@@ -77,7 +69,7 @@ mod tests {
 
     /// The arguments a shell passes to `scanopy mcp` for `command`, as the CLI reads them.
     fn read(command: &str) -> (Option<String>, Option<String>, Option<InstallTarget>) {
-        let (_, args) = command.split_once("&& scanopy mcp ").unwrap();
+        let (_, args) = command.rsplit_once(" mcp ").unwrap();
         let script = format!("printf '%s\\n' {args}");
         let output = std::process::Command::new("sh")
             .args(["-c", &script])
@@ -110,6 +102,17 @@ mod tests {
                 read(&command(CLOUD_BASE_URL, None)),
                 (key.clone(), None, None)
             );
+        }
+    }
+
+    /// A URL without a quote in it is quoted the same way for PowerShell and for a shell.
+    #[test]
+    fn the_windows_command_asks_for_the_same_as_the_unix_one() {
+        let url = "https://scanopy.example/a b";
+        let set_up = Some(InstallTarget::Server);
+        for source in [DownloadSource::Scarf, DownloadSource::Github] {
+            let commands = McpInstallCommands::new(source, url, "scp_m_test", set_up);
+            assert_eq!(read(&commands.windows), read(&commands.unix));
         }
     }
 }

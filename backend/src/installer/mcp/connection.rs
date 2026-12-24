@@ -105,6 +105,14 @@ impl Connection {
     }
 }
 
+/// The server answered a call with an error of its own.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct Refused {
+    pub status: reqwest::StatusCode,
+    pub message: String,
+}
+
 /// The Scanopy server, called with the saved key.
 pub struct Server {
     pub connection: Connection,
@@ -137,19 +145,21 @@ impl Server {
         }
         if let Some(target) = response.headers().get("location") {
             let target = String::from_utf8_lossy(target.as_bytes()).into_owned();
-            bail!(
+            let message = format!(
                 "{server} redirects to {target}. Open Scanopy at that address and copy a new command from there."
             );
+            bail!(Refused { status, message });
         }
         let body: Value = response.json().await.unwrap_or_default();
-        match body["error"].as_str() {
+        let message = match body["error"].as_str() {
             // An unfinished payment names the page where the user finishes it.
             Some(error) => match body["params"]["url"].as_str() {
-                Some(url) => bail!("{server} answered {status}: {error} {url}"),
-                None => bail!("{server} answered {status}: {error}"),
+                Some(url) => format!("{server} answered {status}: {error} {url}"),
+                None => format!("{server} answered {status}: {error}"),
             },
-            None => bail!("{server} answered {status}"),
-        }
+            None => format!("{server} answered {status}"),
+        };
+        bail!(Refused { status, message });
     }
 
     /// Calls one MCP method on the server. `/mcp` keeps no session, so each call stands alone.
