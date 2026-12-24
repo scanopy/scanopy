@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createForm } from '@tanstack/svelte-form';
+	import type { ComponentProps } from 'svelte';
 	import { Copy, Check, Mail, Server } from '@lucide/svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
@@ -20,7 +21,11 @@
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
+		agentActions,
+		agentInstallActions,
 		backToMethod,
+		isAgentStep,
+		type AgentStep,
 		agentSetupStatus,
 		newAgentSetup,
 		offersAiSetup,
@@ -282,8 +287,8 @@
 	// Set when an unverified user asks for the email. The server would refuse it, so the click
 	// shows how to verify instead; the notice clears itself once the address is verified.
 	let emailAskedUnverified = $state(false);
-	// 'agent' follows an AI setup method, and the rest a manual one.
-	type Step = 'method' | 'agent' | 'deployment' | 'features' | 'configure' | 'install';
+	// The agent's steps follow an AI setup method, and the rest a manual one.
+	type Step = 'method' | AgentStep | 'deployment' | 'features' | 'configure' | 'install';
 	// Until AI setup ships there is one method, so the steps start at the server type.
 	let setupMethod = $state<SetupMethod | null>(null);
 	let agentSetup = $state<AgentSetup>(newAgentSetup());
@@ -645,7 +650,7 @@
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
-	let tabs = $derived(setupTabs(setupMethod, manualTabs));
+	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup, status));
 
 	function handleMethodNext() {
 		if (setupMethod == null) return;
@@ -661,6 +666,12 @@
 		setupMethod = 'manual';
 		handleTabChange('deployment');
 	}
+
+	// Who runs the install that the last step shows. The user has picked a method by then.
+	let installer = $derived.by<ComponentProps<typeof InstallOutcome>['installer'] | null>(() => {
+		if (activeTab === 'agent-install') return { type: 'agent', onManual: switchToManual };
+		return method && { type: 'user', method };
+	});
 
 	function resetProgress() {
 		status = 'idle';
@@ -680,14 +691,17 @@
 	function handleTabChange(id: string) {
 		if (
 			id === 'method' ||
-			id === 'agent' ||
+			isAgentStep(id) ||
 			id === 'deployment' ||
 			(id === 'features' && !deploymentBlocked) ||
 			(id === 'configure' && !deploymentBlocked) ||
 			(id === 'install' && settings != null)
 		) {
-			// Leaving the agent step ends its wait.
-			if (activeTab === 'agent') resetProgress();
+			// The wait for the agent's server starts with its step and ends when the user leaves the agent.
+			if (id === 'agent-install' && status !== 'connected') {
+				resetProgress();
+				status = 'waiting';
+			} else if (isAgentStep(activeTab) && !isAgentStep(id)) resetProgress();
 			activeTab = id;
 		}
 	}
@@ -853,13 +867,9 @@
 		status = 'waiting';
 	}
 
-	/** Back on the agent step, a server that connected in the meantime still counts. */
-	function waitForAgent() {
-		status = 'waiting';
-	}
-	// The agent's server is one that hadn't connected when its step opened.
+	// The agent's server is one that hadn't connected when its first step opened.
 	$effect(() => {
-		if (activeTab !== 'agent' || knownInstances != null) return;
+		if (!isAgentStep(activeTab) || knownInstances != null) return;
 		if (!serversQuery.isSuccess || serversQuery.isFetching) return;
 		knownInstances = connectedIds(servers);
 	});
@@ -873,13 +883,16 @@
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
-		if (!((status === 'waiting' || status === 'trouble') && arrived)) return;
-		if (activeTab === 'agent') {
-			// The agent saved this server and chose how it runs. This form's own settings aren't its.
+		if (isAgentStep(activeTab)) {
+			if (status === 'connected' || agentSetup.state.type !== 'ready' || newServer == null) return;
+			// The agent saved this server and chose how it runs. This form's own settings and check
+			// aren't its.
 			settings = null;
-			setupServerId = newServer?.id ?? null;
-			method = newServer?.install_settings?.method ?? 'binary';
-		}
+			verifyResult = null;
+			setupServerId = newServer.id;
+			agentSetup.state.command = 'connected';
+			activeTab = 'agent-install';
+		} else if (!((status === 'waiting' || status === 'trouble') && arrived)) return;
 		status = 'connected';
 	});
 
@@ -888,7 +901,7 @@
 		status = 'trouble';
 		trackEvent(
 			reason === 'troubleshoot' ? 'server_setup_troubleshoot_opened' : 'server_setup_timeout',
-			{ method }
+			{ method: installer?.type === 'user' ? installer.method : null, setup_method: setupMethod }
 		);
 	}
 
@@ -935,8 +948,15 @@
 				}
 			];
 		}
-		if (activeTab === 'agent' && status !== 'connected') {
-			return backToMethod(() => handleTabChange('method'));
+		if (activeTab === 'agent') {
+			return agentActions(agentSetup, 'server', status, {
+				onBack: () => handleTabChange('method'),
+				onNext: () => handleTabChange('agent-install'),
+				onClose: handleClose
+			});
+		}
+		if (activeTab === 'agent-install' && status !== 'connected') {
+			return agentInstallActions(() => handleTabChange('agent'), handleClose);
 		}
 		if (activeTab === 'deployment') {
 			return [
@@ -1097,13 +1117,8 @@
 		>
 			{#if activeTab === 'method'}
 				<SetupMethodStep bind:method={setupMethod} target="server" />
-			{:else if activeTab === 'agent' && status !== 'connected'}
-				<SetupWithAi
-					target="server"
-					bind:progress={agentSetup}
-					onWaiting={waitForAgent}
-					onManual={switchToManual}
-				/>
+			{:else if activeTab === 'agent'}
+				<SetupWithAi target="server" bind:progress={agentSetup} onManual={switchToManual} />
 			{:else if activeTab === 'deployment'}
 				<ServerTypeStep
 					bind:deployment
@@ -1134,11 +1149,11 @@
 					{publicUrlUses}
 					adminContactShown={values.admin_contact && !hiddenFeatures.has('admin_contact')}
 				/>
-			{:else if method != null && (verifyResult != null || status !== 'idle')}
+			{:else if installer && (installer.type === 'agent' || verifyResult != null || status !== 'idle')}
 				<InstallOutcome
+					{installer}
 					{verifyResult}
 					{status}
-					{method}
 					{os}
 					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}

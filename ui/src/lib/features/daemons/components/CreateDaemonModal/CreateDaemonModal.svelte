@@ -15,8 +15,11 @@
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
-		backToMethod,
+		agentActions,
+		agentInstallActions,
 		agentSetupStatus,
+		backToMethod,
+		isAgentStep,
 		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
@@ -94,7 +97,6 @@
 		useUpdateDiscoveryMutation
 	} from '#lib/features/discovery/queries.ts';
 	import {
-		common_back,
 		common_close,
 		common_configure,
 		common_install,
@@ -468,10 +470,11 @@
 	});
 
 	// --- Tab / step state ---
-	// Steps: Setup method, then Connect your agent, or Configure -> Credentials (optional) -> Install.
+	// Steps: Setup method, then Connect your agent -> Install, or Configure -> Credentials (optional) -> Install.
 	// Until AI setup ships there is one method, so the steps start at Configure.
 	const firstStep = offersAiSetup() ? 'method' : 'configure';
-	let setupMethod = $state<SetupMethod | null>(null);
+	const initialMethod = offersAiSetup() ? null : 'manual';
+	let setupMethod = $state<SetupMethod | null>(initialMethod);
 	let agentSetup = $state<AgentSetup>(newAgentSetup());
 	let activeTab = $state(firstStep);
 	let furthestReached = $state(0);
@@ -493,7 +496,7 @@
 		}
 	]);
 
-	let tabs = $derived(setupTabs(setupMethod, manualTabs));
+	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup, connectionStatus));
 
 	function handleMethodNext() {
 		if (setupMethod == null) return;
@@ -512,6 +515,11 @@
 
 	function handleTabChange(tabId: string) {
 		showAdvanced = false;
+		if (connectionStatus !== 'connected') {
+			// The wait for the agent's daemon starts with its step and ends when the user leaves the agent.
+			if (tabId === 'agent-install') setConnectionStatus('waiting');
+			else if (isAgentStep(activeTab) && !isAgentStep(tabId)) setConnectionStatus('idle');
+		}
 		activeTab = tabId;
 		// The Install step needs a provisioned daemon regardless of how it's reached — including
 		// jumping straight here from the tab strip, skipping Credentials entirely. Kicked off
@@ -692,6 +700,12 @@
 	}
 
 	// --- Connection waiting ---
+	/** The Setup page polls for the daemon while its install runs, so it gets the status too. */
+	function setConnectionStatus(status: DaemonConnectionStatus) {
+		connectionStatus = status;
+		daemonSetupState.set({ connectionStatus: status });
+	}
+
 	function startWaitingTimeout() {
 		waitProgressing = true;
 	}
@@ -717,8 +731,7 @@
 	}
 
 	function handleInstalled() {
-		connectionStatus = 'waiting';
-		daemonSetupState.set({ connectionStatus: 'waiting' });
+		setConnectionStatus('waiting');
 		trackEvent('daemon_install_confirmed');
 
 		// Every mode starts the wait at once. A ServerPoll wait that runs out tests the daemon's URL,
@@ -746,12 +759,12 @@
 
 	function handleProgressComplete(reason?: 'troubleshoot') {
 		if (connectionStatus === 'waiting') {
-			connectionStatus = 'trouble';
-			daemonSetupState.set({ connectionStatus: 'trouble' });
+			setConnectionStatus('trouble');
 			trackEvent(
 				reason === 'troubleshoot'
 					? 'daemon_install_troubleshoot_opened'
-					: 'daemon_connection_timeout'
+					: 'daemon_connection_timeout',
+				{ setup_method: setupMethod }
 			);
 		}
 	}
@@ -776,14 +789,14 @@
 	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
 	// set up is the first to connect of those that hadn't when the step opened.
 	let knownDaemons = $state<Set<string> | null>(null);
-	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && activeTab === 'agent' });
+	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && isAgentStep(activeTab) });
 	$effect(() => {
-		if (activeTab !== 'agent' || knownDaemons != null) return;
+		if (!isAgentStep(activeTab) || knownDaemons != null) return;
 		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
 		knownDaemons = connectedIds(daemonsQuery.data);
 	});
 	let agentDaemon = $derived.by(() => {
-		if (activeTab !== 'agent' || connectionStatus === 'connected') return null;
+		if (!isAgentStep(activeTab) || connectionStatus === 'connected') return null;
 		if (agentSetup.state.type !== 'ready') return null;
 		return newlyConnected(daemonsQuery.data ?? [], knownDaemons);
 	});
@@ -791,16 +804,13 @@
 		if (!agentDaemon) return;
 		provisionedDaemonId = agentDaemon.id;
 		selectedSiteId = agentDaemon.site_id;
+		if (agentSetup.state.type === 'ready') agentSetup.state.command = 'connected';
+		activeTab = 'agent-install';
 		untrack(markConnected);
 	});
-	// The Install step shows the connected daemon, whoever installed it.
-	let showsInstall = $derived(
-		activeTab === 'install' || (activeTab === 'agent' && connectionStatus === 'connected')
-	);
 
 	function markConnected() {
-		connectionStatus = 'connected';
-		daemonSetupState.set({ connectionStatus: 'connected' });
+		setConnectionStatus('connected');
 		// The connection poll refreshes only this daemon's own query. The Daemons table reads the list
 		// pages, which still hold the daemon as never seen. Refetch rather than patch: the server
 		// derives its status.
@@ -853,7 +863,7 @@
 		configureCommitted = false;
 		nameManuallyEdited = false;
 		activeTab = firstStep;
-		setupMethod = null;
+		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
 		furthestReached = 0;
 		showAdvanced = false;
@@ -881,7 +891,7 @@
 		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = firstStep;
-		setupMethod = null;
+		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
 		furthestReached = 0;
 		showAdvanced = false;
@@ -955,8 +965,15 @@
 				}
 			];
 		}
-		if (activeTab === 'agent' && !showsInstall) {
-			return backToMethod(() => handleTabChange('method'));
+		if (activeTab === 'agent') {
+			return agentActions(agentSetup, 'daemon', connectionStatus, {
+				onBack: () => handleTabChange('method'),
+				onNext: () => handleTabChange('agent-install'),
+				onClose: handleOnClose
+			});
+		}
+		if (activeTab === 'agent-install' && connectionStatus !== 'connected') {
+			return agentInstallActions(() => handleTabChange('agent'), handleOnClose);
 		}
 		if (activeTab === 'credentials') {
 			return [
@@ -999,7 +1016,7 @@
 				}
 			];
 		}
-		if (!showsInstall) return [];
+		if (activeTab !== 'install' && activeTab !== 'agent-install') return [];
 		if (connectionStatus === 'connected') {
 			return [{ role: 'primary', label: common_close(), onClick: handleOnClose }];
 		}
@@ -1108,10 +1125,13 @@
 								bind:reachabilityResult={serverPollReachabilityResult}
 							/>
 						{/if}
-					{:else if activeTab === 'agent' && !showsInstall}
+					{:else if activeTab === 'agent'}
 						<SetupWithAi target="daemon" bind:progress={agentSetup} onManual={switchToManual} />
-					{:else if activeTab === 'agent' || installStepShown}
+					{:else if activeTab === 'agent-install' || installStepShown}
 						<InstallStep
+							installer={activeTab === 'agent-install'
+								? { type: 'agent', onManual: switchToManual }
+								: { type: 'user' }}
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
 							{linuxMethod}
