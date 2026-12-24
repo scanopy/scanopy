@@ -3,9 +3,11 @@ import type { components } from '#lib/api/schema';
 import {
 	HEARTBEAT_STALL_MS,
 	INSTALL_STALL_MS,
+	connectedIds,
 	connectionChecklist,
 	installStalled,
 	newerReport,
+	newlyConnected,
 	troubleAt
 } from '#lib/shared/components/setup/connection-status.ts';
 
@@ -87,5 +89,29 @@ describe('newerReport', () => {
 		const next = report(START + 1_000, false, 'preflight');
 		expect(newerReport(next, stale)).toBe(next);
 		expect(newerReport(old, null)).toBe(old);
+	});
+});
+
+describe('newlyConnected', () => {
+	const seen = '2026-12-12T10:00:00Z';
+
+	it('finds a daemon that was created before the wait and connects during it', () => {
+		const known = connectedIds([
+			{ id: 'running', last_seen: seen },
+			{ id: 'installing', last_seen: null }
+		]);
+		expect(newlyConnected([{ id: 'running', last_seen: seen }], known)).toBeNull();
+		const arrived = newlyConnected(
+			[
+				{ id: 'running', last_seen: seen },
+				{ id: 'installing', last_seen: seen }
+			],
+			known
+		);
+		expect(arrived?.id).toBe('installing');
+	});
+
+	it('finds nothing before the wait has started', () => {
+		expect(newlyConnected([{ id: 'server', first_seen_at: seen }], null)).toBeNull();
 	});
 });

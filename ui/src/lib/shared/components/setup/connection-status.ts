@@ -96,3 +96,31 @@ export function newerReport(
 	if (staleAt != null && Date.parse(report.at) <= Date.parse(staleAt)) return null;
 	return report;
 }
+
+/** What a setup waits for, with the time of its first or latest contact. */
+interface Connectable {
+	id: string;
+	first_seen_at?: string | null;
+	last_seen?: string | null;
+}
+
+function hasConnected(item: Connectable): boolean {
+	return (item.first_seen_at ?? item.last_seen) != null;
+}
+
+/** The ids of the daemons or servers that have already connected, taken when a wait starts. */
+export function connectedIds(items: Connectable[]): Set<string> {
+	return new Set(items.filter(hasConnected).map((item) => item.id));
+}
+
+/**
+ * The first of `items` to connect since `known` was taken. One that was created before the wait
+ * and hadn't connected yet counts.
+ */
+export function newlyConnected<T extends Connectable>(
+	items: T[],
+	known: Set<string> | null
+): T | null {
+	if (known == null) return null;
+	return items.find((item) => hasConnected(item) && !known.has(item.id)) ?? null;
+}
