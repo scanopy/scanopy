@@ -356,11 +356,17 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
     }
     let tally = plan.run(args.purge, args.purge && !args.yes)?;
     if args.yes {
-        for (folder, command) in plan.searched.commands() {
+        let kept = plan.searched.commands();
+        let only_kept = !kept.is_empty() && !tally.found;
+        for (folder, command) in kept {
             println!(
                 "Kept in {}: files of a server, found in this folder without its containers or service. To delete them, run:\n  {command}",
                 folder.display()
             );
+        }
+        if only_kept {
+            println!("Nothing else to remove.");
+            return Ok(());
         }
     }
     if args.purge && plan.download_may_be_elsewhere() {
@@ -378,12 +384,16 @@ fn show_purge(plan: &Plan, yes: bool) -> Result<()> {
     if list.is_empty() && (yes || searched.is_empty()) {
         return Ok(());
     }
-    println!("--purge deletes:");
+    if !list.is_empty() {
+        println!("--purge deletes:");
+    }
     for item in &list {
         println!("  {item}");
     }
     if !yes && !searched.is_empty() {
-        println!("And these, found in their folder without a server's containers or service:");
+        println!(
+            "--purge deletes, found in their folder without a server's containers or service:"
+        );
         for item in &searched {
             println!("  {item}");
         }
