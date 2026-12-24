@@ -665,14 +665,24 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_payment_failed_airgapped",
         &SelfHostedPaymentFailed {
-            key_expires: "October 1, 2026",
+            key_stops: "October 1, 2026",
+            stopped: false,
             air_gapped: true,
         },
     );
     f(
         "self_hosted_payment_failed_online",
         &SelfHostedPaymentFailed {
-            key_expires: "October 1, 2026",
+            key_stops: "October 1, 2026",
+            stopped: false,
+            air_gapped: false,
+        },
+    );
+    f(
+        "self_hosted_payment_failed_stopped",
+        &SelfHostedPaymentFailed {
+            key_stops: "October 1, 2026",
+            stopped: true,
             air_gapped: false,
         },
     );
