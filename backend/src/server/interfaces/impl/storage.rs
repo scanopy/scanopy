@@ -17,6 +17,7 @@ use crate::server::{
             snapshot::{DiscoveryTracked, FkMaps, Snapshotable},
             traits::{Entity, SqlValue, Storable},
         },
+        types::entities::EntitySource,
     },
 };
 
@@ -268,6 +269,13 @@ impl Entity for Interface {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
+    }
+
+    fn set_source(&mut self, source: EntitySource) {
+        // The port merge never takes a person's row for a duplicate.
+        if source == EntitySource::Manual {
+            self.base.interface_source = AttributeSource::Manual;
+        }
     }
 }
 

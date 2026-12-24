@@ -282,14 +282,15 @@ impl InterfaceService {
 /// 2. `(host_id, if_index)` — legacy devices without ifXTable and pre-`if_name`
 ///    rows.
 /// 3. `(host_id, mac_address)` with single-MAC guard — last resort for a port
-///    that was both renamed and renumbered but kept its NIC.
+///    that was both renamed and renumbered but kept its NIC. A reading that is only a MAC goes to
+///    the row that stands for it ([`row_known_by_mac`]), also when several rows share the MAC.
 ///
 /// Any row whose id is in `claimed` (already matched/created by an earlier
 /// interface in the same batch) is skipped at every tier, so two distinct
 /// ifTable entries can never collapse onto one row (issue #614). The single-MAC
 /// guard is applied after the `claimed` filter: a MAC shared by more than one
 /// *unclaimed* existing row stays ambiguous (VLAN sub-interfaces / bond members)
-/// and yields no match.
+/// and yields no match for a reading that names or numbers its port.
 pub(crate) fn match_existing_interface(
     entry: &Interface,
     existing: &[Interface],
