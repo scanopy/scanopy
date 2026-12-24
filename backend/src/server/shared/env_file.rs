@@ -21,8 +21,9 @@ pub fn apply_file_env_vars<T: Serialize + Default>() -> Result<()> {
     let fields = config_field_names(&T::default())?;
     for (key, value) in resolve_file_vars(std::env::vars(), &fields)? {
         tracing::debug!("{key} read from {key}{SUFFIX}");
-        // SAFETY: runs during startup while config loads, before any task that reads the env is
-        // spawned. `dotenvy::dotenv()` mutates the env at the same point.
+        // SAFETY: no other thread reads or changes the environment meanwhile. The config loads
+        // before anything else does: in `main` of the server and of the daemon, whose runtimes run
+        // no other task yet, and in the installer's `ResolveTarget` step, while no report is sent.
         #[expect(
             unsafe_code,
             reason = "Settings are read from the environment in several places, so a secret from a file has to be put there"

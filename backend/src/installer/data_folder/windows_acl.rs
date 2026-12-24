@@ -492,7 +492,7 @@ impl Descriptor {
             return Ok(true);
         };
         Ok(entries.iter().any(|entry| {
-            let applies = entry.flags & INHERIT_ONLY_ACE.0 as u8 == 0;
+            let applies = !entry.flags.contains(INHERIT_ONLY_ACE);
             match entry.access {
                 Access::Denied => false,
                 Access::Allowed { rights, account } => {
@@ -516,7 +516,7 @@ impl Descriptor {
         let Some(entries) = self.entries()? else {
             return Ok(false);
         };
-        let inherit = (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE).0 as u8;
+        let inherit = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
         let (mut administrators, mut system) = (false, false);
         for entry in entries {
             let Access::Allowed { rights, account } = entry.access else {
@@ -526,8 +526,8 @@ impl Descriptor {
                 return Ok(false);
             }
             let full = rights == FILE_ALL_ACCESS.0
-                && entry.flags & INHERIT_ONLY_ACE.0 as u8 == 0
-                && (!is_folder || entry.flags & inherit == inherit);
+                && !entry.flags.contains(INHERIT_ONLY_ACE)
+                && (!is_folder || entry.flags.contains(inherit));
             if account.is_system() {
                 system |= full;
             } else {

@@ -17,11 +17,11 @@ use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows::Win32::Security::{
-    ACCESS_ALLOWED_ACE, ACL, DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetKernelObjectSecurity,
-    GetSecurityDescriptorControl, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner,
-    GetTokenInformation, IsWellKnownSid, LookupAccountSidW, OWNER_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SID_NAME_USE,
-    SetKernelObjectSecurity, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE,
+    ACCESS_ALLOWED_ACE, ACE_FLAGS, ACL, DACL_SECURITY_INFORMATION, EqualSid, GetAce,
+    GetKernelObjectSecurity, GetSecurityDescriptorControl, GetSecurityDescriptorDacl,
+    GetSecurityDescriptorOwner, GetTokenInformation, IsWellKnownSid, LookupAccountSidW,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES,
+    SID_NAME_USE, SetKernelObjectSecurity, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE,
     WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
 use windows::Win32::Storage::FileSystem::{
@@ -134,7 +134,7 @@ impl Drop for Descriptor {
 
 /// One entry of a permission list.
 pub(super) struct Entry<'a> {
-    pub(super) flags: u8,
+    pub(super) flags: ACE_FLAGS,
     pub(super) access: Access<'a>,
 }
 
@@ -237,7 +237,7 @@ impl Descriptor {
                     _ => Access::Other,
                 };
                 Ok(Entry {
-                    flags: header.AceFlags,
+                    flags: ACE_FLAGS(header.AceFlags.into()),
                     access,
                 })
             })

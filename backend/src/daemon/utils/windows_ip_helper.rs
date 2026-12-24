@@ -4,15 +4,10 @@
 use std::net::Ipv4Addr;
 
 use mac_address::MacAddress;
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{HANDLE, WIN32_ERROR};
 use windows::Win32::NetworkManagement::IpHelper::{
-    ICMP_ECHO_REPLY, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, SendARP,
+    ICMP_ECHO_REPLY, IP_SUCCESS, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, SendARP,
 };
-
-/// An error code from `winerror.h`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("Windows error {0}")]
-pub struct Win32Error(u32);
 
 /// The address as the API takes it: network byte order in memory.
 fn in_addr(ip: Ipv4Addr) -> u32 {
@@ -25,19 +20,19 @@ fn mac_address(bytes: [u8; 8]) -> MacAddress {
 }
 
 /// Asks `ip` for its MAC address. `None` when the answer holds no full address.
-pub fn send_arp(ip: Ipv4Addr) -> Result<Option<MacAddress>, Win32Error> {
+pub fn send_arp(ip: Ipv4Addr) -> windows::core::Result<Option<MacAddress>> {
     let mut mac = [0u8; 8];
     let mut len: u32 = 6;
     // SAFETY: `mac` is writable and holds more than the `len` bytes the call may write.
     let result = unsafe { SendARP(in_addr(ip), 0, mac.as_mut_ptr().cast(), &mut len) };
-    match result {
-        0 => Ok((len >= 6).then(|| mac_address(mac))),
-        code => Err(Win32Error(code)),
-    }
+    arp_answer(result, mac, len)
 }
 
-/// `IP_SUCCESS`. An unreachable address comes back as a reply too, with a failure status.
-const IP_SUCCESS: u32 = 0;
+/// What `SendARP` returned: its result code, and the address it wrote with its length.
+fn arp_answer(result: u32, mac: [u8; 8], len: u32) -> windows::core::Result<Option<MacAddress>> {
+    WIN32_ERROR(result).ok()?;
+    Ok((len >= 6).then(|| mac_address(mac)))
+}
 
 /// Payload sent with each echo, kept identical to the raw path's for symmetry.
 const PAYLOAD_TOKEN: [u8; 8] = *b"scanopy\0";
@@ -81,6 +76,7 @@ impl IcmpEcho {
         // SAFETY: the buffer is larger than the struct and starts with the reply. Any bytes are a
         // valid `ICMP_ECHO_REPLY`, which holds only integers and pointers.
         let reply = unsafe { reply.0.as_ptr().cast::<ICMP_ECHO_REPLY>().read_unaligned() };
+        // An unreachable address comes back as a reply too, with a failure status.
         reply.Status == IP_SUCCESS
     }
 }
@@ -89,5 +85,30 @@ impl Drop for IcmpEcho {
     fn drop(&mut self) {
         // SAFETY: `open` got the handle, and nothing uses it after this.
         let _ = unsafe { IcmpCloseHandle(self.0) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::{ERROR_BAD_NET_NAME, ERROR_GEN_FAILURE};
+
+    #[test]
+    fn an_arp_answer_needs_success_and_a_full_address() {
+        let mac = [1, 2, 3, 4, 5, 6, 0, 0];
+        assert_eq!(
+            arp_answer(0, mac, 6).unwrap(),
+            Some(MacAddress::new([1, 2, 3, 4, 5, 6]))
+        );
+        assert_eq!(arp_answer(0, mac, 0).unwrap(), None);
+        assert!(arp_answer(ERROR_BAD_NET_NAME.0, mac, 6).is_err());
+        assert!(arp_answer(ERROR_GEN_FAILURE.0, mac, 6).is_err());
+    }
+
+    /// Loopback always answers, so this fails when a buffer size, the byte order or the reply read
+    /// is wrong. A sweep would show the same mistake only as silent hosts.
+    #[test]
+    fn loopback_answers_an_echo() {
+        assert!(IcmpEcho::open().unwrap().answers(Ipv4Addr::LOCALHOST, 1000));
     }
 }

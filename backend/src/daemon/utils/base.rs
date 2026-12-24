@@ -416,8 +416,6 @@ fn nic_mac(iface: &pnet::datalink::NetworkInterface) -> Option<MacAddress> {
 pub trait DaemonUtils {
     fn new() -> Self;
 
-    fn get_fd_limit() -> Result<usize, Error>;
-
     /// The name the user sees for each interface, keyed by `NetworkInterface::name`. Empty on a
     /// platform where the two are the same.
     fn interface_aliases() -> HashMap<String, String> {
@@ -723,9 +721,6 @@ pub trait DaemonUtils {
         Ok(gateways)
     }
 
-    /// Get optimal concurrency for ARP scanning (OS-specific due to BPF limits on macOS)
-    fn get_optimal_arp_concurrency(&self) -> Result<usize, Error>;
-
     /// Hosts this platform deep-scans at once under `fd_limit`. See [`deep_scan_concurrency`].
     fn deep_scan_concurrency_at(
         &self,
@@ -743,8 +738,8 @@ pub trait DaemonUtils {
         &self,
         port_batch_size: usize,
         arp_subnet_count: usize,
-    ) -> Result<usize, Error> {
-        let fd_limit = Self::get_fd_limit()?;
+    ) -> usize {
+        let fd_limit = fd_limit();
         let concurrency =
             self.deep_scan_concurrency_at(fd_limit, port_batch_size, arp_subnet_count);
         tracing::debug!(
@@ -754,7 +749,7 @@ pub trait DaemonUtils {
             concurrency,
             "Calculated deep scan concurrency"
         );
-        Ok(concurrency)
+        concurrency
     }
 }
 
@@ -762,14 +757,28 @@ pub trait DaemonUtils {
 /// limit allows it.
 pub const TARGET_FD_LIMIT: usize = 10_240;
 
-/// This process's soft limit on open file descriptors. No limit reads as `usize::MAX`.
+/// How many file descriptors this process may have open: its soft limit. No limit reads as
+/// `usize::MAX`.
 #[cfg(unix)]
-pub fn soft_fd_limit() -> usize {
+pub fn fd_limit() -> usize {
     rustix::process::getrlimit(rustix::process::Resource::Nofile)
         .current
         .map_or(usize::MAX, |limit| {
             usize::try_from(limit).unwrap_or(usize::MAX)
         })
+}
+
+/// Windows has no per-process descriptor limit to read or raise, so this is the limit a Unix daemon
+/// raises itself to, and the deep scan runs at the same concurrency on both.
+///
+/// A socket is a kernel handle, and a process may hold 2^24 of them (Russinovich, "Pushing the
+/// Limits of Windows: Handles"). The bound that applies first is the dynamic TCP port range,
+/// 49152-65535 since Vista (16,384 ports, Microsoft KB 929851). At this limit the deep scan holds
+/// about 38 hosts x 260 sockets = 9,880 at once, inside that range. A probe to a closed port ends in
+/// a reset and leaves no TIME_WAIT behind to hold its port.
+#[cfg(windows)]
+pub fn fd_limit() -> usize {
+    TARGET_FD_LIMIT
 }
 
 /// Hosts a daemon deep-scans at once under `fd_limit`.

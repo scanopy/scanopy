@@ -1,27 +1,14 @@
 #[cfg(target_os = "macos")]
-use crate::daemon::utils::base::{DaemonUtils, soft_fd_limit};
+use crate::daemon::utils::base::DaemonUtils;
 
 #[cfg(target_os = "macos")]
 #[derive(Clone)]
 pub struct MacOsDaemonUtils;
 
 #[cfg(target_os = "macos")]
-use anyhow::{Error, Result};
-#[cfg(target_os = "macos")]
 impl DaemonUtils for MacOsDaemonUtils {
     fn new() -> Self {
         Self {}
-    }
-
-    fn get_fd_limit() -> Result<usize, Error> {
-        Ok(soft_fd_limit())
-    }
-
-    fn get_optimal_arp_concurrency(&self) -> Result<usize, Error> {
-        // macOS has limited BPF devices and FD_SET has a fixed-size array (32 on some versions)
-        // Opening too many concurrent datalink channels causes index out of bounds panic
-        // Keep this conservative to avoid crashing
-        Ok(10)
     }
 
     fn deep_scan_concurrency_at(

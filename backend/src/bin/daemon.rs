@@ -75,6 +75,7 @@ fn raise_fd_limit() {
     // RLIM_INFINITY, so request min(hard, TARGET) rather than "unlimited".
     const TARGET: u64 = scanopy::daemon::utils::base::TARGET_FD_LIMIT as u64;
     // `None` is no limit. The log shows it as the number the system uses for that.
+    #[allow(clippy::unnecessary_cast, reason = "`rlim_t` is signed on FreeBSD")]
     let logged = |limit: Option<u64>| limit.unwrap_or(libc::RLIM_INFINITY as u64);
     let Rlimit {
         current: soft,
