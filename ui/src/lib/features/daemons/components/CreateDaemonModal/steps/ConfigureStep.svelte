@@ -51,8 +51,9 @@
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any; setFieldValue: any };
+		/* eslint-disable @typescript-eslint/no-explicit-any */
+		form: { Field: any; setFieldValue: any; getFieldMeta: any; validateField: any };
+		/* eslint-enable @typescript-eslint/no-explicit-any */
 		formValues: Record<string, string | number | boolean>;
 		selectedSiteId: string;
 		onSiteChange: (id: string) => void;

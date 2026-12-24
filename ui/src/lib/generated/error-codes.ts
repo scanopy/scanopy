@@ -121,7 +121,7 @@ export const ERROR_CODES = {
 	daemon_os_mismatch:
 		'This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for.',
 	daemon_url_requires_https:
-		'Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address.',
+		'Scanopy Cloud connects to daemons over HTTPS only. Enter an https:// address. The daemon serves HTTPS itself.',
 	user_email_in_use: "Email '{email}' is already in use",
 	organization_has_active_subscription:
 		'Cancel your subscription before deleting your organization',
