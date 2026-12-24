@@ -1,5 +1,5 @@
 use super::*;
-use crate::server::shared::types::entity_field::FieldWrite;
+use crate::server::shared::types::entity_field::{FieldGroup, FieldWrite};
 use crate::server::shared::types::examples;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
@@ -757,4 +757,46 @@ async fn csv_rows_carry_own_parent_child_and_embedded_values() {
         &row[headers.iter().position(|h| h == "ports").unwrap()],
         port_id.to_string()
     );
+}
+
+/// Each case is one cell, held by an entity's field, by a field with several values and by a
+/// leading column.
+#[tokio::test]
+async fn a_spreadsheet_reads_no_exported_cell_as_a_formula() {
+    let source = MemorySource(HashMap::new());
+    let first_cell = |csv: Vec<u8>, column: &str| {
+        let mut reader = csv::Reader::from_reader(csv.as_slice());
+        let at = reader.headers().unwrap().iter().position(|h| h == column);
+        reader.records().next().unwrap().unwrap()[at.unwrap()].to_string()
+    };
+    for (text, exported) in [
+        ("=1+1", "'=1+1"),
+        ("+a", "'+a"),
+        ("-a", "'-a"),
+        ("@a", "'@a"),
+        ("\ta", "'\ta"),
+        ("\ra", "'\ra"),
+        ("-5", "-5"),
+        ("+1.5", "+1.5"),
+        ("a=1", "a=1"),
+        ("web-01", "web-01"),
+    ] {
+        let mut service = example(EntityDiscriminants::Service).unwrap();
+        service["name"] = json!(text);
+        service["names"] = json!([text, "b"]);
+
+        let csv = build_entity_csv(&source, EntityDiscriminants::Service, &[service.clone()])
+            .await
+            .unwrap();
+        assert_eq!(first_cell(csv, "name"), exported);
+
+        let several = EntityField::new("names", "Names", FieldGroup::Identity);
+        let csv = build_csv(&source, &["name"], &[several], &[service])
+            .await
+            .unwrap();
+        assert_eq!(first_cell(csv.clone(), "name"), exported);
+        if exported != text {
+            assert_eq!(first_cell(csv, "names"), format!("{exported}; b"));
+        }
+    }
 }
