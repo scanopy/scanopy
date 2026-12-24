@@ -4,7 +4,7 @@
 	interface Props {
 		/** Unique ID for the input */
 		id: string;
-		/** Label text for the option (supports HTML for required indicators) */
+		/** Label text for the option */
 		label: string;
 		/** Help text shown below the label */
 		helpText?: string;
@@ -22,8 +22,7 @@
 		{@render children()}
 	</div>
 	<div class="flex flex-col">
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -- label content is sanitized -->
-		<span class="text-sm text-primary">{@html label}</span>
+		<span class="text-sm text-primary">{label}</span>
 		{#if helpText}
 			<span class="text-xs text-tertiary">{helpText}</span>
 		{/if}
