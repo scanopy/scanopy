@@ -75,8 +75,8 @@ pub enum MatchReason {
 impl MatchReason {
     /// Whether this match rests on text the request itself carried: the words a pattern looked for
     /// are part of the path it asked for ("/zabbix" and "zabbix"), so a page that writes the path
-    /// back matched as well as the product does. The path of no pattern contains its words since v0.20.8, so
-    /// only a stored reason or an older daemon's report holds one. A pattern that looks for no
+    /// back matched as well as the product does. No pattern asks for a path that contains its words
+    /// anymore, so only a stored reason or an older daemon's report holds one. A pattern that looks for no
     /// words at all, as MinIO's health check does, rests on its status code instead.
     pub fn rests_on_request_path(&self) -> bool {
         match self {
