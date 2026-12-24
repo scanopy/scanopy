@@ -252,6 +252,29 @@
 	]);
 </script>
 
+{#snippet mcpKey()}
+	{#if connectAgent && generatedKey}
+		<InlineWarning
+			title={userApiKeys_mcpCommandOnceTitle()}
+			body={userApiKeys_mcpCommandOnceBody()}
+		/>
+		<section class="space-y-4">
+			<ConnectAgentCommand
+				commands={connectAgent}
+				hints={{
+					unix: userApiKeys_connectAgentHint(),
+					windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
+				}}
+			/>
+			<CollapsibleCard title={userApiKeys_connectWithoutCli()} expanded={false}>
+				<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>
+				<CopyableValue value={connectAgent.url} />
+				<CodeContainer language="bash" expandable={false} code={generatedKey} />
+			</CollapsibleCard>
+		</section>
+	{/if}
+{/snippet}
+
 <GenericModal
 	{isOpen}
 	{title}
@@ -266,29 +289,6 @@
 >
 	{#snippet headerIcon()}
 		<ModalHeaderIcon Icon={entities.getIconComponent('UserApiKey')} color={colorHelper.color} />
-	{/snippet}
-
-	{#snippet mcpKey()}
-		{#if connectAgent && generatedKey}
-			<InlineWarning
-				title={userApiKeys_mcpCommandOnceTitle()}
-				body={userApiKeys_mcpCommandOnceBody()}
-			/>
-			<section class="space-y-4">
-				<ConnectAgentCommand
-					commands={connectAgent}
-					hints={{
-						unix: userApiKeys_connectAgentHint(),
-						windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
-					}}
-				/>
-				<CollapsibleCard title={userApiKeys_connectWithoutCli()} expanded={false}>
-					<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>
-					<CopyableValue value={connectAgent.url} />
-					<CodeContainer language="bash" expandable={false} code={generatedKey} />
-				</CollapsibleCard>
-			</section>
-		{/if}
 	{/snippet}
 
 	<form
