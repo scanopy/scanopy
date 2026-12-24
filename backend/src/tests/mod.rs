@@ -60,6 +60,7 @@ pub mod daemon_install_reports;
 pub mod daemon_poll_writes;
 pub mod daemon_polling;
 pub mod daemon_report_scope;
+pub mod daemon_standby;
 pub mod default_credentials;
 pub mod deletion_reasons;
 pub mod demo_data_seeding;

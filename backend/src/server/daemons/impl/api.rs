@@ -680,12 +680,6 @@ impl DaemonResponse {
     }
 }
 
-/// How long a DaemonPoll daemon may go without checking in before its health says so. It checks
-/// in on every work request, every 30 seconds by default. The server doesn't know an interval a
-/// user set, so this sits at three times the 5-minute stall threshold, well above any interval
-/// that still lets a scan report progress.
-const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
-
 /// A daemon's status, the most severe that applies, in that order.
 ///
 /// Unsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a
@@ -708,6 +702,7 @@ const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
 pub enum DaemonHealth {
     Unsupported,
     Unreachable,
+    RestartNeeded,
     NotCheckingIn,
     InstallFailed,
     Standby,
@@ -757,11 +752,10 @@ impl DaemonHealth {
         if daemon.is_unreachable {
             return Some(Self::Unreachable);
         }
-        if daemon.mode == DaemonMode::DaemonPoll
-            && daemon.last_seen.is_some_and(|seen| {
-                crate::server::shared::clock::now().signed_duration_since(seen) > CHECK_IN_GRACE
-            })
-        {
+        if daemon.is_parked() {
+            return Some(Self::RestartNeeded);
+        }
+        if daemon.has_gone_quiet() {
             return Some(Self::NotCheckingIn);
         }
         if daemon.standby {
@@ -778,6 +772,7 @@ impl DaemonHealth {
             Self::InstallFailed | Self::Installing | Self::AwaitingConnection => true,
             Self::Unsupported
             | Self::Unreachable
+            | Self::RestartNeeded
             | Self::NotCheckingIn
             | Self::Standby
             | Self::Deprecated
@@ -788,11 +783,11 @@ impl DaemonHealth {
     }
 
     /// The daemon has connected before and stopped checking in: a DaemonPoll daemon past
-    /// [`CHECK_IN_GRACE`], or a ServerPoll daemon the server can't reach. It can't end a
+    /// `CHECK_IN_GRACE` or parked, or a ServerPoll daemon the server can't reach. It can't end a
     /// discovery session itself, so deleting it ends them. No wildcard, as for `is_unconnected`.
     pub fn has_stopped_checking_in(self) -> bool {
         match self {
-            Self::Unreachable | Self::NotCheckingIn => true,
+            Self::Unreachable | Self::RestartNeeded | Self::NotCheckingIn => true,
             Self::Unsupported
             | Self::InstallFailed
             | Self::Installing
@@ -838,6 +833,7 @@ impl DaemonHealth {
         matches!(
             self,
             Self::Unreachable
+                | Self::RestartNeeded
                 | Self::NotCheckingIn
                 | Self::InstallFailed
                 | Self::Installing
@@ -858,7 +854,9 @@ impl IssueOverrides for DaemonHealth {
             Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
                 IssuePriority::Critical
             }
-            Self::Installing | Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Installing | Self::AwaitingConnection | Self::Standby | Self::RestartNeeded => {
+                IssuePriority::Degraded
+            }
             Self::Deprecated => IssuePriority::Deadline,
             Self::Outdated | Self::Unknown => IssuePriority::Improvement,
             Self::Healthy => return None,
@@ -870,6 +868,7 @@ impl IssueOverrides for DaemonHealth {
             Self::Unsupported => "Daemon version no longer supported",
             Self::Unreachable => "Daemon unreachable",
             Self::NotCheckingIn => "Daemon stopped checking in",
+            Self::RestartNeeded => "Restart or upgrade the daemon to end standby",
             Self::Standby => "Daemon on standby",
             Self::InstallFailed => "Daemon install failed",
             Self::Installing => "Daemon install hasn't finished",
@@ -891,6 +890,9 @@ impl IssueOverrides for DaemonHealth {
             Self::InstallFailed | Self::Installing => IssueFix::new(A::TroubleshootConnection),
             Self::Unreachable | Self::NotCheckingIn => {
                 IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
+            }
+            Self::RestartNeeded => {
+                IssueFix::with_docs(A::UpgradeDaemon, fix_docs::DAEMON_RESTART_NEEDED)
             }
             Self::Standby => IssueFix::new(A::WakeDaemon),
             Self::Deprecated => {
@@ -916,7 +918,7 @@ impl EntityMetadataProvider for DaemonHealth {
             Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
                 Color::Red
             }
-            Self::Standby => Color::Purple,
+            Self::Standby | Self::RestartNeeded => Color::Purple,
             Self::Installing | Self::AwaitingConnection => Color::Blue,
             Self::Deprecated => Color::Orange,
             Self::Outdated => Color::Yellow,
@@ -931,6 +933,7 @@ impl EntityMetadataProvider for DaemonHealth {
             Self::Unreachable => Icon::WifiOff,
             Self::NotCheckingIn => Icon::Unplug,
             Self::InstallFailed => Icon::CircleX,
+            Self::RestartNeeded => Icon::RotateCcw,
             Self::Standby => Icon::Moon,
             Self::Installing => Icon::LoaderCircle,
             Self::AwaitingConnection => Icon::Hourglass,
@@ -949,6 +952,7 @@ impl TypeMetadataProvider for DaemonHealth {
             Self::Unreachable => "Unreachable",
             Self::NotCheckingIn => "Not checking in",
             Self::InstallFailed => "Install failed",
+            Self::RestartNeeded => "Restart needed",
             Self::Standby => "Standby",
             Self::Installing => "Installing",
             Self::AwaitingConnection => "Awaiting connection",
@@ -970,8 +974,11 @@ impl TypeMetadataProvider for DaemonHealth {
             Self::NotCheckingIn => {
                 "The daemon hasn't checked in with the server for over 15 minutes. Check that it is running and can reach the server."
             }
+            Self::RestartNeeded => {
+                "The daemon went on standby after 30 days without a completed scan, and this version can't be woken from the app. Restart or upgrade it. If it doesn't come back, check that it is running and can reach the server."
+            }
             Self::Standby => {
-                "The daemon has run no discovery in 30 days, so the server sends it no work."
+                "The daemon has completed no scan in 30 days, so it is on standby. Run a scan to wake it. The scan starts within about 2 minutes."
             }
             Self::InstallFailed => {
                 "The daemon's install reported a failed step, and the daemon hasn't connected."
@@ -1461,7 +1468,10 @@ mod scanned_payload_tests {
 mod health_tests {
     use super::*;
     use crate::installer::report::{InstallFailure, InstallReport, InstallStage};
-    use crate::server::daemons::r#impl::version::DaemonVersionPolicy;
+    use crate::server::daemons::r#impl::base::CHECK_IN_GRACE;
+    use crate::server::daemons::r#impl::version::{
+        DaemonVersionPolicy, last_without_standby_polling,
+    };
 
     /// A rejected version is the actionable cause, so it outranks the unreachability it causes;
     /// a daemon that never checked in is awaiting connection whatever its version says.
@@ -1508,7 +1518,8 @@ mod health_tests {
                 Some(InstallReport::reached(InstallStage::Download)),
                 Some(InstallReport::failed(InstallFailure::WriteFailed)),
             ];
-            for (is_unreachable, standby, connected, silent, install_report) in itertools::iproduct!(
+            for (is_unreachable, standby, connected, silent, parks, install_report) in itertools::iproduct!(
+                [false, true],
                 [false, true],
                 [false, true],
                 [false, true],
@@ -1520,7 +1531,10 @@ mod health_tests {
                 } else {
                     now
                 };
+                let mut asks_on_standby = last_without_standby_polling();
+                asks_on_standby.patch += 1;
                 let base = DaemonBase {
+                    version: (!parks).then_some(asks_on_standby),
                     is_unreachable,
                     standby,
                     last_seen: connected.then_some(seen),

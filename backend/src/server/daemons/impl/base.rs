@@ -19,6 +19,8 @@ use crate::server::shared::events::{
 };
 use crate::server::shared::types::{
     Color, Icon,
+    api::ApiError,
+    error_codes::ErrorCode,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
 };
 
@@ -133,7 +135,46 @@ impl From<DaemonOsMismatch> for crate::server::shared::types::api::ApiError {
     }
 }
 
+/// How long a DaemonPoll daemon may go without checking in before its health says so. It checks
+/// in on every work request, every 30 seconds by default and every 2 minutes on standby. The server
+/// doesn't know an interval a user set, so this sits at three times the 5-minute stall threshold,
+/// well above any interval that still lets a scan report progress.
+pub(crate) const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
+
 impl DaemonBase {
+    /// Whether this is a DaemonPoll daemon that has connected and not checked in for longer than
+    /// [`CHECK_IN_GRACE`].
+    pub fn has_gone_quiet(&self) -> bool {
+        self.mode == DaemonMode::DaemonPoll
+            && self.last_seen.is_some_and(|seen| {
+                crate::server::shared::clock::now().signed_duration_since(seen) > CHECK_IN_GRACE
+            })
+    }
+
+    /// Whether the daemon went on standby and no longer asks for work, so only a restart brings it
+    /// back (see `last_without_standby_polling`). A scan started on it clears `standby` without
+    /// reaching it, and then it has been quiet since before `standby_cleared_at`.
+    pub fn is_parked(&self) -> bool {
+        self.mode == DaemonMode::DaemonPoll
+            && !crate::server::daemons::r#impl::version::asks_for_work_on_standby(
+                self.version.as_ref(),
+            )
+            && (self.standby || (self.has_gone_quiet() && self.standby_cleared_at > self.last_seen))
+    }
+
+    /// Refuses a scan on a parked daemon, which would wait for a daemon that never asks for it.
+    pub fn require_not_parked(&self) -> Result<(), ApiError> {
+        if !self.is_parked() {
+            return Ok(());
+        }
+        Err(ApiError::coded(
+            axum::http::StatusCode::CONFLICT,
+            ErrorCode::DaemonRestartNeeded {
+                daemon: self.name.clone(),
+            },
+        ))
+    }
+
     /// Check the OS a handshake reported against the recorded one, recording it where there is
     /// nothing to check against.
     ///

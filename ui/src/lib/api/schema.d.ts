@@ -1809,7 +1809,7 @@ export interface paths {
          * @description Starts a session for each discovery, as `POST /start-session` does for one. Sessions start
          *     in turn: on a daemon running several, the first is dispatched and the rest queue behind it.
          *     The request is refused, and nothing starts, if any discovery is a past run, a rescan, or
-         *     already running.
+         *     already running, or if its daemon is on standby and needs a restart.
          */
         post: operations["bulk_start_discovery_sessions"];
         delete?: never;
@@ -4758,19 +4758,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T18:52:04.876189Z",
+             *       "created_at": "2026-12-24T20:25:15.012473Z",
              *       "first_discovery_id": null,
-             *       "id": "2f7b9942-d20d-4656-82e5-855babbcfb8b",
+             *       "id": "1075322a-8978-4b38-ab98-f78c325c9a0f",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T18:52:04.876189Z",
+             *       "last_seen_at": "2026-12-24T20:25:15.012473Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T18:52:04.876189Z",
-             *       "valid_from": "2026-12-24T18:52:04.876189Z",
+             *       "updated_at": "2026-12-24T20:25:15.012473Z",
+             *       "valid_from": "2026-12-24T20:25:15.012473Z",
              *       "valid_to": null
              *     }
              */
@@ -5698,24 +5698,23 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T18:52:04.826107Z",
+             *               "created_at": "2026-12-24T20:25:14.877312Z",
              *               "first_discovery_id": null,
-             *               "id": "209b67b1-ae73-4e56-ab0d-55ca7d197803",
+             *               "id": "8f3048f4-6be7-4636-91ba-d0cd874c6c73",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T18:52:04.826107Z",
+             *               "last_seen_at": "2026-12-24T20:25:14.877312Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T18:52:04.826107Z",
-             *               "valid_from": "2026-12-24T18:52:04.826107Z",
+             *               "updated_at": "2026-12-24T20:25:14.877312Z",
+             *               "valid_from": "2026-12-24T20:25:14.877312Z",
              *               "valid_to": null
              *             }
              *           ],
              *           "created_at": "2026-01-15T10:30:00Z",
-             *           "detected_definition": null,
              *           "first_discovery_id": null,
              *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -5724,7 +5723,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Confluence",
+             *           "service_definition": "Wizarr",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7058,24 +7057,23 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T18:52:04.866639Z",
+             *           "created_at": "2026-12-24T20:25:14.982645Z",
              *           "first_discovery_id": null,
-             *           "id": "fde7c537-56c5-495a-889b-ad71d74bfba8",
+             *           "id": "df98a4da-a87c-42a0-84bf-68aae4b5cded",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T18:52:04.866639Z",
+             *           "last_seen_at": "2026-12-24T20:25:14.982645Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T18:52:04.866639Z",
-             *           "valid_from": "2026-12-24T18:52:04.866639Z",
+             *           "updated_at": "2026-12-24T20:25:14.982645Z",
+             *           "valid_from": "2026-12-24T20:25:14.982645Z",
              *           "valid_to": null
              *         }
              *       ],
              *       "created_at": "2026-01-15T10:30:00Z",
-             *       "detected_definition": null,
              *       "first_discovery_id": null,
              *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -7084,7 +7082,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Confluence",
+             *       "service_definition": "Wizarr",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9177,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T18:52:04.826992Z",
+         *       "created_at": "2026-12-24T20:25:14.878240Z",
          *       "first_discovery_id": null,
-         *       "id": "ccb3cca7-47d2-4454-a4a0-92ab9e85e1a6",
+         *       "id": "78c2705a-d598-4a85-b71e-52c2ea763839",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T18:52:04.826992Z",
+         *       "last_seen_at": "2026-12-24T20:25:14.878240Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T18:52:04.826992Z",
-         *       "valid_from": "2026-12-24T18:52:04.826992Z",
+         *       "updated_at": "2026-12-24T20:25:14.878240Z",
+         *       "valid_from": "2026-12-24T20:25:14.878240Z",
          *       "valid_to": null
          *     }
          */
@@ -9692,7 +9690,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Confluence",
+         *           "service_definition": "Wizarr",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -10385,7 +10383,7 @@ export interface components {
          *     filters on its value, which reads the same in every language.
          * @enum {string}
          */
-        DaemonHealth: "unsupported" | "unreachable" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
+        DaemonHealth: "unsupported" | "unreachable" | "restart_needed" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
         /**
          * @description Legacy heartbeat payload for backwards compatibility with pre-v0.14.0 daemons.
          *     Old daemons call POST /api/daemons/{id}/heartbeat with this payload.
@@ -13265,24 +13263,23 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T18:52:04.825035Z",
+         *               "created_at": "2026-12-24T20:25:14.875393Z",
          *               "first_discovery_id": null,
-         *               "id": "50d4b9bc-fe52-44e4-ac42-a8a494d50b4c",
+         *               "id": "290ed866-2ae3-4e4d-9e71-c355f13d25ef",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T18:52:04.825035Z",
+         *               "last_seen_at": "2026-12-24T20:25:14.875393Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T18:52:04.825035Z",
-         *               "valid_from": "2026-12-24T18:52:04.825035Z",
+         *               "updated_at": "2026-12-24T20:25:14.875393Z",
+         *               "valid_from": "2026-12-24T20:25:14.875393Z",
          *               "valid_to": null
          *             }
          *           ],
          *           "created_at": "2026-01-15T10:30:00Z",
-         *           "detected_definition": null,
          *           "first_discovery_id": null,
          *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -13291,7 +13288,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Confluence",
+         *           "service_definition": "Wizarr",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18359,24 +18356,23 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T18:52:04.826652Z",
+         *           "created_at": "2026-12-24T20:25:14.877902Z",
          *           "first_discovery_id": null,
-         *           "id": "7c01c01f-89cb-4796-88fa-d5ce0cae1dc3",
+         *           "id": "f10d3334-3250-432a-bae5-4b2a8b43908c",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T18:52:04.826652Z",
+         *           "last_seen_at": "2026-12-24T20:25:14.877902Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T18:52:04.826652Z",
-         *           "valid_from": "2026-12-24T18:52:04.826652Z",
+         *           "updated_at": "2026-12-24T20:25:14.877902Z",
+         *           "valid_from": "2026-12-24T20:25:14.877902Z",
          *           "valid_to": null
          *         }
          *       ],
          *       "created_at": "2026-01-15T10:30:00Z",
-         *       "detected_definition": null,
          *       "first_discovery_id": null,
          *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18385,7 +18381,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Confluence",
+         *       "service_definition": "Wizarr",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18449,11 +18445,6 @@ export interface components {
             /** @description Ports and IP addresses this service is reachable on. */
             bindings: components["schemas"]["Binding"][];
             /**
-             * @description The type scans detect, set only while a person's choice of `service_definition` is in effect.
-             *     Setting `service_definition` to this type hands it back to scans.
-             */
-            readonly detected_definition: string | null;
-            /**
              * Format: uuid
              * @description The host this entity belongs to.
              */
@@ -18509,11 +18500,8 @@ export interface components {
              *     Must be all specified or all omitted across all services in the request.
              */
             position?: number | null;
-            /**
-             * @description Service definition ID (e.g., "Nginx", "PostgreSQL"). Required for a new service. For an
-             *     existing one, send it only to change the type, which then stays whatever scans detect.
-             */
-            service_definition?: string | null;
+            /** @description Service definition ID (e.g., "Nginx", "PostgreSQL") */
+            service_definition: string;
             /** @description Tags for categorization */
             tags?: string[];
             virtualization_metadata?: components["schemas"]["ServiceVirtualization"] | null;
@@ -19884,7 +19872,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "49b3acc4-48ef-430a-9d9e-bb054da7cf9a",
+             *           "id": "9400498f-854e-4898-8822-44c5a1f6cbbc",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19894,23 +19882,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "7355a813-a68e-4b00-8b98-00c346f57abb",
+             *           "id": "caff5809-314b-44de-aef7-a7e7af40ece7",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "f01b998c-6305-4f06-abaf-a7fe7f0254c5",
+             *           "id": "1da70ebc-7201-451f-acaa-82667689bfc6",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "dc5f3ff9-fd71-4aca-9db2-11941e065605",
+             *           "id": "5c1bc259-4912-4eb8-8905-d14af3dc77e4",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "7355a813-a68e-4b00-8b98-00c346f57abb",
+             *           "id": "caff5809-314b-44de-aef7-a7e7af40ece7",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19924,19 +19912,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "e056bc80-1f4a-4692-afb9-59bc6ef6822d",
+             *         "id": "65810ef4-ef5c-45e5-8e78-12cc8b74f557",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "78a36e2c-da96-4234-8f9f-08f1e9a35e18",
+             *         "id": "9f820844-c37d-4b6b-8f98-99c5831988b2",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "a1a04674-ea9f-4bdc-a59f-52de9799b1c3",
+             *         "id": "d06d85c2-40ea-487f-852f-8f0d71107c86",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "92f0910d-6da3-482e-8a15-30d3fc19289a",
+             *         "id": "6a1aff13-dde9-4baa-ae3d-f8ff22d7b32f",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19957,7 +19945,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "7aaa6114-c805-437b-99e0-e489056be2d5",
+             *         "id": "3a9fd499-27ff-40a4-ab8b-3adf5a155929",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19966,19 +19954,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "165759c6-1d23-4964-b892-90f96e191bf1",
+             *         "id": "f258f50c-604d-4876-be8a-a94e6897fb9b",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "720c0e2c-a5d8-48a9-9f1a-ec847454308f",
+             *         "id": "6307f461-67b0-4d6c-b011-771c59909a3b",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "238d587a-32b5-4ce9-adfa-31204b069bb2",
+             *         "id": "ea29e799-92ff-4eb3-a576-7be405445612",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "ad9a988a-07d1-4204-8480-2f500de9ca39",
+             *         "id": "cbaff221-b4df-4baf-abca-fec054b94ea5",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -24765,7 +24753,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A discovery is already running */
+            /** @description A discovery is already running, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24984,7 +24972,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A session is already running for this discovery */
+            /** @description A session is already running for this discovery, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25472,6 +25460,15 @@ export interface operations {
             };
             /** @description A host was not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host's daemon is on standby and needs a restart */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26166,6 +26163,15 @@ export interface operations {
             };
             /** @description Host not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The host's daemon is on standby and needs a restart */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

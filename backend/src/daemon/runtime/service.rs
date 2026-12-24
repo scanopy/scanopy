@@ -43,6 +43,10 @@ use uuid::Uuid;
 /// Number of heartbeats between health summary logs (at 30s interval = ~5 minutes)
 const HEALTH_LOG_INTERVAL: u64 = 10;
 
+/// How often a daemon on standby asks for work. The server fails a session no daemon has picked up
+/// after 5 minutes, so this leaves room for a request that is lost.
+const STANDBY_POLL_INTERVAL: Duration = Duration::from_secs(2 * 60);
+
 /// Log target for consistent daemon logging output
 pub const LOG_TARGET: &str = "daemon";
 
@@ -225,6 +229,7 @@ impl DaemonRuntimeService {
         interval_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         let mut poll_count: u64 = 0;
+        let mut on_standby = false;
         let start_time = std::time::Instant::now();
 
         loop {
@@ -309,6 +314,10 @@ impl DaemonRuntimeService {
 
             match result {
                 Ok(work) => {
+                    if on_standby {
+                        on_standby = false;
+                        tracing::info!(target: LOG_TARGET, "Standby ended");
+                    }
                     let request = work.next_session;
                     if work.cancel {
                         let target = CancelTarget::from_work_response(
@@ -370,14 +379,18 @@ impl DaemonRuntimeService {
                             ErrorCode::DaemonStandby,
                         ))
                     {
-                        tracing::warn!(
-                            target: LOG_TARGET,
-                            "Daemon is on standby due to inactivity (no completed discovery in 30 days). \
-                             To end standby, restart the daemon or queue a discovery from the UI. \
-                             Waiting for shutdown signal (Ctrl+C)..."
-                        );
-                        tokio::signal::ctrl_c().await.ok();
-                        return Err(anyhow::anyhow!("Daemon on standby — shutting down"));
+                        let next_request = interval.max(STANDBY_POLL_INTERVAL);
+                        if !on_standby {
+                            on_standby = true;
+                            tracing::warn!(
+                                target: LOG_TARGET,
+                                "Daemon is on standby: it has completed no scan in 30 days. Start a \
+                                 scan in the app to end standby. The daemon checks for one every {}s.",
+                                next_request.as_secs()
+                            );
+                        }
+                        interval_timer.reset_after(next_request);
+                        continue;
                     }
 
                     if let Some(auth_error) = Self::check_authorization_error(&e, &daemon_id) {
@@ -757,5 +770,133 @@ impl DaemonRuntimeService {
                 Err(e)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::shared::config::AppConfig;
+    use crate::daemon::shared::services::DaemonServiceFactory;
+    use crate::server::daemons::r#impl::base::DaemonMode;
+    use crate::server::discovery::r#impl::types::DiscoveryType;
+    use crate::server::shared::types::api::ApiResponse;
+    use axum::http::{StatusCode, Uri};
+    use axum::response::IntoResponse;
+    use std::sync::Mutex;
+
+    /// A server that holds the daemon on standby until `session` is set, then hands it out once.
+    #[derive(Clone, Default)]
+    struct StandbyServer {
+        requests: Arc<Mutex<Vec<String>>>,
+        session: Arc<Mutex<Option<DaemonDiscoveryRequest>>>,
+    }
+
+    impl StandbyServer {
+        async fn serve(&self) -> String {
+            let server = self.clone();
+            let app = axum::Router::new().fallback(move |uri: Uri| {
+                let server = server.clone();
+                async move {
+                    server.requests.lock().unwrap().push(uri.path().to_string());
+                    if !uri.path().ends_with("/request-work") {
+                        return axum::Json(ApiResponse::success(())).into_response();
+                    }
+                    match server.session.lock().unwrap().take() {
+                        Some(session) => axum::Json(ApiResponse::success(DaemonWorkResponse {
+                            next_session: Some(session),
+                            cancel: false,
+                            cancel_session_id: None,
+                            sends_cancel_session_id: false,
+                        }))
+                        .into_response(),
+                        None => ApiError::coded(StatusCode::FORBIDDEN, ErrorCode::DaemonStandby)
+                            .into_response(),
+                    }
+                }
+            });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            url
+        }
+
+        fn count(&self, path_end: &str) -> usize {
+            let requests = self.requests.lock().unwrap();
+            requests.iter().filter(|p| p.ends_with(path_end)).count()
+        }
+
+        async fn wait_for(&self, path_end: &str, count: usize) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while self.count(path_end) < count {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("no request {count} for {path_end}"));
+            // The daemon reads the response and sets its next request.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Moves the clock without letting it run on by itself, which would time out live requests.
+    async fn advance(by: Duration) {
+        tokio::time::pause();
+        tokio::time::advance(by).await;
+        tokio::time::resume();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    /// A daemon on standby keeps asking, slowly, and says so once. The session a later answer
+    /// carries runs without a restart.
+    #[tokio::test]
+    async fn a_daemon_on_standby_asks_again_and_runs_the_session_it_is_given() {
+        let server = StandbyServer::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app_config = AppConfig::default();
+        app_config.mode = DaemonMode::DaemonPoll;
+        app_config.server_url = Some(server.serve().await);
+        app_config.id = Uuid::new_v4();
+        app_config.site_id = Some(Uuid::new_v4());
+        app_config.daemon_api_key = Some("key".to_string());
+        app_config.interfaces = vec!["scanopy-none0".to_string()];
+        let config = Arc::new(ConfigStore::new(dir.path().join("config.json"), app_config));
+        let services = DaemonServiceFactory::new(config, tokio::runtime::Handle::current())
+            .await
+            .unwrap();
+        let session_id = Uuid::new_v4();
+
+        let checks = async {
+            server.wait_for("/request-work", 1).await;
+            advance(STANDBY_POLL_INTERVAL - Duration::from_secs(5)).await;
+            assert_eq!(
+                server.count("/request-work"),
+                1,
+                "asked before the interval"
+            );
+            advance(Duration::from_secs(5)).await;
+            server.wait_for("/request-work", 2).await;
+
+            *server.session.lock().unwrap() = Some(DaemonDiscoveryRequest {
+                session_id,
+                discovery_type: DiscoveryType::InterfaceRefresh {
+                    host_id: Uuid::new_v4(),
+                },
+                credential_mappings: Vec::new(),
+                discovery_id: Uuid::nil(),
+                subnets: Vec::new(),
+            });
+            advance(STANDBY_POLL_INTERVAL).await;
+            server.wait_for(&format!("/{session_id}/update"), 1).await;
+        };
+        let ((), log) = crate::tests::paid_subscription::logged(tracing::Level::INFO, async {
+            tokio::select! {
+                result = services.runtime_service.request_work() => panic!("stopped asking: {result:?}"),
+                () = checks => {}
+            }
+        })
+        .await;
+        assert_eq!(log.matches("Daemon is on standby").count(), 1, "{log}");
+        assert_eq!(log.matches("Standby ended").count(), 1, "{log}");
     }
 }

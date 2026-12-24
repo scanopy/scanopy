@@ -204,6 +204,8 @@ impl IssueFix {
 pub mod docs {
     pub const SECURITY_SOFTWARE: &str = "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-never-connects-security-software-blocks-it";
     pub const DAEMON_STATUS: &str = "https://scanopy.net/docs/reference/daemon-status/";
+    pub const DAEMON_RESTART_NEEDED: &str =
+        "https://scanopy.net/docs/reference/daemon-status/#restart-needed";
     pub const UPGRADE_DAEMON: &str =
         "https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/";
     pub const SPLIT_SCANS: &str = "https://scanopy.net/docs/plan-your-deployment/daemons/#how-many-subnets-do-you-want-to-scan-on-this-site";

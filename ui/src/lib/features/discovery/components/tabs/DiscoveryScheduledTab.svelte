@@ -65,6 +65,7 @@
 		discovery_alreadyRunning,
 		discovery_cannotDeleteWhileRunning,
 		discovery_cannotToggleWhileRunning,
+		discovery_daemonRestartNeededBulk,
 		discovery_rescanRunsOnce,
 		discovery_rescanRunsOnceBulk,
 		discovery_runningBulk,
@@ -79,7 +80,8 @@
 		discovery_legacyDaemonsWarning,
 		discovery_noScheduledSessions,
 		discovery_learnMoreDocs,
-		discovery_docsScanSettingsLinkText
+		discovery_docsScanSettingsLinkText,
+		errors_daemon_restart_needed
 	} from '#lib/paraglide/messages.js';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 
@@ -296,6 +298,13 @@
 			discovery_rescanRunsOnce(),
 			discovery_rescanRunsOnceBulk()
 		);
+		// A daemon that no longer asks for work would never pick up the scan.
+		const daemon = daemonsData.find((d) => d.id === discovery.daemon_id);
+		const whileParked = disabledWhen(
+			daemon?.health === 'restart_needed',
+			errors_daemon_restart_needed({ daemon: daemon?.name ?? '' }),
+			discovery_daemonRestartNeededBulk()
+		);
 		const whileRunning = (reason: string) => disabledWhen(running, reason, discovery_runningBulk());
 
 		return [
@@ -334,7 +343,8 @@
 				icon: Play,
 				onClick: () => handleDiscoveryRun(discovery),
 				onBulk: handleBulkRun,
-				unavailable: writeRefusal ?? whileRescan ?? whileRunning(discovery_alreadyRunning())
+				unavailable:
+					writeRefusal ?? whileRescan ?? whileRunning(discovery_alreadyRunning()) ?? whileParked
 			},
 			{
 				label: common_delete(),
