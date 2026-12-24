@@ -2544,6 +2544,7 @@
 	"meta_entities_Service_field_containerized_by_label": "Runs On",
 	"meta_entities_Service_field_created_at_label": "Created",
 	"meta_entities_Service_field_deployed_with_label": "Deployed With",
+	"meta_entities_Service_field_detected_definition_label": "Detected Type",
 	"meta_entities_Service_field_first_found_by_label": "First Found By",
 	"meta_entities_Service_field_guest_state_label": "Container State",
 	"meta_entities_Service_field_host_label": "Host",
