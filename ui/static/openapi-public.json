@@ -16847,19 +16847,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T20:25:15.391324Z",
+              "created_at": "2026-12-24T22:45:28.025080Z",
               "first_discovery_id": null,
-              "id": "bf442828-1ff9-4474-a730-f393392a306f",
+              "id": "d4c4fdcf-c626-4dbe-837f-300eb6beca3a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T20:25:15.391324Z",
+              "last_seen_at": "2026-12-24T22:45:28.025080Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T20:25:15.391324Z",
-              "valid_from": "2026-12-24T20:25:15.391324Z",
+              "updated_at": "2026-12-24T22:45:28.025080Z",
+              "valid_from": "2026-12-24T22:45:28.025080Z",
               "valid_to": null
             }
           },
@@ -18777,23 +18777,24 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T20:25:15.268195Z",
+                      "created_at": "2026-12-24T22:45:27.982262Z",
                       "first_discovery_id": null,
-                      "id": "995e2bdf-f337-45a1-9d5d-01b359991d2c",
+                      "id": "b648c29b-3dcf-4976-8d7d-f3447e732abc",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T20:25:15.268195Z",
+                      "last_seen_at": "2026-12-24T22:45:27.982262Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T20:25:15.268195Z",
-                      "valid_from": "2026-12-24T20:25:15.268195Z",
+                      "updated_at": "2026-12-24T22:45:27.982262Z",
+                      "valid_from": "2026-12-24T22:45:27.982262Z",
                       "valid_to": null
                     }
                   ],
                   "created_at": "2026-01-15T10:30:00Z",
+                  "detected_definition": null,
                   "first_discovery_id": null,
                   "host_id": "550e8400-e29b-41d4-a716-446655440003",
                   "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18802,7 +18803,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Wizarr",
+                  "service_definition": "Kiwi Syslog Server",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20878,23 +20879,24 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T20:25:15.369114Z",
+                  "created_at": "2026-12-24T22:45:28.017390Z",
                   "first_discovery_id": null,
-                  "id": "4e7911bc-bc12-4ad7-9061-29b8807c8550",
+                  "id": "c9d3a984-3363-48d0-90a7-209c7532273e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T20:25:15.369114Z",
+                  "last_seen_at": "2026-12-24T22:45:28.017390Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T20:25:15.369114Z",
-                  "valid_from": "2026-12-24T20:25:15.369114Z",
+                  "updated_at": "2026-12-24T22:45:28.017390Z",
+                  "valid_from": "2026-12-24T22:45:28.017390Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -20903,7 +20905,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "Kiwi Syslog Server",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24477,23 +24479,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T20:25:15.258116Z",
+                        "created_at": "2026-12-24T22:45:27.979003Z",
                         "first_discovery_id": null,
-                        "id": "a9a6c9c0-91af-4699-aa89-8b1e5e3c10f2",
+                        "id": "83c5836f-2d43-42af-b366-9baa4d824614",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T20:25:15.258116Z",
+                        "last_seen_at": "2026-12-24T22:45:27.979003Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T20:25:15.258116Z",
-                        "valid_from": "2026-12-24T20:25:15.258116Z",
+                        "updated_at": "2026-12-24T22:45:27.979003Z",
+                        "valid_from": "2026-12-24T22:45:27.979003Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -24502,7 +24505,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "Kiwi Syslog Server",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25804,19 +25807,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T20:25:15.270152Z",
+          "created_at": "2026-12-24T22:45:27.983017Z",
           "first_discovery_id": null,
-          "id": "39b65bb6-b799-41cd-b61d-484f9641f9be",
+          "id": "35e487c8-a58d-4fd5-b726-37556f79ef32",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T20:25:15.270152Z",
+          "last_seen_at": "2026-12-24T22:45:27.983017Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T20:25:15.270152Z",
-          "valid_from": "2026-12-24T20:25:15.270152Z",
+          "updated_at": "2026-12-24T22:45:27.983017Z",
+          "valid_from": "2026-12-24T22:45:27.983017Z",
           "valid_to": null
         }
       },
@@ -27014,7 +27017,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "Kiwi Syslog Server",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36383,23 +36386,24 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T20:25:15.265399Z",
+                  "created_at": "2026-12-24T22:45:27.981362Z",
                   "first_discovery_id": null,
-                  "id": "85e4acf1-260d-4ee2-9bc6-e1b85057963f",
+                  "id": "ff156a92-0185-4791-9240-05d0ae06a820",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T20:25:15.265399Z",
+                  "last_seen_at": "2026-12-24T22:45:27.981362Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T20:25:15.265399Z",
-                  "valid_from": "2026-12-24T20:25:15.265399Z",
+                  "updated_at": "2026-12-24T22:45:27.981362Z",
+                  "valid_from": "2026-12-24T22:45:27.981362Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -36408,7 +36412,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "Kiwi Syslog Server",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44185,23 +44189,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T20:25:15.201584Z",
+                        "created_at": "2026-12-24T22:45:27.952406Z",
                         "first_discovery_id": null,
-                        "id": "a4816894-8cb3-457b-b9ed-4023d9777b86",
+                        "id": "fbce956c-04c0-482f-af09-c95403d86908",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T20:25:15.201584Z",
+                        "last_seen_at": "2026-12-24T22:45:27.952406Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T20:25:15.201584Z",
-                        "valid_from": "2026-12-24T20:25:15.201584Z",
+                        "updated_at": "2026-12-24T22:45:27.952406Z",
+                        "valid_from": "2026-12-24T22:45:27.952406Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44210,7 +44215,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "Kiwi Syslog Server",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44547,23 +44552,24 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T20:25:15.363015Z",
+                    "created_at": "2026-12-24T22:45:28.016397Z",
                     "first_discovery_id": null,
-                    "id": "a830425b-5353-494e-bfd6-a83bd4acad10",
+                    "id": "2b7cdbd7-49bf-4a43-8dcc-af4016e802ab",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T20:25:15.363015Z",
+                    "last_seen_at": "2026-12-24T22:45:28.016397Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T20:25:15.363015Z",
-                    "valid_from": "2026-12-24T20:25:15.363015Z",
+                    "updated_at": "2026-12-24T22:45:28.016397Z",
+                    "valid_from": "2026-12-24T22:45:28.016397Z",
                     "valid_to": null
                   }
                 ],
                 "created_at": "2026-01-15T10:30:00Z",
+                "detected_definition": null,
                 "first_discovery_id": null,
                 "host_id": "550e8400-e29b-41d4-a716-446655440003",
                 "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44572,7 +44578,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Wizarr",
+                "service_definition": "Kiwi Syslog Server",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47983,23 +47989,24 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T20:25:15.269437Z",
+              "created_at": "2026-12-24T22:45:27.982730Z",
               "first_discovery_id": null,
-              "id": "b5ffcb22-5f6e-4195-ba50-a6ba717d8a9b",
+              "id": "04c3763f-a816-4e1a-858c-ff0afded88d5",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T20:25:15.269437Z",
+              "last_seen_at": "2026-12-24T22:45:27.982730Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T20:25:15.269437Z",
-              "valid_from": "2026-12-24T20:25:15.269437Z",
+              "updated_at": "2026-12-24T22:45:27.982730Z",
+              "valid_from": "2026-12-24T22:45:27.982730Z",
               "valid_to": null
             }
           ],
           "created_at": "2026-01-15T10:30:00Z",
+          "detected_definition": null,
           "first_discovery_id": null,
           "host_id": "550e8400-e29b-41d4-a716-446655440003",
           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -48008,7 +48015,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Wizarr",
+          "service_definition": "Kiwi Syslog Server",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48027,6 +48034,7 @@
           "host_id",
           "site_id",
           "service_definition",
+          "detected_definition",
           "name",
           "bindings",
           "virtualization_service_id",
@@ -48041,6 +48049,14 @@
               "$ref": "#/components/schemas/Binding"
             },
             "description": "Ports and IP addresses this service is reachable on."
+          },
+          "detected_definition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type scans detect, set only while a person's choice of `service_definition` is in effect.\nSetting `service_definition` to this type hands it back to scans.",
+            "readOnly": true
           },
           "host_id": {
             "type": "string",
@@ -48149,7 +48165,6 @@
         "description": "Input for creating or updating a service.\nUsed in both CreateHostRequest and UpdateHostRequest.\nClient must provide a UUID for the service.",
         "required": [
           "id",
-          "service_definition",
           "name"
         ],
         "properties": {
@@ -48178,8 +48193,11 @@
             "description": "Position in the host's service list (for ordering).\nIf omitted on create: appends to end of list.\nIf omitted on update: existing services keep their positions; new services append.\nMust be all specified or all omitted across all services in the request."
           },
           "service_definition": {
-            "type": "string",
-            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\")"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\"). Required for a new service. For an\nexisting one, send it only to change the type, which then stays whatever scans detect."
           },
           "tags": {
             "type": "array",
@@ -51216,7 +51234,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b7edb7df-8f2d-4b3c-8e96-3b1ffdc2d4cd",
+                  "id": "b38a2447-521a-4c24-817a-282b1b9bed79",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51226,23 +51244,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "9ad67864-b045-457d-bad6-3cd4d74a7cc0",
+                  "id": "6fbbd86b-c72c-4e29-88fc-b7cea00404fc",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "24ca895b-3063-45e6-9f87-8691c7f55c36",
+                  "id": "1458a1c2-aedc-4993-9a3d-4f81aa98962d",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "ab2ebb4f-08f1-4562-a559-6b8e8cec7309",
+                  "id": "bfe68fbd-171b-4e53-a549-421bd533942e",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "9ad67864-b045-457d-bad6-3cd4d74a7cc0",
+                  "id": "6fbbd86b-c72c-4e29-88fc-b7cea00404fc",
                   "rule": "ByHost"
                 }
               ]
@@ -51272,19 +51290,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "2045b8a1-1b55-47b3-9d15-490d24d35abc",
+                "id": "6ff9d8b3-a949-4722-b83f-0555108ec8a6",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "8233d684-774c-4add-acc9-15a7ecdcc197",
+                "id": "288284d4-4080-4d54-94b2-3836a08945f8",
                 "rule": "ByVLAN"
               },
               {
-                "id": "e9881581-2e62-4736-9f72-9ce200bdf625",
+                "id": "4821a657-354c-406d-9972-f07f721b8415",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "226e3e99-6f69-4f66-8a94-c0e77270f5d0",
+                "id": "e18a5bc3-0caf-4641-a2d2-8d2993be4bc4",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51305,7 +51323,7 @@
                 }
               },
               {
-                "id": "c2f9b502-d53e-4838-a2d8-358642c3f951",
+                "id": "060f261b-875f-4c85-bd41-aecadf183344",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51314,19 +51332,19 @@
                 }
               },
               {
-                "id": "8ed06e55-796f-4f6b-a163-1cfdbb57d761",
+                "id": "e6b20323-4940-4459-ac4e-21693e70f398",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "601eb9af-4573-4ac8-bd0a-7c13ac118e51",
+                "id": "eaaddacf-ecbf-4f0b-975e-560c889070cb",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "79f01873-51f7-4598-9023-025142fa1cc8",
+                "id": "fc36bd15-95e7-48fa-aeba-abd0dc47306e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "2795b605-8fe9-444e-9781-bd1ada5e7054",
+                "id": "1903bc56-a2c5-4427-9843-96a63e79ec33",
                 "rule": "ByStack"
               }
             ]

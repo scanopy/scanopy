@@ -4758,19 +4758,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T20:25:15.012473Z",
+             *       "created_at": "2026-12-24T22:45:27.896089Z",
              *       "first_discovery_id": null,
-             *       "id": "1075322a-8978-4b38-ab98-f78c325c9a0f",
+             *       "id": "bb9b6299-57cb-4bf8-be3a-bac90bc5c052",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T20:25:15.012473Z",
+             *       "last_seen_at": "2026-12-24T22:45:27.896089Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T20:25:15.012473Z",
-             *       "valid_from": "2026-12-24T20:25:15.012473Z",
+             *       "updated_at": "2026-12-24T22:45:27.896089Z",
+             *       "valid_from": "2026-12-24T22:45:27.896089Z",
              *       "valid_to": null
              *     }
              */
@@ -5698,23 +5698,24 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T20:25:14.877312Z",
+             *               "created_at": "2026-12-24T22:45:27.853475Z",
              *               "first_discovery_id": null,
-             *               "id": "8f3048f4-6be7-4636-91ba-d0cd874c6c73",
+             *               "id": "071e97a3-42f7-43f1-9c83-b69502f69bd3",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T20:25:14.877312Z",
+             *               "last_seen_at": "2026-12-24T22:45:27.853475Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T20:25:14.877312Z",
-             *               "valid_from": "2026-12-24T20:25:14.877312Z",
+             *               "updated_at": "2026-12-24T22:45:27.853475Z",
+             *               "valid_from": "2026-12-24T22:45:27.853475Z",
              *               "valid_to": null
              *             }
              *           ],
              *           "created_at": "2026-01-15T10:30:00Z",
+             *           "detected_definition": null,
              *           "first_discovery_id": null,
              *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -5723,7 +5724,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Wizarr",
+             *           "service_definition": "Kiwi Syslog Server",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7057,23 +7058,24 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T20:25:14.982645Z",
+             *           "created_at": "2026-12-24T22:45:27.887961Z",
              *           "first_discovery_id": null,
-             *           "id": "df98a4da-a87c-42a0-84bf-68aae4b5cded",
+             *           "id": "fc9d0b11-889e-4b79-a187-9c8295bfc862",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T20:25:14.982645Z",
+             *           "last_seen_at": "2026-12-24T22:45:27.887961Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T20:25:14.982645Z",
-             *           "valid_from": "2026-12-24T20:25:14.982645Z",
+             *           "updated_at": "2026-12-24T22:45:27.887961Z",
+             *           "valid_from": "2026-12-24T22:45:27.887961Z",
              *           "valid_to": null
              *         }
              *       ],
              *       "created_at": "2026-01-15T10:30:00Z",
+             *       "detected_definition": null,
              *       "first_discovery_id": null,
              *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -7082,7 +7084,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Wizarr",
+             *       "service_definition": "Kiwi Syslog Server",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9177,19 +9179,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T20:25:14.878240Z",
+         *       "created_at": "2026-12-24T22:45:27.854255Z",
          *       "first_discovery_id": null,
-         *       "id": "78c2705a-d598-4a85-b71e-52c2ea763839",
+         *       "id": "dc8f3f1e-335f-4cf0-a114-2e838fc670b6",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T20:25:14.878240Z",
+         *       "last_seen_at": "2026-12-24T22:45:27.854255Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T20:25:14.878240Z",
-         *       "valid_from": "2026-12-24T20:25:14.878240Z",
+         *       "updated_at": "2026-12-24T22:45:27.854255Z",
+         *       "valid_from": "2026-12-24T22:45:27.854255Z",
          *       "valid_to": null
          *     }
          */
@@ -9690,7 +9692,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Wizarr",
+         *           "service_definition": "Kiwi Syslog Server",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13263,23 +13265,24 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T20:25:14.875393Z",
+         *               "created_at": "2026-12-24T22:45:27.852570Z",
          *               "first_discovery_id": null,
-         *               "id": "290ed866-2ae3-4e4d-9e71-c355f13d25ef",
+         *               "id": "2bccf4aa-7cc0-4a8f-9b74-e783fc6b54d4",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T20:25:14.875393Z",
+         *               "last_seen_at": "2026-12-24T22:45:27.852570Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T20:25:14.875393Z",
-         *               "valid_from": "2026-12-24T20:25:14.875393Z",
+         *               "updated_at": "2026-12-24T22:45:27.852570Z",
+         *               "valid_from": "2026-12-24T22:45:27.852570Z",
          *               "valid_to": null
          *             }
          *           ],
          *           "created_at": "2026-01-15T10:30:00Z",
+         *           "detected_definition": null,
          *           "first_discovery_id": null,
          *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -13288,7 +13291,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Wizarr",
+         *           "service_definition": "Kiwi Syslog Server",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18356,23 +18359,24 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T20:25:14.877902Z",
+         *           "created_at": "2026-12-24T22:45:27.853951Z",
          *           "first_discovery_id": null,
-         *           "id": "f10d3334-3250-432a-bae5-4b2a8b43908c",
+         *           "id": "22016611-a946-45c2-8e51-8ce163a5e908",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T20:25:14.877902Z",
+         *           "last_seen_at": "2026-12-24T22:45:27.853951Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T20:25:14.877902Z",
-         *           "valid_from": "2026-12-24T20:25:14.877902Z",
+         *           "updated_at": "2026-12-24T22:45:27.853951Z",
+         *           "valid_from": "2026-12-24T22:45:27.853951Z",
          *           "valid_to": null
          *         }
          *       ],
          *       "created_at": "2026-01-15T10:30:00Z",
+         *       "detected_definition": null,
          *       "first_discovery_id": null,
          *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18381,7 +18385,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Wizarr",
+         *       "service_definition": "Kiwi Syslog Server",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18445,6 +18449,11 @@ export interface components {
             /** @description Ports and IP addresses this service is reachable on. */
             bindings: components["schemas"]["Binding"][];
             /**
+             * @description The type scans detect, set only while a person's choice of `service_definition` is in effect.
+             *     Setting `service_definition` to this type hands it back to scans.
+             */
+            readonly detected_definition: string | null;
+            /**
              * Format: uuid
              * @description The host this entity belongs to.
              */
@@ -18500,8 +18509,11 @@ export interface components {
              *     Must be all specified or all omitted across all services in the request.
              */
             position?: number | null;
-            /** @description Service definition ID (e.g., "Nginx", "PostgreSQL") */
-            service_definition: string;
+            /**
+             * @description Service definition ID (e.g., "Nginx", "PostgreSQL"). Required for a new service. For an
+             *     existing one, send it only to change the type, which then stays whatever scans detect.
+             */
+            service_definition?: string | null;
             /** @description Tags for categorization */
             tags?: string[];
             virtualization_metadata?: components["schemas"]["ServiceVirtualization"] | null;
@@ -19872,7 +19884,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "9400498f-854e-4898-8822-44c5a1f6cbbc",
+             *           "id": "65801a59-940c-423e-9560-48717bdc4f8f",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19882,23 +19894,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "caff5809-314b-44de-aef7-a7e7af40ece7",
+             *           "id": "1a9b411f-3bd0-4269-91d9-465fb44ab9b9",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "1da70ebc-7201-451f-acaa-82667689bfc6",
+             *           "id": "fe940db6-5533-4026-aaed-24c883e01d9d",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "5c1bc259-4912-4eb8-8905-d14af3dc77e4",
+             *           "id": "567155b1-82ff-492e-a011-2656e5aee457",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "caff5809-314b-44de-aef7-a7e7af40ece7",
+             *           "id": "1a9b411f-3bd0-4269-91d9-465fb44ab9b9",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19912,19 +19924,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "65810ef4-ef5c-45e5-8e78-12cc8b74f557",
+             *         "id": "965cf158-1223-4c26-8a36-c81624d1034d",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "9f820844-c37d-4b6b-8f98-99c5831988b2",
+             *         "id": "f0546cb9-8312-4414-9e9b-58f9dc052bb3",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "d06d85c2-40ea-487f-852f-8f0d71107c86",
+             *         "id": "9ced57d6-695d-4aa2-a041-8cbecd34eaab",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "6a1aff13-dde9-4baa-ae3d-f8ff22d7b32f",
+             *         "id": "3858785b-bd55-434e-bb8b-222477422413",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19945,7 +19957,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "3a9fd499-27ff-40a4-ab8b-3adf5a155929",
+             *         "id": "2dbe18e0-ef54-4e01-9ac8-78f4788cd74b",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19954,19 +19966,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f258f50c-604d-4876-be8a-a94e6897fb9b",
+             *         "id": "199f2cf7-af1e-432d-9987-fc7dfd579bcd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "6307f461-67b0-4d6c-b011-771c59909a3b",
+             *         "id": "2a52e81a-989a-430d-ba36-ff1eb12a9e2f",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ea29e799-92ff-4eb3-a576-7be405445612",
+             *         "id": "a547d429-a906-433f-b11a-1cd10aa9a12f",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "cbaff221-b4df-4baf-abca-fec054b94ea5",
+             *         "id": "eed3ecdf-6b69-42bb-a641-816a1fcc2aa0",
              *         "rule": "ByStack"
              *       }
              *     ]
