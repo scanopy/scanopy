@@ -302,6 +302,7 @@ impl DiscoveryRunner {
         let daemon_service = Service::new(ServiceBase {
             name: ServiceDefinition::name(&daemon_service_definition).to_string(),
             service_definition: Box::new(daemon_service_definition),
+            detected_definition: None,
             tags: Vec::new(),
             site_id,
             bindings: daemon_service_bound_interfaces

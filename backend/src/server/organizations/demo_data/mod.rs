@@ -706,6 +706,7 @@ fn build_service(
                 host_id: host.id,
                 site_id: host.base.site_id,
                 service_definition,
+                detected_definition: None,
                 name: name.to_string(),
                 bindings,
                 virtualization_metadata: None,
@@ -759,6 +760,7 @@ fn create_service_with_id(
                 host_id: host.id,
                 site_id: host.base.site_id,
                 service_definition,
+                detected_definition: None,
                 name: name.to_string(),
                 bindings,
                 virtualization_metadata: None,
@@ -815,6 +817,7 @@ fn create_container_service(
                 host_id: host.id,
                 site_id: host.base.site_id,
                 service_definition,
+                detected_definition: None,
                 name: name.to_string(),
                 bindings,
                 virtualization_metadata: Some(ServiceVirtualization::Docker(

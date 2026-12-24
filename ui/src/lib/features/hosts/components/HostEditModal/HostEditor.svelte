@@ -9,6 +9,7 @@
 		Host,
 		ConnectedDevice,
 		HostFormData,
+		ServiceToSave,
 		Interface,
 		CreateHostWithServicesRequest,
 		UpdateHostWithServicesRequest
@@ -135,6 +136,17 @@
 	// formData holds structural data (ids, site_id, tags, etc.)
 	// Form fields (name, hostname, description, interface IPs, port numbers) are synced at submission
 	let formData = $state<HostFormData>(createEmptyHostFormData());
+	// The service types the form opened with. A scan can change one before the save, so the save
+	// names a type only where the form's differs from this.
+	let openedServiceTypes = new Map<string, string>();
+
+	function servicesToSubmit(): ServiceToSave[] {
+		return formData.services.map(({ service_definition, ...service }) =>
+			openedServiceTypes.get(service.id) === service_definition
+				? service
+				: { ...service, service_definition }
+		);
+	}
 
 	// Sync form field values to formData structure
 	function syncFormValuesToFormData(values: typeof form.state.values) {
@@ -189,7 +201,7 @@
 						host: hostPrimitive,
 						ip_addresses: formData.ip_addresses,
 						ports: formData.ports,
-						services: formData.services,
+						services: servicesToSubmit(),
 						interfaces: stagedInterfaces,
 						interface_neighbours: connectedDevicesToSubmit(),
 						facts: deviceFactsToSubmit(value, formData)
@@ -398,6 +410,7 @@
 		formData = host
 			? hydrateHostToFormData(host, queryClient)
 			: createEmptyHostFormData(defaultSiteId);
+		openedServiceTypes = new Map(formData.services.map((s) => [s.id, s.service_definition]));
 
 		// Sort services by position
 		if (formData.services) {

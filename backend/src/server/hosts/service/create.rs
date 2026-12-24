@@ -1,7 +1,8 @@
 //! Host creation from API requests and the create-with-children path.
 use super::open_ports::{held_by_open_ports, port_claim};
-use super::recreated_containers::{ContainerGuest, recreated_container};
-use super::stale_ports::{overlaps, stored_container};
+use super::recreated_containers::{ContainerGuest, stored_container_host};
+use super::stale_ports::overlaps;
+use super::stored_services::{match_reports, stored_service};
 use super::*;
 use crate::server::interfaces::service::IndexTies;
 use crate::server::services::r#impl::patterns::ClientProbe;
@@ -339,8 +340,8 @@ impl HostService {
         // Build services with client-provided IDs
         let services: Vec<Service> = service_inputs
             .into_iter()
-            .map(|input| input.into_service(host.id, site_id, source.clone()))
-            .collect();
+            .map(|input| input.into_service(host.id, site_id, source.clone(), None))
+            .collect::<Result<_, _>>()?;
 
         // Build interfaces (server assigns UUIDs)
         let interfaces: Vec<Interface> = interface_inputs
@@ -649,6 +650,14 @@ impl HostService {
             _ => HashSet::new(),
         };
 
+        // Another container can hold the address the stored one had, and matches its host by it.
+        let host_is_same_container = match (&matching_result, incoming_guest) {
+            (Some(m), Some(guest)) => {
+                stored_container_host(guest, std::slice::from_ref(&m.host)).is_some()
+            }
+            _ => false,
+        };
+
         let is_new_host = matching_result.is_none();
         let mut same_device: Vec<SameDevice> = Vec::new();
         let mut inferred_twins: Vec<SameDevice> = Vec::new();
@@ -865,30 +874,47 @@ impl HostService {
                 vec![]
             };
 
-        // Pre-compute service_id_remap: match incoming services to existing ones
-        // using the same PartialEq logic (host_id + service_definition) that the
-        // service creation loop uses for ID alignment. This lets us patch subnet
-        // virtualization.service_id before creating subnets.
-        let mut service_id_remap: std::collections::HashMap<Uuid, Uuid> =
-            std::collections::HashMap::new();
+        // Match the whole submission to the stored services (`stored_services`), before anything
+        // below changes them. The remap lets us patch subnet virtualization.service_id before
+        // creating subnets. Ports compare by stored id, which the daemon does not know.
+        let stored_port_ids: HashMap<Uuid, Uuid> = original_ports
+            .iter()
+            .filter_map(|original| {
+                let stored = created_ports
+                    .iter()
+                    .find(|p| p.base.port_type == original.base.port_type)?;
+                Some((original.id, stored.id))
+            })
+            .collect();
+        let reports: Vec<Service> = services
+            .iter()
+            .map(|svc| {
+                let mut report = svc.clone();
+                report.base.host_id = created_host.id;
+                report.base.site_id = created_host.base.site_id;
+                for binding in &mut report.base.bindings {
+                    if let BindingType::Port { port_id, .. } = &mut binding.base.binding_type
+                        && let Some(stored) = stored_port_ids.get(port_id)
+                    {
+                        *port_id = *stored;
+                    }
+                }
+                report
+            })
+            .collect();
+        let matched_services = match_reports(
+            &existing_services_for_match,
+            &reports,
+            host_is_same_container,
+        );
+        let mut service_id_remap: std::collections::HashMap<Uuid, Uuid> = matched_services
+            .iter()
+            .filter(|(report, stored)| report != stored)
+            .map(|(report, stored)| (*report, *stored))
+            .collect();
         // Stored services this submission found again. They answered, so they keep their ports
         // whatever else claims them (see `stale_ports`).
-        let mut rediscovered: HashSet<Uuid> = HashSet::new();
-        for svc in &services {
-            let mut probe = svc.clone();
-            probe.base.host_id = created_host.id;
-            if let Some(existing) = existing_services_for_match
-                .iter()
-                .find(|e| **e == probe)
-                .or_else(|| stored_container(&existing_services_for_match, &probe))
-                .or_else(|| recreated_container(&existing_services_for_match, &probe))
-            {
-                rediscovered.insert(existing.id);
-                if existing.id != svc.id {
-                    service_id_remap.insert(svc.id, existing.id);
-                }
-            }
-        }
+        let rediscovered: HashSet<Uuid> = matched_services.values().copied().collect();
 
         // --- Owner-service row phase -------------------------------------------------------
         //
@@ -925,13 +951,8 @@ impl HostService {
             probe.base.host_id = created_host.id;
             probe.base.site_id = created_host.base.site_id;
 
-            if let Some(existing) = existing_services_for_match.iter().find(|e| **e == probe) {
-                // Already persisted by an earlier scan — nothing to insert, just make the id
-                // resolvable for the subnet loop.
-                if existing.id != svc.id {
-                    service_id_remap.insert(svc.id, existing.id);
-                }
-                live_service_ids.insert(existing.id);
+            if matched_services.contains_key(&svc.id) {
+                // Already persisted by an earlier scan, so its id resolves in the subnet loop.
                 continue;
             }
 
@@ -1324,13 +1345,15 @@ impl HostService {
 
             // Align service ID with existing match so conflict check excludes its bindings
             let original_service_id = reassigned.id;
-            if let Some(existing) = existing_services_for_match
-                .iter()
-                .find(|e| **e == reassigned)
-                .or_else(|| stored_container(&existing_services_for_match, &reassigned))
-                .or_else(|| recreated_container(&existing_services_for_match, &reassigned))
-            {
-                reassigned.id = existing.id;
+            // A report matched to no stored service can still be one stored earlier in this loop.
+            let matched = matched_services
+                .get(&original_service_id)
+                .copied()
+                .or_else(|| {
+                    stored_service(&existing_services_for_match, &reassigned).map(|s| s.id)
+                });
+            if let Some(id) = matched {
+                reassigned.id = id;
             }
 
             // Track service ID remapping for subnet virtualization patching
@@ -1511,11 +1534,22 @@ impl HostService {
                                 UpdateReason::ServiceContainerAdopted,
                             )
                             .await
-                            && let Some(stored) = existing_services_for_match
+                        {
+                            let saved = if saved.loses_type_to(&reassigned) {
+                                let mut unidentified = reassigned.clone();
+                                unidentified.base.bindings.clear();
+                                self.service_service
+                                    .upsert_service(saved, unidentified, authentication.clone())
+                                    .await?
+                            } else {
+                                saved
+                            };
+                            if let Some(stored) = existing_services_for_match
                                 .iter_mut()
                                 .find(|s| s.id == saved.id)
-                        {
-                            *stored = saved;
+                            {
+                                *stored = saved;
+                            }
                         }
                     }
                     continue;
@@ -1729,6 +1763,13 @@ impl HostService {
 
         // Covered ports nothing answered on, once stale, leave their holders (`stale_ports`).
         let answered: HashSet<Uuid> = created_ports.iter().map(|p| p.id).collect();
+        self.mark_corrected_services_seen(
+            &turnover,
+            &answered,
+            &existing_services_for_match,
+            original_host.last_seen_at,
+        )
+        .await?;
         self.release_silent_ports(
             &turnover,
             &created_host.base.site_id,
@@ -1747,6 +1788,7 @@ impl HostService {
                 host_id: created_host.id,
                 site_id: created_host.base.site_id,
                 service_definition: Box::new(OpenPortsDef),
+                detected_definition: None,
                 name: "Unclaimed Open Ports".to_string(),
                 bindings: orphaned_bindings,
                 virtualization_metadata: None,

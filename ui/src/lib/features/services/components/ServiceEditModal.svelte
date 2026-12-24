@@ -84,6 +84,8 @@
 	let loading = $state(false);
 	let deleting = $state(false);
 	let formData = $state(untrack(() => service));
+	// The type the editor opened with. A scan can change the stored one before the save.
+	let openedType = untrack(() => service.service_definition);
 
 	// Hydrate host to form data for ServiceConfigPanel
 	let hostFormData = $derived(hydrateHostToFormData(host));
@@ -102,6 +104,7 @@
 
 	function handleOpen() {
 		formData = { ...service };
+		openedType = service.service_definition;
 		form.reset();
 	}
 
@@ -116,6 +119,10 @@
 		const formName = form.state.values.services?.[0]?.name;
 		const serviceData: Service = {
 			...formData,
+			service_definition:
+				formData.service_definition === openedType
+					? service.service_definition
+					: formData.service_definition,
 			name: (formName ?? formData.name).trim()
 		};
 

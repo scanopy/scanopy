@@ -21,6 +21,12 @@
 	import { PortBindingDisplay } from '#lib/shared/components/forms/selection/display/PortBindingDisplay.svelte';
 	import { IPAddressBindingDisplay } from '#lib/shared/components/forms/selection/display/IPAddressBindingDisplay.svelte';
 	import MatchDetails from './MatchDetails.svelte';
+	import EditableFactRow from '../Details/EditableFactRow.svelte';
+	import {
+		ServiceTypeIdDisplay,
+		addableServiceTypes
+	} from '#lib/shared/components/forms/selection/display/ServiceTypeDisplay.svelte';
+	import { attributeSourceTag } from '#lib/shared/utils/attribute-source.ts';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import ConfigHeader from '#lib/shared/components/forms/config/ConfigHeader.svelte';
 	import type { HostFormData } from '#lib/features/hosts/types/base.ts';
@@ -60,7 +66,10 @@
 		hosts_services_portBindingsHelp,
 		hosts_services_selectBinding,
 		hosts_services_unclaimedPortsHint,
-		hosts_services_unclaimedPortsLearnMore
+		hosts_services_unclaimedPortsLearnMore,
+		services_scansDetect,
+		services_serviceType,
+		services_useDetectedType
 	} from '#lib/paraglide/messages.js';
 
 	// TanStack Query hooks
@@ -94,7 +103,7 @@
 		host: HostFormData;
 		service: Service;
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any };
+		form: { Field: any; setFieldValue: any };
 		onChange?: (updatedService: Service) => void;
 		selectedPortBindings?: PortBinding[];
 		index?: number;
@@ -123,6 +132,43 @@
 	// Notify parent of name changes for real-time sync
 	function handleNameChange(value: string) {
 		onChange({ ...service, name: value });
+	}
+
+	// The type opens with what the form loaded, and the picker writes to the service it edits.
+	const typeOptions = {
+		options: addableServiceTypes().map((type) => type.id),
+		displayComponent: ServiceTypeIdDisplay,
+		nameOf: (id: string) => serviceDefinitions.getName(id)
+	};
+	// Scans never identified unclaimed ports, and a runtime owns what it runs.
+	let canChangeType = $derived(
+		serviceMetadata?.category !== 'OpenPorts' && !serviceMetadata?.metadata?.manages_virtualization
+	);
+	let isTypeChosen = $derived(service.source.type === 'Manual' || !!service.detected_definition);
+	/** What scans detect, where that differs from the type shown. */
+	let detectedType = $derived(
+		service.detected_definition !== service.service_definition ? service.detected_definition : null
+	);
+
+	function handleTypeChange(value: string) {
+		const previous = service.service_definition;
+		if (value === previous) return;
+		const detected = service.detected_definition ?? previous;
+		const discovered = service.source.type !== 'Manual' && service.source.type !== 'System';
+		// A name nobody changed follows the type.
+		const name =
+			service.name === serviceDefinitions.getName(previous)
+				? serviceDefinitions.getName(value)
+				: service.name;
+		const updated = {
+			...service,
+			service_definition: value,
+			detected_definition: discovered && value !== detected ? detected : null,
+			name
+		};
+		// First, because the name field reports its own change with the service as it was.
+		if (name !== service.name) form.setFieldValue(nameFieldName, name);
+		onChange(updated);
 	}
 
 	// Port Bindings Logic
@@ -408,6 +454,39 @@
 				{/snippet}
 			</form.Field>
 
+			{#if canChangeType}
+				<EditableFactRow
+					{form}
+					name="services[{index}].service_definition"
+					label={services_serviceType()}
+					type="select"
+					select={typeOptions}
+					initial={service.service_definition}
+					value={service.service_definition}
+					onChange={handleTypeChange}
+					resetKey={service.id}
+				>
+					{#snippet display()}{serviceMetadata?.name}{/snippet}
+					{#snippet source()}
+						{#if isTypeChosen}<Tag {...attributeSourceTag('Manual')} />{/if}
+					{/snippet}
+				</EditableFactRow>
+				{#if detectedType}
+					<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-secondary">
+						<span>
+							{services_scansDetect({ type: serviceDefinitions.getName(detectedType) })}
+						</span>
+						<button
+							type="button"
+							class="btn-secondary text-xs"
+							onclick={() => handleTypeChange(detectedType)}
+						>
+							{services_useDetectedType()}
+						</button>
+					</div>
+				{/if}
+			{/if}
+
 			<TagPickerInline
 				entityType="Service"
 				label={common_tags()}
@@ -522,7 +601,7 @@
 		</InfoCard>
 
 		{#if service.source.type === 'DiscoveryWithMatch' && service.source.details}
-			<MatchDetails details={service.source.details} />
+			<MatchDetails details={service.source.details} {detectedType} />
 		{/if}
 	</div>
 {/if}

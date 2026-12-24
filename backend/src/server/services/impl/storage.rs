@@ -80,6 +80,7 @@ impl Storable for Service {
                     site_id,
                     host_id,
                     service_definition,
+                    detected_definition,
                     virtualization_metadata,
                     virtualization_service_id,
                     bindings: _, // Bindings stored in separate table, managed by BindingStorage
@@ -98,6 +99,7 @@ impl Storable for Service {
                 "site_id",
                 "host_id",
                 "service_definition",
+                "detected_definition",
                 "virtualization_metadata",
                 "virtualization_service_id",
                 "source",
@@ -117,6 +119,7 @@ impl Storable for Service {
                 SqlValue::Uuid(site_id),
                 SqlValue::Uuid(host_id),
                 SqlValue::ServiceDefinition(service_definition),
+                SqlValue::OptionalServiceDefinition(detected_definition),
                 SqlValue::OptionalServiceVirtualization(virtualization_metadata),
                 SqlValue::OptionalUuid(virtualization_service_id),
                 SqlValue::EntitySource(source),
@@ -135,6 +138,11 @@ impl Storable for Service {
         let service_definition: Box<dyn ServiceDefinition> =
             serde_json::from_str(&row.get::<String, _>("service_definition"))
                 .map_err(|e| anyhow::anyhow!("Failed to deserialize service_definition: {}", e))?;
+        let detected_definition: Option<Box<dyn ServiceDefinition>> = row
+            .get::<Option<String>, _>("detected_definition")
+            .map(|v| serde_json::from_str(&v))
+            .transpose()
+            .map_err(|e| anyhow::anyhow!("Failed to deserialize detected_definition: {}", e))?;
         // Decoded as Option, unlike the previous non-Option get, which only ever worked because
         // every write path stored a JSONB 'null' — a real SQL NULL in this column would have
         // failed the decode outright.
@@ -164,6 +172,7 @@ impl Storable for Service {
                 site_id: row.get("site_id"),
                 host_id: row.get("host_id"),
                 service_definition,
+                detected_definition,
                 virtualization_metadata,
                 virtualization_service_id: row.get("virtualization_service_id"),
                 bindings: Vec::new(), // Bindings loaded separately by ServiceService via BindingStorage

@@ -39,13 +39,28 @@
 		initial: string;
 		/** Changes when the editor loads another entity, which closes the row and resets it. */
 		resetKey: string | undefined;
+		/** The current value, for a parent that sets it too. `display` and `source` then describe it. */
+		value?: string;
+		onChange?: (value: string) => void;
 		/** The stored value as the facts card draws it. `—` when there is none. */
 		display: Snippet;
 		/** The stored value's source tag. */
 		source: Snippet;
 	}
 
-	let { form, name, label, type, select, initial, resetKey, display, source }: Props = $props();
+	let {
+		form,
+		name,
+		label,
+		type,
+		select,
+		initial,
+		resetKey,
+		value: controlled,
+		onChange,
+		display,
+		source
+	}: Props = $props();
 
 	// TanStack field state is not tracked by `$derived`, so the shown value follows the input.
 	let live = $state(untrack(() => initial));
@@ -62,7 +77,7 @@
 		live = untrack(() => initial);
 	});
 
-	let changed = $derived(live !== initial);
+	let changed = $derived(controlled === undefined && live !== initial);
 	let liveText = $derived(type === 'select' && select ? select.nameOf(live) : live.trim());
 </script>
 
@@ -110,13 +125,14 @@
 				{#snippet children(field: AnyFieldApi)}
 					{#if type === 'select' && select}
 						<RichSelect
-							selectedValue={live}
+							selectedValue={controlled ?? live}
 							options={select.options}
 							showSearch
 							displayComponent={select.displayComponent}
 							onSelect={(value) => {
 								field.handleChange(value);
 								live = value;
+								onChange?.(value);
 							}}
 						/>
 					{:else}
