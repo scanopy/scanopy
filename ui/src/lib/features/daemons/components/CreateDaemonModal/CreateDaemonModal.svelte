@@ -613,7 +613,7 @@
 			bind_address: cfg.bind_address ?? undefined,
 			allow_self_signed_certs: cfg.allow_self_signed_certs ?? undefined,
 			accept_invalid_scan_certs: cfg.accept_invalid_scan_certs ?? undefined,
-			interfaces: cfg.interfaces?.length ? cfg.interfaces.join(',') : undefined
+			interfaces: cfg.interfaces ?? undefined
 			// No credential_refs: the install command never carries targeting. That param is for
 			// manual seeding only; UI installs get their targeting from the daemon's discovery row.
 		};

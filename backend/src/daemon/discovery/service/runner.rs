@@ -3,8 +3,8 @@ use crate::daemon::discovery::service::base::DiscoveryRunner;
 use crate::daemon::discovery::service::ops::DiscoveryOps;
 use crate::daemon::discovery::service::phase::{HEARTBEAT_INTERVAL, ScanPhase};
 use crate::daemon::utils::base::{
-    DaemonUtils, filtered_own_nics, interface_filter_warning, interfaces_fingerprint,
-    own_addresses_from_nics, session_subnets,
+    DaemonUtils, PlatformDaemonUtils, filtered_own_nics, interface_filter_warning,
+    interfaces_fingerprint, own_addresses_from_nics, own_nic_labels, session_subnets,
 };
 use crate::server::daemons::r#impl::api::DaemonDiscoveryRequest;
 use crate::server::discovery::r#impl::types::DiscoveryType;
@@ -151,17 +151,14 @@ impl DiscoveryRunner {
 
         let interface_filter = self.service.config_store.get_interfaces().await?;
         let nics = filtered_own_nics(&interface_filter);
-        if let Some(warning) = interface_filter_warning(&interface_filter, &nics, || {
-            pnet::datalink::interfaces()
-                .into_iter()
-                .map(|interface| interface.name)
-                .collect()
-        }) && let Ok(session) = ops.get_session().await
+        if let Some(warning) = interface_filter_warning(&interface_filter, &nics, own_nic_labels)
+            && let Ok(session) = ops.get_session().await
         {
             session.push_warning(warning);
         }
         let fingerprint = interfaces_fingerprint(&nics);
-        let (_, host_subnets, _) = own_addresses_from_nics(nics, site_id);
+        let (_, host_subnets, _) =
+            own_addresses_from_nics(nics, &PlatformDaemonUtils::interface_aliases(), site_id);
 
         // The runtimes' bridges are handled by the container integration phase, so the session
         // neither creates nor scans them.

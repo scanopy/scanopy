@@ -37,7 +37,7 @@ fn shell_split(command: &str) -> Vec<String> {
                 in_quotes = !in_quotes;
                 has_token = true;
             }
-            '\\' if in_quotes => {
+            '\\' if !in_quotes => {
                 if let Some(next) = chars.next() {
                     current.push(next);
                 }
@@ -344,6 +344,7 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         heartbeat_interval: Some(45),
+        interfaces: Some(vec![r"Office\, Floor 2,Wi-Fi".to_string()]),
         ..Default::default()
     };
     let artifacts = build_install_artifacts(
@@ -364,6 +365,8 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     assert!(compose.contains(&format!("SCANOPY_DAEMON_API_KEY={API_KEY_PLACEHOLDER}")));
     assert!(compose.contains("SCANOPY_LOG_LEVEL=debug"));
     assert!(compose.contains("SCANOPY_HEARTBEAT_INTERVAL=45"));
+    // The escaped comma reaches the daemon as typed.
+    assert!(compose.contains(r"SCANOPY_INTERFACES=Office\, Floor 2,Wi-Fi"));
     // Docker-only: logs must land on the mounted volume.
     assert!(compose.contains("SCANOPY_LOG_FILE=/var/log/scanopy/edge-01.log"));
     // The env lines are also exposed structurally.
@@ -433,7 +436,9 @@ fn emitted_command_parses_back_into_the_same_config() {
         log_file: Some("/var/log/my daemon/d.log".to_string()),
         heartbeat_interval: Some(45),
         bind_address: Some("10.0.0.5".to_string()),
-        interfaces: Some(vec!["eth0".to_string(), "Ethernet 2".to_string()]),
+        interfaces: Some(vec![
+            r"Office\, Floor 2,Wi-Fi,\Device\NPF_{A77E386F}".to_string(),
+        ]),
         allow_self_signed_certs: Some(true),
         accept_invalid_scan_certs: Some(false),
         ..Default::default()
@@ -452,10 +457,7 @@ fn emitted_command_parses_back_into_the_same_config() {
     assert_eq!(args.log_file.as_deref(), Some("/var/log/my daemon/d.log"));
     assert_eq!(args.heartbeat_interval, Some(45));
     assert_eq!(args.bind_address.as_deref(), Some("10.0.0.5"));
-    assert_eq!(
-        args.interfaces,
-        Some(vec!["eth0".to_string(), "Ethernet 2".to_string()])
-    );
+    assert_eq!(args.interfaces, config.interfaces);
     assert_eq!(args.allow_self_signed_certs, Some(true));
     assert_eq!(args.accept_invalid_scan_certs, Some(false));
     assert_eq!(args.daemon_api_key.as_deref(), Some(API_KEY_PLACEHOLDER));
@@ -507,7 +509,9 @@ fn msi_filename_carries_advanced_config() {
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         heartbeat_interval: Some(45),
-        interfaces: Some(vec!["eth0".to_string(), "Ethernet 2".to_string()]),
+        interfaces: Some(vec![
+            r"Office\, Floor 2,Wi-Fi,\Device\NPF_{A77E386F}".to_string(),
+        ]),
         allow_self_signed_certs: Some(true),
         ..Default::default()
     };
@@ -524,8 +528,8 @@ fn msi_filename_carries_advanced_config() {
     assert_eq!(fields.get("loglevel").map(String::as_str), Some("debug"));
     assert_eq!(fields.get("heartbeat").map(String::as_str), Some("45"));
     assert_eq!(
-        fields.get("interfaces").map(String::as_str),
-        Some("eth0,Ethernet 2")
+        fields.get("interfaces").cloned(),
+        config.interfaces.map(|lists| lists.join(","))
     );
     assert_eq!(
         fields.get("allowselfsigned").map(String::as_str),

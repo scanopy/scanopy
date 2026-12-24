@@ -1,5 +1,7 @@
 #[cfg(target_family = "windows")]
 use crate::daemon::utils::base::DaemonUtils;
+#[cfg(target_family = "windows")]
+use crate::server::ip_addresses::r#impl::base::WINDOWS_DEVICE_PREFIX;
 
 #[cfg(target_family = "windows")]
 use anyhow::{Error, Result, anyhow};
@@ -7,6 +9,8 @@ use anyhow::{Error, Result, anyhow};
 use async_trait::async_trait;
 #[cfg(target_family = "windows")]
 use mac_address::MacAddress;
+#[cfg(target_family = "windows")]
+use std::collections::HashMap;
 #[cfg(target_family = "windows")]
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -30,6 +34,29 @@ impl DaemonUtils for WindowsDaemonUtils {
     /// closed port ends in a reset and leaves no TIME_WAIT behind to hold its port.
     fn get_fd_limit() -> Result<usize, anyhow::Error> {
         Ok(crate::daemon::utils::base::TARGET_FD_LIMIT)
+    }
+
+    /// pnet names an adapter `\Device\NPF_{GUID}`, and Windows shows its friendly name. An adapter
+    /// is missing here until Windows has finished checking one of its addresses for duplicates.
+    fn interface_aliases() -> HashMap<String, String> {
+        match if_addrs::get_if_addrs() {
+            Ok(addresses) => addresses
+                .into_iter()
+                .map(|address| {
+                    (
+                        format!("{WINDOWS_DEVICE_PREFIX}{}", address.adapter_name),
+                        address.name,
+                    )
+                })
+                .collect(),
+            Err(e) => {
+                tracing::warn!(
+                    error = %e,
+                    "Failed to read the adapters' Windows names, so Interfaces matches only their \\Device\\NPF_ names"
+                );
+                HashMap::new()
+            }
+        }
     }
 
     fn get_optimal_arp_concurrency(&self) -> Result<usize, Error> {
