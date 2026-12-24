@@ -695,13 +695,19 @@ impl AuthService {
             + Duration::hours(Self::PASSWORD_RESET_TOKEN_EXPIRY_HOURS);
         user.base.password_reset_token = Some(token.clone());
         user.base.password_reset_expires = Some(expires);
-        self.user_service
+        if let Err(error) = self
+            .user_service
             .update(
                 &mut user,
                 AuthenticatedEntity::System,
                 UpdateReason::UserPasswordResetRequested,
             )
-            .await?;
+            .await
+        {
+            // No link went out, so the next request has to send one.
+            self.password_reset_cooldown.write().await.remove(&user.id);
+            return Err(error);
+        }
 
         self.event_bus
             .publish(Event::new(
@@ -1192,6 +1198,17 @@ mod tests {
     /// every hash stored before the 0.6 upgrade.
     const HASH_FROM_PASSWORD_HASH_0_5: &str = "$argon2id$v=19$m=19456,t=2,p=1$eoSyx2BJoFLPSMz8gGkxwQ$5yGrW5pib17d+D/Rrn9OggnTPpKtTmajQo1AQauRoEU";
     const PASSWORD: &str = "correct horse battery staple";
+
+    #[tokio::test]
+    async fn a_cooldown_ends_after_its_seconds() {
+        let length = std::time::Duration::from_secs(AuthService::RESEND_COOLDOWN_SECS);
+        for (ago, is_over) in [(length / 2, false), (length, true)] {
+            let started = Instant::now().checked_sub(ago).unwrap();
+            let cooldowns = RwLock::new(HashMap::from([((), started)]));
+            let claimed = AuthService::claim_cooldown(&cooldowns, ()).await;
+            assert_eq!(claimed.is_ok(), is_over, "{ago:?}");
+        }
+    }
 
     #[test]
     fn verifies_a_hash_stored_by_password_hash_0_5() {
