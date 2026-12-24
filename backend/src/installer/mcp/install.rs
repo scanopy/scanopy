@@ -6,22 +6,26 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, anyhow, bail};
+use async_trait::async_trait;
 use clap::Args;
 use directories_next::BaseDirs;
+use reqwest::StatusCode;
 use rmcp::model::ListToolsResult;
 use rustls::CertificateError;
 use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
 
 use super::certificate;
-use super::connection::{Connection, Server};
-use crate::installer::report::InstallTarget;
-use crate::installer::runner::Platform;
+use super::connection::{Connection, Refused, Server};
+use crate::installer::network::NetworkProblem;
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
+use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::installer::server::download::replace_private;
 use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::trusted_ca::certificate_error;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 /// The name the AI agents list Scanopy under.
@@ -42,6 +46,25 @@ pub struct McpInstallArgs {
     pub set_up: Option<InstallTarget>,
 }
 
+impl McpInstallArgs {
+    /// The key in the command, or the one saved on this computer.
+    fn connection(&self) -> anyhow::Result<Connection> {
+        let Some(key) = &self.key else {
+            return Connection::load();
+        };
+        let connection = Connection {
+            server_url: self
+                .server_url
+                .clone()
+                .unwrap_or_else(|| CLOUD_BASE_URL.to_string()),
+            key: key.trim().to_string(),
+            accepted_certificate: None,
+        };
+        connection.check()?;
+        Ok(connection)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, strum::EnumIter)]
 enum AiClient {
     ClaudeCode,
@@ -52,82 +75,288 @@ enum AiClient {
 }
 
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
-    // sudo may keep the user's home folder, and then root would own the key file and settings there.
-    if Platform::current().elevated && std::env::var_os("SUDO_UID").is_some() {
-        bail!(
-            "Run scanopy mcp install without sudo. It sets up the AI agent of the user who runs it."
-        );
-    }
-    let connection = match args.key {
-        Some(key) => Connection {
-            server_url: args
-                .server_url
-                .unwrap_or_else(|| CLOUD_BASE_URL.to_string()),
-            key: key.trim().to_string(),
-            accepted_certificate: None,
+    let settings = AgentInstall {
+        args,
+        launch: Launch::current()?,
+        server: None,
+        found: Vec::new(),
+        added: Vec::new(),
+        refused: Vec::new(),
+    };
+    let install = AgentInstall::steps();
+    let mut ctx = InstallContext {
+        settings,
+        platform: Platform {
+            // The questions go to stdout.
+            interactive: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
+            ..Platform::current()
         },
-        None => Connection::load()?,
+        reporter: None,
     };
-    connection.check()?;
-    if connection.is_unencrypted() {
-        println!(
-            "Warning: {} has no HTTPS, so your key travels to it unencrypted.",
-            connection.server_url
-        );
+    let result = install.run(&mut ctx).await;
+    let settings = &ctx.settings;
+    if let Err(err) = result {
+        if err.failure.stage() == InstallStage::AddToAgent {
+            println!("\n{}", settings.by_hand()?);
+        }
+        bail!("The install stopped: {}.", err.failure.name());
     }
-    let is_terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    let (server, tools) = connect(connection, is_terminal).await?;
-    if let Some(target) = args.set_up {
-        check_level(&tools, target)?;
+    match (settings.args.set_up, settings.added.as_slice()) {
+        (Some(target), [client]) if ctx.platform.interactive => client.start(prompt(target)),
+        (set_up, _) => println!("{}", next_step(set_up)),
     }
-    let saved = server.connection.save()?;
-    println!(
-        "Connected to {}. The key is saved in {}.",
-        server.connection.server_url,
-        saved.display()
-    );
+    Ok(())
+}
 
-    let launch = Launch::current()?;
-    let found: Vec<AiClient> = AiClient::iter().filter(|c| c.is_installed()).collect();
-    let chosen = if found.len() > 1 && is_terminal {
-        choose(&found, args.set_up)?
-    } else {
-        found
-    };
-    let mut failed = false;
-    for client in &chosen {
-        match client.add(&launch) {
-            Ok(()) => println!("Added Scanopy to {}.", client.name()),
-            Err(error) => {
-                failed = true;
-                println!("Couldn't add Scanopy to {}: {error:#}", client.name());
+/// What `scanopy mcp install` was given and found out.
+struct AgentInstall {
+    args: McpInstallArgs,
+    launch: Launch,
+    /// The server the key was checked with.
+    server: Option<Server>,
+    /// The agents on this computer.
+    found: Vec<AiClient>,
+    added: Vec<AiClient>,
+    refused: Vec<AiClient>,
+}
+
+impl AgentInstall {
+    /// The key is saved before the search for agents, so an agent the user connects by hand finds it.
+    fn steps() -> Install<Self> {
+        Install {
+            target: InstallTarget::Agent,
+            steps: vec![
+                Box::new(CheckKey),
+                Box::new(SaveKey),
+                Box::new(FindAgents),
+                Box::new(AddToAgent),
+            ],
+        }
+    }
+
+    /// How the user connects the agents Scanopy couldn't, then carries on.
+    fn by_hand(&self) -> anyhow::Result<String> {
+        let mut lines = Vec::new();
+        for client in &self.refused {
+            match (client.add_command(&self.launch), client.settings()) {
+                (Some((command, args)), _) => {
+                    let args: Vec<String> = args.iter().map(|arg| quote_for_shell(arg)).collect();
+                    lines.push(format!(
+                        "Run this to add Scanopy to {}:\n{command} {}",
+                        client.name(),
+                        args.join(" ")
+                    ));
+                }
+                (None, Some(settings)) => lines.push(format!(
+                    "Add this to {}:\n{}",
+                    settings.display(),
+                    mcp_servers(client.entry(&self.launch))?
+                )),
+                (None, None) => {}
+            }
+        }
+        if lines.is_empty() {
+            lines.push(format!(
+                "Add this to your AI agent's MCP settings:\n{}",
+                mcp_servers(self.launch.entry())?
+            ));
+        }
+        lines.push(next_step(self.args.set_up));
+        if self.args.set_up.is_some() {
+            lines.push("No AI agent? Pick \"Set up manually\" in Scanopy.".to_string());
+        }
+        Ok(lines.join("\n\n"))
+    }
+}
+
+fn mcp_servers(entry: Value) -> anyhow::Result<String> {
+    let settings = json!({ "mcpServers": { ENTRY: entry } });
+    Ok(serde_json::to_string_pretty(&settings)?)
+}
+
+/// What the user does in an agent this command didn't open.
+fn next_step(set_up: Option<InstallTarget>) -> String {
+    match set_up {
+        Some(target) => format!(
+            "Start a new session in your agent and give it this: {}",
+            prompt(target)
+        ),
+        None => "Restart your agent, or start a new session in it, to use Scanopy.".to_string(),
+    }
+}
+
+/// `error` with the causes under it, for the terminal.
+fn step_error(failure: InstallFailure, error: &anyhow::Error) -> StepError {
+    StepError::new(failure, format!("{error:#}"))
+}
+
+struct CheckKey;
+
+#[async_trait]
+impl InstallStep<AgentInstall> for CheckKey {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking your key"
+    }
+    async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
+        // sudo may keep the user's home folder, and then root would own the key file and settings there.
+        if ctx.platform.elevated && std::env::var_os("SUDO_UID").is_some() {
+            return Err(StepError::new(
+                InstallFailure::CommandInvalid,
+                "Run it without sudo. It sets up the AI agent of the user who runs it.",
+            ));
+        }
+        let connection = ctx
+            .settings
+            .args
+            .connection()
+            .map_err(|e| step_error(InstallFailure::CommandInvalid, &e))?;
+        if connection.is_unencrypted() {
+            println!(
+                "    Warning: {} has no HTTPS, so your key travels to it unencrypted.",
+                connection.server_url
+            );
+        }
+        let (server, tools) = connect(connection, ctx.platform.interactive)
+            .await
+            .map_err(|e| step_error(connection_failure(&e), &e))?;
+        if let Some(target) = ctx.settings.args.set_up {
+            check_level(&tools, target).map_err(|e| step_error(InstallFailure::KeyRejected, &e))?;
+        }
+        println!("    Connected to {}.", server.connection.server_url);
+        ctx.settings.server = Some(server);
+        Ok(())
+    }
+}
+
+struct SaveKey;
+
+#[async_trait]
+impl InstallStep<AgentInstall> for SaveKey {
+    fn stage(&self) -> InstallStage {
+        InstallStage::WriteConfig
+    }
+    fn describe(&self) -> &'static str {
+        "Saving your key"
+    }
+    async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
+        let server = ctx
+            .settings
+            .server
+            .as_ref()
+            .expect("the key check runs before the key is saved");
+        let saved = server
+            .connection
+            .save()
+            .map_err(|e| step_error(InstallFailure::WriteFailed, &e))?;
+        println!("    Saved in {}.", saved.display());
+        Ok(())
+    }
+}
+
+struct FindAgents;
+
+#[async_trait]
+impl InstallStep<AgentInstall> for FindAgents {
+    fn stage(&self) -> InstallStage {
+        InstallStage::AddToAgent
+    }
+    fn describe(&self) -> &'static str {
+        "Looking for AI agents"
+    }
+    async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
+        let found: Vec<AiClient> = AiClient::iter().filter(|c| c.is_installed()).collect();
+        if found.is_empty() {
+            return Err(StepError::new(
+                InstallFailure::AgentMissing,
+                format!("Scanopy supports {}.", names(AiClient::iter())),
+            ));
+        }
+        println!("    Found {}.", names(found.iter().copied()));
+        ctx.settings.found = found;
+        Ok(())
+    }
+}
+
+struct AddToAgent;
+
+#[async_trait]
+impl InstallStep<AgentInstall> for AddToAgent {
+    fn stage(&self) -> InstallStage {
+        InstallStage::AddToAgent
+    }
+    fn describe(&self) -> &'static str {
+        "Adding Scanopy to your agent"
+    }
+    async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
+        let interactive = ctx.platform.interactive;
+        let install = &mut ctx.settings;
+        let mut left = install.found.clone();
+        let mut chosen = if left.len() > 1 && interactive {
+            choose(&left, install.args.set_up)
+                .map_err(|e| step_error(InstallFailure::CommandInvalid, &e))?
+        } else {
+            left.clone()
+        };
+        loop {
+            let mut refusals = Vec::new();
+            for client in &chosen {
+                match client.add(&install.launch) {
+                    Ok(()) => {
+                        println!("    Added Scanopy to {}.", client.name());
+                        install.added.push(*client);
+                    }
+                    Err(error) => {
+                        refusals.push(format!("{}: {error:#}", client.name()));
+                        install.refused.push(*client);
+                    }
+                }
+            }
+            if refusals.is_empty() {
+                return Ok(());
+            }
+            let refused = StepError::new(InstallFailure::AgentRefused, refusals.join("\n    "));
+            left.retain(|client| !chosen.contains(client));
+            if left.is_empty() || !interactive {
+                return Err(refused);
+            }
+            println!("    Couldn't add Scanopy to {refused}");
+            let another = pick(
+                &left,
+                "Use another agent? Type its number, or press Enter to stop: ",
+            )
+            .map_err(|e| step_error(InstallFailure::CommandInvalid, &e))?;
+            match another {
+                Some(client) => chosen = vec![client],
+                None => return Err(refused),
             }
         }
     }
-    if chosen.is_empty() || failed {
-        let entry = json!({ "mcpServers": { ENTRY: launch.entry() } });
-        println!(
-            "Add this to your AI agent's MCP settings:\n{}",
-            serde_json::to_string_pretty(&entry)?
-        );
+}
+
+/// Why the server didn't accept the key.
+fn connection_failure(error: &anyhow::Error) -> InstallFailure {
+    if let Some(refused) = error.downcast_ref::<Refused>() {
+        return match refused.status {
+            StatusCode::UNAUTHORIZED | StatusCode::PAYMENT_REQUIRED | StatusCode::FORBIDDEN => {
+                InstallFailure::KeyRejected
+            }
+            status if status.is_redirection() => InstallFailure::CommandInvalid,
+            status => InstallFailure::Unreachable(NetworkProblem::from_status(status)),
+        };
     }
-    if failed {
-        bail!("Scanopy wasn't added to every agent");
-    }
-    match (args.set_up, chosen.as_slice()) {
-        (Some(target), [client]) if is_terminal => client.start(prompt(target)),
-        (Some(target), _) => {
-            println!(
-                "Start a new session in your agent and give it this: {}",
-                prompt(target)
-            );
-            Ok(())
-        }
-        (None, _) => {
-            println!("Restart your agent, or start a new session in it, to use Scanopy.");
-            Ok(())
-        }
-    }
+    InstallFailure::Unreachable(match error.downcast_ref::<reqwest::Error>() {
+        // Something other than Scanopy answered.
+        Some(error) if error.is_decode() => NetworkProblem::Proxy,
+        Some(error) => NetworkProblem::from_transport(error),
+        None => NetworkProblem::ServerError,
+    })
+}
+
+fn names(clients: impl Iterator<Item = AiClient>) -> String {
+    clients.map(AiClient::name).collect::<Vec<_>>().join(", ")
 }
 
 /// The task the agent starts with. `setup::INSTRUCTIONS` tells it how.
@@ -135,6 +364,7 @@ fn prompt(target: InstallTarget) -> &'static str {
     match target {
         InstallTarget::Daemon => "Use Scanopy to set up a daemon.",
         InstallTarget::Server => "Use Scanopy to set up a self-hosted Scanopy server.",
+        InstallTarget::Agent => unreachable!("--set-up doesn't take an agent"),
     }
 }
 
@@ -191,13 +421,14 @@ fn check_level(tools: &ListToolsResult, target: InstallTarget) -> anyhow::Result
     let (needed, page) = match target {
         InstallTarget::Daemon => (UserOrgPermissions::Admin, "Daemons"),
         InstallTarget::Server => (UserOrgPermissions::Owner, "Servers"),
+        InstallTarget::Agent => unreachable!("--set-up doesn't take an agent"),
     };
     // A server that doesn't say leaves it to the setup tools, which are refused by the same rule.
     if let Some(level) = level
         && !needed.grants().is_subset_of(&level.grants())
     {
         bail!(
-            "This setup needs a key with {needed} access, and this one has {level} access. Copy a new command in Scanopy: open the {page} page, start a setup and pick Set up with AI."
+            "This setup needs a key with {needed} access, and this one has {level} access. Copy a new command in Scanopy: open the {page} page, start a setup, pick Set up with AI and then \"Get a command with a new key\"."
         );
     }
     Ok(())
@@ -215,25 +446,31 @@ fn ask(question: &str) -> anyhow::Result<String> {
 
 /// A setup starts one agent. Without one, Enter adds Scanopy to all of them.
 fn choose(found: &[AiClient], set_up: Option<InstallTarget>) -> anyhow::Result<Vec<AiClient>> {
-    println!("AI agents on this computer:");
-    for (index, client) in found.iter().enumerate() {
-        println!("  {}. {}", index + 1, client.name());
-    }
     let question = match set_up {
         Some(_) => "Which one should do the setup? Type its number: ",
         None => "Which one should use Scanopy? Type its number, or press Enter for all: ",
     };
+    match pick(found, question)? {
+        Some(client) => Ok(vec![client]),
+        None if set_up.is_none() => Ok(found.to_vec()),
+        None => bail!("No agent was chosen"),
+    }
+}
+
+/// The agent the user types the number of. None for Enter, or when the input has ended.
+fn pick(clients: &[AiClient], question: &str) -> anyhow::Result<Option<AiClient>> {
+    for (index, client) in clients.iter().enumerate() {
+        println!("      {}. {}", index + 1, client.name());
+    }
     loop {
         let answer = ask(question)?;
-        if answer.is_empty() && set_up.is_none() {
-            return Ok(found.to_vec());
+        if answer.is_empty() {
+            return Ok(None);
         }
         let picked = answer.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
-        match picked.and_then(|index| found.get(index)) {
-            Some(client) => return Ok(vec![*client]),
-            // An input that has ended would be asked forever.
-            None if answer.is_empty() => bail!("No agent was chosen. Run the command again"),
-            None => println!("Type a number from 1 to {}.", found.len()),
+        match picked.and_then(|index| clients.get(index)) {
+            Some(client) => return Ok(Some(*client)),
+            None => println!("Type a number from 1 to {}.", clients.len()),
         }
     }
 }
@@ -331,31 +568,40 @@ impl AiClient {
         entry
     }
 
+    /// Claude Code keeps an entry for one folder unless told otherwise.
+    fn scope(self) -> &'static [&'static str] {
+        match self {
+            AiClient::ClaudeCode => &["--scope", "user"],
+            _ => &[],
+        }
+    }
+
+    /// The client's own command that adds Scanopy, for a client without a settings file to change.
+    fn add_command(self, launch: &Launch) -> Option<(&'static str, Vec<&str>)> {
+        if self.settings().is_some() {
+            return None;
+        }
+        let start = [ENTRY, "--", &launch.command];
+        let mut add = [&["mcp", "add"], self.scope(), &start].concat();
+        add.extend(launch.args.iter().map(String::as_str));
+        Some((self.command()?, add))
+    }
+
     fn add(self, launch: &Launch) -> anyhow::Result<()> {
         if let Some(settings) = self.settings() {
             return self.add_to_file(&settings, launch);
         }
-        let command = self.command().context("it has no command")?;
-        let scope: &[&str] = match self {
-            AiClient::ClaudeCode => &["--scope", "user"],
-            _ => &[],
-        };
-        let mut add = [&["mcp", "add"], scope, &[ENTRY, "--", &launch.command]].concat();
-        add.extend(launch.args.iter().map(String::as_str));
+        let (command, add) = self.add_command(launch).context("it has no command")?;
         // `mcp add` can refuse a name that exists. Only then is there an entry to take out first.
         let Err(refused) = run_command(command, &add) else {
             return Ok(());
         };
-        if run_command(command, &[&["mcp", "remove"], scope, &[ENTRY]].concat()).is_err() {
+        let remove = [&["mcp", "remove"], self.scope(), &[ENTRY]].concat();
+        if run_command(command, &remove).is_err() {
             return Err(refused);
         }
-        run_command(command, &add).with_context(|| {
-            let add: Vec<String> = add.iter().map(|arg| quote_for_shell(arg)).collect();
-            format!(
-                "the earlier Scanopy entry was removed and the new one wasn't added. Run: {command} {}",
-                add.join(" ")
-            )
-        })
+        run_command(command, &add)
+            .context("the earlier Scanopy entry was removed and the new one wasn't added")
     }
 
     fn add_to_file(self, settings: &Path, launch: &Launch) -> anyhow::Result<()> {
@@ -399,7 +645,7 @@ impl AiClient {
     /// Opens the client with `prompt`, in place of this process. This process's arguments hold the
     /// key, and other users of the machine could read them for as long as it ran. Windows
     /// can't replace a process, so there the user starts the agent.
-    fn start(self, prompt: &str) -> anyhow::Result<()> {
+    fn start(self, prompt: &str) {
         #[cfg(unix)]
         if let Some((program, args)) = self.opened_with(prompt) {
             use std::os::unix::process::CommandExt;
@@ -411,7 +657,6 @@ impl AiClient {
             "Restart {}, or start a new session in it, and give it this: {prompt}",
             self.name()
         );
-        Ok(())
     }
 }
 
@@ -541,6 +786,55 @@ mod tests {
         assert!(check_level(&admin, InstallTarget::Server).is_err());
         assert!(check_level(&tools(UserOrgPermissions::Owner), InstallTarget::Server).is_ok());
         assert!(check_level(&tools(UserOrgPermissions::Viewer), InstallTarget::Daemon).is_err());
+    }
+
+    /// Claude Code and Codex don't read a settings block, and Cursor has no command.
+    #[test]
+    fn a_refused_agent_is_connected_by_hand_the_way_it_can_be() {
+        let by_hand = |refused: Vec<AiClient>, set_up| {
+            let install = AgentInstall {
+                args: McpInstallArgs {
+                    key: None,
+                    server_url: None,
+                    set_up,
+                },
+                launch: Launch::for_exe(Path::new("/usr/local/bin/scanopy")),
+                server: None,
+                found: Vec::new(),
+                added: Vec::new(),
+                refused,
+            };
+            install.by_hand().unwrap()
+        };
+        let codex = by_hand(vec![AiClient::Codex], None);
+        assert!(codex.contains("codex mcp add scanopy") && !codex.contains("mcpServers"));
+        let cursor = by_hand(vec![AiClient::Cursor], None);
+        assert!(cursor.contains("mcpServers") && !cursor.contains("mcp add"));
+
+        // The app offers the manual steps only during a setup.
+        let daemon = by_hand(Vec::new(), Some(InstallTarget::Daemon));
+        assert!(daemon.contains(prompt(InstallTarget::Daemon)));
+        assert!(daemon.contains("Set up manually") && !cursor.contains("Set up manually"));
+    }
+
+    #[test]
+    fn a_refused_key_and_an_unusable_server_fail_differently() {
+        let failure = |status| {
+            let refused = Refused {
+                status,
+                message: String::new(),
+            };
+            connection_failure(&anyhow::Error::new(refused))
+        };
+        assert_eq!(
+            failure(StatusCode::UNAUTHORIZED),
+            InstallFailure::KeyRejected
+        );
+        assert_eq!(failure(StatusCode::FOUND), InstallFailure::CommandInvalid);
+        assert_eq!(
+            failure(StatusCode::BAD_GATEWAY),
+            InstallFailure::Unreachable(NetworkProblem::ServerError)
+        );
     }
 
     #[test]

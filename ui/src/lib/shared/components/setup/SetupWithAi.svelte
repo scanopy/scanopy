@@ -1,40 +1,52 @@
 <script lang="ts">
-	import { Loader2 } from '@lucide/svelte';
+	import { AlertTriangle, CheckCircle2, Loader2 } from '@lucide/svelte';
 	import { onMount } from 'svelte';
-	import { createForm } from '@tanstack/svelte-form';
-	import type { components } from '#lib/api/schema';
-	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import type { AgentSetup } from '#lib/shared/components/setup/setup-method.ts';
-	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
-	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
-	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
+	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
+	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
+	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import ConnectAgentCommand from '#lib/shared/components/setup/ConnectAgentCommand.svelte';
+	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
+	import { CONNECTION_POLL_MS } from '#lib/shared/components/setup/connection-status.ts';
+	import {
+		connectedKey,
+		type AgentSetup,
+		type SetupTarget
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import {
 		createEmptyUserApiKeyFormData,
 		useCreateUserApiKeyMutation,
+		useUserApiKeyQuery,
 		useUserApiKeysListQuery,
 		type UserOrgPermissions
 	} from '#lib/features/user_api_keys/queries.ts';
 	import { permissions } from '#lib/shared/stores/metadata.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { formatLongDate, getLocalDateTimeMin } from '#lib/shared/utils/formatting.ts';
 	import {
-		common_expirationDateOptional,
-		common_expirationNeverHelp,
-		common_generating,
+		common_loading,
+		common_tryAgain,
+		setupWithAi_agents,
+		setupWithAi_commandReachedDesc,
+		setupWithAi_commandReachedTitle,
+		setupWithAi_commandTroubleTitle,
+		setupWithAi_commandWaitingTitle,
 		setupWithAi_connectedHint,
-		setupWithAi_connectedTitle,
-		setupWithAi_createKey,
+		setupWithAi_connectedHintWindows,
 		setupWithAi_daemonWaitingDesc,
-		setupWithAi_daemonWaitingTitle,
+		setupWithAi_helpNoAgentDesc,
+		setupWithAi_helpNoAgentLabel,
+		setupWithAi_helpRunDesc,
+		setupWithAi_helpRunLabel,
+		setupWithAi_helpTitle,
 		setupWithAi_installHint,
 		setupWithAi_installHintWindows,
-		setupWithAi_installTitle,
+		setupWithAi_keyAccess,
+		setupWithAi_keyFailed,
 		setupWithAi_keyName,
 		setupWithAi_keyTerms,
-		setupWithAi_keyTermsExpires,
+		setupWithAi_manualInstead,
+		setupWithAi_newKeyInstead,
 		setupWithAi_ownerAccess,
 		setupWithAi_serverWaitingDesc,
-		setupWithAi_serverWaitingTitle,
 		setupWithAi_windowsHint
 	} from '#lib/paraglide/messages.js';
 
@@ -44,183 +56,196 @@
 	 * questions about the network. The caller watches for what the agent sets up.
 	 */
 	interface Props {
-		target: components['schemas']['InstallTarget'];
-		/** The user has a command to run, so what the agent sets up can now arrive. */
+		target: SetupTarget;
+		/** The step is on screen, so what the agent sets up can arrive. */
 		onWaiting?: () => void;
+		/** Leaves the agent for the manual steps. */
+		onManual: () => void;
 		progress: AgentSetup;
 	}
 
-	let { target, onWaiting, progress = $bindable() }: Props = $props();
+	let { target, onWaiting, onManual, progress = $bindable() }: Props = $props();
 
 	/** The key's level: the lowest one that can do this setup. */
 	let level = $derived<UserOrgPermissions>(target === 'server' ? 'Owner' : 'Admin');
 
 	const createKey = useCreateUserApiKeyMutation();
-
-	// The computer the agent runs on, which can differ from the one being set up.
-	let os = $state<DaemonOS>(detectOS());
-	let language = $derived<'powershell' | 'bash'>(os === 'windows' ? 'powershell' : 'bash');
-	let commands = $derived(progress.created?.commands ?? null);
-	let expiresAt = $derived(progress.created?.expiresAt ?? null);
-
-	// A key an agent has used, at a level that can do this setup: its computer needs no second one.
 	const RECENT_KEYS = new URLSearchParams({ order_by: 'last_used', order_direction: 'desc' });
 	const keysQuery = useUserApiKeysListQuery(() => ({
 		limit: 100,
 		offset: 0,
 		list: RECENT_KEYS,
-		// Creating a key refreshes its list, and this step has no more use for it.
-		enabled: commands == null && !createKey.isPending
-	}));
-	let isConnected = $derived(
-		(keysQuery.data?.items ?? []).some(
-			(key) =>
-				key.key_type === 'mcp' &&
-				key.is_enabled &&
-				key.last_used != null &&
-				key.permissions != null &&
-				permissions.getMetadata(key.permissions).grantable_api_key_permissions.includes(level) &&
-				(key.expires_at == null || Date.parse(key.expires_at) > Date.now())
-		)
-	);
-	// On Windows the CLI is in Program Files, not on PATH.
-	let connectedCommand = $derived(
-		`${os === 'windows' ? '& "$env:ProgramFiles\\Scanopy\\scanopy.exe"' : 'scanopy'} mcp install --set-up ${target}`
-	);
-
-	const form = createForm(() => ({
-		defaultValues: { expires_at: null as string | null },
-		onSubmit: async ({ value }) => {
-			try {
-				const created = await createKey.mutateAsync({
-					...createEmptyUserApiKeyFormData(),
-					name: setupWithAi_keyName(),
-					key_type: 'mcp',
-					permissions: level,
-					site_ids: null,
-					expires_at: value.expires_at,
-					set_up: target
-				});
-				if (created.mcpInstall)
-					progress.created = { commands: created.mcpInstall, expiresAt: value.expires_at };
-				startWaiting();
-			} catch {
-				// The API client reports the failure.
-			}
-		}
+		// Read once when the step opens, by `prepare`.
+		enabled: false
 	}));
 
-	function startWaiting() {
-		if (progress.waiting) return;
-		onWaiting?.();
-		progress.waiting = true;
+	async function createNewKey(setup: AgentSetup) {
+		const created = await createKey.mutateAsync({
+			...createEmptyUserApiKeyFormData(),
+			name: setupWithAi_keyName(),
+			key_type: 'mcp',
+			permissions: level,
+			site_ids: null,
+			set_up: target
+		});
+		setup.key = { id: created.apiKey.id, commands: created.mcpInstall, usedBefore: null };
 	}
 
-	// Back on this step after leaving it: the command is still out, so the wait goes on.
+	/**
+	 * Finds or creates the key for the command. `setup` is this opening of the modal: an answer that
+	 * arrives after the modal closed doesn't reach the next one.
+	 */
+	async function prepare(setup: AgentSetup, useConnected: boolean) {
+		if (setup.preparing) return;
+		setup.preparing = true;
+		setup.failed = false;
+		setup.key = null;
+		try {
+			const recent = useConnected ? await keysQuery.refetch({ throwOnError: true }) : null;
+			const connected = connectedKey(recent?.data?.items ?? [], level, Date.now());
+			if (connected) {
+				setup.key = { id: connected.id, commands: null, usedBefore: connected.last_used ?? null };
+			} else {
+				await createNewKey(setup);
+			}
+			setup.command = 'waiting';
+		} catch {
+			setup.failed = true;
+		} finally {
+			setup.preparing = false;
+		}
+	}
+
 	onMount(() => {
-		if (progress.waiting) onWaiting?.();
+		onWaiting?.();
+		if (progress.key == null) void prepare(progress, true);
 	});
 
-	function trackCopy(key: 'new' | 'saved') {
-		trackEvent('setup_with_ai_copied', { target, key });
-	}
+	const keyQuery = useUserApiKeyQuery(() => ({
+		id: progress.command === 'connected' ? undefined : progress.key?.id,
+		refetchInterval: CONNECTION_POLL_MS
+	}));
+	$effect(() => {
+		const key = keyQuery.data;
+		if (progress.key == null || key?.id !== progress.key.id) return;
+		if (key.last_used != null && key.last_used !== progress.key.usedBefore)
+			progress.command = 'connected';
+	});
+
+	// On Windows the CLI is in Program Files, not on PATH.
+	let commands = $derived(
+		progress.key?.commands ?? {
+			unix: `scanopy mcp install --set-up ${target}`,
+			windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
+		}
+	);
+	let isNewKey = $derived(progress.key?.commands != null);
 </script>
 
+{#snippet manualLink()}
+	<button type="button" class="text-sm text-link hover:underline" onclick={onManual}>
+		{setupWithAi_manualInstead()}
+	</button>
+{/snippet}
+
+{#snippet help()}
+	<div class="space-y-3 text-left">
+		<ChecklistItem label={setupWithAi_helpRunLabel()}>
+			{#snippet detail()}
+				<p class="text-sm text-tertiary">{setupWithAi_helpRunDesc()}</p>
+			{/snippet}
+		</ChecklistItem>
+		<ChecklistItem label={setupWithAi_helpNoAgentLabel()}>
+			{#snippet detail()}
+				<p class="text-sm text-tertiary">{setupWithAi_helpNoAgentDesc()}</p>
+			{/snippet}
+		</ChecklistItem>
+	</div>
+{/snippet}
+
 <div class="space-y-6">
-	<section class="space-y-4">
-		<div>
-			<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
-			<p class="mt-1 text-sm text-secondary">
-				{#if os === 'windows'}
-					{setupWithAi_installHintWindows()}
-					{setupWithAi_windowsHint()}
-				{:else}
-					{setupWithAi_installHint()}
-				{/if}
-			</p>
-		</div>
-		<OsSelector
-			osOptions={['macos', 'linux', 'windows']}
-			selectedOS={os}
-			onOsSelect={(value) => (os = value)}
-			showMethods={false}
-		/>
-		{#if commands}
-			<CodeContainer
-				{language}
-				expandable={false}
-				maxHeight=""
-				showLineNumbers={false}
-				code={os === 'windows' ? commands.windows : commands.unix}
-				onCopy={() => trackCopy('new')}
-			/>
-			<p class="text-sm text-secondary">
-				{expiresAt
-					? setupWithAi_keyTermsExpires({
-							level: permissions.getName(level),
-							date: formatLongDate(expiresAt)
-						})
-					: setupWithAi_keyTerms({ level: permissions.getName(level) })}
-			</p>
-		{:else}
-			{#if target === 'server'}
-				<p class="text-sm text-secondary">{setupWithAi_ownerAccess()}</p>
-			{/if}
-			<div class="max-w-sm">
-				<form.Field name="expires_at">
-					{#snippet children(field)}
-						<DateInput
-							label={common_expirationDateOptional()}
-							id="setup-with-ai-expires-at"
-							{field}
-							helpText={common_expirationNeverHelp()}
-							min={getLocalDateTimeMin()}
-						/>
-					{/snippet}
-				</form.Field>
-			</div>
+	{#if progress.failed}
+		<InlineDanger title={setupWithAi_keyFailed()}>
 			<button
 				type="button"
-				class="btn-primary"
-				onclick={() => form.handleSubmit()}
-				disabled={createKey.isPending}
+				class="btn-secondary text-sm"
+				onclick={() => prepare(progress, true)}>{common_tryAgain()}</button
 			>
-				{createKey.isPending ? common_generating() : setupWithAi_createKey()}
-			</button>
-		{/if}
-	</section>
-	{#if isConnected && !commands}
-		<section class="space-y-3">
-			<div>
-				<h3 class="text-base font-semibold text-primary">{setupWithAi_connectedTitle()}</h3>
-				<p class="mt-1 text-sm text-secondary">{setupWithAi_connectedHint()}</p>
-			</div>
-			<CodeContainer
-				{language}
-				expandable={false}
-				maxHeight=""
-				showLineNumbers={false}
-				code={connectedCommand}
-				onCopy={() => {
-					trackCopy('saved');
-					startWaiting();
-				}}
-			/>
-		</section>
-	{/if}
-	{#if progress.waiting}
-		<div class="flex items-center gap-3" role="status">
+		</InlineDanger>
+	{:else if progress.key == null}
+		<div class="flex items-center gap-3 py-8" role="status">
 			<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
-			<div>
-				<h3 class="text-base font-semibold text-primary">
-					{target === 'server'
-						? setupWithAi_serverWaitingTitle()
-						: setupWithAi_daemonWaitingTitle()}
-				</h3>
-				<p class="text-sm text-secondary">
-					{target === 'server' ? setupWithAi_serverWaitingDesc() : setupWithAi_daemonWaitingDesc()}
-				</p>
-			</div>
+			<span class="text-sm text-secondary">{common_loading()}</span>
 		</div>
+	{:else}
+		<section class="space-y-4">
+			<ConnectAgentCommand
+				{commands}
+				hints={isNewKey
+					? {
+							unix: `${setupWithAi_installHint()} ${setupWithAi_agents()}`,
+							windows: `${setupWithAi_windowsHint()} ${setupWithAi_installHintWindows()} ${setupWithAi_agents()}`
+						}
+					: { unix: setupWithAi_connectedHint(), windows: setupWithAi_connectedHintWindows() }}
+				onCopy={() => trackEvent('setup_with_ai_copied', { target, key: isNewKey ? 'new' : 'saved' })}
+			/>
+			{#if isNewKey}
+				<p class="text-sm text-secondary">
+					{target === 'server'
+						? setupWithAi_ownerAccess()
+						: setupWithAi_keyAccess({ level: permissions.getName(level) })}
+					{setupWithAi_keyTerms()}
+				</p>
+			{:else}
+				<button
+					type="button"
+					class="text-sm text-link hover:underline"
+					onclick={() => prepare(progress, false)}
+				>
+					{setupWithAi_newKeyInstead()}
+				</button>
+			{/if}
+		</section>
+		<ConnectionWait
+			status={progress.command}
+			onTimeout={() => {
+				progress.command = 'trouble';
+				trackEvent('setup_with_ai_timeout', { target });
+			}}
+		>
+			{#snippet waiting()}
+				<div class="flex items-center gap-3" role="status">
+					<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
+					<h3 class="text-base font-semibold text-primary">{setupWithAi_commandWaitingTitle()}</h3>
+				</div>
+				{@render manualLink()}
+			{/snippet}
+			{#snippet connected()}
+				<CheckCircle2 class="h-10 w-10 text-green-400" />
+				<div role="status">
+					<h3 class="text-base font-semibold text-primary">{setupWithAi_commandReachedTitle()}</h3>
+					<p class="mt-1 text-sm text-secondary">{setupWithAi_commandReachedDesc()}</p>
+					<p class="mt-1 text-sm text-secondary">
+						{target === 'server'
+							? setupWithAi_serverWaitingDesc()
+							: setupWithAi_daemonWaitingDesc()}
+					</p>
+				</div>
+				<div class="w-full">
+					<CollapsibleCard title={setupWithAi_helpTitle()} expanded={false}>
+						{@render help()}
+					</CollapsibleCard>
+				</div>
+				{@render manualLink()}
+			{/snippet}
+			{#snippet trouble()}
+				<div class="flex items-center gap-3">
+					<AlertTriangle class="h-6 w-6 shrink-0 text-yellow-400" />
+					<h3 class="text-base font-semibold text-primary">{setupWithAi_commandTroubleTitle()}</h3>
+				</div>
+				{@render help()}
+				{@render manualLink()}
+			{/snippet}
+		</ConnectionWait>
 	{/if}
 </div>

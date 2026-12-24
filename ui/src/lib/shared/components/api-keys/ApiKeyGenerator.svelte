@@ -6,6 +6,7 @@
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import { RotateCcwKey } from '@lucide/svelte';
+	import type { Snippet } from 'svelte';
 	import {
 		apiKeys_rotateKey,
 		apiKeys_rotateWarningBody,
@@ -28,9 +29,11 @@
 		onGenerate: () => void | Promise<void>;
 		/** Callback to rotate an existing key */
 		onRotate: () => void | Promise<void>;
+		/** Shown for a new key in place of the key itself, when a command that contains it leads. */
+		result?: Snippet;
 	}
 
-	let { generatedKey, isEditing, loading = false, onGenerate, onRotate }: Props = $props();
+	let { generatedKey, isEditing, loading = false, onGenerate, onRotate, result }: Props = $props();
 
 	function handleClick() {
 		if (isEditing) {
@@ -50,7 +53,7 @@
 		<InlineWarning title={apiKeys_rotateWarningTitle()} body={apiKeys_rotateWarningBody()} />
 	{/if}
 
-	{#if generatedKey}
+	{#if generatedKey && !result}
 		<InlineWarning title={apiKeys_saveKeyNowTitle()} body={apiKeys_saveKeyNowBody()} />
 	{/if}
 
@@ -65,12 +68,17 @@
 			<span>{buttonText}</span>
 		</button>
 
-		<div class="flex-1">
-			<CodeContainer
-				language="bash"
-				expandable={false}
-				code={generatedKey ? generatedKey : common_pressGenerateKey()}
-			/>
-		</div>
+		{#if !(generatedKey && result)}
+			<div class="flex-1">
+				<CodeContainer
+					language="bash"
+					expandable={false}
+					code={generatedKey ? generatedKey : common_pressGenerateKey()}
+				/>
+			</div>
+		{/if}
 	</div>
+	{#if generatedKey}
+		{@render result?.()}
+	{/if}
 </div>

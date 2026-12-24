@@ -265,8 +265,8 @@ impl DaemonOs {
         use InstallTarget::*;
         use ServerArch::*;
         match (self, arch, target) {
-            (Self::Linux, Amd64, _) => Some(Version::new(3, 2, 0)),
-            (Self::Linux, Arm64, _) => Some(Version::new(4, 1, 0)),
+            (Self::Linux, Amd64, Daemon | Server) => Some(Version::new(3, 2, 0)),
+            (Self::Linux, Arm64, Daemon | Server) => Some(Version::new(4, 1, 0)),
             (Self::MacOS, Amd64, Daemon) => Some(Version::new(10, 12, 0)),
             (Self::MacOS, Arm64, Daemon) => Some(Version::new(11, 0, 0)),
             (Self::Windows, Amd64, Daemon) => Some(Version::new(10, 0, 0)),
@@ -274,13 +274,15 @@ impl DaemonOs {
             (Self::FreeBsd, Amd64, Daemon) => Some(Version::new(12, 3, 0)),
             (Self::MacOS | Self::FreeBsd, _, Server)
             | (Self::Windows | Self::FreeBsd, Arm64, _) => None,
+            // It runs on the installer CLI, whose floor is the daemon's.
+            (_, _, Agent) => None,
         }
     }
 
     /// The Windows client and server releases the Windows floor for `target` covers.
     fn windows_releases(target: InstallTarget) -> (&'static str, &'static str) {
         match target {
-            InstallTarget::Daemon => ("Windows 10", "Windows Server 2016"),
+            InstallTarget::Daemon | InstallTarget::Agent => ("Windows 10", "Windows Server 2016"),
             InstallTarget::Server => ("Windows 10 version 1809", "Windows Server 2019"),
         }
     }
@@ -801,6 +803,7 @@ mod os_floor {
                 ]
             }
             InstallTarget::Server => vec![format!("scanopy-server-{platform}")],
+            InstallTarget::Agent => vec![],
         }
     }
 
@@ -831,7 +834,9 @@ mod os_floor {
                     DaemonOs::Linux => unreachable!("Linux is filtered out"),
                 };
                 match target {
-                    InstallTarget::Daemon => assert_eq!(stated, recorded, "{name}"),
+                    InstallTarget::Daemon | InstallTarget::Agent => {
+                        assert_eq!(stated, recorded, "{name}")
+                    }
                     // The Windows server's floor comes from the PostgreSQL it installs, so it sits
                     // above what the binary itself records.
                     InstallTarget::Server => {

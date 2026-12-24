@@ -21,8 +21,10 @@
 	import RoleAccessSummary from '#lib/shared/components/api-keys/RoleAccessSummary.svelte';
 	import SiteAccessSelect from '#lib/shared/components/api-keys/SiteAccessSelect.svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
-	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
+	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
+	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import ConnectAgentCommand from '#lib/shared/components/setup/ConnectAgentCommand.svelte';
 	import type { components } from '#lib/api/schema';
 
 	import type { UserApiKey } from '../queries';
@@ -51,11 +53,14 @@
 		common_save,
 		common_saving,
 		common_type,
-		setupWithAi_installTitle,
 		setupWithAi_windowsHint,
 		userApiKeys_connectAgentHint,
+		userApiKeys_connectWithoutCli,
+		userApiKeys_connectWithoutCliDesc,
 		userApiKeys_createApiKey,
 		userApiKeys_enableHelp,
+		userApiKeys_mcpCommandOnceBody,
+		userApiKeys_mcpCommandOnceTitle,
 		userApiKeys_namePlaceholder,
 		userApiKeys_permissionsHelp,
 		userApiKeys_verifyEmailToCreate
@@ -95,10 +100,8 @@
 	let loading = $state(false);
 	let deleting = $state(false);
 	let generatedKey = $state<string | null>(null);
-	/** For a new MCP key, the command that connects an AI agent with it. */
+	/** For a new or rotated MCP key, the command that connects an AI agent with it. */
 	let connectAgent = $state<components['schemas']['McpInstallCommands'] | null>(null);
-	// The computer the agent runs on.
-	let agentOs = $state<DaemonOS>(detectOS());
 
 	let isEditing = $derived(apiKey !== null);
 	let title = $derived(
@@ -183,8 +186,9 @@
 		const formData = form.state.values as UserApiKey;
 		loading = true;
 		try {
-			const newKey = await rotateMutation.mutateAsync(formData.id);
-			generatedKey = newKey;
+			const result = await rotateMutation.mutateAsync(formData.id);
+			generatedKey = result.keyString;
+			connectAgent = result.mcpInstall;
 		} catch {
 			// The API client reports the failure.
 		} finally {
@@ -262,6 +266,29 @@
 >
 	{#snippet headerIcon()}
 		<ModalHeaderIcon Icon={entities.getIconComponent('UserApiKey')} color={colorHelper.color} />
+	{/snippet}
+
+	{#snippet mcpKey()}
+		{#if connectAgent && generatedKey}
+			<InlineWarning
+				title={userApiKeys_mcpCommandOnceTitle()}
+				body={userApiKeys_mcpCommandOnceBody()}
+			/>
+			<section class="space-y-4">
+				<ConnectAgentCommand
+					commands={connectAgent}
+					hints={{
+						unix: userApiKeys_connectAgentHint(),
+						windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
+					}}
+				/>
+				<CollapsibleCard title={userApiKeys_connectWithoutCli()} expanded={false}>
+					<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>
+					<CopyableValue value={connectAgent.url} />
+					<CodeContainer language="bash" expandable={false} code={generatedKey} />
+				</CollapsibleCard>
+			</section>
+		{/if}
 	{/snippet}
 
 	<form
@@ -383,32 +410,9 @@
 					{loading}
 					onGenerate={handleGenerateKey}
 					onRotate={handleRotateKey}
+					result={connectAgent ? mcpKey : undefined}
 				/>
 
-				{#if connectAgent}
-					<section class="space-y-4">
-						<div>
-							<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
-							<p class="mt-1 text-sm text-secondary">
-								{userApiKeys_connectAgentHint()}
-								{#if agentOs === 'windows'}{setupWithAi_windowsHint()}{/if}
-							</p>
-						</div>
-						<OsSelector
-							osOptions={['macos', 'linux', 'windows']}
-							selectedOS={agentOs}
-							onOsSelect={(value) => (agentOs = value)}
-							showMethods={false}
-						/>
-						<CodeContainer
-							language={agentOs === 'windows' ? 'powershell' : 'bash'}
-							expandable={false}
-							maxHeight=""
-							showLineNumbers={false}
-							code={agentOs === 'windows' ? connectAgent.windows : connectAgent.unix}
-						/>
-					</section>
-				{/if}
 			</div>
 		</div>
 

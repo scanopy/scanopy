@@ -46,6 +46,10 @@ pub const DAEMON_CONNECTION_PROBLEM_FILE: &str = "connection-problem.json";
 pub enum InstallTarget {
     Daemon,
     Server,
+    /// `scanopy mcp install`: Scanopy as a tool of an AI agent. It is no setup an agent carries out,
+    /// so `--set-up` leaves it out.
+    #[value(skip)]
+    Agent,
 }
 
 /// A step of an install, in the order an install passes through them.
@@ -91,6 +95,8 @@ pub enum InstallStage {
     Start,
     /// The daemon registered with its server, or the server checked in with its license.
     Connect,
+    /// Scanopy added to the AI agent's own list of tools.
+    AddToAgent,
 }
 
 impl InstallStage {
@@ -99,13 +105,11 @@ impl InstallStage {
         use InstallTarget::*;
         match self {
             Self::Settings | Self::Database => &[Server],
-            Self::Preflight
-            | Self::Download
-            | Self::Place
-            | Self::WriteConfig
-            | Self::Service
-            | Self::Start
-            | Self::Connect => &[Daemon, Server],
+            Self::AddToAgent => &[Agent],
+            Self::Preflight | Self::WriteConfig => &[Daemon, Server, Agent],
+            Self::Download | Self::Place | Self::Service | Self::Start | Self::Connect => {
+                &[Daemon, Server]
+            }
         }
     }
 
@@ -228,6 +232,12 @@ pub enum InstallFailure {
     /// The server didn't reach a ServerPoll daemon on its port in time.
     #[schema(title = "ServerCantReach")]
     ServerCantReach,
+    /// The user has none of the AI agents Scanopy can add itself to.
+    #[schema(title = "AgentMissing")]
+    AgentMissing,
+    /// An AI agent's command or settings file didn't take Scanopy.
+    #[schema(title = "AgentRefused")]
+    AgentRefused,
 }
 
 impl InstallFailure {
@@ -264,6 +274,8 @@ impl InstallFailure {
             OsBelowMinimum,
             ConnectTimeout,
             ServerCantReach,
+            AgentMissing,
+            AgentRefused,
         ];
         for problem in NetworkProblem::iter() {
             all.push(Unreachable(problem));
@@ -301,18 +313,42 @@ impl InstallFailure {
                 InstallStage::Start
             }
             ConnectTimeout | DaemonCantReach(_) | ServerCantReach => InstallStage::Connect,
+            AgentMissing | AgentRefused => InstallStage::AddToAgent,
         }
     }
 
-    /// The installs that can fail this way: its stage's targets, less the failures only one
-    /// target's steps raise. The docs have a section for each.
+    /// The installs that can fail this way. The docs have a section for each.
     pub fn targets(self) -> &'static [InstallTarget] {
         use InstallFailure::*;
+        use InstallTarget::*;
         match self {
-            VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[InstallTarget::Daemon],
-            ServerInstalled | CurlMissing | DatabaseAuth | DatabaseUnreachable
-            | MigrationFailed => &[InstallTarget::Server],
-            _ => self.stage().targets(),
+            VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[Daemon],
+            ServerInstalled
+            | CurlMissing
+            | SettingsMissing
+            | FolderMismatch
+            | PostgresqlMissing
+            | DatabaseInstallFailed
+            | DatabaseAuth
+            | DatabaseUnreachable
+            | MigrationFailed => &[Server],
+            AgentMissing | AgentRefused => &[Agent],
+            CommandInvalid | Unreachable(_) | WriteFailed | KeyRejected => &[Daemon, Server, Agent],
+            NotElevated
+            | UnsupportedPlatform
+            | PortInUse
+            | ServiceManagerMissing
+            | DockerMissing
+            | ComposeMissing
+            | DockerPermission
+            | DownloadFailed(_)
+            | ChecksumMismatch
+            | ServiceRegisterFailed
+            | ConfigInvalid
+            | Crashed
+            | OsMismatch
+            | OsBelowMinimum
+            | ConnectTimeout => &[Daemon, Server],
         }
     }
 
@@ -330,6 +366,7 @@ impl InstallFailure {
         let page = match target {
             InstallTarget::Daemon => "https://scanopy.net/docs/troubleshooting/daemon-setup/",
             InstallTarget::Server => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
+            InstallTarget::Agent => "https://scanopy.net/docs/troubleshooting/ai-agent/",
         };
         format!("{page}#{}", heading_anchor(self.name()))
     }
@@ -470,6 +507,7 @@ impl EntityMetadataProvider for InstallStage {
             Self::Service => Icon::Cog,
             Self::Start => Icon::Play,
             Self::Connect => Icon::Plug,
+            Self::AddToAgent => Icon::Sparkle,
         }
     }
 }
@@ -486,6 +524,7 @@ impl TypeMetadataProvider for InstallStage {
             Self::Service => "Start the service",
             Self::Start => "Start up",
             Self::Connect => "Connect",
+            Self::AddToAgent => "Add to agent",
         }
     }
 
@@ -526,6 +565,7 @@ impl EntityMetadataProvider for InstallFailure {
             WriteFailed => Icon::HardDrive,
             Crashed => Icon::Bug,
             VersionTooOld => Icon::CircleArrowUp,
+            AgentMissing | AgentRefused => Icon::Sparkle,
         }
     }
 }
@@ -565,6 +605,8 @@ impl TypeMetadataProvider for InstallFailure {
             ConnectTimeout => "Didn't connect",
             DaemonCantReach(_) => "Can't reach the server",
             ServerCantReach => "Server can't reach the daemon",
+            AgentMissing => "No AI agent found",
+            AgentRefused => "Agent refused Scanopy",
         }
     }
 
@@ -660,6 +702,12 @@ impl TypeMetadataProvider for InstallFailure {
             ServerCantReach => {
                 "The server couldn't reach the daemon on its port. Allow the server through the host's firewall to that port."
             }
+            AgentMissing => {
+                "Install an AI agent Scanopy supports and run the command again, or add the settings the command prints to your own agent."
+            }
+            AgentRefused => {
+                "Scanopy couldn't be added to your AI agent. Add it yourself with what the command prints."
+            }
         }
     }
 
@@ -705,12 +753,53 @@ mod tests {
         }
     }
 
+    /// An agent install is one more target. It takes and adds no stage of the other two.
+    #[test]
+    fn daemon_and_server_installs_pass_through_the_stages_they_always_did() {
+        use InstallStage::*;
+        let daemon = [
+            Preflight,
+            Download,
+            Place,
+            WriteConfig,
+            Service,
+            Start,
+            Connect,
+        ];
+        let server = [
+            Preflight,
+            Settings,
+            Download,
+            Database,
+            Place,
+            WriteConfig,
+            Service,
+            Start,
+            Connect,
+        ];
+        assert!(InstallStage::for_target(InstallTarget::Daemon).eq(daemon));
+        assert!(InstallStage::for_target(InstallTarget::Server).eq(server));
+    }
+
+    /// A failure stops a stage that each install it can happen to passes through.
+    #[test]
+    fn a_failure_belongs_to_the_installs_that_reach_its_stage() {
+        for failure in InstallFailure::all() {
+            for target in failure.targets() {
+                assert!(
+                    failure.stage().targets().contains(target),
+                    "{failure:?} can't stop a {target:?} install"
+                );
+            }
+        }
+    }
+
     /// Every failure links to a section of its own on the page for the install that failed, and
     /// failures share a section only when they share a name.
     #[test]
     fn every_failure_links_to_its_own_section_for_each_install() {
         use crate::server::shared::types::metadata::TypeMetadataProvider;
-        for target in [InstallTarget::Daemon, InstallTarget::Server] {
+        for target in InstallTarget::iter() {
             let mut anchors = std::collections::HashMap::new();
             for failure in InstallFailure::all()
                 .into_iter()

@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { Bot, ListChecks } from '@lucide/svelte';
-	import type { components } from '#lib/api/schema';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
-	import type { SetupMethod } from '#lib/shared/components/setup/setup-method.ts';
+	import type { SetupMethod, SetupTarget } from '#lib/shared/components/setup/setup-method.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import {
 		setupWithAi_description,
@@ -27,7 +26,7 @@
 		target
 	}: {
 		method: SetupMethod | null;
-		target: components['schemas']['InstallTarget'];
+		target: SetupTarget;
 	} = $props();
 
 	const organizationQuery = useOrganizationQuery();
