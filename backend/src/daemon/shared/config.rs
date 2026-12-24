@@ -1989,21 +1989,18 @@ mod tests {
             .to_string()
     }
 
-    /// The app's `splitInterfaces` runs the same cases in `split-interfaces.test.ts`.
+    /// The app's `splitInterfaces` is tested on the same file, so its preview shows this split.
     #[test]
     fn interfaces_split_on_unescaped_commas() {
-        for (value, names) in [
-            ("eth1,wifi", vec!["eth1", "wifi"]),
-            ("eth0, Ethernet 4 ,", vec!["eth0", "Ethernet 4"]),
-            ("Office, Floor 2", vec!["Office", "Floor 2"]),
-            (r"Office\, Floor 2,Wi-Fi", vec!["Office, Floor 2", "Wi-Fi"]),
-            (
-                r"\Device\NPF_{A77E386F},Wi-Fi",
-                vec![r"\Device\NPF_{A77E386F}", "Wi-Fi"],
-            ),
-            ("", vec![]),
-        ] {
-            assert_eq!(split_interfaces(value), names, "{value}");
+        #[derive(serde::Deserialize)]
+        struct Case {
+            value: String,
+            names: Vec<String>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../tests/interface-list-cases.json")).unwrap();
+        for Case { value, names } in cases {
+            assert_eq!(split_interfaces(&value), names, "{value}");
         }
     }
 

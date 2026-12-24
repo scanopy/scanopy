@@ -125,7 +125,8 @@ pub(crate) fn interface_filter_warning(
 }
 
 /// The NICs that `interface_filter` names, by name, by alias, or by the label a warning lists them
-/// under. Windows ignores case in adapter names, so an alias matches in any case.
+/// under. Windows ignores case in adapter names, so an alias matches in any case. Spaces around a
+/// value in `config.json` are ignored for an alias too. Every other name has to match exactly.
 fn select_own_nics(
     all_interfaces: Vec<pnet::datalink::NetworkInterface>,
     aliases: &HashMap<String, String>,
@@ -1361,11 +1362,16 @@ mod tests {
         );
     }
 
-    /// Two Windows adapters as pnet names them, with the names Windows shows the user.
+    /// Windows adapters as pnet names them, with the names Windows shows the user.
     fn windows_nics() -> (Vec<NetworkInterface>, HashMap<String, String>) {
         let named = [
             (r"\Device\NPF_{A77E386F}", "Ethernet 4", "192.168.1.10/24"),
             (r"\Device\NPF_{C5399CE7}", "Wi-Fi 2", "192.168.2.10/24"),
+            (
+                r"\Device\NPF_{E1B0F2D4}",
+                "vEthernet (Default Switch)",
+                "172.20.0.1/20",
+            ),
         ];
         (
             named.map(|(name, _, ip)| nic_with_ip(name, ip)).to_vec(),
@@ -1401,7 +1407,8 @@ mod tests {
         assert!(selected(&nics, &aliases, "Ethernet 5").is_empty());
     }
 
-    /// The warning tells the user to set Interfaces to names from its list.
+    /// The warning tells the user to set Interfaces to names from its list, and on Windows to leave
+    /// out the last parentheses, which a name such as "vEthernet (Default Switch)" has of its own.
     #[test]
     fn every_label_a_warning_lists_selects_its_nic() {
         let (mut nics, aliases) = windows_nics();
@@ -1409,6 +1416,10 @@ mod tests {
         for nic in &nics {
             let label = nic_label(nic, &aliases);
             assert_eq!(selected(&nics, &aliases, &label), [nic.name.as_str()]);
+            let name = label
+                .rsplit_once(" (")
+                .map_or(label.as_str(), |(name, _)| name);
+            assert_eq!(selected(&nics, &aliases, name), [nic.name.as_str()]);
         }
     }
 

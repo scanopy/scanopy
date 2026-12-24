@@ -711,7 +711,7 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
                 "The port scan ran out of file descriptors and cut its batch {reductions} time(s), down to {lowest_batch_size} ports at once. Ports probed at those moments returned no result, so open ports may be missing from hosts in this scan. Raise the daemon's hard file-descriptor limit and restart it."
             }
             Self::InterfaceFilterMatchedNothing => {
-                "Interfaces in {daemon}'s configuration is set to {filters}, and its host has {interfaces}, so the daemon found no subnet of its own to scan. Set Interfaces to names from that list (on Windows, the part before the parentheses), or clear it, and restart the daemon."
+                "Interfaces in {daemon}'s configuration is set to {filters}, and its host has {interfaces}, so the daemon found no subnet of its own to scan. Set Interfaces to names from that list, or clear it, and restart the daemon. On Windows, leave out the last parentheses and the text inside them."
             }
             Self::ArpSweepUnavailable => {
                 "{daemon} could not send ARP, so this scan found hosts only where a probed port answered, recorded no MAC addresses, and took longer. Sending ARP takes root or the NET_RAW and NET_ADMIN capabilities, and on Windows with Use Npcap ARP on, an Npcap install."

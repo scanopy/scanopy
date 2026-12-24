@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { splitInterfaces } from '#lib/features/daemons/utils.ts';
+import cases from '../../../backend/src/tests/interface-list-cases.json';
 
-/** The daemon splits the same text itself. `interfaces_split_on_unescaped_commas` in the daemon's
- *  config runs these cases against it. */
+/** The daemon splits the same text itself, and its `interfaces_split_on_unescaped_commas` test
+ *  reads the same cases. */
 describe('splitInterfaces', () => {
-	it.each([
-		['eth1,wifi', ['eth1', 'wifi']],
-		['eth0, Ethernet 4 ,', ['eth0', 'Ethernet 4']],
-		['Office, Floor 2', ['Office', 'Floor 2']],
-		['Office\\, Floor 2,Wi-Fi', ['Office, Floor 2', 'Wi-Fi']],
-		['\\Device\\NPF_{A77E386F},Wi-Fi', ['\\Device\\NPF_{A77E386F}', 'Wi-Fi']],
-		['', []]
-	])('%s', (value, names) => {
+	it.each(cases)('$value', ({ value, names }) => {
 		expect(splitInterfaces(value)).toEqual(names);
 	});
 });

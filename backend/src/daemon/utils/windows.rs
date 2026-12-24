@@ -50,7 +50,10 @@ impl DaemonUtils for WindowsDaemonUtils {
                 })
                 .collect(),
             Err(e) => {
-                tracing::debug!(error = %e, "Failed to read the adapters' Windows names");
+                tracing::warn!(
+                    error = %e,
+                    "Failed to read the adapters' Windows names, so Interfaces matches only their \\Device\\NPF_ names"
+                );
                 HashMap::new()
             }
         }
