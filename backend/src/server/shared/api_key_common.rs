@@ -144,7 +144,7 @@ impl TypeMetadataProvider for ApiKeyType {
         match self {
             ApiKeyType::Daemon => "Connects one daemon to the server",
             ApiKeyType::User => "Calls the Scanopy API from your scripts and tools",
-            ApiKeyType::Mcp => "Connects an AI agent, such as Claude Code, to Scanopy",
+            ApiKeyType::Mcp => "Connects an AI agent to Scanopy",
         }
     }
 }

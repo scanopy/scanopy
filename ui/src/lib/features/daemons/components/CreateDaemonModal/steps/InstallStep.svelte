@@ -16,6 +16,7 @@
 	import type { DaemonMode } from '../../../types/base';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
+	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import type { components } from '#lib/api/schema';
@@ -75,7 +76,8 @@
 		daemons_copiedFolder_installDescription,
 		daemons_copiedFolder_installLabel,
 		common_troubleshoot,
-		installWait_terminalHint
+		installWait_terminalHint,
+		setupWithAi_daemonWaitingDesc
 	} from '#lib/paraglide/messages.js';
 
 	type LinuxMethod = 'binary' | 'docker';
@@ -129,6 +131,11 @@
 		bundle?: DaemonBundleStatus | null;
 		/** Shown under the install command, such as why emailing it was refused. */
 		belowCommand?: Snippet;
+		/**
+		 * The user's AI agent runs the install: it asks questions first, so the wait has no limit. Leaves
+		 * the agent for the manual steps.
+		 */
+		onManual?: () => void;
 	}
 
 	let {
@@ -165,7 +172,8 @@
 		onCopiedFolderChange,
 		onCopiedFolderDownloadCopied,
 		bundle = null,
-		belowCommand
+		belowCommand,
+		onManual
 	}: Props = $props();
 
 	const configQuery = useConfigQuery();
@@ -205,7 +213,7 @@
 		problem?: DaemonReachProblem;
 	} | null>(null);
 	let isCheckingHealth = $state(false);
-	let isServerPoll = $derived(daemonMode === 'server_poll');
+	let isServerPoll = $derived(!onManual && daemonMode === 'server_poll');
 	// ServerPoll with no install report: the server's own attempt names why it can't reach the
 	// daemon, which replaces the checklist.
 	let reachProblem = $derived(
@@ -326,7 +334,7 @@
 		<ConnectionWait
 			report={installReport}
 			status={connectionStatus}
-			progressing={waitProgressing}
+			progressing={waitProgressing && !onManual}
 			onTimeout={() => onProgressComplete?.()}
 		>
 			{#snippet waiting()}
@@ -374,12 +382,16 @@
 								? daemons_troubleshoot_waitingTitleServerPoll()
 								: daemons_troubleshoot_waitingTitle()}
 						</h3>
-						<p class="mt-1 text-sm text-secondary">
-							{isServerPoll
-								? daemons_troubleshoot_waitingDescServerPoll()
-								: daemons_troubleshoot_waitingDesc()}
-						</p>
-						<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
+						{#if onManual}
+							<p class="mt-1 text-sm text-secondary">{setupWithAi_daemonWaitingDesc()}</p>
+						{:else}
+							<p class="mt-1 text-sm text-secondary">
+								{isServerPoll
+									? daemons_troubleshoot_waitingDescServerPoll()
+									: daemons_troubleshoot_waitingDesc()}
+							</p>
+							<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
+						{/if}
 					</div>
 					<button
 						type="button"
@@ -448,7 +460,9 @@
 				{#if installReport}
 					<InstallStages target="daemon" report={installReport} />
 				{/if}
-				{#if isServerPoll && !installReport && isCheckingHealth && !healthResult}
+				{#if onManual}
+					<AgentTroubleshooting step="agent-install" target="daemon" {onManual} />
+				{:else if isServerPoll && !installReport && isCheckingHealth && !healthResult}
 					<!-- The reachability test that entering this state runs: its answer replaces the
 					     checklist, so the checklist would only flash until it lands. -->
 					<div class="flex items-center gap-2">

@@ -21,8 +21,7 @@
 	import RoleAccessSummary from '#lib/shared/components/api-keys/RoleAccessSummary.svelte';
 	import SiteAccessSelect from '#lib/shared/components/api-keys/SiteAccessSelect.svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
-	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
+	import CollapsibleSection from '#lib/shared/components/data/CollapsibleSection.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import ConnectAgentCommand from '#lib/shared/components/setup/ConnectAgentCommand.svelte';
 	import type { components } from '#lib/api/schema';
@@ -55,6 +54,8 @@
 		common_type,
 		setupWithAi_windowsHint,
 		userApiKeys_connectAgentHint,
+		common_key,
+		daemons_config_serverUrl,
 		userApiKeys_connectWithoutCli,
 		userApiKeys_connectWithoutCliDesc,
 		userApiKeys_createApiKey,
@@ -252,6 +253,13 @@
 	]);
 </script>
 
+{#snippet value(label: string, code: string)}
+	<div class="space-y-1">
+		<span class="text-sm font-medium text-secondary">{label}</span>
+		<CodeContainer language="bash" expandable={false} showLineNumbers={false} {code} />
+	</div>
+{/snippet}
+
 {#snippet mcpKey()}
 	{#if connectAgent && generatedKey}
 		<InlineWarning
@@ -266,11 +274,11 @@
 					windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
 				}}
 			/>
-			<CollapsibleCard title={userApiKeys_connectWithoutCli()} expanded={false}>
+			<CollapsibleSection title={userApiKeys_connectWithoutCli()}>
 				<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>
-				<CopyableValue value={connectAgent.url} />
-				<CodeContainer language="bash" expandable={false} code={generatedKey} />
-			</CollapsibleCard>
+				{@render value(daemons_config_serverUrl(), connectAgent.url)}
+				{@render value(common_key(), generatedKey)}
+			</CollapsibleSection>
 		</section>
 	{/if}
 {/snippet}
