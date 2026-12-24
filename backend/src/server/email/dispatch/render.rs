@@ -2,6 +2,8 @@
 //! only the Issues its recipient may read, as the Issues tab does.
 
 use super::LimitResource;
+use chrono::{DateTime, Utc};
+
 use crate::server::{
     billing::types::base::BillingPlan,
     email::messages::{
@@ -31,7 +33,7 @@ pub(super) enum Rendered<'a> {
     Terms(&'a Update),
     AirGap {
         plan: BillingPlan,
-        key_expires: String,
+        key_stops_at: DateTime<Utc>,
         renewal: Option<ComingCharge>,
     },
     Renewal(AnnualRenewalReminder),
@@ -117,11 +119,11 @@ impl Rendered<'_> {
             Self::Terms(update) => Box::new(TermsUpdate { update }),
             Self::AirGap {
                 plan,
-                key_expires,
+                key_stops_at,
                 renewal,
             } => Box::new(AirgapExpiring {
                 plan: *plan,
-                key_expires,
+                key_stops_at: *key_stops_at,
                 renewal: renewal.clone(),
             }),
             Self::Renewal(email) => Box::new(email.clone()),

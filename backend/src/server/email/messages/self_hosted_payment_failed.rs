@@ -1,6 +1,5 @@
-use super::{Body, Content, Email, EmailCategory, links};
+use super::{Body, Content, Email, EmailCategory, KeyEnd, links};
 use crate::server::email::service::format_timestamp;
-use chrono::{DateTime, Utc};
 
 /// Sent instead of the cloud payment-failed email when the organization is on
 /// a self-hosted plan, for every failed attempt. The last ones can come after
@@ -8,19 +7,11 @@ use chrono::{DateTime, Utc};
 /// their access to Scanopy Cloud, so the copy says when the key stops working
 /// rather than talking about account access.
 pub struct SelfHostedPaymentFailed {
-    /// When the key stops working and the server turns read-only. The email names no day without it.
-    pub key_stops_at: Option<DateTime<Utc>>,
-    /// When the email is sent, which can be after the key stopped.
-    pub now: DateTime<Utc>,
+    /// The email names no day without it.
+    pub key_end: Option<KeyEnd>,
     /// Air-gapped keys need a fresh copy by hand once payment is fixed; online
     /// keys pick the renewal up on their own.
     pub air_gapped: bool,
-}
-
-impl SelfHostedPaymentFailed {
-    fn has_stopped(&self) -> bool {
-        self.key_stops_at.is_some_and(|at| at <= self.now)
-    }
 }
 
 impl Email for SelfHostedPaymentFailed {
@@ -29,20 +20,25 @@ impl Email for SelfHostedPaymentFailed {
     }
 
     fn subject(&self) -> String {
-        if self.has_stopped() {
-            "Your Scanopy license key has stopped working".to_string()
-        } else {
-            "Your Scanopy license key will stop working".to_string()
+        match self.key_end {
+            Some(KeyEnd::StoppedOn(_)) => "Your Scanopy license key has stopped working",
+            Some(KeyEnd::WorksUntil(_)) | None => "Your Scanopy license key will stop working",
         }
+        .to_string()
     }
 
     fn preview(&self) -> String {
         let failed = "Your payment didn't go through.";
-        match self.key_stops_at.map(format_timestamp) {
-            Some(day) if self.has_stopped() => {
-                format!("{failed} Your key stopped working on {day}.")
+        match self.key_end {
+            Some(KeyEnd::StoppedOn(day)) => {
+                format!(
+                    "{failed} Your key stopped working on {}.",
+                    format_timestamp(day)
+                )
             }
-            Some(day) => format!("{failed} Your key works until {day}."),
+            Some(KeyEnd::WorksUntil(day)) => {
+                format!("{failed} Your key works until {}.", format_timestamp(day))
+            }
             None => failed.to_string(),
         }
     }
@@ -61,12 +57,14 @@ impl Email for SelfHostedPaymentFailed {
 
     fn body_html(&self) -> String {
         let failed = "The payment for your Scanopy license did not go through.";
-        let opening = match self.key_stops_at.map(format_timestamp) {
-            Some(day) if self.has_stopped() => format!(
-                "{failed} Your key stopped working on <strong>{day}</strong>, so your server is read-only."
+        let opening = match self.key_end {
+            Some(KeyEnd::StoppedOn(day)) => format!(
+                "{failed} Your key stopped working on <strong>{}</strong>, so your server is read-only.",
+                format_timestamp(day)
             ),
-            Some(day) => format!(
-                "{failed} Your key works until <strong>{day}</strong>. After that, your server stops accepting it and goes read-only."
+            Some(KeyEnd::WorksUntil(day)) => format!(
+                "{failed} Your key works until <strong>{}</strong>. After that, your server stops accepting it and goes read-only.",
+                format_timestamp(day)
             ),
             None => failed.to_string(),
         };

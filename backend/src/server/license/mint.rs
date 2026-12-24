@@ -30,6 +30,12 @@ pub const GRACE_PERIOD_DAYS: i64 = 7;
 /// date reaches an instance before any expiry banner shows.
 pub const PAID_THROUGH_BUFFER_DAYS: i64 = 7;
 
+/// When a key or entitlement minted for `paid_through` stops working and its server turns
+/// read-only: the `exp` it carries.
+pub fn key_stops_at(paid_through: DateTime<Utc>) -> DateTime<Utc> {
+    paid_through + Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS)
+}
+
 /// Claims of an offline-format license: `exp` is always
 /// [`GRACE_PERIOD_DAYS`] past `intended_exp`.
 pub fn license_claims(

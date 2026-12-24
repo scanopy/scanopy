@@ -17,12 +17,12 @@ use crate::server::{
     digest::payload::{DiscoveryDigestOperation, DiscoveryDigestOperationDiscriminants},
     email::{
         messages::{
-            ExtendedTrialEnd, LicenseStart, SelfHostedLicenseEnded, SelfHostedTrialEnding,
+            ExtendedTrialEnd, KeyEnd, LicenseStart, SelfHostedLicenseEnded, SelfHostedTrialEnding,
             TrialExtended,
         },
         service::{EmailService, format_timestamp},
     },
-    license::types::LicenseKeyType,
+    license::{mint::key_stops_at, types::LicenseKeyType},
     shared::{
         entities::{Entity, EntityDiscriminants},
         events::{
@@ -42,14 +42,6 @@ use crate::server::{
 };
 
 impl EmailService {
-    /// Formatted day the org's license key stops working and its server turns read-only
-    /// (`Organization::license_lockout_at`). The org keeps its plan, so the cloud serves its
-    /// entitlement until then. The air-gapped expiry and renewal emails name the earlier
-    /// paid-through date, when the next key is ready to copy.
-    async fn license_key_expires(&self, organization_id: uuid::Uuid) -> Result<String, Error> {
-        Ok(self.license_state(organization_id).await?.key_expires())
-    }
-
     async fn current_plan(&self, organization_id: uuid::Uuid) -> Result<BillingPlan, Error> {
         let org = self
             .organization_service
@@ -59,7 +51,8 @@ impl EmailService {
         Ok(org.base.plan)
     }
 
-    /// [`Self::license_key_expires`], and whether the org runs a server on its key.
+    /// When the org's license key stops working, and whether the org runs a server on it. The org
+    /// keeps its plan after it lapses, so the cloud serves its entitlement until that day.
     async fn license_state(&self, organization_id: uuid::Uuid) -> Result<LicenseState, Error> {
         let org = self
             .organization_service
@@ -82,10 +75,9 @@ struct LicenseState {
 }
 
 impl LicenseState {
-    fn key_expires(&self) -> String {
+    fn key_end(&self) -> Option<KeyEnd> {
         self.key_stops_at
-            .map(format_timestamp)
-            .unwrap_or_else(|| "your license runs out".to_string())
+            .map(|at| KeyEnd::seen_at(crate::server::shared::clock::now(), at))
     }
 }
 
@@ -247,7 +239,7 @@ impl Subscriber<BillingOperation> for EmailService {
                             org_owner,
                             &SelfHostedTrialEnding {
                                 plan,
-                                key_expires: &license.key_expires(),
+                                key_stops_at: license.key_stops_at,
                                 can_extend,
                                 server_connected: license.server_connected,
                                 air_gapped: license.air_gapped,
@@ -282,11 +274,12 @@ impl Subscriber<BillingOperation> for EmailService {
                     // Same reading of the end state as `TrialWillEnd`. For a
                     // license plan the key's last day follows `license_paid_through`,
                     // which applying this event already moved to the new end.
-                    let key_expires = match plan.license_plan() {
-                        Some(_) => Some(
-                            self.license_key_expires(event.scope.organization_id)
-                                .await?,
-                        ),
+                    let key_stops_at = match plan.license_plan() {
+                        Some(_) => {
+                            self.license_state(event.scope.organization_id)
+                                .await?
+                                .key_stops_at
+                        }
                         None => None,
                     };
                     let end = if cancellation_scheduled {
@@ -310,7 +303,7 @@ impl Subscriber<BillingOperation> for EmailService {
                             days_added,
                             new_trial_end,
                             end,
-                            key_expires: key_expires.as_deref(),
+                            key_stops_at,
                         },
                     )
                     .await?;
@@ -335,8 +328,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 plan,
                                 was_trial: was_trialing,
                                 air_gapped: license_key_type == Some(LicenseKeyType::Offline),
-                                key_stops_at: license.key_stops_at,
-                                now: crate::server::shared::clock::now(),
+                                key_end: license.key_end(),
                                 defaulted,
                                 server_connected: license.server_connected,
                             },
@@ -357,7 +349,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         let license = self.license_state(event.scope.organization_id).await?;
                         self.send_self_hosted_payment_failed_email(
                             org_owner,
-                            license.key_stops_at,
+                            license.key_end(),
                             license.air_gapped,
                         )
                         .await?;
@@ -436,19 +428,16 @@ impl Subscriber<BillingOperation> for EmailService {
                         && let Some(organization) = &organization
                         && organization.base.license_key_type == Some(LicenseKeyType::Offline)
                     {
-                        // The key on their server predates this renewal, so it still runs to the
-                        // paid-through as it stood before this payment, plus the buffer and
-                        // grace. The event carries that value because the org row has already
-                        // moved on by the time this runs.
-                        let current_key_expires = previous_license_paid_through
-                            .map(format_timestamp)
-                            .unwrap_or_else(|| "its current expiry".to_string());
+                        // The key on their server predates this renewal, so it stops when a key
+                        // minted for the paid-through before this payment does. The event carries
+                        // that value because the org row has already moved on by the time this runs.
+                        let current_key_stops_at = previous_license_paid_through.map(key_stops_at);
                         let renewed_through = format_timestamp(renewed_through);
                         let new_key = (|| {
                             self.send_airgap_renewal_email(
                                 org_owner.clone(),
                                 organization.base.plan,
-                                &current_key_expires,
+                                current_key_stops_at,
                                 &renewed_through,
                             )
                         })
@@ -522,15 +511,14 @@ impl Subscriber<BillingOperation> for EmailService {
                     planned_period_end,
                     ..
                 } => {
-                    // The licence runs to the period end, which is also the
-                    // cancellation date, so the email names one date rather
-                    // than two a week apart. Computed from the event, so no
-                    // org read.
+                    // The license is paid through the period end, and its key stops after that.
+                    // Computed from the event, so no org read.
                     let period_end_str = planned_period_end.format("%B %-d, %Y").to_string();
                     self.send_cancellation_initiated_email(
                         org_owner,
                         &period_end_str,
-                        plan.is_some_and(|plan| plan.license_plan().is_some()),
+                        plan.and_then(|plan| plan.license_plan())
+                            .map(|_| key_stops_at(planned_period_end)),
                     )
                     .await?;
                 }

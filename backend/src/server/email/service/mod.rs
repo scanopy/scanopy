@@ -13,10 +13,10 @@ use super::messages::{
     AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest, Email,
     EmailAttachment, EmailCategory, EmailChangedOld, EmailRecord, InactiveOrganizationDeleted,
     InactiveOrganizationNotice, InstallCommand, Invite, InvoiceCredited, InvoiceFinalizationFailed,
-    InvoiceIssued, InvoiceOverdue, LicenseStart, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
-    OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed,
-    PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged, ReleaseNotes,
-    SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
+    InvoiceIssued, InvoiceOverdue, KeyEnd, LicenseStart, LicensedServerUpgrade, OidcLinked,
+    OidcUnlinked, OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired,
+    PaymentFailed, PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged,
+    ReleaseNotes, SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
     SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled,
     SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
     TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
@@ -440,7 +440,7 @@ impl EmailService {
     pub async fn send_self_hosted_trial_ending_email(
         &self,
         to: EmailAddress,
-        email: &SelfHostedTrialEnding<'_>,
+        email: &SelfHostedTrialEnding,
     ) -> Result<()> {
         self.send(to, email).await
     }
@@ -486,7 +486,7 @@ impl EmailService {
     pub async fn send_trial_extended_email(
         &self,
         to: EmailAddress,
-        email: &TrialExtended<'_>,
+        email: &TrialExtended,
     ) -> Result<()> {
         self.send(to, email).await
     }
@@ -595,13 +595,13 @@ impl EmailService {
         &self,
         to: EmailAddress,
         period_end: &str,
-        licensed: bool,
+        key_stops_at: Option<DateTime<Utc>>,
     ) -> Result<()> {
         self.send(
             to,
             &CancellationInitiated {
                 period_end,
-                licensed,
+                key_stops_at,
             },
         )
         .await
@@ -649,14 +649,14 @@ impl EmailService {
         &self,
         to: EmailAddress,
         plan: BillingPlan,
-        current_key_expires: &str,
+        current_key_stops_at: Option<DateTime<Utc>>,
         renewed_through: &str,
     ) -> Result<()> {
         self.send(
             to,
             &AirgapRenewal {
                 plan,
-                current_key_expires,
+                current_key_stops_at,
                 renewed_through,
             },
         )
@@ -666,14 +666,13 @@ impl EmailService {
     pub async fn send_self_hosted_payment_failed_email(
         &self,
         to: EmailAddress,
-        key_stops_at: Option<DateTime<Utc>>,
+        key_end: Option<KeyEnd>,
         air_gapped: bool,
     ) -> Result<()> {
         self.send(
             to,
             &SelfHostedPaymentFailed {
-                key_stops_at,
-                now: crate::server::shared::clock::now(),
+                key_end,
                 air_gapped,
             },
         )

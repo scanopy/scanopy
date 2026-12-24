@@ -1,8 +1,7 @@
-use super::{Body, Content, Email, EmailCategory, links};
+use super::{Body, Content, Email, EmailCategory, KeyEnd, links};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::email::service::format_timestamp;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
-use chrono::{DateTime, Utc};
 
 /// Sent instead of the cloud cancelled / trial-expired emails when the
 /// subscription that ended was for a self-hosted plan. Those emails describe
@@ -13,17 +12,13 @@ pub struct SelfHostedLicenseEnded {
     /// The subscription ended because a trial ran out with no payment method,
     /// as opposed to a paid subscription being cancelled.
     pub was_trial: bool,
-    /// An online key keeps working until `key_stops_at`, because the org keeps
+    /// An online key keeps working until `key_end`, because the org keeps
     /// its plan and the cloud keeps serving its entitlement until then.
     /// An air-gapped key carries its expiry inside it and runs until then.
     pub air_gapped: bool,
-    /// When the online key stops working and the server turns read-only. The
-    /// email names no day without it. Unused when `defaulted`: nothing was
-    /// paid for, so there is no date to run to.
-    pub key_stops_at: Option<DateTime<Utc>>,
-    /// When the email is sent. A card that keeps failing ends the subscription
-    /// after the key stopped.
-    pub now: DateTime<Utc>,
+    /// The online key's end. The email names no day without it. Unused when
+    /// `defaulted`: nothing was paid for, so there is no date to run to.
+    pub key_end: Option<KeyEnd>,
     /// The invoice went unpaid and was written off, so the licence stopped
     /// with it. An air-gapped key is unaffected either way — one is only ever
     /// minted against a period already settled, so the key the customer holds
@@ -32,12 +27,6 @@ pub struct SelfHostedLicenseEnded {
     /// A server has checked in with the org's key, or the key is air-gapped and can't. With no
     /// server there is nothing to go read-only, so the email skips what happens to one.
     pub server_connected: bool,
-}
-
-impl SelfHostedLicenseEnded {
-    fn has_stopped(&self) -> bool {
-        self.key_stops_at.is_some_and(|at| at <= self.now)
-    }
 }
 
 impl Email for SelfHostedLicenseEnded {
@@ -56,24 +45,33 @@ impl Email for SelfHostedLicenseEnded {
     }
 
     fn preview(&self) -> String {
-        if self.defaulted {
+        if !self.server_connected {
+            if self.defaulted {
+                "Your invoice went unpaid past its due date.".to_string()
+            } else if self.was_trial {
+                "No payment method was on file when the trial ended.".to_string()
+            } else {
+                "Your subscription was cancelled, and the license ended with it.".to_string()
+            }
+        } else if self.defaulted {
             "Your invoice went unpaid, so your server goes read-only at its next check-in."
                 .to_string()
         } else if self.air_gapped {
             "Your air-gapped key works until the expiry date it carries.".to_string()
-        } else if self.was_trial && !self.server_connected {
-            "No payment method was on file when the trial ended.".to_string()
         } else {
-            match self.key_stops_at.map(format_timestamp) {
-                Some(day) if self.has_stopped() => {
-                    format!("Your key stopped working on {day}, so your server is read-only.")
-                }
-                Some(day) if self.was_trial => {
-                    format!("No payment method was on file. Your key works until {day}.")
-                }
-                Some(day) => {
-                    format!("Your key works until {day}, then your server goes read-only.")
-                }
+            match self.key_end {
+                Some(KeyEnd::StoppedOn(day)) => format!(
+                    "Your key stopped working on {}, so your server is read-only.",
+                    format_timestamp(day)
+                ),
+                Some(KeyEnd::WorksUntil(day)) if self.was_trial => format!(
+                    "No payment method was on file. Your key works until {}.",
+                    format_timestamp(day)
+                ),
+                Some(KeyEnd::WorksUntil(day)) => format!(
+                    "Your key works until {}, then your server goes read-only.",
+                    format_timestamp(day)
+                ),
                 None => "Your server goes read-only once your key stops working.".to_string(),
             }
         }
@@ -136,12 +134,14 @@ impl Email for SelfHostedLicenseEnded {
                 "Your license key has stopped, so your server is read-only from its next check-in. Your data stays on your server.",
             )
         } else {
-            content.paragraph(&match self.key_stops_at.map(format_timestamp) {
-                Some(day) if self.has_stopped() => format!(
-                    "Your license key stopped working on {day}, so your server is read-only. Your data stays on your server."
+            content.paragraph(&match self.key_end {
+                Some(KeyEnd::StoppedOn(day)) => format!(
+                    "Your license key stopped working on {}, so your server is read-only. Your data stays on your server.",
+                    format_timestamp(day)
                 ),
-                Some(day) => format!(
-                    "Your license key keeps working until {day}. After that your server stops accepting it and goes read-only. Your data stays on your server."
+                Some(KeyEnd::WorksUntil(day)) => format!(
+                    "Your license key keeps working until {}. After that your server stops accepting it and goes read-only. Your data stays on your server.",
+                    format_timestamp(day)
                 ),
                 None => "Once your license key stops working, your server goes read-only. Your data stays on your server.".to_string(),
             })
@@ -153,7 +153,8 @@ impl Email for SelfHostedLicenseEnded {
                 self.plan.name()
             ))
         } else {
-            let renewing = if self.has_stopped() && !self.air_gapped {
+            let renewing = if matches!(self.key_end, Some(KeyEnd::StoppedOn(_))) && !self.air_gapped
+            {
                 "make the same key work again"
             } else {
                 "keep the same key working"

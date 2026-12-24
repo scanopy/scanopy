@@ -23,18 +23,22 @@ pub enum ExtendedTrialEnd {
 /// Scanopy staff. States the new end date and what happens on it, worded as
 /// `TrialEnding` and `SelfHostedTrialEnding` word it. The subscriber sends
 /// none for a `PlanSwitch`, which the wording below treats as staff.
-pub struct TrialExtended<'a> {
+pub struct TrialExtended {
     pub source: TrialExtensionSource,
     pub plan: BillingPlan,
     pub days_added: u32,
     pub new_trial_end: DateTime<Utc>,
     pub end: ExtendedTrialEnd,
-    /// For a self-hosted plan, the formatted date the key stops working if
-    /// the license lapses. `None` for a cloud plan.
-    pub key_expires: Option<&'a str>,
+    /// For a self-hosted plan, when the key stops working and the server turns read-only if the
+    /// license lapses. The email names no day without it.
+    pub key_stops_at: Option<DateTime<Utc>>,
 }
 
-impl TrialExtended<'_> {
+impl TrialExtended {
+    fn licensed(&self) -> bool {
+        self.plan.license_plan().is_some()
+    }
+
     /// The first charge, which `TrialConverting` names exactly 7 days before it.
     fn charge(&self, bills_by_invoice: bool) -> ComingCharge {
         ComingCharge {
@@ -46,7 +50,7 @@ impl TrialExtended<'_> {
     }
 }
 
-impl Email for TrialExtended<'_> {
+impl Email for TrialExtended {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -67,21 +71,21 @@ impl Email for TrialExtended<'_> {
     }
 
     fn preview(&self) -> String {
-        match (self.end, self.key_expires) {
+        match (self.end, self.licensed()) {
             (ExtendedTrialEnd::Converts { bills_by_invoice }, _) => {
                 self.charge(bills_by_invoice).notice()
             }
-            (ExtendedTrialEnd::NoPaymentMethod, None) => format!(
+            (ExtendedTrialEnd::NoPaymentMethod, false) => format!(
                 "Add a payment method before then to keep {}.",
                 self.plan.name()
             ),
-            (ExtendedTrialEnd::NoPaymentMethod, Some(_)) => {
+            (ExtendedTrialEnd::NoPaymentMethod, true) => {
                 "Add a payment method before then to keep your license key working.".to_string()
             }
-            (ExtendedTrialEnd::CancellationScheduled, None) => {
+            (ExtendedTrialEnd::CancellationScheduled, false) => {
                 "Your subscription is set to cancel, so you move to Free then.".to_string()
             }
-            (ExtendedTrialEnd::CancellationScheduled, Some(_)) => {
+            (ExtendedTrialEnd::CancellationScheduled, true) => {
                 "Your subscription is set to cancel, so your license lapses then.".to_string()
             }
         }
@@ -136,14 +140,20 @@ impl Email for TrialExtended<'_> {
                 format_timestamp(self.new_trial_end)
             ));
 
-        let content = match (self.end, self.key_expires) {
-            (ExtendedTrialEnd::Converts { bills_by_invoice }, key_expires) => {
+        let read_only = self.key_stops_at.map_or_else(String::new, |day| {
+            format!(
+                " Your key keeps working until {}, then your server stops accepting it and goes read-only.",
+                format_timestamp(day)
+            )
+        });
+        let content = match (self.end, self.licensed()) {
+            (ExtendedTrialEnd::Converts { bills_by_invoice }, licensed) => {
                 let content = content.paragraph(&format!(
                     "When the trial ends, your {} subscription starts. {}",
                     self.plan.name(),
                     self.charge(bills_by_invoice).notice()
                 ));
-                if key_expires.is_some() {
+                if licensed {
                     content.paragraph(
                         "Your license key keeps working through the change. There is nothing to update on your server.",
                     )
@@ -151,25 +161,25 @@ impl Email for TrialExtended<'_> {
                     content
                 }
             }
-            (ExtendedTrialEnd::NoPaymentMethod, None) => content.paragraph(
+            (ExtendedTrialEnd::NoPaymentMethod, false) => content.paragraph(
                 "There is no payment method on file. Add one before the trial ends to keep your plan. Without one, your organization moves to Free when the trial ends.",
             ),
-            (ExtendedTrialEnd::NoPaymentMethod, Some(key_expires)) => content.paragraph(&format!(
-                "There is no payment method on file, so your license lapses when the trial ends. Your key keeps working until {key_expires}, then your server stops accepting it and goes read-only. Add a payment method before the trial ends to keep the same key working."
+            (ExtendedTrialEnd::NoPaymentMethod, true) => content.paragraph(&format!(
+                "There is no payment method on file, so your license lapses when the trial ends.{read_only} Add a payment method before the trial ends to keep the same key working."
             )),
-            (ExtendedTrialEnd::CancellationScheduled, None) => content.paragraph(
+            (ExtendedTrialEnd::CancellationScheduled, false) => content.paragraph(
                 "Your subscription is set to cancel, so your organization moves to Free when the trial ends.",
             ),
-            (ExtendedTrialEnd::CancellationScheduled, Some(key_expires)) => {
+            (ExtendedTrialEnd::CancellationScheduled, true) => {
                 content.paragraph(&format!(
-                    "Your subscription is set to cancel, so your license lapses when the trial ends. Your key keeps working until {key_expires}, then your server stops accepting it and goes read-only."
+                    "Your subscription is set to cancel, so your license lapses when the trial ends.{read_only}"
                 ))
             }
         };
 
         // As in `TrialEnding` and `SelfHostedTrialEnding`: a license plan's key
         // goes with the license CTA.
-        let (content, cta_href, cta_label) = match (self.end, self.key_expires.is_some()) {
+        let (content, cta_href, cta_label) = match (self.end, self.licensed()) {
             (ExtendedTrialEnd::NoPaymentMethod, true) => {
                 (content, links::ADD_PAYMENT_METHOD, "Add payment method")
             }

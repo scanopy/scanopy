@@ -543,7 +543,7 @@ async fn fail_payment(state: &AppState, org_id: Uuid, plan: BillingPlan, attempt
     .await;
 }
 
-/// The license-ended and trial emails name the day the server goes read-only, 14 days after the paid
+/// The license-ended, trial and cancellation emails name the day the server goes read-only, 14 days after the paid
 /// or trialed period. A card that keeps failing ends the subscription after that day, and the
 /// license-ended email then says the key has stopped.
 #[tokio::test]
@@ -578,7 +578,19 @@ async fn license_emails_name_the_day_the_server_goes_read_only() {
         has_payment_method: false,
         cancellation_scheduled,
     };
+    let cancelling = BillingOperation::CancellationInitiated {
+        plan: Some(plan),
+        reason_code: None,
+        stripe_feedback: None,
+        stripe_reason: None,
+        comment: None.into(),
+        save_offer_shown: vec![],
+        save_offer_redeemed: None,
+        planned_period_end: whole_seconds_from_now(30),
+        subscription_id: String::new(),
+    };
     for (operation, paid_through_days, works) in [
+        (cancelling, 30, true),
         (ended(false), 0, true),
         (ended(true), 0, true),
         (ended(false), -20, false),
@@ -611,7 +623,8 @@ async fn license_emails_name_the_day_the_server_goes_read_only() {
         let read_only_from = format_timestamp(org.license_lockout_at().unwrap());
         assert!(sent.contains(&read_only_from), "{name}: {sent}");
         assert_eq!(
-            sent.contains(&format!("until {read_only_from}")),
+            sent.contains(&format!("works until {read_only_from}"))
+                || sent.contains(&format!("working until {read_only_from}")),
             works,
             "{name}: {sent}"
         );

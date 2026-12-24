@@ -708,11 +708,9 @@ impl Organization {
     /// plus the buffer and grace days, the `exp` an entitlement or key carries. `None` with no
     /// paid-through date.
     pub fn license_lockout_at(&self) -> Option<DateTime<Utc>> {
-        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
-
-        self.base.license_paid_through.map(|paid_through| {
-            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS)
-        })
+        self.base
+            .license_paid_through
+            .map(crate::server::license::mint::key_stops_at)
     }
 
     /// When the org's online key last checked in, once that is

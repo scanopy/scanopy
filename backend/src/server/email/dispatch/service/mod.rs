@@ -29,7 +29,7 @@ use crate::server::{
             TrialConverting, links,
         },
         rate_limit,
-        service::{EmailService, format_timestamp, self_hosted_plan_locked},
+        service::{EmailService, self_hosted_plan_locked},
     },
     hosts::service::HostService,
     issues::{
@@ -644,7 +644,7 @@ impl EmailDispatchService {
             (ScheduledEmail::AirGapKeyExpiring, Covers::PaidThrough(paid_through), renewal) => {
                 Rendered::AirGap {
                     plan,
-                    key_expires: format_timestamp(*paid_through),
+                    key_stops_at: crate::server::license::mint::key_stops_at(*paid_through),
                     renewal,
                 }
             }
