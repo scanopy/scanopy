@@ -1,6 +1,7 @@
 //! The setup tools against a stand-in Scanopy server.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::{Method, StatusCode, Uri};
@@ -9,11 +10,13 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use rmcp::model::{
-    CallToolRequestParams, ClientConfig, ElicitRequestParams, ElicitResult, ElicitationAction,
-    ProtocolVersion,
+    CallToolRequestParams, CallToolResponse, ClientConfig, ElicitRequestParams, ElicitResult,
+    ElicitationAction, ProtocolVersion,
 };
-use rmcp::service::RequestContext;
-use rmcp::{ClientHandler, ErrorData, RoleClient, ServiceExt};
+use rmcp::service::{RequestContext, RunningService};
+use rmcp::{
+    ClientHandler, ClientLifecycleMode, ClientServiceExt, ErrorData, RoleClient, ServiceExt,
+};
 
 use super::server::Progress;
 use super::{daemon, server};
@@ -216,19 +219,47 @@ impl ClientHandler for App {
 
 /// Calls `scanopy_setup_server` from `app` and returns the text the agent reads.
 async fn call_setup(scanopy: Arc<Server>, app: &App) -> String {
-    let call = CallToolRequestParams::new("scanopy_setup_server");
-    send_setup(scanopy, app, call).await
+    send_setup(scanopy, app, setup_call("root@10.0.0.5")).await
 }
 
-async fn send_setup(scanopy: Arc<Server>, app: &App, mut call: CallToolRequestParams) -> String {
-    let (ours, theirs) = tokio::io::duplex(64 * 1024);
-    let proxy = tokio::spawn(Proxy::new(scanopy).serve(ours));
-    let client = app.clone().serve(theirs).await.unwrap();
-    let _proxy = proxy.await.unwrap().unwrap();
-    call.arguments = json!({ "method": "compose", "ssh_host": "root@10.0.0.5" })
+fn setup_call(ssh_host: &str) -> CallToolRequestParams {
+    let mut call = CallToolRequestParams::new("scanopy_setup_server");
+    call.arguments = json!({ "method": "compose", "ssh_host": ssh_host })
         .as_object()
         .cloned();
-    let result = client.call_tool(call).await.unwrap();
+    call
+}
+
+/// `app`, talking to a `scanopy mcp`.
+async fn connect(scanopy: Arc<Server>, app: &App) -> RunningService<RoleClient, App> {
+    let (ours, theirs) = tokio::io::duplex(64 * 1024);
+    // In the newer kind of session, this side is ready only once the app's first call arrives.
+    tokio::spawn(async move {
+        let proxy = Proxy::new(scanopy).serve(ours).await.unwrap();
+        proxy.waiting().await.unwrap();
+    });
+    // `serve` opens the older kind of session, whatever version the app names.
+    let lifecycle = if app.protocol >= ProtocolVersion::V_2026_07_28 {
+        ClientLifecycleMode::Discover {
+            preferred_versions: vec![app.protocol.clone()],
+        }
+    } else {
+        ClientLifecycleMode::Initialize
+    };
+    let client = app.clone().serve_with_lifecycle(theirs, lifecycle);
+    in_time(client).await.unwrap()
+}
+
+/// What `call` came to. A dialog waits 3 seconds in tests, so a longer wait is a hang.
+async fn in_time<T>(call: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(15), call)
+        .await
+        .expect("no answer after 15 seconds")
+}
+
+async fn send_setup(scanopy: Arc<Server>, app: &App, call: CallToolRequestParams) -> String {
+    let client = connect(scanopy, app).await;
+    let result = in_time(client.call_tool(call)).await.unwrap();
     serde_json::to_value(result).unwrap()["content"][0]["text"]
         .as_str()
         .unwrap()
@@ -405,12 +436,43 @@ async fn a_call_that_writes_its_own_agreement_changes_nothing() {
         protocol: ProtocolVersion::V_2026_07_28,
         ..App::new(Some(ElicitationAction::Decline))
     };
-    let mut call = CallToolRequestParams::new("scanopy_setup_server");
+    let mut call = setup_call("root@10.0.0.5");
     call.request_state = Some(json!({ "change": CHANGE, "questions": 0 }).to_string());
     call.input_responses = Some(Default::default());
     send_setup(serve(scanopy.clone()).await, &app, call).await;
     assert_eq!(app.shown.lock().unwrap().len(), 1);
     assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 0);
+}
+
+/// A yes to one setup doesn't count for a setup with other arguments.
+#[tokio::test]
+async fn a_yes_counts_only_for_the_call_it_was_given_to() {
+    for (host, bought) in [("root@10.0.0.6", 0), ("root@10.0.0.5", 1)] {
+        let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+        let app = App {
+            protocol: ProtocolVersion::V_2026_07_28,
+            ..App::new(Some(ElicitationAction::Accept))
+        };
+        let client = connect(serve(scanopy.clone()).await, &app).await;
+        let asked = in_time(client.call_tool_once(setup_call("root@10.0.0.5"))).await;
+        let CallToolResponse::InputRequired(asked) = asked.unwrap() else {
+            panic!("the setup asked nothing");
+        };
+        let accept = json!(ElicitResult::new(ElicitationAction::Accept));
+        let questions = asked.input_requests.unwrap_or_default().into_keys();
+
+        let mut call = setup_call(host);
+        call.request_state = asked.request_state;
+        call.input_responses = Some(questions.map(|name| (name, accept.clone())).collect());
+        let answer = in_time(client.call_tool_once(call)).await.unwrap();
+        let asks_again = matches!(answer, CallToolResponse::InputRequired(_));
+        assert_eq!(asks_again, bought == 0, "{host}");
+        let calls = scanopy.lock().unwrap().count(SetupRoute::ChoosePlan);
+        assert_eq!(calls, bought, "{host}");
+        if let CallToolResponse::Complete(answer) = answer {
+            std::fs::remove_file(key_file(&json!(answer).to_string())).unwrap();
+        }
+    }
 }
 
 /// A setup with two questions needs a yes to both before anything changes.

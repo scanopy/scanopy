@@ -51,7 +51,8 @@ pub fn create_router(state: Arc<AppState>, api: Router) -> Router<Arc<AppState>>
     );
     Router::new()
         .route_service(MCP_PATH, service)
-        .layer(from_fn_with_state(state, require_mcp_key))
+        // `layer` would also cover the fallback, and answer for every unknown address of the app.
+        .route_layer(from_fn_with_state(state, require_mcp_key))
 }
 
 /// Admits an MCP key on a plan with the MCP server. The auth extractor refuses every other type of

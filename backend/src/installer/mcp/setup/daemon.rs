@@ -12,8 +12,9 @@ use serde_json::{Value, json};
 use strum::VariantNames;
 use uuid::Uuid;
 
-use super::{Installed, key_file, save_until_seen};
+use super::{key_file, save_until_seen};
 use crate::installer::mcp::connection::Server;
+use crate::installer::report::SetupTarget;
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::api::{ProvisionDaemonRequest, ProvisionDaemonResponse};
 use crate::server::daemons::r#impl::base::{DaemonMode, DaemonOs};
@@ -265,7 +266,7 @@ async fn save_until_connected(
     id: Uuid,
     secret: &str,
 ) -> anyhow::Result<PathBuf> {
-    save_until_seen(server, Installed::Daemon, id, secret).await
+    save_until_seen(server, SetupTarget::Daemon, id, secret).await
 }
 
 #[cfg(test)]
