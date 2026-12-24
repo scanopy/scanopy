@@ -207,8 +207,7 @@ pub mod docs {
     pub const UPGRADE_DAEMON: &str =
         "https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/";
     pub const SPLIT_SCANS: &str = "https://scanopy.net/docs/plan-your-deployment/daemons/#how-many-subnets-do-you-want-to-scan-on-this-site";
-    pub const RENEW_LICENSE: &str =
-        "https://scanopy.net/docs/self-hosted-server/maintenance/?edition=commercial#renew-the-license-key";
+    pub const RENEW_LICENSE: &str = "https://scanopy.net/docs/self-hosted-server/maintenance/?edition=commercial#renew-the-license-key";
     pub const UPGRADE_SERVER: &str = "https://scanopy.net/docs/self-hosted-server/upgrading/";
     pub const SMTP: &str =
         "https://scanopy.net/docs/reference/server-configuration/#smtp-configuration";
