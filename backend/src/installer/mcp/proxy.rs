@@ -24,7 +24,7 @@ use crate::server::mcp::tools::{EXPORT_TOOL, INSTRUCTIONS};
 pub async fn run() -> anyhow::Result<()> {
     let server = Arc::new(Connection::load()?.open()?);
     setup::key_file::clean_up();
-    eprintln!("scanopy mcp reads {}", server.connection.server_url);
+    eprintln!("scanopy mcp reads {}", server.connection.address());
     let service = Proxy::new(server)
         .serve(rmcp::transport::io::stdio())
         .await?;
@@ -111,9 +111,7 @@ impl Proxy {
         let dirs = UserDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
         let folder = dirs.download_dir().unwrap_or(dirs.home_dir());
         let file = folder.join(file_name(path, chrono::Local::now()));
-        write_body(&file, &mut response)
-            .await
-            .with_context(|| format!("Can't write {}", file.display()))?;
+        write_body(&file, &mut response).await?;
         Ok(file)
     }
 }
@@ -122,13 +120,19 @@ impl Proxy {
 /// export never passes for a whole one.
 async fn write_body(file: &Path, response: &mut reqwest::Response) -> anyhow::Result<()> {
     use tokio::io::AsyncWriteExt;
-    let mut out = tokio::fs::File::create_new(file).await?;
+    let cant_write = || format!("Can't write {}", file.display());
+    let mut out = tokio::fs::File::create_new(file)
+        .await
+        .with_context(cant_write)?;
     let copied = async {
-        while let Some(chunk) = response.chunk().await? {
-            out.write_all(&chunk).await?;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .context("The download broke off. Run the export again")?
+        {
+            out.write_all(&chunk).await.with_context(cant_write)?;
         }
-        out.flush().await?;
-        anyhow::Ok(())
+        out.flush().await.with_context(cant_write)
     }
     .await;
     if copied.is_err() {

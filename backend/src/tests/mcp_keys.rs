@@ -11,7 +11,7 @@ use super::api_key_site_access::{send, serve, set_user_access, user_key, user_ke
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
 use super::tier_search::link;
-use super::{access_on, host, site, user};
+use super::{access_on, host, service, site, user};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::demo_mode::demo_mode_middleware;
 use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
@@ -67,6 +67,11 @@ async fn an_mcp_key_opens_only_its_routes() {
 
     let (status, _) = send(addr, Method::GET, "/api/v1/tags", &user_plaintext, None).await;
     assert_eq!(status, 200, "a user key reads the API");
+
+    // A daemon key is refused for its type, before anyone looks it up.
+    let (daemon_plaintext, _) = generate_api_key_for_storage(ApiKeyType::Daemon);
+    let (status, _) = send(addr, Method::POST, "/mcp", &daemon_plaintext, None).await;
+    assert_eq!(status, 403, "a daemon key on the MCP server");
 
     let (mcp_plaintext, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
     retype(&state, id, ApiKeyType::Mcp, &mcp_plaintext).await;
@@ -739,4 +744,59 @@ async fn a_plan_is_not_bought_under_a_change_that_no_longer_holds() {
     )
     .await;
     assert_eq!(status, 409, "{answer}");
+}
+
+/// Every field a tool offers comes back when the record has it, and one the list doesn't carry is
+/// refused by name instead of left out.
+#[tokio::test]
+async fn an_mcp_query_returns_the_fields_it_offers() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let services = &state.services;
+    let site = services
+        .site_service
+        .create(site(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let host = host(&site.id);
+    services.host_service.storage().create(&host).await.unwrap();
+    let service = service(&site.id, &host.id);
+    services
+        .service_service
+        .storage()
+        .create(&service)
+        .await
+        .unwrap();
+    let owner = owner_of(&state, org.id).await;
+    let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+    let addr = serve(&state).await;
+
+    let query = json!({ "record_type": "Host", "fields": ["services"] });
+    let (ok, text) = call(addr, &key, "scanopy_query", query).await;
+    assert!(ok, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        answer["records"][0]["services"],
+        json!([service.base.name]),
+        "{text}"
+    );
+
+    for (record_type, field) in [("IPAddress", "services"), ("Site", "subnets")] {
+        let query = json!({ "record_type": record_type, "fields": [field] });
+        let (ok, text) = call(addr, &key, "scanopy_query", query).await;
+        assert!(!ok && text.contains(field), "{record_type}: {text}");
+    }
+}
+
+/// The agent reads why its filter was refused, so it can correct it.
+#[tokio::test]
+async fn an_mcp_answer_gives_the_reason_for_a_refusal() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let owner = owner_of(&state, org.id).await;
+    let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+    let addr = serve(&state).await;
+    let query = json!({ "record_type": "Host", "filters": { "site_ids": ["Boston"] } });
+    let (ok, text) = call(addr, &key, "scanopy_query", query).await;
+    assert!(!ok && text.contains("UUID"), "{text}");
 }

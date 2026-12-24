@@ -161,6 +161,7 @@ pub struct ServerInstallSettings {
     Serialize,
     Deserialize,
     ToSchema,
+    strum::EnumIter,
     strum::VariantNames,
 )]
 #[serde(rename_all = "snake_case")]
@@ -367,6 +368,7 @@ impl TypeMetadataProvider for ServerDistro {
     Serialize,
     Deserialize,
     ToSchema,
+    strum::EnumIter,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum InstallMethod {
