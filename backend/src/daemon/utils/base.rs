@@ -416,9 +416,6 @@ fn nic_mac(iface: &pnet::datalink::NetworkInterface) -> Option<MacAddress> {
 pub trait DaemonUtils {
     fn new() -> Self;
 
-    /// Get MAC address for an IP from ARP table
-    async fn get_mac_address_for_ip(&self, ip: IpAddr) -> Result<Option<MacAddress>, Error>;
-
     fn get_fd_limit() -> Result<usize, Error>;
 
     /// The name the user sees for each interface, keyed by `NetworkInterface::name`. Empty on a

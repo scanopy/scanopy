@@ -1,13 +1,12 @@
-//! Safe functions over the Windows IP Helper API (`iphlpapi`): ARP requests, the ARP table and ICMP
-//! echo. None of them needs Npcap or administrator rights.
+//! Safe functions over the Windows IP Helper API (`iphlpapi`): ARP requests and ICMP echo.
+//! Neither needs Npcap or administrator rights.
 
 use std::net::Ipv4Addr;
 
 use mac_address::MacAddress;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::NetworkManagement::IpHelper::{
-    GetIpNetTable, ICMP_ECHO_REPLY, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, MIB_IPNETROW_LH,
-    MIB_IPNETTABLE, SendARP,
+    ICMP_ECHO_REPLY, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, SendARP,
 };
 
 /// An error code from `winerror.h`.
@@ -35,41 +34,6 @@ pub fn send_arp(ip: Ipv4Addr) -> Result<Option<MacAddress>, Win32Error> {
         0 => Ok((len >= 6).then(|| mac_address(mac))),
         code => Err(Win32Error(code)),
     }
-}
-
-/// The IPv4 addresses in this machine's ARP table, each with its MAC address.
-pub fn arp_table() -> Result<Vec<(Ipv4Addr, MacAddress)>, Win32Error> {
-    let mut size: u32 = 0;
-    // SAFETY: without a table the call only writes the size it needs.
-    unsafe { GetIpNetTable(None, &mut size, true) };
-    if size == 0 {
-        return Ok(Vec::new());
-    }
-
-    // `u64`, so the table is aligned.
-    let mut buffer = vec![0u64; (size as usize).div_ceil(size_of::<u64>())];
-    let table: *mut MIB_IPNETTABLE = buffer.as_mut_ptr().cast();
-    // SAFETY: `table` is aligned and has at least `size` writable bytes.
-    let result = unsafe { GetIpNetTable(Some(table), &mut size, true) };
-    if result != 0 {
-        return Err(Win32Error(result));
-    }
-
-    // SAFETY: the call succeeded, so the buffer holds a row count and that many rows after it. The
-    // rows are reached from the pointer to the whole buffer, since the struct declares only one.
-    let rows = unsafe {
-        std::slice::from_raw_parts(
-            std::ptr::addr_of!((*table).table).cast::<MIB_IPNETROW_LH>(),
-            (*table).dwNumEntries as usize,
-        )
-    };
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let ip = Ipv4Addr::from(row.dwAddr.to_ne_bytes());
-            (ip, mac_address(row.bPhysAddr))
-        })
-        .collect())
 }
 
 /// `IP_SUCCESS`. An unreachable address comes back as a reply too, with a failure status.

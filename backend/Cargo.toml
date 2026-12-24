@@ -351,9 +351,6 @@ const_format = "0.2.35"
 # Open-file limit, effective user ID and kernel release, without unsafe code.
 rustix = { version = "1.1", features = ["process", "system"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-procfs = { version = "0.16" }
-
 [target.'cfg(target_family = "windows")'.dependencies]
 windows = { version = "0.52", features = [
     "Win32_NetworkManagement_IpHelper",

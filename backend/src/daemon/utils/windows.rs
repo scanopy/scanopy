@@ -4,21 +4,14 @@ use crate::daemon::utils::base::DaemonUtils;
 use crate::server::ip_addresses::r#impl::base::WINDOWS_DEVICE_PREFIX;
 
 #[cfg(target_family = "windows")]
-use anyhow::{Context, Error, Result};
-#[cfg(target_family = "windows")]
-use async_trait::async_trait;
-#[cfg(target_family = "windows")]
-use mac_address::MacAddress;
+use anyhow::{Error, Result};
 #[cfg(target_family = "windows")]
 use std::collections::HashMap;
-#[cfg(target_family = "windows")]
-use std::net::IpAddr;
 
 #[cfg(target_family = "windows")]
 pub struct WindowsDaemonUtils;
 
 #[cfg(target_family = "windows")]
-#[async_trait]
 impl DaemonUtils for WindowsDaemonUtils {
     fn new() -> Self {
         Self {}
@@ -93,18 +86,5 @@ impl DaemonUtils for WindowsDaemonUtils {
             200,
             false,
         )
-    }
-
-    async fn get_mac_address_for_ip(&self, ip: IpAddr) -> Result<Option<MacAddress>> {
-        let ipv4_addr = match ip {
-            IpAddr::V4(addr) => addr,
-            IpAddr::V6(_) => return Ok(None), // IPv6 ARP not supported in this implementation
-        };
-
-        let table = crate::daemon::utils::windows_ip_helper::arp_table()
-            .context("Can't read the ARP table")?;
-        Ok(table
-            .into_iter()
-            .find_map(|(ip, mac)| (ip == ipv4_addr).then_some(mac)))
     }
 }
