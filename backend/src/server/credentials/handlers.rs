@@ -779,7 +779,7 @@ async fn bulk_create_credentials(
     check_bulk_create_size(credentials.len())?;
 
     // This path calls credential_service.create directly (bypassing the generic
-    // create_handler's validate_create_access), so enforce tenancy here: force
+    // create_handler's validate_access), so enforce tenancy here: force
     // each credential's org to the caller's rather than trusting the body, and
     // validate assignment references (inside save_assignments).
     let org_id = auth.require_organization_id()?;

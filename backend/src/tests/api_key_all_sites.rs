@@ -383,5 +383,5 @@ async fn an_all_sites_key_drops_to_its_owners_sites() {
     assert_eq!(listed(&body), vec![kept.id], "only what the owner kept");
     let path = format!("/api/v1/sites/{}", later.id);
     let (status, _) = send(addr, Method::GET, &path, &key, None).await;
-    assert_eq!(status, 403, "nor a site made after the demotion");
+    assert_eq!(status, 404, "nor a site made after the demotion");
 }

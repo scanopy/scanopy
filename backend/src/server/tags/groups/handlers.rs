@@ -9,13 +9,12 @@ use crate::server::shared::handlers::query::{
     narrow_by_tags_and_search,
 };
 use crate::server::shared::handlers::traits::{
-    CrudHandlers, ListScope, base_list_filter, create_handler,
+    CrudHandlers, ListScope, base_list_filter, create_handler, load_accessible,
 };
-use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::types::api::ApiJson;
-use crate::server::shared::types::api::{ApiError, ApiErrorResponse, PaginatedApiResponse};
+use crate::server::shared::types::api::{ApiErrorResponse, PaginatedApiResponse};
 use crate::server::tags::groups::{
     base::{TagGroup, TagGroupType},
     service::TagGroupService,
@@ -331,15 +330,8 @@ async fn set_tag_order(
     Path(id): Path<Uuid>,
     ApiJson(request): ApiJson<TagOrderRequest>,
 ) -> ApiResult<Json<ApiResponse<Vec<Tag>>>> {
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let service = &state.services.tag_group_service;
-    let group = service
-        .get_by_id(&id)
-        .await?
-        .filter(|g| g.base.organization_id == organization_id)
-        .ok_or_else(|| ApiError::not_found("Tag group not found".to_string()))?;
+    let group = load_accessible::<TagGroup>(&state, &auth, &id).await?;
 
     let tags = service.reorder_tags(&group, &request.tag_ids).await?;
     Ok(Json(ApiResponse::success(tags)))

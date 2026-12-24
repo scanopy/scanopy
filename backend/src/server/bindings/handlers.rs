@@ -11,7 +11,9 @@ use crate::server::bindings::r#impl::base::{Binding, BindingType};
 use crate::server::bindings::service::BindingService;
 use crate::server::config::AppState;
 use crate::server::shared::handlers::query::BindingQuery;
-use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
+use crate::server::shared::handlers::traits::{
+    CrudHandlers, create_handler, load_accessible, update_handler,
+};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -226,6 +228,7 @@ async fn update_binding(
     path: Path<Uuid>,
     ApiJson(binding): ApiJson<Binding>,
 ) -> ApiResult<Json<ApiResponse<Binding>>> {
+    load_accessible::<Binding>(&state, &auth, &path).await?;
     // Guard tenancy before the conflict scan reads by the caller-supplied
     // site_id (update_handler validates access afterward).
     validate_site_access(Some(binding.site_id()), &auth.site_ids(), "access")?;

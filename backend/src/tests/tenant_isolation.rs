@@ -45,7 +45,7 @@ use crate::server::vlans::r#impl::base::Vlan;
 pub(super) struct Tenant {
     pub(super) org: Organization,
     pub(super) site: Site,
-    owner: User,
+    pub(super) owner: User,
     pub(super) addr: SocketAddr,
 }
 
@@ -61,7 +61,7 @@ fn session(user: &User, sites: Vec<Uuid>) -> AuthenticatedEntity {
     }
 }
 
-async fn stored_user(state: &AppState, organization_id: Uuid, email: &str) -> User {
+pub(super) async fn stored_user(state: &AppState, organization_id: Uuid, email: &str) -> User {
     let mut row = user(&organization_id);
     row.base.email = email.parse().unwrap();
     state
@@ -94,7 +94,7 @@ pub(super) async fn tenant(state: &Arc<AppState>, email: &str) -> Tenant {
     }
 }
 
-async fn stored_topology(state: &AppState, site_id: Uuid) -> Topology {
+pub(super) async fn stored_topology(state: &AppState, site_id: Uuid) -> Topology {
     state
         .services
         .topology_service
@@ -1011,13 +1011,13 @@ async fn a_vlan_on_another_organizations_site_is_refused_through_the_site_check(
     let foreign = format!("/api/v1/vlans/{}", foreign_vlan.id);
     for method in [Method::GET, Method::DELETE] {
         let (status, _) = send(mine.addr, method.clone(), &foreign, "session", None).await;
-        assert_eq!(status, 403, "{method} on a foreign VLAN");
+        assert_eq!(status, 404, "{method} on a foreign VLAN");
     }
 
     let mut renamed = serde_json::to_value(&foreign_vlan).unwrap();
     renamed["name"] = json!("taken over");
     let (status, _) = put(mine.addr, &foreign, &renamed).await;
-    assert_eq!(status, 403, "PUT on a foreign VLAN");
+    assert_eq!(status, 404, "PUT on a foreign VLAN");
 
     let mut planted =
         serde_json::to_value(Vlan::new(crate::server::vlans::r#impl::base::VlanBase {

@@ -33,7 +33,7 @@ use crate::server::{
             traits::{Event, OrgScope},
             types::AnalyticsOperation,
         },
-        handlers::traits::{CrudHandlers, create_handler, update_handler},
+        handlers::traits::{create_handler, load_accessible, update_handler},
         services::traits::CrudService,
         storage::traits::Entity,
         types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult},
@@ -206,10 +206,7 @@ async fn update_share(
     }
 
     // Fetch existing to handle password preservation
-    let existing = Share::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Share>(id))?;
+    let existing = load_accessible::<Share>(&state, &auth, &id).await?;
 
     // Password handling — `share.base.password` round-trips as the redaction
     // sentinel, so:

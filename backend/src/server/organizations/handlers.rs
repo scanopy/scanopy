@@ -391,17 +391,16 @@ pub async fn reset(
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
 
-    // Verify organization exists
+    if id != user_org_id {
+        return Err(ApiError::permission_denied());
+    }
+
     let org = state
         .services
         .organization_service
         .get_by_id(&id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(id))?;
-
-    if org.id != user_org_id {
-        return Err(ApiError::permission_denied());
-    }
 
     state
         .services
@@ -437,17 +436,16 @@ pub async fn delete_organization(
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
 
-    // Verify organization exists
+    if id != user_org_id {
+        return Err(ApiError::permission_denied());
+    }
+
     let org = state
         .services
         .organization_service
         .get_by_id(&id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(id))?;
-
-    if org.id != user_org_id {
-        return Err(ApiError::permission_denied());
-    }
 
     let has_active_paid_sub = if let Some(billing) = &state.services.billing_service {
         billing.has_active_paid_subscription(org.id).await?
@@ -510,16 +508,16 @@ pub async fn populate_demo_data(
         .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id().ok_or_else(ApiError::user_required)?;
 
+    if id != user_org_id {
+        return Err(ApiError::permission_denied());
+    }
+
     let org = state
         .services
         .organization_service
         .get_by_id(&id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(id))?;
-
-    if org.id != user_org_id {
-        return Err(ApiError::permission_denied());
-    }
 
     // Only available for demo organizations
     let plan = org.base.plan;

@@ -24,7 +24,8 @@ use crate::server::shared::handlers::query::{
 };
 use crate::server::shared::handlers::traits::ListScope;
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
+    BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler, load_accessible,
+    load_all_accessible, load_for_bulk_delete,
 };
 use crate::server::shared::services::{
     entity_fields::{ServiceSource, build_entity_csv, entities_csv, validate_references},
@@ -37,7 +38,7 @@ use crate::server::shared::types::api::{ApiErrorResponse, EmptyApiResponse};
 use crate::server::shared::types::entities::EntitySourceDiscriminants;
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::shared::types::metadata::HasId;
-use crate::server::shared::validation::{validate_read_access, validate_site_access};
+use crate::server::shared::validation::validate_site_access;
 use crate::server::sites::r#impl::Site;
 use crate::server::{
     config::AppState,
@@ -474,17 +475,7 @@ async fn settle_host(
     id: Uuid,
     confirm: bool,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    auth.organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    // A host on a site outside the caller's scope answers as a missing one does.
-    let site_ids = auth.site_ids();
-    state
-        .services
-        .host_service
-        .get_by_id(&id)
-        .await?
-        .filter(|host| site_ids.contains(&host.base.site_id))
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
+    load_accessible::<Host>(state, &auth, &id).await?;
     let host_service = &state.services.host_service;
     let response = if confirm {
         host_service.confirm_host(id, auth.into_entity()).await?
@@ -542,32 +533,14 @@ async fn bulk_dismiss_hosts(
     bulk_settle_hosts(&state, auth, ids, false).await
 }
 
-/// A missing host and a host on a site outside the caller's scope return the same 404, so the
-/// response never confirms that an id exists elsewhere.
 async fn bulk_settle_hosts(
     state: &AppState,
     auth: Authorized<Can<Host, Write>>,
     ids: Vec<Uuid>,
     confirm: bool,
 ) -> ApiResult<Json<ApiResponse<Vec<HostResponse>>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    auth.organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    let site_ids = auth.site_ids();
     let host_service = &state.services.host_service;
-    let hosts = host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?;
-    for id in &ids {
-        if !hosts
-            .iter()
-            .any(|h| h.id == *id && site_ids.contains(&h.base.site_id))
-        {
-            return Err(ApiError::entity_not_found::<Host>(id));
-        }
-    }
+    let hosts = load_all_accessible::<Host>(state, &auth, &ids).await?;
     let responses = if confirm {
         host_service
             .confirm_hosts(hosts, auth.into_entity())
@@ -627,19 +600,12 @@ async fn get_host_by_id(
     auth: Authorized<Can<Host, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
-    let mut host = state
-        .services
-        .host_service
+    let host_service = &state.services.host_service;
+    load_accessible::<Host>(&state, &auth, &id).await?;
+    let mut host = host_service
         .get_host_response(&id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(Some(host.site_id), None, &site_ids, organization_id)?;
 
     // Hydrate tags from junction table
     let tags_map = state
@@ -1086,33 +1052,20 @@ async fn update_host(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<UpdateHostRequest>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
+
+    let host_service = &state.services.host_service;
+    let existing_host = load_accessible::<Host>(&state, &auth, &id).await?;
 
     // Validate request (name length, etc.)
     request
         .validate()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
 
-    let host_service = &state.services.host_service;
-
     // Path ID is canonical - override any ID in the body
     request.id = id;
-
-    // Fetch existing host to validate site access
-    let existing_host = host_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(
-        Some(existing_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     validate_host_request(
         &state,
@@ -1303,39 +1256,14 @@ async fn merge_hosts(
     auth: Authorized<Can<Host, Write>>,
     Path((destination_host_id, other_host_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
     let host_service = &state.services.host_service;
 
-    let destination_host = host_service
-        .get_by_id(&destination_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(destination_host_id))?;
-    let other_host = host_service
-        .get_by_id(&other_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(other_host_id))?;
+    let destination_host = load_accessible::<Host>(&state, &auth, &destination_host_id).await?;
+    let other_host = load_accessible::<Host>(&state, &auth, &other_host_id).await?;
     // An unconfirmed host can be merged away (that settles it), never merged into.
     destination_host
         .require_confirmed()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-
-    // Validate user has access to both hosts
-    validate_read_access(
-        Some(destination_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
-    validate_read_access(
-        Some(other_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     // Make sure hosts are on same site
     if destination_host.base.site_id != other_host.base.site_id {
@@ -1396,11 +1324,10 @@ pub async fn delete_host(
     auth: Authorized<Can<Host, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    let host = load_accessible::<Host>(&state, &auth, &id).await?;
     // An unconfirmed host is dismissed, not deleted: a deleted one comes back on the next scan.
-    if let Some(host) = state.services.host_service.get_by_id(&id).await? {
-        host.require_confirmed()
-            .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-    }
+    host.require_confirmed()
+        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     // Pre-validation: Can't delete a host with an associated daemon
     let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&[id]);
     if state.services.daemon_service.exists(daemon_filter).await? {
@@ -1438,14 +1365,7 @@ pub async fn bulk_delete_hosts(
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     // Access first, so a host outside the caller's sites is never described by its state.
-    let site_ids = auth.site_ids();
-    for host in state
-        .services
-        .host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?
-    {
-        validate_site_access(Some(host.base.site_id), &site_ids, "delete")?;
+    for host in load_for_bulk_delete::<Host>(&state, &auth, &ids).await? {
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     }

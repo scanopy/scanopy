@@ -24,13 +24,13 @@ use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::hosts::r#impl::base::Host;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ports::r#impl::base::PortType;
+use crate::server::shared::handlers::traits::{load_accessible, load_all_accessible};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult,
 };
-use crate::server::shared::validation::validate_read_access;
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -77,12 +77,7 @@ async fn rescan_host(
     auth: Authorized<Can<Discovery, Write>>,
     Path(host_id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DiscoveryUpdatePayload>>> {
-    let host = state
-        .services
-        .host_service
-        .get_by_id(&host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(host_id))?;
+    let host = load_accessible::<Host>(&state, &auth, &host_id).await?;
 
     let mut sessions = rescan(&state, auth, vec![host]).await?;
     let session = sessions
@@ -118,38 +113,22 @@ async fn bulk_rescan_hosts(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<Vec<DiscoveryUpdatePayload>>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    let hosts = state
-        .services
-        .host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?;
-    if let Some(missing) = ids.iter().find(|id| !hosts.iter().any(|h| h.id == **id)) {
-        return Err(ApiError::entity_not_found::<Host>(missing));
-    }
-
+    let hosts = load_all_accessible::<Host>(&state, &auth, &ids).await?;
     let sessions = rescan(&state, auth, hosts).await?;
     Ok(Json(ApiResponse::success(sessions)))
 }
 
-/// Checks every host, then starts one rescan per daemon. Nothing starts unless every host
-/// can be rescanned.
+/// Checks that each of `hosts`, all on the caller's sites, can be rescanned, then starts one
+/// rescan per daemon. Nothing starts unless every host can be rescanned.
 async fn rescan(
     state: &Arc<AppState>,
     auth: Authorized<Can<Discovery, Write>>,
     hosts: Vec<Host>,
 ) -> Result<Vec<DiscoveryUpdatePayload>, ApiError> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let several = hosts.len() > 1;
 
     let mut targets = Vec::with_capacity(hosts.len());
     for host in hosts {
-        validate_read_access(Some(host.base.site_id), None, &site_ids, organization_id)?;
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
         let (name, target) = rescan_target(state, &host).await?;
