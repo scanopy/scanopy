@@ -343,7 +343,11 @@ pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiEr
         ))
     };
     if bundle_refused(dir) {
-        return Err(missing());
+        // Goes to other hosts, so the reason stays in this server's log.
+        return Err(ApiError::not_found(
+            "This server isn't giving out its daemon-bundle files. Its log has the reason."
+                .to_string(),
+        ));
     }
     let handle = tokio::fs::File::open(dir.join(file.to_string()))
         .await
@@ -483,7 +487,11 @@ pub(super) mod tests {
             DaemonBundleContents::read(dir.path()).await,
             DaemonBundleContents::Absent
         );
-        assert!(serve_bundle_file(dir.path(), name).await.is_err());
+        // The answer goes to other hosts, and downloading the bundle again wouldn't help.
+        let refused = serve_bundle_file(dir.path(), name).await.unwrap_err();
+        assert_eq!(refused.status, axum::http::StatusCode::NOT_FOUND);
+        let folder = dir.path().to_string_lossy();
+        assert!(!refused.message.contains(&*folder), "{}", refused.message);
     }
 
     #[tokio::test]
