@@ -1013,7 +1013,7 @@ export interface paths {
         };
         /**
          * Export bindings to CSV
-         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_bindings_csv"];
         put?: never;
@@ -1124,7 +1124,7 @@ export interface paths {
         };
         /**
          * Export credentials to CSV
-         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_credentials_csv"];
         put?: never;
@@ -1201,7 +1201,7 @@ export interface paths {
         };
         /**
          * Export daemon API keys to CSV
-         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemon_api_keys_csv"];
         put?: never;
@@ -1390,7 +1390,7 @@ export interface paths {
         };
         /**
          * Export daemons to CSV
-         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemons_csv"];
         put?: never;
@@ -1663,7 +1663,7 @@ export interface paths {
         };
         /**
          * Export dependencies to CSV
-         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_dependencies_csv"];
         put?: never;
@@ -1827,7 +1827,7 @@ export interface paths {
         };
         /**
          * Export discoveries to CSV
-         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_discoveries_csv"];
         put?: never;
@@ -2089,7 +2089,7 @@ export interface paths {
         };
         /**
          * Export hosts to CSV
-         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_hosts_csv"];
         put?: never;
@@ -2111,7 +2111,8 @@ export interface paths {
          * Export hosts with children to ZIP
          * @description Exports all hosts matching the filter criteria along with their children
          *     (ip_addresses, ports, services, interfaces) as a ZIP archive containing
-         *     separate CSV files for each entity type.
+         *     separate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+         *     carriage return gets a leading single quote.
          */
         get: operations["export_hosts_zip"];
         put?: never;
@@ -2342,7 +2343,7 @@ export interface paths {
         };
         /**
          * Export interfaces to CSV
-         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_interfaces_csv"];
         put?: never;
@@ -2503,7 +2504,7 @@ export interface paths {
         };
         /**
          * Export IP addresses to CSV
-         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ip_addresses_csv"];
         put?: never;
@@ -2942,7 +2943,7 @@ export interface paths {
         };
         /**
          * Export ports to CSV
-         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ports_csv"];
         put?: never;
@@ -3080,7 +3081,7 @@ export interface paths {
         };
         /**
          * Export servers to CSV
-         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_servers_csv"];
         put?: never;
@@ -3350,7 +3351,7 @@ export interface paths {
         };
         /**
          * Export services to CSV
-         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_services_csv"];
         put?: never;
@@ -3477,7 +3478,7 @@ export interface paths {
         };
         /**
          * Export shares to CSV
-         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_shares_csv"];
         put?: never;
@@ -3636,7 +3637,7 @@ export interface paths {
         };
         /**
          * Export sites to CSV
-         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_sites_csv"];
         put?: never;
@@ -3801,7 +3802,7 @@ export interface paths {
         };
         /**
          * Export subnets to CSV
-         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_subnets_csv"];
         put?: never;
@@ -4099,7 +4100,7 @@ export interface paths {
         };
         /**
          * Export tags to CSV
-         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_tags_csv"];
         put?: never;
@@ -4206,7 +4207,7 @@ export interface paths {
         };
         /**
          * Export topologies to CSV
-         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_topologies_csv"];
         put?: never;
@@ -4340,7 +4341,7 @@ export interface paths {
         };
         /**
          * Export user API keys to CSV
-         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_user_api_keys_csv"];
         put?: never;
@@ -4450,7 +4451,7 @@ export interface paths {
         };
         /**
          * Export users to CSV
-         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_users_csv"];
         put?: never;
@@ -4593,7 +4594,7 @@ export interface paths {
         };
         /**
          * Export VLANs to CSV
-         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_vlans_csv"];
         put?: never;
@@ -4757,19 +4758,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T05:28:04.246829Z",
+             *       "created_at": "2026-12-24T02:18:26.347005Z",
              *       "first_discovery_id": null,
-             *       "id": "80a2c3c1-a873-4392-8334-4f56df79abda",
+             *       "id": "0fed9b87-5214-4cdf-9de8-1d7002f55f53",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T05:28:04.246829Z",
+             *       "last_seen_at": "2026-12-24T02:18:26.347005Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T05:28:04.246829Z",
-             *       "valid_from": "2026-12-24T05:28:04.246829Z",
+             *       "updated_at": "2026-12-24T02:18:26.347005Z",
+             *       "valid_from": "2026-12-24T02:18:26.347005Z",
              *       "valid_to": null
              *     }
              */
@@ -5564,7 +5565,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "MultifunctionDevice",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5697,19 +5698,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T05:28:04.162360Z",
+             *               "created_at": "2026-12-24T02:18:26.275508Z",
              *               "first_discovery_id": null,
-             *               "id": "3757dd3f-9a2a-43f8-851c-9e88e40347b7",
+             *               "id": "6b43c6b2-1fa0-40cc-a33b-10b3d26b4543",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T05:28:04.162360Z",
+             *               "last_seen_at": "2026-12-24T02:18:26.275508Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T05:28:04.162360Z",
-             *               "valid_from": "2026-12-24T05:28:04.162360Z",
+             *               "updated_at": "2026-12-24T02:18:26.275508Z",
+             *               "valid_from": "2026-12-24T02:18:26.275508Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5722,7 +5723,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Jamf Pro",
+             *           "service_definition": "Brother Printer",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7056,19 +7057,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T05:28:04.229346Z",
+             *           "created_at": "2026-12-24T02:18:26.334558Z",
              *           "first_discovery_id": null,
-             *           "id": "3b462071-e4a2-4ddd-9014-777016616491",
+             *           "id": "b1138a8d-27e9-4076-969a-f645be753147",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T05:28:04.229346Z",
+             *           "last_seen_at": "2026-12-24T02:18:26.334558Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T05:28:04.229346Z",
-             *           "valid_from": "2026-12-24T05:28:04.229346Z",
+             *           "updated_at": "2026-12-24T02:18:26.334558Z",
+             *           "valid_from": "2026-12-24T02:18:26.334558Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7081,7 +7082,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Jamf Pro",
+             *       "service_definition": "Brother Printer",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9176,19 +9177,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T05:28:04.164030Z",
+         *       "created_at": "2026-12-24T02:18:26.276424Z",
          *       "first_discovery_id": null,
-         *       "id": "9cdb01f6-ecec-4b17-ade1-20ac45b18a12",
+         *       "id": "259162e9-cf86-4ce0-90e3-35811c0427e4",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T05:28:04.164030Z",
+         *       "last_seen_at": "2026-12-24T02:18:26.276424Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T05:28:04.164030Z",
-         *       "valid_from": "2026-12-24T05:28:04.164030Z",
+         *       "updated_at": "2026-12-24T02:18:26.276424Z",
+         *       "valid_from": "2026-12-24T02:18:26.276424Z",
          *       "valid_to": null
          *     }
          */
@@ -9689,7 +9690,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Jamf Pro",
+         *           "service_definition": "Brother Printer",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9815,7 +9816,7 @@ export interface components {
         };
         /** @description A key to create. */
         CreateUserApiKeyRequest: components["schemas"]["UserApiKey"] & {
-            set_up?: components["schemas"]["SetupTarget"] | null;
+            set_up?: components["schemas"]["InstallTarget"] | null;
         };
         Credential: components["schemas"]["CredentialBase"] & {
             /**
@@ -13129,7 +13130,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "MultifunctionDevice",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13262,19 +13263,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T05:28:04.160326Z",
+         *               "created_at": "2026-12-24T02:18:26.274461Z",
          *               "first_discovery_id": null,
-         *               "id": "a2dca9ba-fe91-4910-b575-f0cf2f5bb15b",
+         *               "id": "5eb7d04b-4805-4dbc-af89-3adbc8fd6da7",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T05:28:04.160326Z",
+         *               "last_seen_at": "2026-12-24T02:18:26.274461Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T05:28:04.160326Z",
-         *               "valid_from": "2026-12-24T05:28:04.160326Z",
+         *               "updated_at": "2026-12-24T02:18:26.274461Z",
+         *               "valid_from": "2026-12-24T02:18:26.274461Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13287,7 +13288,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Jamf Pro",
+         *           "service_definition": "Brother Printer",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14102,9 +14103,6 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "agent_missing";
-        } | {
-            /** @enum {string} */
-            type: "agent_not_chosen";
         } | {
             /** @enum {string} */
             type: "agent_refused";
@@ -18349,19 +18347,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T05:28:04.163391Z",
+         *           "created_at": "2026-12-24T02:18:26.276053Z",
          *           "first_discovery_id": null,
-         *           "id": "032cbd15-8b38-4132-b418-c6d6fcacb551",
+         *           "id": "62137b28-7755-4d03-8ff4-70d223e9b2ec",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T05:28:04.163391Z",
+         *           "last_seen_at": "2026-12-24T02:18:26.276053Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T05:28:04.163391Z",
-         *           "valid_from": "2026-12-24T05:28:04.163391Z",
+         *           "updated_at": "2026-12-24T02:18:26.276053Z",
+         *           "valid_from": "2026-12-24T02:18:26.276053Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18374,7 +18372,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Jamf Pro",
+         *       "service_definition": "Brother Printer",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18647,11 +18645,6 @@ export interface components {
              */
             site_id?: string | null;
         };
-        /**
-         * @description What an AI agent sets up for its user.
-         * @enum {string}
-         */
-        SetupTarget: "daemon" | "server";
         Share: components["schemas"]["ShareBase"] & {
             /**
              * Format: date-time
@@ -19865,7 +19858,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "54cfcaf9-17ca-4897-9217-efc940d5484f",
+             *           "id": "b39900d7-fdc9-42a8-ba16-d4fc93b593d4",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19875,23 +19868,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "1fb4e4a1-eecf-4eb5-abc5-9b39837da58a",
+             *           "id": "ad9a6450-a3cc-4c91-b59d-4cb638fd7688",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "781cc080-e79b-4e1c-b450-59952e9e8b95",
+             *           "id": "b95c8459-b192-4bc1-97be-a33722cd600a",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "3f1ab763-7796-4910-a170-848661916723",
+             *           "id": "2ca478fc-80f6-45ee-8537-b98be90b0e65",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "1fb4e4a1-eecf-4eb5-abc5-9b39837da58a",
+             *           "id": "ad9a6450-a3cc-4c91-b59d-4cb638fd7688",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19905,19 +19898,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "156abb7a-5f39-4b5e-b774-78a041597451",
+             *         "id": "0e0a8080-2ceb-42b1-aeac-6852cd382ad7",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "d1610119-184d-4186-b930-7e467d211e20",
+             *         "id": "f4514869-0e42-42c2-b660-baf0a6ae397e",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "e9dbdffe-8bed-46a8-b8d5-9e844d461f52",
+             *         "id": "38ce40a9-27d8-4426-b7fc-1e18dd3b5a2f",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "1cdd5da3-e6a7-4947-8831-c8ef0a0ede42",
+             *         "id": "1edb305d-a748-47d1-8807-4a638e2ed639",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19938,7 +19931,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "36463a41-15bc-474a-a1e7-5de535869537",
+             *         "id": "b375ed2e-2b8f-4f51-86a3-75f03300ce05",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19947,19 +19940,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "981a0205-b030-4718-83db-a681c817810a",
+             *         "id": "98d1c698-dd55-485c-8e38-478aa2da94c4",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "20741da2-b3a6-4621-83cb-93be4f889964",
+             *         "id": "c78ddc5d-8c96-42b0-af3b-a6ebb4d7c0a8",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "08e52943-0db4-4f42-85e5-7deb5969eb2d",
+             *         "id": "bcca6800-c508-4c97-91a5-34dad5fed682",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "6895b54a-ee58-47d4-9d26-1a2ff7373b6f",
+             *         "id": "37a11886-caac-41a6-9ec7-46eb271b4e64",
              *         "rule": "ByStack"
              *       }
              *     ]

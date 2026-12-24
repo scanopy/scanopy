@@ -129,19 +129,24 @@ impl WebUi {
     /// Respond with `index.html` under the policy `policy` builds from the CSP sources of the
     /// page's own inline scripts. Answers 503 while the file can't be read, as during a UI rebuild.
     pub async fn page(&self, policy: impl FnOnce(&[String]) -> String) -> Response {
+        const UNAVAILABLE: (StatusCode, &str) = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The web UI is unavailable. Try again in a minute.",
+        );
         let html = match self.index_html().await {
             Ok(html) => html,
             Err(e) => {
                 tracing::error!(error = %e, "The web UI's index.html could not be read");
-                return (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "The web UI is unavailable. Try again in a minute.",
-                )
-                    .into_response();
+                return UNAVAILABLE.into_response();
             }
         };
-        let policy = HeaderValue::try_from(policy(&csp::inline_script_hashes(&html)))
-            .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'"));
+        let policy = match HeaderValue::try_from(policy(&csp::inline_script_hashes(&html))) {
+            Ok(policy) => policy,
+            Err(e) => {
+                tracing::error!(error = %e, "The web UI's Content-Security-Policy is not a valid header");
+                return UNAVAILABLE.into_response();
+            }
+        };
         ([(header::CONTENT_SECURITY_POLICY, policy)], Html(html)).into_response()
     }
 
@@ -267,6 +272,7 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::shared::outbound::local_client;
 
     #[test]
     fn external_path_with_index_serves_from_disk() {
@@ -341,9 +347,14 @@ mod tests {
         address
     }
 
-    #[allow(clippy::disallowed_methods)] // a local listener, not an outbound connection
     async fn get(url: String) -> (StatusCode, Option<String>, String) {
-        let response = reqwest::get(url).await.unwrap();
+        let response = local_client()
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
+            .await
+            .unwrap();
         let policy = response
             .headers()
             .get(header::CONTENT_SECURITY_POLICY)

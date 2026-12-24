@@ -1052,15 +1052,18 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> b
 }
 
 /// Whether an SVG drawn inline in the page could run a script. One that doesn't parse counts,
-/// because a browser draws what it can of it.
+/// because a browser draws what it can of it. So does a comment, CDATA, processing instruction or
+/// DOCTYPE: HTML ends those elsewhere than XML does, so the browser can find an element inside.
 fn can_run_script(svg: &str) -> bool {
     let mut reader = Reader::from_str(svg);
     loop {
         match reader.read_event() {
             Ok(Event::Start(e) | Event::Empty(e)) if element_can_run_script(&e) => return true,
+            Ok(Event::Comment(_) | Event::CData(_) | Event::PI(_) | Event::DocType(_)) | Err(_) => {
+                return true;
+            }
             Ok(Event::Eof) => return false,
             Ok(_) => {}
-            Err(_) => return true,
         }
     }
 }
@@ -1095,6 +1098,8 @@ mod tests {
             r#"<svg><a href="javascript:x()"/></svg>"#,
             r#"<svg><a href="java&#115;cript:x()"/></svg>"#,
             "<svg><foreignObject><p>x</p></foreignObject></svg>",
+            "<svg><?x ><img src=x onerror=x()>?></svg>",
+            "<svg><!--><img src=x onerror=x()>--></svg>",
         ] {
             assert!(can_run_script(svg), "{svg}");
         }

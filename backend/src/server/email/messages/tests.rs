@@ -3,7 +3,10 @@ use crate::server::billing::plans::{
     get_enterprise_plan, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
 };
 use crate::server::billing::types::base::UpcomingInvoice;
-use crate::server::digest::payload::DiscoveryDigestPayload;
+use crate::server::digest::payload::{
+    AffectedHostCard, DiscoveryDigestPayload, EntityFreshness, HostSummary, InterfaceSummary,
+    ServiceSummary,
+};
 use crate::server::email::dispatch::LimitResource;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::entities::EntityDiscriminants;
@@ -135,6 +138,35 @@ fn no_email_renders_supplied_text_as_markup() {
         let html = email.render_html("https://app.example.test", false);
         assert!(!html.contains(UNTRUSTED), "{name}");
     });
+}
+
+/// The tests that visit every email are only as good as the list they visit.
+#[test]
+fn every_email_is_in_the_list() {
+    let messages = concat!(env!("CARGO_MANIFEST_DIR"), "/src/server/email/messages");
+    let samples = include_str!("tests.rs");
+    for file in std::fs::read_dir(messages).unwrap() {
+        let path = file.unwrap().path();
+        if path.ends_with("tests.rs") {
+            continue;
+        }
+        assert!(
+            path.is_file(),
+            "{} is a folder: read it too",
+            path.display()
+        );
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (_, implementor) in source
+            .lines()
+            .filter(|line| line.starts_with("impl"))
+            .filter_map(|line| line.split_once(" Email for "))
+        {
+            let email = implementor.split(['<', ' ']).next().unwrap();
+            let sampled = samples.contains(&format!("&{email} {{"))
+                || samples.contains(&format!("&{email})"));
+            assert!(sampled, "for_each_email has no {email}");
+        }
+    }
 }
 
 #[test]
@@ -297,7 +329,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             priority: crate::server::issues::types::IssuePriority::Critical,
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
-                chip("Office LAN", EntityDiscriminants::Discovery),
+                chip(UNTRUSTED, EntityDiscriminants::Discovery),
                 chip("daemon-1", EntityDiscriminants::Daemon),
             ],
             action: "Run scan again".to_string(),
@@ -315,7 +347,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
                 chip("daemon-2", EntityDiscriminants::Daemon),
-                chip("Home", EntityDiscriminants::Site),
+                chip(UNTRUSTED, EntityDiscriminants::Site),
             ],
             action: "Upgrade daemon".to_string(),
             link: links::APP_ISSUES.to_string(),
@@ -385,7 +417,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         f(
             "inactive_organization_notice",
             &InactiveOrganizationNotice {
-                organization_name: "Acme <Labs>",
+                organization_name: UNTRUSTED,
                 deletion_date: "March 1, 2029",
                 final_notice,
             },
@@ -394,7 +426,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "inactive_organization_deleted",
         &InactiveOrganizationDeleted {
-            organization_name: "Acme",
+            organization_name: UNTRUSTED,
         },
     );
     f(
@@ -886,16 +918,16 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     let payload = DiscoveryDigestPayload {
         session_id: Uuid::nil(),
         site_id: Uuid::nil(),
-        site_name: "Home <Lab>".to_string(),
+        site_name: UNTRUSTED.to_string(),
         started_at: crate::server::shared::clock::now(),
         finished_at: crate::server::shared::clock::now(),
         stale_after_hours: DEFAULT_STALE_AFTER_HOURS,
         subnets_scanned: vec![],
-        hosts_added: vec![],
+        hosts_added: vec![untrusted_host()],
         hosts_stale: vec![],
         hosts_changed: vec![],
-        vlans_added: vec![vlan(10, "Cameras")],
-        vlans_stale: vec![vlan(20, "Guests"), vlan(30, "Lab")],
+        vlans_added: vec![vlan(10, UNTRUSTED)],
+        vlans_stale: vec![vlan(20, UNTRUSTED), vlan(30, "Lab")],
         recipients: vec![],
         discovery_id: Some(Uuid::nil()),
     };
@@ -911,6 +943,36 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         crate::server::release_notes::terms::tests::terms_file("2026-12-01", "2026-10-20");
     let update = crate::server::release_notes::terms::TermsUpdate::parse(&terms).unwrap();
     f("terms_update", &TermsUpdate { update: &update });
+}
+
+/// A new host whose every name came from the device.
+fn untrusted_host() -> AffectedHostCard {
+    let host_id = Uuid::nil();
+    AffectedHostCard {
+        host: HostSummary {
+            id: host_id,
+            label: UNTRUSTED.to_string(),
+        },
+        status: EntityFreshness::New,
+        services: vec![ServiceSummary {
+            id: Uuid::nil(),
+            host_id,
+            name: UNTRUSTED.to_string(),
+            is_container: false,
+            logo: None,
+            status: EntityFreshness::New,
+            is_fresh: true,
+        }],
+        ip_addresses: vec![],
+        interfaces: vec![InterfaceSummary {
+            id: Uuid::nil(),
+            host_id,
+            label: UNTRUSTED.to_string(),
+            status: EntityFreshness::New,
+            is_fresh: true,
+        }],
+        ports: vec![],
+    }
 }
 
 fn vlan(vlan_number: u16, name: &str) -> crate::server::digest::payload::VlanSummary {
