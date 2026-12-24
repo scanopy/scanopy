@@ -191,6 +191,15 @@ async fn a_work_request_on_standby_records_only_that_the_daemon_checked_in() {
     assert_eq!(setup.sessions().await, 0);
     after.base.last_seen = before.base.last_seen;
     assert_eq!(after.base, before.base);
+
+    let recorded = setup.reload().await;
+    let (status, body) = setup.request_work().await;
+    assert_eq!(status, 403, "{body}");
+    let unchanged = setup.reload().await;
+    assert_eq!(
+        unchanged.updated_at, recorded.updated_at,
+        "wrote the row again for a request soon after the last"
+    );
 }
 
 /// Which daemons need a restart, and which wake when a scan starts on them.
