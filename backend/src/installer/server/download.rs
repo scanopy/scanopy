@@ -19,7 +19,7 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerArch, ServerInstallSettings, ServerInstallValues, ServerOs,
+    InstallMethod, NEW_SUFFIX, ServerArch, ServerInstallSettings, ServerInstallValues, ServerOs,
     render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
@@ -31,6 +31,8 @@ pub const SETTINGS_FILE: &str = "settings.json";
 /// The license key the download step writes into the folder, readable by its owner only, which the
 /// install reads so its command carries no key.
 pub const LICENSE_KEY_FILE: &str = "license.key";
+/// The script the download step writes into a Linux server's folder, which starts its CLI.
+const CLI_FILE: &str = "scanopy";
 
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
@@ -240,7 +242,7 @@ fn write_cli(folder: &Path) -> std::io::Result<()> {
     let picks: String = ServerArch::iter()
         .map(|arch| format!("{}) cli={} ;;\n", arch.uname(), arch.cli_asset()))
         .collect();
-    let path = folder.join("scanopy");
+    let path = folder.join(CLI_FILE);
     std::fs::write(
         &path,
         format!(
@@ -256,6 +258,17 @@ fn write_cli(folder: &Path) -> std::io::Result<()> {
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
     }
     Ok(())
+}
+
+/// The files a download puts in a Compose server's folder besides the compose file and the daemon
+/// files.
+pub(super) fn compose_download_files() -> Vec<String> {
+    use strum::IntoEnumIterator;
+    [SETTINGS_FILE, LICENSE_KEY_FILE, CLI_FILE]
+        .map(str::to_string)
+        .into_iter()
+        .chain(ServerArch::iter().flat_map(|arch| [arch.cli_asset(), arch.compose_images_asset()]))
+        .collect()
 }
 
 /// Writes the fetched setup into the folder, where `scanopy server install` reads it.
@@ -322,7 +335,7 @@ pub(crate) fn replace_private(
     permissions: Option<std::fs::Permissions>,
 ) -> std::io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".scanopy-new");
+    name.push(NEW_SUFFIX);
     let new = path.with_file_name(name);
     let written = write_private(&new, bytes)
         .map_err(|(_, e)| e)

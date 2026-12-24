@@ -2,7 +2,7 @@
 //! systemd service, or the Windows service), and the integrated daemon with it.
 //!
 //! The server's data stays unless `--purge` is given: the database, the settings file that holds
-//! the license key and the database password, and a Compose install's folder and volumes.
+//! the license key and the database password, and a Compose install's files and volumes.
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -16,11 +16,14 @@ use crate::installer::daemon::uninstall::{
     remove_matching, remove_shared_binary, report_disposition,
 };
 use crate::installer::data_folder;
+use crate::installer::server::own_files::{
+    ComposeServer, program_files, settings_files, windows_data_files,
+};
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, CREATED_DATABASE, PG_HBA_MARK, POSTGRES_SETUP_FILE, SettingsFile,
-    WINDOWS_POSTGRES_SERVICE, local_database_password, quote_bash,
+    WINDOWS_POSTGRES_SERVICE, local_database_password,
 };
 
 /// The binary install's program folder and settings folder on Linux.
@@ -68,8 +71,12 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
         eprintln!("{}", service_manager::elevation_hint());
         anyhow::bail!("Re-run the uninstall as an administrator.");
     }
+    let stacks = compose_projects()
+        .into_iter()
+        .map(|(project, config_files)| ComposeServer::find(project, config_files))
+        .collect::<Result<Vec<_>>>()?;
     if args.purge && !args.yes {
-        confirm_purge()?;
+        confirm_purge(&stacks)?;
     }
 
     let windows = match data_folder::data_folder() {
@@ -89,7 +96,7 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
         tally.removed |= removed;
         tally.found |= found;
     }
-    remove_compose(&mut tally, args.purge)?;
+    remove_compose(&mut tally, args.purge, &stacks)?;
     if cfg!(windows) {
         remove_windows(&mut tally, args.purge, windows)?;
     } else {
@@ -107,15 +114,25 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
 }
 
 /// Ask before deleting the data, which holds every host, scan and user the server recorded.
-fn confirm_purge() -> Result<()> {
+fn confirm_purge(stacks: &[ComposeServer]) -> Result<()> {
     if !std::io::stdin().is_terminal() {
         anyhow::bail!(
             "--purge deletes the server's database and settings. Add --yes to run it without a terminal."
         );
     }
-    print!(
-        "--purge deletes the server's database, with every host, scan and user it holds, and its settings file with the license key. On Windows it also removes the PostgreSQL the install added. Type yes to continue: "
+    println!(
+        "--purge deletes the server's database, with every host, scan and user it holds, and its settings file with the license key. On Windows it also removes the PostgreSQL the install added."
     );
+    for stack in stacks {
+        println!(
+            "For the Compose stack '{}' it deletes its volumes and these, and keeps every other file beside them:",
+            stack.project
+        );
+        for path in &stack.own.paths {
+            println!("  {}", path.display());
+        }
+    }
+    print!("Type yes to continue: ");
     std::io::stdout().flush().ok();
     let mut answer = String::new();
     std::io::stdin()
@@ -140,12 +157,12 @@ pub(super) fn server_service() -> ServiceSpec {
 }
 
 /// Stop every Compose stack started from the server's compose file, and with `--purge` delete its
-/// volumes and its folder, which holds `.env` with the license key.
-fn remove_compose(tally: &mut Tally, purge: bool) -> Result<()> {
-    for (project, config_files) in compose_projects() {
+/// volumes and the files an install put beside it, which hold the license key.
+fn remove_compose(tally: &mut Tally, purge: bool, stacks: &[ComposeServer]) -> Result<()> {
+    for stack in stacks {
         let mut down = Command::new("docker");
-        down.args(["compose", "-p", &project]);
-        for file in &config_files {
+        down.args(["compose", "-p", &stack.project]);
+        for file in &stack.config_files {
             down.arg("-f").arg(file);
         }
         down.arg("down");
@@ -154,30 +171,38 @@ fn remove_compose(tally: &mut Tally, purge: bool) -> Result<()> {
         }
         let status = down.status().context("Failed to run docker compose down")?;
         if !status.success() {
-            anyhow::bail!("`docker compose down` for '{project}' failed ({status})");
-        }
-        tally.removed(&format!("Compose stack '{project}'"));
-        let folder = config_files.first().and_then(|f| f.parent());
-        if !purge {
-            if let Some(folder) = folder {
-                save_stack(&project, &config_files, &folder.join(".env"))?;
-            }
-            // --purge finds a stack by its containers, which are gone now, so a second run can't.
-            println!(
-                "Its database volume and folder: Kept. To delete them, with every host, scan and user:"
-            );
-            println!("  {}", delete_compose_data(&project, &config_files));
-            continue;
-        }
-        tally.item(&format!("Volumes of '{project}' (the database)"), true);
-        if let Some(folder) = folder {
-            std::fs::remove_dir_all(folder)
-                .with_context(|| format!("Failed to delete {}", folder.display()))?;
-            tally.item(
-                &format!("Folder at {} (.env with the license key)", folder.display()),
-                true,
+            anyhow::bail!(
+                "`docker compose down` for '{}' failed ({status})",
+                stack.project
             );
         }
+        tally.removed(&format!("Compose stack '{}'", stack.project));
+        remove_compose_files(tally, stack, purge)?;
+    }
+    Ok(())
+}
+
+/// With `--purge`, reports the stack's volumes gone and deletes the files an install put beside it.
+/// Otherwise says how to.
+fn remove_compose_files(tally: &mut Tally, stack: &ComposeServer, purge: bool) -> Result<()> {
+    if !purge {
+        if let Some(folder) = stack.own.folders.last() {
+            save_stack(&stack.project, &stack.config_files, &folder.join(".env"))?;
+        }
+        // --purge finds a stack by its containers, which are gone now, so a second run can't.
+        println!(
+            "Its database volume and files: Kept. To delete them, with every host, scan and user:"
+        );
+        println!("  {}", stack.delete_command());
+        return Ok(());
+    }
+    tally.item(
+        &format!("Volumes of '{}' (the database)", stack.project),
+        true,
+    );
+    stack.own.delete()?;
+    for path in &stack.own.paths {
+        tally.item(&path.display().to_string(), true);
     }
     Ok(())
 }
@@ -200,21 +225,6 @@ fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Resul
         Some(permissions),
     )
     .with_context(|| format!("Failed to write {}", env_file.display()))
-}
-
-/// The command that deletes what a plain uninstall kept of a Compose install: its volumes, then the
-/// folder holding `.env`.
-fn delete_compose_data(project: &str, config_files: &[PathBuf]) -> String {
-    let quote = |path: &Path| quote_bash(&path.to_string_lossy());
-    let files: String = config_files
-        .iter()
-        .map(|file| format!(" -f {}", quote(file)))
-        .collect();
-    let mut command = format!("sudo docker compose -p {project}{files} down --volumes");
-    if let Some(folder) = config_files.first().and_then(|f| f.parent()) {
-        command.push_str(&format!(" && sudo rm -r {}", quote(folder)));
-    }
-    command
 }
 
 /// The Compose projects on this host started from the server's compose file, with their files.
@@ -262,12 +272,7 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
     if service_manager::deregister_service(&server_service())? {
         tally.removed(&format!("Service '{SERVICE_ID}'"));
     }
-    let program = Path::new(LINUX_PROGRAM_DIR);
-    if program.exists() {
-        std::fs::remove_dir_all(program)
-            .with_context(|| format!("Failed to delete {}", program.display()))?;
-        tally.removed(&format!("Program at {}", program.display()));
-    }
+    remove_program(tally, Path::new(LINUX_PROGRAM_DIR))?;
     let settings = Path::new(LINUX_SETTINGS_DIR);
     let env_file = settings.join("server.env");
     if env_file.exists() {
@@ -290,17 +295,7 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
                 "cd / && sudo -u postgres dropdb scanopy && sudo -u postgres dropuser scanopy",
             );
         }
-        if purge {
-            std::fs::remove_dir_all(settings)
-                .with_context(|| format!("Failed to delete {}", settings.display()))?;
-        }
-        tally.item(
-            &format!(
-                "Settings at {} (license key, database password)",
-                env_file.display()
-            ),
-            purge,
-        );
+        remove_settings(tally, settings, purge)?;
     }
     if purge
         && Command::new("id")
@@ -316,6 +311,40 @@ fn remove_linux(tally: &mut Tally, purge: bool) -> Result<()> {
             .context("Failed to run userdel")?;
         tally.removed("User 'scanopy'");
     }
+    Ok(())
+}
+
+/// The program in every uninstall. The settings of a server someone else set up in the same folder
+/// stay, with `--purge` too: the Proxmox helper script's hold its database's only password.
+fn remove_program(tally: &mut Tally, folder: &Path) -> Result<()> {
+    let own = program_files(folder)?;
+    if !own.paths.is_empty() {
+        own.delete()?;
+        tally.removed(&format!("Program at {}", folder.display()));
+    }
+    let others = folder.join(".env");
+    if others.exists() {
+        tally.found = true;
+        println!(
+            "Settings at {}: Kept (this uninstall deletes only what `scanopy server install` made)",
+            others.display()
+        );
+    }
+    Ok(())
+}
+
+/// The binary install's settings, with `--purge`.
+fn remove_settings(tally: &mut Tally, folder: &Path, purge: bool) -> Result<()> {
+    if purge {
+        settings_files(folder)?.delete()?;
+    }
+    tally.item(
+        &format!(
+            "Settings at {} (license key, database password)",
+            folder.join("server.env").display()
+        ),
+        purge,
+    );
     Ok(())
 }
 
@@ -470,13 +499,17 @@ fn remove_windows(
             "Windows Settings > Apps, by uninstalling PostgreSQL 17",
         );
     }
+    remove_windows_data(tally, &data, purge)
+}
+
+/// The settings, log and daemon files in the data folder, with `--purge`.
+fn remove_windows_data(tally: &mut Tally, data: &Path, purge: bool) -> Result<()> {
     if purge {
-        std::fs::remove_dir_all(&data)
-            .with_context(|| format!("Failed to delete {}", data.display()))?;
+        windows_data_files(data)?.delete()?;
     }
     tally.item(
         &format!(
-            "Data at {} (settings with the license key, log)",
+            "Server data at {} (settings with the license key, log)",
             data.display()
         ),
         purge,
@@ -645,6 +678,116 @@ mod tests {
         let found = servers_among(projects.into_iter());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "scanopy");
+    }
+
+    /// Uninstalls with and without `--purge` from a folder that holds `ours` and `theirs`. The files
+    /// the install didn't make stay both times, and so does their folder.
+    fn keeps_theirs(
+        ours: &[&str],
+        theirs: &[&str],
+        in_every_uninstall: bool,
+        uninstall: impl Fn(&Path, bool),
+    ) {
+        for purge in [false, true] {
+            for theirs in [theirs, &[]] {
+                let dir = tempfile::tempdir().unwrap();
+                let folder = dir.path().join("its folder");
+                for name in ours.iter().chain(theirs) {
+                    let file = folder.join(name);
+                    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    std::fs::write(file, name).unwrap();
+                }
+                uninstall(&folder, purge);
+                for name in theirs {
+                    assert!(folder.join(name).exists(), "{name} is gone, purge: {purge}");
+                }
+                let gone = purge || in_every_uninstall;
+                for name in ours {
+                    assert_eq!(folder.join(name).exists(), !gone, "{name}, purge: {purge}");
+                }
+                assert_eq!(folder.exists(), !gone || !theirs.is_empty());
+            }
+        }
+    }
+
+    const DAEMON_FILE: &str = "daemon-bundle/scanopy-daemon-linux-amd64";
+    const COMPOSE_FILES: [&str; 7] = [
+        COMPOSE_FILE,
+        ".env",
+        ".env.20261223-101500",
+        ".env.scanopy-new.a1B2c3",
+        "settings.json",
+        "license.key",
+        DAEMON_FILE,
+    ];
+    const NOT_COMPOSES: [&str; 6] = [
+        "notes.txt",
+        ".env.backup",
+        ".env.sample",
+        "override.yml",
+        "data/photo.jpg",
+        "other/file",
+    ];
+
+    fn compose_server_in(folder: &Path) -> ComposeServer {
+        // Docker makes this one for the server, and leaves it empty.
+        std::fs::create_dir_all(folder.join("data")).unwrap();
+        ComposeServer::find("scanopy".to_string(), vec![folder.join(COMPOSE_FILE)]).unwrap()
+    }
+
+    /// The compose file, settings and download of a Compose server, whose folder the user picks.
+    #[test]
+    fn a_compose_servers_folder_keeps_the_users_files() {
+        keeps_theirs(&COMPOSE_FILES, &NOT_COMPOSES, false, |folder, purge| {
+            let stack = compose_server_in(folder);
+            remove_compose_files(&mut Tally::default(), &stack, purge).unwrap();
+        });
+    }
+
+    /// The command a plain uninstall prints deletes the same files as a purge.
+    #[cfg(unix)]
+    #[test]
+    fn the_printed_command_keeps_the_users_files() {
+        keeps_theirs(&COMPOSE_FILES, &NOT_COMPOSES, true, |folder, _| {
+            let command = compose_server_in(folder).delete_command();
+            let (_, files) = command.split_once(" && ").unwrap();
+            // Without sudo and GNU's rmdir flag, which macOS lacks.
+            let script = files
+                .replace("sudo ", "")
+                .replace("&& rmdir --ignore-fail-on-non-empty", "; rmdir 2>/dev/null");
+            Command::new("bash").args(["-c", &script]).status().unwrap();
+        });
+    }
+
+    /// `/opt/scanopy` can hold a Compose server, or the settings of the Proxmox helper script's.
+    #[test]
+    fn the_program_folder_keeps_another_servers_files() {
+        let remove = |folder: &Path, _| remove_program(&mut Tally::default(), folder).unwrap();
+        let program = ["scanopy-server", "scanopy-server.170.old"];
+        keeps_theirs(&program, &[COMPOSE_FILE, ".env", DAEMON_FILE], true, remove);
+        keeps_theirs(&["scanopy-server", DAEMON_FILE], &[".env"], true, remove);
+    }
+
+    /// `/etc/scanopy` also holds a daemon's config and the files credentials are read from.
+    #[test]
+    fn the_settings_folder_keeps_a_daemons_config_and_credentials() {
+        keeps_theirs(
+            &["server.env", "server.env.20261223-101500"],
+            &["daemon/config.json", "snmpv3-priv", "server.env.backup"],
+            false,
+            |folder, purge| remove_settings(&mut Tally::default(), folder, purge).unwrap(),
+        );
+    }
+
+    /// So does `%ProgramData%\Scanopy`, with the daemon's log.
+    #[test]
+    fn the_windows_data_folder_keeps_a_daemons_files_and_credentials() {
+        keeps_theirs(
+            &["server.env", "server.env.new", "server.log", DAEMON_FILE],
+            &["daemon/config.json", "scanopy-daemon.log", "snmpv3-priv"],
+            false,
+            |folder, purge| remove_windows_data(&mut Tally::default(), folder, purge).unwrap(),
+        );
     }
 
     /// `--purge` drops only the database the install says it created. A database the user named is

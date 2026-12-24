@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Ends the name of a settings file being written, before it takes the real one's place.
+pub(crate) const NEW_SUFFIX: &str = ".scanopy-new";
+
 /// Writes `settings` to `file`, saving a copy of the file it replaces, or nothing when the host's file
 /// stays. The text travels as base64, since a value can hold anything a shell would expand. It goes
 /// to a private file that then takes `file`'s place, so an interrupted write leaves the old one
@@ -20,7 +23,7 @@ fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -
         r#"{backup}# Write your settings and license key to {file}
 ## Where a link points, so the link stays
 SETTINGS="$({sudo}readlink -f {file})"
-NEW_SETTINGS="$({sudo}mktemp "$SETTINGS.XXXXXX")"
+NEW_SETTINGS="$({sudo}mktemp "$SETTINGS{NEW_SUFFIX}.XXXXXX")"
 echo '{}' | base64 -d | {sudo}tee "$NEW_SETTINGS" >/dev/null
 {owner}if {sudo}test -f "$SETTINGS"; then {sudo}chmod --reference="$SETTINGS" "$NEW_SETTINGS"; fi
 {sudo}mv -f "$NEW_SETTINGS" "$SETTINGS"
