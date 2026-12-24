@@ -13,6 +13,7 @@ use chrono::Duration;
 use email_address::EmailAddress;
 use futures::{StreamExt, stream};
 use sqlx::PgPool;
+use tokio::sync::Notify;
 
 use super::email_dispatch::{create_unreachable_daemon, dispatch_reading, grant};
 use super::self_hosted_license_emails::{email_service_for, email_service_with};
@@ -199,6 +200,72 @@ async fn a_pass_over_many_organizations_reads_only_what_can_be_due() {
         "{} queries for {ORGANIZATIONS} organizations",
         totals.queries
     );
+}
+
+/// A relay that holds the first email until it is told to go on.
+struct WaitingRelay {
+    reached: Arc<Notify>,
+    go_on: Arc<Notify>,
+    waited: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl EmailTransport for WaitingRelay {
+    async fn send(
+        &self,
+        _to: EmailAddress,
+        _email: &dyn Email,
+        _base_url: &str,
+        _self_hosted: bool,
+        _unsubscribe_url: Option<&str>,
+        _ses_tags: Option<&str>,
+    ) -> Result<(), anyhow::Error> {
+        if !self.waited.swap(true, Ordering::SeqCst) {
+            self.reached.notify_one();
+            self.go_on.notified().await;
+        }
+        Ok(())
+    }
+}
+
+/// A second server that starts while the first is in its pass runs none, though emails are due
+/// that the first hasn't claimed yet.
+#[tokio::test]
+async fn a_server_runs_no_pass_during_another_servers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let other = AppState::new(state.config.clone()).await.unwrap();
+    for index in 0..3 {
+        create_shaped(&state, index, Shape::UnreachableDaemon).await;
+    }
+    let (reached, go_on) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let relay = WaitingRelay {
+        reached: reached.clone(),
+        go_on: go_on.clone(),
+        waited: AtomicBool::new(false),
+    };
+    let first = cloud_dispatch(
+        &state,
+        email_service_with(&state, Box::new(relay), DeploymentType::Cloud),
+        Arc::new(billing_with(&state, Router::new()).await),
+    );
+    let second = cloud_dispatch(
+        &other,
+        email_service_for(&other, dir.path(), DeploymentType::Cloud),
+        Arc::new(billing_with(&other, Router::new()).await),
+    );
+    let now = crate::server::shared::clock::now();
+    state.services.issue_service.sweep_all(now).await.unwrap();
+
+    let (sent, during) = tokio::join!(first.run_pass(now), async {
+        reached.notified().await;
+        let during = second.run_pass(now).await;
+        go_on.notify_one();
+        during
+    });
+    assert_eq!(during.unwrap(), 0);
+    assert!(received(dir.path()).is_empty());
+    assert_eq!(sent.unwrap(), 3);
 }
 
 /// A relay that closes the pass lock's connection on the first send, then takes the email late
