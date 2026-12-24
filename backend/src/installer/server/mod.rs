@@ -42,13 +42,13 @@ use crate::installer::runner::{
     Install, InstallContext, InstallStep, Platform, StepError, StepResultExt,
 };
 use crate::installer::server::upgrade::InstalledServer;
-use crate::server::config::env_var;
 use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, DAEMON_PROFILE, EarlierInstall, InstallMethod,
-    NewSettings, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ScriptStep, ServerArch,
-    ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile,
-    WINDOWS_POSTGRES_SERVICE, WINDOWS_SERVER_ASSET, quote_bash, render_server_install,
+    InstallerSetting, NewSettings, POSTGRES_PASSWORD_VAR, STEP_PREFIX, ScriptStep, ServerArch,
+    ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs, SettingsChange,
+    SettingsFile, WINDOWS_POSTGRES_SERVICE, WINDOWS_SERVER_ASSET, quote_bash,
+    render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::license::types::{LicenseClaims, LicenseStatus};
@@ -250,17 +250,7 @@ impl ServerInstall {
             database_password: self.args.database_password.clone(),
             instance_id: fetched.instance_id,
             local_database_password: self.new_database_password.clone(),
-            earlier: self
-                .existing
-                .settings
-                .as_ref()
-                .map(|settings| EarlierInstall {
-                    settings: settings.clone(),
-                    instance_ids: self.existing.instance_ids.clone(),
-                    stack: self.existing.stack.clone(),
-                    read_from_files: self.existing.read_from_files.clone(),
-                    backup_suffix: chrono::Local::now().format(BACKUP_SUFFIX).to_string(),
-                }),
+            earlier: self.existing.earlier.clone(),
             cli: std::env::current_exe().map_or_else(
                 |_| "scanopy".to_string(),
                 |exe| quote_bash(&exe.to_string_lossy()),
@@ -284,12 +274,16 @@ impl ServerInstall {
     /// its settings file has neither a password nor a database URL.
     fn uses_default_password(&self) -> bool {
         let has = |key: &str| {
-            let file = self.existing.settings.as_ref();
+            let file = self.existing.settings();
             file.is_some_and(|file| file.get(key).is_some_and(|value| !value.is_empty()))
         };
-        let url = env_var("database_url");
+        let url = InstallerSetting::DatabaseUrl.env_var();
         self.method() == InstallMethod::Compose
-            && !self.existing.read_from_files.contains(&url)
+            && !self
+                .existing
+                .earlier
+                .as_ref()
+                .is_some_and(|earlier| earlier.read_from_files.contains(&url))
             && ![
                 url.clone(),
                 format!("{url}_FILE"),
@@ -312,16 +306,15 @@ impl ServerInstall {
     /// command's license key unless the file has it.
     fn lines_to_add(&self) -> Result<Vec<(String, String)>, StepError> {
         let (values, new) = self.new_settings()?;
-        let key = env_var("license_key");
+        let key = InstallerSetting::LicenseKey.env_var();
         let has_key = self
             .existing
-            .settings
-            .as_ref()
+            .settings()
             .is_some_and(|file| file.get(&key) == Some(values.license_key.as_str()));
         let id = values
             .instance_id
-            .filter(|id| !self.existing.instance_ids.contains(id))
-            .map(|id| (env_var("instance_id"), id.to_string()));
+            .filter(|id| !self.existing.instance_ids().contains(id))
+            .map(|id| (InstallerSetting::InstanceId.env_var(), id.to_string()));
         let license =
             (!has_key && !new.from_files.contains(&key)).then(|| (key, values.license_key.clone()));
         Ok(id.into_iter().chain(license).collect())
@@ -332,16 +325,23 @@ impl ServerInstall {
     /// Everything to change is in one message, so the next run works.
     fn check_kept_file(&self) -> Result<(), StepError> {
         let (_, new) = self.new_settings()?;
-        if new.file.is_some() || self.existing.installed.is_some() {
+        let SettingsChange::Keep { differs } = new.change else {
+            return Ok(());
+        };
+        if self.existing.installed.is_some() {
             return Ok(());
         }
         let add = self.lines_to_add()?;
-        if !add.iter().any(|(key, _)| *key == env_var("instance_id")) {
+        if !add
+            .iter()
+            .any(|(key, _)| *key == InstallerSetting::InstanceId.env_var())
+        {
             return Ok(());
         }
-        let file = self.existing.file.display();
+        let file = self.settings_path();
+        let file = file.display();
         let mut keep = self.how_to_add(&add, &file.to_string());
-        let key = env_var("license_key");
+        let key = InstallerSetting::LicenseKey.env_var();
         if new.from_files.contains(&key) {
             keep.push_str(&format!(
                 "\n      The server reads its license key from the file {key}_FILE names. Put this \
@@ -351,11 +351,7 @@ impl ServerInstall {
         if let Some(lacks) = self.compose_problem()? {
             keep.push_str(&format!("\n      {lacks}"));
         }
-        let others: Vec<_> = new
-            .differs
-            .into_iter()
-            .filter(|name| *name != key)
-            .collect();
+        let others: Vec<_> = differs.into_iter().filter(|name| *name != key).collect();
         if !others.is_empty() {
             keep.push_str(&format!(
                 "\n      The setup also has other values for {}. Change the ones you want.",
@@ -383,7 +379,7 @@ impl ServerInstall {
     /// Tells the user to add `lines` to `file`. The license key is only named.
     fn how_to_add(&self, lines: &[(String, String)], file: &str) -> String {
         let place = if cfg!(windows) { "start" } else { "end" };
-        let license_key = env_var("license_key");
+        let license_key = InstallerSetting::LicenseKey.env_var();
         let shown: String = lines
             .iter()
             .map(|(key, value)| {
@@ -403,7 +399,7 @@ impl ServerInstall {
         let folder = self.compose_folder();
         let own = "This deletes every host, scan and user the earlier server recorded.";
         if self.args.docker {
-            let stack = self.existing.stack.clone().unwrap_or_else(|| {
+            let stack = self.existing.stack().cloned().unwrap_or_else(|| {
                 ComposeStack::from_settings(
                     folder.to_string_lossy().into_owned(),
                     &SettingsFile::default(),
@@ -427,19 +423,24 @@ impl ServerInstall {
     /// values.
     fn print_settings_change(&self) -> Result<(), StepError> {
         let (_, new) = self.new_settings()?;
-        let file = self.existing.file.display();
-        if let Some(suffix) = &new.backup_suffix {
-            println!("    The earlier settings are saved as {file}.{suffix}.");
-        }
-        if new.file.is_none() {
-            println!(
-                "    {file} was edited, or written by an earlier release, so the install leaves it as it is."
-            );
-            if !new.differs.is_empty() {
+        let file = self.settings_path();
+        let file = file.display();
+        match &new.change {
+            SettingsChange::Write { backup_suffix, .. } => {
+                if let Some(suffix) = backup_suffix {
+                    println!("    The earlier settings are saved as {file}.{suffix}.");
+                }
+            }
+            SettingsChange::Keep { differs } => {
                 println!(
-                    "    The setup has other values for {}. To use them, edit {file}.",
-                    new.differs.join(", ")
+                    "    {file} was edited, or written by an earlier release, so the install leaves it as it is."
                 );
+                if !differs.is_empty() {
+                    println!(
+                        "    The setup has other values for {}. To use them, edit {file}.",
+                        differs.join(", ")
+                    );
+                }
             }
         }
         if !new.from_files.is_empty() {
@@ -455,21 +456,18 @@ impl ServerInstall {
     /// Why the compose file an earlier install left can't start this server, and what to do.
     fn compose_problem(&self) -> Result<Option<String>, StepError> {
         let fetched = self.fetched()?;
-        let Some(stack) = &self.existing.stack else {
+        let Some(stack) = self.existing.stack() else {
             return Ok(None);
         };
-        let folder = std::path::Path::new(&stack.folder);
         let own = stack
-            .files
-            .iter()
-            .map(|file| folder.join(file))
+            .paths()
             .find(|file| file.file_name().is_some_and(|name| name == COMPOSE_FILE));
         // The install brings back a file that is gone, whatever overrides are still there.
         if own.is_some_and(|file| !file.is_file()) {
             return Ok(None);
         }
-        let writes = self.new_settings()?.1.file.is_some();
-        let lacks = compose_lacks(&compose_text(stack)?, &fetched.settings, writes);
+        let writes = matches!(self.new_settings()?.1.change, SettingsChange::Write { .. });
+        let lacks = compose_lacks(&stack.text()?, &fetched.settings, writes);
         Ok(lacks.map(|lacks| {
             format!(
                 "The compose file in {} is from an older release and {lacks}. Rename it, and the \
@@ -650,15 +648,15 @@ fn save_diagnostics(settings: &ServerInstall, err: &StepError) {
     if err.failure.stage() >= InstallStage::Service {
         diagnose::add_server(&mut diagnostics);
     }
-    let own = settings.existing.settings.as_ref();
+    let own = settings.existing.settings();
     let secrets: Vec<String> = [
         Some(settings.license_key.as_str()),
         args.smtp_password.as_deref(),
         args.database_password.as_deref(),
         Some(settings.new_database_password.as_str()),
-        own.and_then(|file| file.get(&env_var("smtp_password"))),
+        own.and_then(|file| file.get(&InstallerSetting::SmtpPassword.env_var())),
         own.and_then(|file| file.get(POSTGRES_PASSWORD_VAR)),
-        own.and_then(|file| file.get(&env_var("database_url"))),
+        own.and_then(|file| file.get(&InstallerSetting::DatabaseUrl.env_var())),
     ]
     .into_iter()
     .flatten()

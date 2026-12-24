@@ -31,7 +31,7 @@ use crate::installer::data_folder;
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::SERVICE_ID;
 use crate::server::license::install_artifacts::{
-    CREATED_DATABASE, SettingsFile, local_database_password,
+    CREATED_DATABASE, InstallerSetting, SettingsFile, local_database_password,
 };
 
 pub(super) use self::stacks::compose_projects;
@@ -486,7 +486,7 @@ fn created_by_install(env: &str) -> bool {
     let file = SettingsFile::parse(env);
     file.note(CREATED_DATABASE).is_some()
         && file
-            .get(&crate::server::config::env_var("database_url"))
+            .get(&InstallerSetting::DatabaseUrl.env_var())
             .is_some_and(|url| local_database_password(url).is_some())
 }
 
@@ -494,7 +494,7 @@ fn created_by_install(env: &str) -> bool {
 /// made it.
 fn kept_database(env: &str, delete: &str) -> String {
     let local = SettingsFile::parse(env)
-        .get(&crate::server::config::env_var("database_url"))
+        .get(&InstallerSetting::DatabaseUrl.env_var())
         .is_some_and(|url| local_database_password(url).is_some());
     if local {
         format!(

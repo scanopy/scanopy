@@ -6,12 +6,12 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result};
 
 use super::super::download::{Download, replace_private};
-use super::super::existing::{compose_stack, database_volume};
+use super::super::existing::database_volume;
 use super::Tally;
 use super::own_files::{OwnFiles, delete_files_command, is_settings_file};
 use super::stacks::{self, ComposeStackHere};
 use crate::server::license::install_artifacts::{
-    COMPOSE_FILE, COMPOSE_PROJECT, SettingsFile, quote_bash,
+    COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, InstallerSetting, SettingsFile, quote_bash,
 };
 
 /// The folder the compose file mounts for the server, which Docker makes. The server writes nothing
@@ -20,8 +20,7 @@ const SERVER_DATA_FOLDER: &str = "data";
 
 /// A Compose server, and what `--purge` deletes of it.
 pub(super) struct ComposeServer {
-    pub(super) project: String,
-    config_files: Vec<PathBuf>,
+    pub(super) compose: ComposeStack,
     /// The names of its containers.
     containers: Vec<String>,
     /// The names of its volumes.
@@ -49,7 +48,7 @@ impl ComposeServer {
         let Some(env) = read_env(&folder.join(".env"))? else {
             return Ok(None);
         };
-        if !is_installs_own(&env) || env.get("SCANOPY_LICENSE_KEY").is_none() {
+        if !is_installs_own(&env) || env.get(&InstallerSetting::LicenseKey.env_var()).is_none() {
             return Ok(None);
         }
         let project = env.get("COMPOSE_PROJECT_NAME").unwrap_or(COMPOSE_PROJECT);
@@ -103,8 +102,7 @@ impl ComposeServer {
 
     fn with_files(stack: ComposeStackHere, own: OwnFiles, shared_env: Option<PathBuf>) -> Self {
         Self {
-            project: stack.project,
-            config_files: stack.config_files,
+            compose: stack.compose(),
             containers: stack.containers,
             volumes: stack.volumes,
             used_by: stack.used_by,
@@ -116,7 +114,7 @@ impl ComposeServer {
     /// Whether the files that describe the stack are still there. Without them, `docker compose
     /// down` takes every container and volume of the project name, another stack's too.
     fn has_config_files(&self) -> bool {
-        !self.config_files.is_empty() && self.config_files.iter().all(|file| file.is_file())
+        !self.compose.files.is_empty() && self.compose.paths().all(|file| file.is_file())
     }
 
     /// Stops the stack and removes its containers, and with `volumes` its volumes. Those go by name:
@@ -125,10 +123,7 @@ impl ComposeServer {
         if self.containers.is_empty() {
             // Only its volumes are left.
         } else if self.has_config_files() {
-            let mut args = vec!["compose".into(), "-p".into(), self.project.clone()];
-            for file in &self.config_files {
-                args.extend(["-f".into(), file.to_string_lossy().into_owned()]);
-            }
+            let mut args = self.compose.args();
             args.push("down".into());
             docker(&args)?;
         } else {
@@ -139,7 +134,7 @@ impl ComposeServer {
             docker(&[&["volume".to_string(), "rm".to_string()], &self.volumes[..]].concat())?;
         }
         if volumes {
-            for (volume, _) in stacks::volumes(Some(&self.project)).unwrap_or_default() {
+            for (volume, _) in stacks::volumes(Some(&self.compose.project)).unwrap_or_default() {
                 println!("Docker volume '{volume}': Kept (nothing shows that this server used it)");
             }
         }
@@ -152,15 +147,7 @@ impl ComposeServer {
         if containers.is_empty() {
             // Only its volumes are left.
         } else if self.has_config_files() {
-            let config: String = self
-                .config_files
-                .iter()
-                .map(|file| format!(" -f {}", quote_bash(&file.to_string_lossy())))
-                .collect();
-            commands.push(format!(
-                "sudo docker compose -p {}{config} down",
-                quote_bash(&self.project)
-            ));
+            commands.push(format!("sudo {} down", self.compose.command()));
         } else {
             let names = containers.join(" ");
             commands.push(format!("sudo docker stop {names}"));
@@ -199,7 +186,7 @@ impl ComposeServer {
     }
 
     fn volume_label(&self, volume: &str) -> String {
-        if volume == database_volume(&self.project) {
+        if volume == database_volume(&self.compose.project) {
             format!("Docker volume '{volume}' (the database, with every host, scan and user)")
         } else {
             format!("Docker volume '{volume}'")
@@ -230,7 +217,7 @@ pub(super) fn remove(
     let mut still_up: Vec<&Path> = Vec::new();
     for stack in stacks.iter().filter(|stack| stack.in_docker()) {
         match down(stack, purge) {
-            Ok(()) => tally.deleted(&format!("Compose stack '{}'", stack.project)),
+            Ok(()) => tally.deleted(&format!("Compose stack '{}'", stack.compose.project)),
             Err(e) => {
                 still_up.push(&stack.own.folder);
                 let command = if purge {
@@ -267,7 +254,7 @@ pub(super) fn remove(
 fn keep(tally: &mut Tally, stack: &ComposeServer) {
     let env_file = stack.own.folder.join(".env");
     if env_file.is_absolute()
-        && let Err(e) = save_stack(&stack.project, &stack.config_files, &env_file)
+        && let Err(e) = save_stack(&stack.compose, &env_file)
     {
         tally.left(format!("{e:#}"), stack.delete_with(&[]));
     }
@@ -299,14 +286,14 @@ fn is_installs_own(env: &SettingsFile) -> bool {
 
 /// Keeps a project name and compose files that aren't the default in `env_file`, so a reinstall
 /// starts the same stack on the same volumes.
-fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Result<()> {
+fn save_stack(stack: &ComposeStack, env_file: &Path) -> Result<()> {
     let text = match std::fs::read_to_string(env_file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e).with_context(|| format!("Failed to read {}", env_file.display())),
     };
     let file = SettingsFile::parse(&text);
-    let own = compose_stack(project, config_files).to_settings(&file);
+    let own = stack.to_settings(&file);
     if own.is_empty() {
         return Ok(());
     }

@@ -30,7 +30,7 @@ use crate::installer::runner::{
 use crate::installer::service_manager;
 use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
-use crate::server::license::install_artifacts::{COMPOSE_FILE, InstallMethod};
+use crate::server::license::install_artifacts::{COMPOSE_FILE, ComposeStack, InstallMethod};
 
 #[derive(Args)]
 pub struct ServerUpgradeArgs {
@@ -41,11 +41,8 @@ pub struct ServerUpgradeArgs {
 /// How the server on this host was installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum InstalledServer {
-    /// A Compose stack, by its project name and the files it was started from.
-    Compose {
-        project: String,
-        files: Vec<PathBuf>,
-    },
+    /// A Compose stack, by the files it was started from.
+    Compose(ComposeStack),
     /// The binary, run by the service at `binary`.
     Binary { binary: PathBuf },
 }
@@ -65,13 +62,13 @@ pub(super) struct ServerUpgrade {
 
 impl InstalledServer {
     pub(super) fn method(&self) -> InstallMethod {
-        InstallMethod::from_docker(matches!(self, Self::Compose { .. }))
+        InstallMethod::from_docker(matches!(self, Self::Compose(_)))
     }
 
     /// The settings file the install wrote.
     pub(super) fn env_file(&self) -> Option<PathBuf> {
         match self {
-            Self::Compose { files, .. } => Some(files.first()?.parent()?.join(".env")),
+            Self::Compose(stack) => stack.settings_path(),
             Self::Binary { .. } => server_env_file(),
         }
     }
@@ -83,19 +80,13 @@ impl ServerUpgrade {
             StepError::new(InstallFailure::SettingsMissing, "no installed server found")
         })
     }
+}
 
-    /// The compose command for the installed stack, run from its folder, where its `.env` is.
-    fn compose(project: &str, files: &[PathBuf]) -> Command {
-        let mut command = Command::new("docker");
-        command.args(["compose", "-p", project]);
-        for file in files {
-            command.arg("-f").arg(file);
-        }
-        if let Some(dir) = files.first().and_then(|f| f.parent()) {
-            command.current_dir(dir);
-        }
-        command
-    }
+/// The compose command for the installed stack, run from its folder, where its `.env` is.
+fn docker_compose(stack: &ComposeStack) -> Command {
+    let mut command = Command::new("docker");
+    command.args(stack.args()).current_dir(&stack.folder);
+    command
 }
 
 /// Run a command whose output goes to the terminal, failing as `failure` when it stops.
@@ -120,10 +111,7 @@ pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
     if let Ok(stacks) = &stacks
         && let Some(stack) = stacks.first()
     {
-        return Ok(Some(InstalledServer::Compose {
-            project: stack.project.clone(),
-            files: stack.config_files.clone(),
-        }));
+        return Ok(Some(InstalledServer::Compose(stack.compose())));
     }
     let binary = if cfg!(windows) {
         std::env::var_os("ProgramFiles")
@@ -141,12 +129,13 @@ pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
 /// would take the one in the current folder, or none.
 fn check_compose_files(installed: &InstalledServer) -> Result<(), StepError> {
     match installed {
-        InstalledServer::Compose { project, files } if files.is_empty() => Err(StepError::new(
+        InstalledServer::Compose(stack) if stack.files.is_empty() => Err(StepError::new(
             InstallFailure::CommandInvalid,
             format!(
-                "the containers of the Compose stack '{project}' don't say which compose file they \
+                "the containers of the Compose stack '{}' don't say which compose file they \
                  were started from. Nothing was changed. Run `docker compose -f {COMPOSE_FILE} \
-                 pull` and `docker compose -f {COMPOSE_FILE} up -d` in that file's folder instead"
+                 pull` and `docker compose -f {COMPOSE_FILE} up -d` in that file's folder instead",
+                stack.project
             ),
         )),
         _ => Ok(()),
@@ -226,13 +215,13 @@ impl InstallStep<ServerUpgrade> for FetchRelease {
         let installed = upgrade.installed()?.clone();
         let file = server_file(installed.method())?;
         match (installed, upgrade.folder.clone()) {
-            (InstalledServer::Compose { .. }, Some(folder)) => {
+            (InstalledServer::Compose(_), Some(folder)) => {
                 let mut load = Command::new("docker");
                 load.args(["load", "-i"]).arg(folder.join(file));
                 run(load, InstallFailure::WriteFailed, "docker load")
             }
-            (InstalledServer::Compose { project, files }, None) => {
-                let mut pull = ServerUpgrade::compose(&project, &files);
+            (InstalledServer::Compose(stack), None) => {
+                let mut pull = docker_compose(&stack);
                 pull.arg("pull");
                 run(pull, download_failed, "docker compose pull")
             }
@@ -266,8 +255,8 @@ impl InstallStep<ServerUpgrade> for Replace {
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
         let upgrade = &ctx.settings;
         match upgrade.installed()? {
-            InstalledServer::Compose { project, files } => {
-                let mut up = ServerUpgrade::compose(project, files);
+            InstalledServer::Compose(stack) => {
+                let mut up = docker_compose(stack);
                 up.args(["up", "-d"]);
                 if upgrade.folder.is_some() {
                     up.args(["--pull", "never"]);
@@ -312,7 +301,7 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
         let upgrade = &ctx.settings;
         let daemon = match upgrade.installed()? {
-            InstalledServer::Compose { .. } => None,
+            InstalledServer::Compose(_) => None,
             InstalledServer::Binary { .. } => integrated_daemon(),
         };
         let Some(daemon) = daemon else {
@@ -483,12 +472,10 @@ mod tests {
     /// `docker compose` without a file takes the current folder's, which can be another stack's.
     #[test]
     fn a_stack_without_its_compose_file_is_not_upgraded() {
-        let stack = |files| InstalledServer::Compose {
-            project: "own".to_string(),
-            files,
-        };
-        assert!(check_compose_files(&stack(vec![PathBuf::from(COMPOSE_FILE)])).is_ok());
-        let err = check_compose_files(&stack(Vec::new())).unwrap_err();
+        let stack =
+            |files: &[PathBuf]| InstalledServer::Compose(ComposeStack::from_docker("own", files));
+        assert!(check_compose_files(&stack(&[PathBuf::from(COMPOSE_FILE)])).is_ok());
+        let err = check_compose_files(&stack(&[])).unwrap_err();
         assert_eq!(err.failure, InstallFailure::CommandInvalid);
         let text = err.detail;
         assert!(
@@ -505,10 +492,7 @@ mod tests {
         let mut ctx = context(&Arc::new(Mutex::new(Vec::new())), true);
         ctx.settings.folder = Some(folder.path().to_path_buf());
         for installed in [
-            InstalledServer::Compose {
-                project: "scanopy".to_string(),
-                files: Vec::new(),
-            },
+            InstalledServer::Compose(ComposeStack::from_docker("scanopy", &[])),
             InstalledServer::Binary {
                 binary: PathBuf::from("scanopy-server"),
             },

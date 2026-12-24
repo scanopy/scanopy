@@ -72,8 +72,6 @@ const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
 fn native_database_url(password: &str) -> String {
     format!("postgresql://scanopy:{password}@localhost:5432/scanopy")
 }
-/// A 48-character hex password from the host's random source. `od` and `/dev/urandom` exist on
-/// every Linux, unlike `openssl`.
 /// Polls the local server every 5 seconds for up to 3 minutes, so the verify line runs once it
 /// answers rather than straight after the start command.
 const WAIT_FOR_SERVER: &str = r#"api() { exec 3<>/dev/tcp/127.0.0.1/60072 && printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$1" >&3 && cat <&3; }
@@ -661,6 +659,7 @@ pub(crate) use commands::{
 use linux::*;
 pub(crate) use linux::{NEW_SUFFIX, PG_HBA_MARK, postgresql_packages_script};
 pub use requirements::*;
+pub(crate) use settings_file::InstallerSetting;
 pub use settings_file::SettingsFile;
 pub(crate) use steps::ScriptStep;
 pub(crate) use windows::{POSTGRES_SETUP_FILE, in_powershell};

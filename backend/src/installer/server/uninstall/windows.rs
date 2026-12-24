@@ -10,7 +10,8 @@ use super::{DATABASE, Tally, created_by_install, kept_database, server_service, 
 use crate::installer::{data_folder, service_manager};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID, SERVICE_LOG_FILE};
 use crate::server::license::install_artifacts::{
-    POSTGRES_SETUP_FILE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password,
+    InstallerSetting, POSTGRES_SETUP_FILE, SettingsFile, WINDOWS_POSTGRES_SERVICE,
+    local_database_password,
 };
 
 const DELETE_POSTGRES: &str = "Windows Settings > Apps, by uninstalling PostgreSQL 17";
@@ -307,7 +308,7 @@ fn other_databases(env: &str) -> Result<Vec<String>> {
 fn psql(env: &str, sql: &str) -> Result<Command> {
     let file = SettingsFile::parse(env);
     let password = file
-        .get(&crate::server::config::env_var("database_url"))
+        .get(&InstallerSetting::DatabaseUrl.env_var())
         .and_then(local_database_password)
         .context("The settings file has no password for the local database")?;
     let mut psql = Command::new(postgres_dir().join(r"bin\psql.exe"));

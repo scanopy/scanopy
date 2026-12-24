@@ -206,7 +206,7 @@ fn remove_yourself(stacks: &[ComposeServer]) -> String {
         .map(|stack| {
             format!(
                 "\nTo remove the Compose server '{}' on this host with its data, run:\n  {}",
-                stack.project,
+                stack.compose.project,
                 stack.delete_command()
             )
         })

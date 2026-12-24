@@ -375,7 +375,7 @@ fn the_files_stay_until_every_stack_in_the_folder_is_down() {
         compose::remove(&mut tally, true, &stacks, |stack, _| {
             assert!(folder.join(COMPOSE_FILE).exists());
             assert!(folder.join(".env").exists());
-            if second_fails && stack.project == "b" {
+            if second_fails && stack.compose.project == "b" {
                 anyhow::bail!("b is still up");
             }
             Ok(())

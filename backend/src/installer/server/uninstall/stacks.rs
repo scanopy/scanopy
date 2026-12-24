@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context, Result};
 
 use super::super::existing::database_volume;
-use crate::server::license::install_artifacts::COMPOSE_FILE;
+use crate::server::license::install_artifacts::{COMPOSE_FILE, ComposeStack};
 
 const PROJECT: &str = "com.docker.compose.project";
 const SERVICE: &str = "com.docker.compose.service";
@@ -20,10 +20,10 @@ const SERVICES: [&str; 3] = ["server", "postgres", "daemon"];
 /// A Compose stack of the server on this host.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::installer::server) struct ComposeStackHere {
-    pub(in crate::installer::server) project: String,
+    pub(super) project: String,
     /// The files it was started from, in the order they were given. None when its containers don't
     /// name them. `docker compose` passes such containers over, so they go by name.
-    pub(in crate::installer::server) config_files: Vec<PathBuf>,
+    pub(super) config_files: Vec<PathBuf>,
     /// The folder it was started in, where its settings are.
     pub(super) folder: Option<PathBuf>,
     /// The names of its containers.
@@ -32,6 +32,13 @@ pub(in crate::installer::server) struct ComposeStackHere {
     pub(super) volumes: Vec<String>,
     /// The containers outside the stack that mount one of its volumes, with that volume.
     pub(super) used_by: Vec<(String, String)>,
+}
+
+impl ComposeStackHere {
+    /// The stack as `docker compose` takes it.
+    pub(in crate::installer::server) fn compose(&self) -> ComposeStack {
+        ComposeStack::from_docker(&self.project, &self.config_files)
+    }
 }
 
 /// A container, running or stopped.

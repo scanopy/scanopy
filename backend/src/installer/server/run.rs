@@ -71,14 +71,14 @@ impl InstallStep<ServerInstall> for RunInstall {
         };
         // An edited file that lost its password still reaches this point, since the install leaves
         // it alone.
-        let details = if ctx.settings.existing.settings.is_some()
+        let details = if ctx.settings.existing.earlier.is_some()
             && ctx.settings.uses_default_password()
         {
             format!(
                 "{details}. {} has no {POSTGRES_PASSWORD_VAR}, so the server used the compose file's \
                  default password. If the database has another one, add \
                  {POSTGRES_PASSWORD_VAR}=<the database's password> to that file and run this again",
-                ctx.settings.existing.file.display()
+                ctx.settings.settings_path().display()
             )
         } else {
             details
@@ -179,8 +179,8 @@ impl<S: Send> InstallStep<S> for RunsThisRelease {
         Err(StepError::warning(
             InstallFailure::ReleaseUnconfirmed,
             format!(
-                "it still runs {running}, and this install is for {expected}. Check the image \
-                 your compose file names, then run `scanopy server upgrade`"
+                "it still runs {running}, and this install is for {expected}. Run `scanopy \
+                 server upgrade`. With Docker Compose, first check the image your compose file names"
             ),
         ))
     }

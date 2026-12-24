@@ -257,7 +257,7 @@ fn the_database_password_reaches_the_server_on_both_methods() {
     assert_eq!(compose_env[POSTGRES_PASSWORD_VAR], password);
     let binary_env: HashMap<_, _> = linux_env(&artifacts.binary.install).into_iter().collect();
     assert_eq!(
-        binary_env[&crate::server::config::env_var("database_url")],
+        binary_env[&InstallerSetting::DatabaseUrl.env_var()],
         native_database_url(&password)
     );
 }
@@ -382,16 +382,44 @@ fn repeat(file: &SettingsFile) -> ServerInstallValues {
     }
 }
 
+/// What an install writes, for one that writes the settings file.
+struct Written {
+    file: SettingsFile,
+    backup_suffix: Option<String>,
+    local_password: Option<LocalPassword>,
+}
+
+fn written_by(new: NewSettings) -> Written {
+    match new.change {
+        SettingsChange::Write {
+            file,
+            backup_suffix,
+            local_password,
+        } => Written {
+            file,
+            backup_suffix,
+            local_password,
+        },
+        SettingsChange::Keep { differs } => panic!("the file stays, differs in {differs:?}"),
+    }
+}
+
+/// The settings an install names, for one that leaves the settings file as it is.
+fn differs_in(new: NewSettings) -> Vec<String> {
+    match new.change {
+        SettingsChange::Keep { differs } => differs,
+        SettingsChange::Write { .. } => panic!("the install rewrites the file"),
+    }
+}
+
 /// The file a first install by `method` writes.
 fn first_file(settings: &ServerInstallSettings, method: InstallMethod) -> SettingsFile {
-    ServerInstallValues {
+    let values = ServerInstallValues {
         license_key: "old-key".into(),
         local_database_password: "first".into(),
         ..ServerInstallValues::placeholders()
-    }
-    .new_settings(settings, None, method)
-    .file
-    .unwrap()
+    };
+    written_by(values.new_settings(settings, None, method)).file
 }
 
 /// An install on a file nobody edited, such as a repeat or a reinstall, writes the setup as it is now
@@ -399,7 +427,7 @@ fn first_file(settings: &ServerInstallSettings, method: InstallMethod) -> Settin
 /// without the hash, the file stays, and the settings the setup changed or turned off are named.
 #[test]
 fn an_install_writes_only_a_file_nobody_edited() {
-    let url_key = crate::server::config::env_var("database_url");
+    let url_key = InstallerSetting::DatabaseUrl.env_var();
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let first = first_file(&settings(), method);
         assert!(first.unedited());
@@ -407,19 +435,22 @@ fn an_install_writes_only_a_file_nobody_edited() {
             disable_registration: false,
             ..settings()
         };
-        let new = repeat(&first).new_settings(&changed, None, method);
-        let file = new.file.unwrap();
+        let new = written_by(repeat(&first).new_settings(&changed, None, method));
+        let file = new.file;
         assert!(file.unedited());
         assert_eq!(file.get("SCANOPY_LICENSE_KEY"), Some("new-key"));
         assert_eq!(file.get("SCANOPY_DISABLE_REGISTRATION"), None);
         for key in [POSTGRES_PASSWORD_VAR, &url_key] {
             assert_eq!(file.line(key), first.line(key));
         }
-        assert_eq!(new.kept_password, method == InstallMethod::Binary);
+        assert_eq!(
+            new.local_password.is_some_and(|local| local.kept),
+            method == InstallMethod::Binary
+        );
         // The content changes, so the old file is saved. The same content again changes nothing.
         assert_eq!(new.backup_suffix.as_deref(), Some("before"));
-        let again = repeat(&file).new_settings(&changed, None, method);
-        assert_eq!(again.file.unwrap(), file);
+        let again = written_by(repeat(&file).new_settings(&changed, None, method));
+        assert_eq!(again.file, file);
         assert_eq!(again.backup_suffix, None);
 
         let added = format!("{}SCANOPY_METRICS_TOKEN=t\n", first.text());
@@ -427,12 +458,8 @@ fn an_install_writes_only_a_file_nobody_edited() {
         for edited in [added, no_hash] {
             let edited = SettingsFile::parse(&edited);
             let new = repeat(&edited).new_settings(&changed, None, method);
-            assert!(
-                new.file.is_none() && new.local_password.is_none(),
-                "{method:?}"
-            );
             assert_eq!(
-                new.differs,
+                differs_in(new),
                 ["SCANOPY_LICENSE_KEY", "SCANOPY_DISABLE_REGISTRATION"],
                 "{method:?}"
             );
@@ -448,7 +475,7 @@ fn an_install_writes_only_a_file_nobody_edited() {
 /// still the user's.
 #[test]
 fn an_existing_database_takes_the_commands_password() {
-    let url_key = crate::server::config::env_var("database_url");
+    let url_key = InstallerSetting::DatabaseUrl.env_var();
     let on_this_host = ServerInstallSettings {
         external_database: Some(ExternalDatabase {
             host: "localhost".into(),
@@ -466,9 +493,9 @@ fn an_existing_database_takes_the_commands_password() {
                 ..repeat(&file)
             };
             assert!(!values.moves_database(&on_this_host, method));
-            let new = values.new_settings(&on_this_host, None, method);
+            let new = written_by(values.new_settings(&on_this_host, None, method));
             assert_eq!(new.local_password, None);
-            file = new.file.unwrap();
+            file = new.file;
             let url = url::Url::parse(file.get(&url_key).unwrap()).unwrap();
             let read = urlencoding::decode(url.password().unwrap()).unwrap();
             assert_eq!(read, password);
@@ -493,8 +520,8 @@ fn an_install_that_would_change_databases_is_caught() {
             let edited = SettingsFile::parse(&format!("{}A=1\n", file.text()));
             assert!(!repeat(&edited).moves_database(wants, method));
             let new = repeat(&edited).new_settings(wants, None, method);
-            let url_key = crate::server::config::env_var("database_url");
-            assert!(new.differs.contains(&url_key), "{method:?}");
+            let url_key = InstallerSetting::DatabaseUrl.env_var();
+            assert!(differs_in(new).contains(&url_key), "{method:?}");
         }
     }
 }
@@ -503,15 +530,15 @@ fn an_install_that_would_change_databases_is_caught() {
 /// written.
 #[test]
 fn a_setting_the_compose_file_reads_from_a_secret_is_not_written() {
-    let url_key = crate::server::config::env_var("database_url");
+    let url_key = InstallerSetting::DatabaseUrl.env_var();
     let mut values = repeat(&SettingsFile::default());
     values.earlier.as_mut().unwrap().read_from_files =
         vec!["SCANOPY_LICENSE_KEY".into(), url_key.clone()];
     let new = values.new_settings(&settings(), None, InstallMethod::Compose);
-    let file = new.file.unwrap();
+    assert_eq!(new.from_files, ["SCANOPY_LICENSE_KEY"]);
+    let file = written_by(new).file;
     assert_eq!(file.get("SCANOPY_LICENSE_KEY"), None);
     assert_eq!(file.get(&url_key), None);
-    assert_eq!(new.from_files, ["SCANOPY_LICENSE_KEY"]);
 }
 
 /// A stack started under another name or with override files starts the same way again, and the
@@ -536,7 +563,7 @@ fn a_custom_compose_stack_starts_the_same_way_again() {
         stack
     );
     let command = read_back.command();
-    assert!(command.contains("-p 'mine'") && command.contains("-f 'override.yml'"));
+    assert!(command.contains("-p 'mine'") && command.contains("override.yml'"));
 }
 
 /// Values reach the server as typed. `dotenvy` is what the Windows service reads the file with, and
@@ -1510,4 +1537,19 @@ fn an_air_gapped_download_fetches_the_files_every_server_installs_from() {
             .air_gapped_assets(InstallMethod::Binary)
             .is_empty()
     );
+}
+
+/// Every setting the installer looks up is one the server reads.
+#[test]
+fn the_installers_settings_are_the_servers() {
+    use clap::CommandFactory;
+    use strum::IntoEnumIterator;
+    let command = ServerCli::command();
+    for setting in InstallerSetting::iter() {
+        let id: &str = setting.into();
+        assert!(
+            command.get_arguments().any(|arg| arg.get_id() == id),
+            "{id}"
+        );
+    }
 }

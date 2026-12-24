@@ -723,7 +723,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "The process stopped after it started. Check its logs, and report a bug with them."
             }
             ReleaseUnconfirmed => {
-                "The server answers, but not with the release this install is for. Check the image your compose file names, then run `scanopy server upgrade`."
+                "The server answers, but not with the release this install is for. Run `scanopy server upgrade`. With Docker Compose, first check the image your compose file names."
             }
             KeyRejected => {
                 "The key was refused. Copy the install command again from the setup page."
