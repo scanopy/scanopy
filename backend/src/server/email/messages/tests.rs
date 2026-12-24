@@ -472,16 +472,23 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             ExtendedTrialEnd::NoPaymentMethod,
             ExtendedTrialEnd::CancellationScheduled,
         ] {
-            for key_expires in [None, Some("March 3, 2027")] {
+            for (plan, key_stops_at) in [
+                (pro(), None),
+                (get_self_hosted_plus_plan(), Some(date(2027, 3, 15))),
+                (get_self_hosted_plus_plan(), None),
+            ] {
                 f(
-                    &format!("trial_extended_{source}_{end:?}_{key_expires:?}"),
+                    &format!(
+                        "trial_extended_{source}_{end:?}_{}_{key_stops_at:?}",
+                        plan.name()
+                    ),
                     &TrialExtended {
                         source,
-                        plan: pro(),
+                        plan,
                         days_added: 7,
                         new_trial_end: date(2027, 3, 1),
                         end,
-                        key_expires,
+                        key_stops_at,
                     },
                 );
             }
@@ -580,7 +587,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            key_expires: "November 17, 2026",
+            key_stops_at: Some(date(2026, 11, 17)),
             po_number: Some(UNTRUSTED),
             cta_href: "https://billing.example.test/invoice/abc",
         },
@@ -593,23 +600,55 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            key_expires: "November 17, 2026",
+            key_stops_at: Some(date(2026, 11, 17)),
             po_number: None,
             cta_href: "https://billing.example.test/invoice/abc",
+        },
+    );
+    f(
+        "invoice_overdue_no_date",
+        &InvoiceOverdue {
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
+            key_stops_at: None,
+            po_number: None,
+            cta_href: "https://billing.example.test/invoice/abc",
+        },
+    );
+    f(
+        "airgap_renewal_no_date",
+        &AirgapRenewal {
+            plan: get_self_hosted_plus_plan(),
+            current_key_stops_at: None,
+            renewed_through: "October 1, 2027",
+        },
+    );
+    f(
+        "self_hosted_trial_ending_no_date",
+        &SelfHostedTrialEnding {
+            plan: get_self_hosted_standard_plan(),
+            key_stops_at: None,
+            can_extend: false,
+            server_connected: true,
+            air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
         "cancellation_initiated",
         &CancellationInitiated {
             period_end: "January 1, 2026",
-            licensed: false,
+            key_stops_at: None,
         },
     );
     f(
         "cancellation_initiated_self_hosted",
         &CancellationInitiated {
             period_end: "January 1, 2026",
-            licensed: true,
+            key_stops_at: Some(date(2026, 1, 15)),
         },
     );
     f("subscription_reactivated", &SubscriptionReactivated);
@@ -656,7 +695,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_renewal",
         &AirgapRenewal {
             plan: get_self_hosted_plus_plan(),
-            current_key_expires: "October 15, 2026",
+            current_key_stops_at: Some(date(2026, 10, 15)),
             renewed_through: "October 1, 2027",
         },
     );
@@ -664,7 +703,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: Some(exact(get_self_hosted_plus_plan(), false, date(2026, 10, 1))),
         },
     );
@@ -672,7 +711,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_invoice",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: Some(at_plan_price(
                 get_self_hosted_plus_plan(),
                 true,
@@ -684,7 +723,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_no_renewal",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: None,
         },
     );
@@ -697,24 +736,21 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_payment_failed_airgapped",
         &SelfHostedPaymentFailed {
-            key_stops: "October 1, 2026",
-            stopped: false,
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 10, 1))),
             air_gapped: true,
         },
     );
     f(
         "self_hosted_payment_failed_online",
         &SelfHostedPaymentFailed {
-            key_stops: "October 1, 2026",
-            stopped: false,
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 10, 1))),
             air_gapped: false,
         },
     );
     f(
         "self_hosted_payment_failed_stopped",
         &SelfHostedPaymentFailed {
-            key_stops: "October 1, 2026",
-            stopped: true,
+            key_end: Some(KeyEnd::StoppedOn(date(2026, 10, 1))),
             air_gapped: false,
         },
     );
@@ -722,7 +758,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "self_hosted_trial_ending_no_payment",
         &SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: true,
             server_connected: true,
             air_gapped: false,
@@ -733,7 +769,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "self_hosted_trial_ending_no_server",
         &SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: true,
             server_connected: false,
             air_gapped: false,
@@ -746,7 +782,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
@@ -757,7 +793,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: false,
         },
@@ -768,18 +804,41 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
     );
+    for (name, key_end) in [
+        ("stopped", Some(KeyEnd::StoppedOn(date(2026, 3, 22)))),
+        ("no_date", None),
+    ] {
+        f(
+            &format!("self_hosted_license_ended_{name}"),
+            &SelfHostedLicenseEnded {
+                plan: get_self_hosted_plus_plan(),
+                was_trial: false,
+                air_gapped: false,
+                key_end,
+                defaulted: false,
+                server_connected: true,
+            },
+        );
+        f(
+            &format!("self_hosted_payment_failed_{name}_airgapped"),
+            &SelfHostedPaymentFailed {
+                key_end,
+                air_gapped: true,
+            },
+        );
+    }
     f(
         "self_hosted_license_ended_cancelled_airgapped",
         &SelfHostedLicenseEnded {
             plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: true,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
@@ -790,7 +849,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: false,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: true,
             server_connected: true,
         },
@@ -1085,7 +1144,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
         };
         let self_hosted = SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend,
             server_connected: true,
             air_gapped: false,
@@ -1104,7 +1163,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
     for server_connected in [true, false] {
         let ending = SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: false,
             server_connected,
             air_gapped: false,
@@ -1114,16 +1173,23 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
         assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);
         assert_eq!(ending.contains("October 8, 2026"), server_connected);
 
-        let ended = SelfHostedLicenseEnded {
-            plan: get_self_hosted_standard_plan(),
-            was_trial: true,
-            air_gapped: false,
-            key_expires: "March 22, 2026",
-            defaulted: false,
-            server_connected,
+        let day = date(2026, 3, 22);
+        for key_end in [KeyEnd::WorksUntil(day), KeyEnd::StoppedOn(day)] {
+            for was_trial in [true, false] {
+                let ended = SelfHostedLicenseEnded {
+                    plan: get_self_hosted_standard_plan(),
+                    was_trial,
+                    air_gapped: false,
+                    key_end: Some(key_end),
+                    defaulted: false,
+                    server_connected,
+                };
+                for text in [ended.preview(), ended.body_html()] {
+                    assert_eq!(text.contains("March 22, 2026"), server_connected, "{text}");
+                    assert!(server_connected || !text.contains("read-only"), "{text}");
+                }
+            }
         }
-        .body_html();
-        assert_eq!(ended.contains("March 22, 2026"), server_connected);
     }
 }
 
@@ -1133,7 +1199,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
 fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
     let email = |bills_by_invoice| AirgapExpiring {
         plan: get_self_hosted_plus_plan(),
-        key_expires: "October 15, 2026",
+        paid_through: date(2026, 10, 1),
         renewal: Some(exact(
             get_self_hosted_plus_plan(),
             bills_by_invoice,
@@ -1146,7 +1212,7 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
         "{invoice}"
     );
     assert!(
-        invoice.contains("valid until 30 days after the invoice's due date"),
+        invoice.contains("it works until 44 days after the invoice's due date"),
         "{invoice}"
     );
     let card = email(false).body_html();
