@@ -29,7 +29,7 @@ use crate::server::billing::types::base::{BillingInvoice, BillingPlan, PlanStatu
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::test_decoding_key;
-use crate::server::license::types::{LicensePlan, LicenseStatus};
+use crate::server::license::types::{LicenseKeyType, LicensePlan, LicenseStatus};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 use crate::server::shared::types::error_codes::ErrorCode;
@@ -867,6 +867,31 @@ async fn a_change_with_nothing_to_charge_now_is_not_held_back() {
         org.go_yearly().await.unwrap();
         let stripe = org.stripe.lock().unwrap();
         assert_eq!(stripe.last_update("payment_behavior"), None, "{value}");
+    }
+}
+
+/// An org that holds an air-gapped key pays for a full term when it moves to a cloud plan. When
+/// Stripe's answer is lost and the buyer tries again, before the webhook moves the org's plan, the
+/// repeat charges the difference, which is nothing, and not a second term.
+#[tokio::test]
+async fn a_repeated_move_off_an_air_gapped_license_charges_one_term() {
+    let license = get_self_hosted_plus_plan();
+    let org = org_on_pro(PlanStatus::Active, |stripe| {
+        stripe.card_works = true;
+        stripe.subscription["metadata"]["plan"] = serde_json::to_string(&license).unwrap().into();
+    })
+    .await;
+    let mut row = reload(&org.state, org.org_id).await;
+    row.base.plan = license;
+    row.base.license_key_type = Some(LicenseKeyType::Offline);
+    row.base.license_paid_through = Some(whole_seconds_from_now(200));
+    save(&org.state, &mut row).await;
+
+    for (proration, anchor) in [("none", Some("now")), ("always_invoice", None)] {
+        org.go_yearly().await.unwrap();
+        let stripe = org.stripe.lock().unwrap();
+        assert_eq!(stripe.last_update("proration_behavior"), Some(proration));
+        assert_eq!(stripe.last_update("billing_cycle_anchor"), anchor);
     }
 }
 

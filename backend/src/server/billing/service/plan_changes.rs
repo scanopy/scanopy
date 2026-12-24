@@ -481,8 +481,14 @@ impl BillingService {
         };
 
         // The air-gapped key keeps the license term on the customer's server, so the move
-        // credits none of it and the cloud plan bills from now on a fresh term.
-        let keeps_air_gapped_term = organization.keeps_air_gapped_term_on_move(target_plan);
+        // credits none of it and the cloud plan bills from now on a fresh term. The subscription
+        // names its plan as soon as it changes, and the org a webhook later: once it is on a cloud
+        // plan, a repeat of the move or a later change has no license term to leave behind.
+        let subscribed_plan = StripeSubscriptionMetadata::from_stripe(&sub.metadata)
+            .plan
+            .unwrap_or(organization.base.plan);
+        let keeps_air_gapped_term = subscribed_plan.license_plan().is_some()
+            && organization.keeps_air_gapped_term_on_move(target_plan);
 
         // Nothing was paid for the old term, or the air-gapped key keeps it, so the new plan
         // starts a fresh one rather than inheriting its stub.
