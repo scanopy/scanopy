@@ -689,12 +689,14 @@
 						if (!result.reachable) return; // stay on step, result shown inline
 					}
 				} catch {
-					serverPollReachable = false;
-					serverPollReachabilityResult = {
-						reachable: false,
-						error: 'Failed to test reachability'
-					};
-					return;
+					if (isCloudDeployment) {
+						serverPollReachable = false;
+						serverPollReachabilityResult = {
+							reachable: false,
+							error: 'Failed to test reachability'
+						};
+						return;
+					}
 				} finally {
 					isTestingReachability = false;
 				}
