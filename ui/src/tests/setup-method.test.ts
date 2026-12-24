@@ -5,6 +5,7 @@ import {
 	agentActions,
 	backToMethod,
 	newAgentSetup,
+	noteKeyUse,
 	selectAgentOs,
 	setupTabs,
 	type AgentSetup
@@ -83,5 +84,33 @@ describe('connecting an agent', () => {
 		expect(footer(shown('connected'))).toHaveLength(1);
 		// An agent at work uses a saved key too, so its command stays within reach.
 		expect(footer(shown('connected', 'saved'))).toHaveLength(2);
+	});
+
+	it('counts a use of a saved key only after the command was copied', () => {
+		const setup = shown('idle', 'saved');
+		const run = () => {
+			if (setup.state.type === 'ready') setup.state.copied = true;
+			primary(setup)?.onClick();
+		};
+		noteKeyUse(setup, '2026-12-24T10:05:00Z');
+		run();
+		noteKeyUse(setup, '2026-12-24T10:05:00Z');
+		expect(setup.state).toMatchObject({ command: 'waiting' });
+		noteKeyUse(setup, '2026-12-24T10:06:00Z');
+		expect(setup.state).toMatchObject({ command: 'connected' });
+
+		footer(setup)[0].onClick();
+		noteKeyUse(setup, '2026-12-24T10:06:00Z');
+		run();
+		noteKeyUse(setup, '2026-12-24T10:06:00Z');
+		expect(setup.state).toMatchObject({ command: 'waiting' });
+	});
+
+	it('takes any use of a new key for the command', () => {
+		const setup = shown('idle');
+		noteKeyUse(setup, null);
+		expect(setup.state).toMatchObject({ command: 'idle' });
+		noteKeyUse(setup, '2026-12-24T09:00:00Z');
+		expect(setup.state).toMatchObject({ command: 'connected' });
 	});
 });

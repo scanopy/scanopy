@@ -11,8 +11,8 @@
 		agentCommandCopied,
 		agentCommands,
 		connectedKey,
+		noteKeyUse,
 		selectAgentOs,
-		usedSince,
 		type AgentSetup,
 		type SetupTarget
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -125,9 +125,7 @@
 	$effect(() => {
 		const key = keyQuery.data;
 		if (ready == null || key?.id !== ready.key.id) return;
-		// A saved key is also used by an agent at work, so its use counts once the user ran the command.
-		if (ready.key.type === 'saved' && ready.command === 'idle') return;
-		if (usedSince(ready.key, key.last_used)) ready.command = 'connected';
+		noteKeyUse(progress, key.last_used);
 	});
 
 	function showHelp(reason?: 'troubleshoot') {

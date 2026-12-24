@@ -112,6 +112,19 @@ export function usedSince(key: AgentKey, lastUsed: string | null | undefined): b
 	return key.type === 'new' || Date.parse(lastUsed) > Date.parse(key.usedBefore);
 }
 
+/**
+ * Moves `setup` on when its key's last use means the command ran. An agent at work uses a saved key
+ * too, so only a use after the command was copied counts for one.
+ */
+export function noteKeyUse({ state }: AgentSetup, lastUsed: string | null | undefined) {
+	if (state.type !== 'ready' || lastUsed == null || !usedSince(state.key, lastUsed)) return;
+	if (state.key.type === 'saved' && state.command === 'idle') {
+		if (!state.copied) state.key.usedBefore = lastUsed;
+		return;
+	}
+	state.command = 'connected';
+}
+
 /** How far `setup` was when the user left it, for analytics. */
 export function agentSetupStatus({ state }: AgentSetup) {
 	if (state.type !== 'ready') return state.type;
@@ -213,8 +226,19 @@ export function agentActions(
 			return [returnToCommand, { role: 'cancel', label: common_close(), onClick: onClose }];
 		case 'connected':
 			return [
-				// A saved key is also used by an agent at work, which can look like the command ran.
-				...(state.key.type === 'saved' ? [returnToCommand] : []),
+				// A saved key's use can be the agent's own work, so the command stays within reach. It is
+				// copied again, so that only a use after that counts.
+				...(state.key.type === 'saved'
+					? [
+							{
+								...returnToCommand,
+								onClick: () => {
+									state.command = 'idle';
+									state.copied = false;
+								}
+							}
+						]
+					: []),
 				{ role: 'primary', label: common_next(), onClick: onNext }
 			];
 	}
