@@ -4739,7 +4739,7 @@
           "Discoveries"
         ],
         "summary": "Start discovery sessions",
-        "description": "Starts a session for each discovery, as `POST /start-session` does for one. Sessions start\nin turn: on a daemon running several, the first is dispatched and the rest queue behind it.\nThe request is refused, and nothing starts, if any discovery is a past run, a rescan, or\nalready running.",
+        "description": "Starts a session for each discovery, as `POST /start-session` does for one. Sessions start\nin turn: on a daemon running several, the first is dispatched and the rest queue behind it.\nThe request is refused, and nothing starts, if any discovery is a past run, a rescan, or\nalready running, or if its daemon is on standby and needs a restart.",
         "operationId": "bulk_start_discovery_sessions",
         "requestBody": {
           "description": "IDs of the discoveries to start",
@@ -4788,7 +4788,7 @@
             }
           },
           "409": {
-            "description": "A discovery is already running",
+            "description": "A discovery is already running, or its daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -5161,7 +5161,7 @@
             }
           },
           "409": {
-            "description": "A session is already running for this discovery",
+            "description": "A session is already running for this discovery, or its daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -6121,6 +6121,16 @@
           },
           "404": {
             "description": "A host was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A host's daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -7437,6 +7447,16 @@
           },
           "404": {
             "description": "Host not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The host's daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -16827,19 +16847,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T17:37:29.476339Z",
+              "created_at": "2026-12-24T20:25:15.391324Z",
               "first_discovery_id": null,
-              "id": "25282114-7dac-4319-ac61-17f342897779",
+              "id": "bf442828-1ff9-4474-a730-f393392a306f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.476339Z",
+              "last_seen_at": "2026-12-24T20:25:15.391324Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.476339Z",
-              "valid_from": "2026-12-24T17:37:29.476339Z",
+              "updated_at": "2026-12-24T20:25:15.391324Z",
+              "valid_from": "2026-12-24T20:25:15.391324Z",
               "valid_to": null
             }
           },
@@ -18757,19 +18777,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T17:37:29.438875Z",
+                      "created_at": "2026-12-24T20:25:15.268195Z",
                       "first_discovery_id": null,
-                      "id": "b51f1f49-8c7e-4a59-ba24-d67f3fe57798",
+                      "id": "995e2bdf-f337-45a1-9d5d-01b359991d2c",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T17:37:29.438875Z",
+                      "last_seen_at": "2026-12-24T20:25:15.268195Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T17:37:29.438875Z",
-                      "valid_from": "2026-12-24T17:37:29.438875Z",
+                      "updated_at": "2026-12-24T20:25:15.268195Z",
+                      "valid_from": "2026-12-24T20:25:15.268195Z",
                       "valid_to": null
                     }
                   ],
@@ -18782,7 +18802,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "MeTube",
+                  "service_definition": "Wizarr",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20858,19 +20878,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.468931Z",
+                  "created_at": "2026-12-24T20:25:15.369114Z",
                   "first_discovery_id": null,
-                  "id": "191ba6c8-ffc6-42d6-9e5f-822d91e85402",
+                  "id": "4e7911bc-bc12-4ad7-9061-29b8807c8550",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.468931Z",
+                  "last_seen_at": "2026-12-24T20:25:15.369114Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.468931Z",
-                  "valid_from": "2026-12-24T17:37:29.468931Z",
+                  "updated_at": "2026-12-24T20:25:15.369114Z",
+                  "valid_from": "2026-12-24T20:25:15.369114Z",
                   "valid_to": null
                 }
               ],
@@ -20883,7 +20903,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Wizarr",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24457,19 +24477,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.435609Z",
+                        "created_at": "2026-12-24T20:25:15.258116Z",
                         "first_discovery_id": null,
-                        "id": "70f9cf9a-3402-4918-ad68-642f5b51f8b4",
+                        "id": "a9a6c9c0-91af-4699-aa89-8b1e5e3c10f2",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.435609Z",
+                        "last_seen_at": "2026-12-24T20:25:15.258116Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.435609Z",
-                        "valid_from": "2026-12-24T17:37:29.435609Z",
+                        "updated_at": "2026-12-24T20:25:15.258116Z",
+                        "valid_from": "2026-12-24T20:25:15.258116Z",
                         "valid_to": null
                       }
                     ],
@@ -24482,7 +24502,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Wizarr",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25784,19 +25804,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T17:37:29.439648Z",
+          "created_at": "2026-12-24T20:25:15.270152Z",
           "first_discovery_id": null,
-          "id": "5051d7d3-c982-42b7-9fde-5212deb629f9",
+          "id": "39b65bb6-b799-41cd-b61d-484f9641f9be",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T17:37:29.439648Z",
+          "last_seen_at": "2026-12-24T20:25:15.270152Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T17:37:29.439648Z",
-          "valid_from": "2026-12-24T17:37:29.439648Z",
+          "updated_at": "2026-12-24T20:25:15.270152Z",
+          "valid_from": "2026-12-24T20:25:15.270152Z",
           "valid_to": null
         }
       },
@@ -26994,7 +27014,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Wizarr",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28594,6 +28614,7 @@
         "enum": [
           "unsupported",
           "unreachable",
+          "restart_needed",
           "not_checking_in",
           "install_failed",
           "standby",
@@ -36362,19 +36383,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.437979Z",
+                  "created_at": "2026-12-24T20:25:15.265399Z",
                   "first_discovery_id": null,
-                  "id": "a03764cf-0a9c-4e75-aed0-f73a06e5a918",
+                  "id": "85e4acf1-260d-4ee2-9bc6-e1b85057963f",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.437979Z",
+                  "last_seen_at": "2026-12-24T20:25:15.265399Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.437979Z",
-                  "valid_from": "2026-12-24T17:37:29.437979Z",
+                  "updated_at": "2026-12-24T20:25:15.265399Z",
+                  "valid_from": "2026-12-24T20:25:15.265399Z",
                   "valid_to": null
                 }
               ],
@@ -36387,7 +36408,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Wizarr",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44164,19 +44185,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.415486Z",
+                        "created_at": "2026-12-24T20:25:15.201584Z",
                         "first_discovery_id": null,
-                        "id": "0a52dd78-65b2-4c6c-bb81-2cfe1038eee8",
+                        "id": "a4816894-8cb3-457b-b9ed-4023d9777b86",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.415486Z",
+                        "last_seen_at": "2026-12-24T20:25:15.201584Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.415486Z",
-                        "valid_from": "2026-12-24T17:37:29.415486Z",
+                        "updated_at": "2026-12-24T20:25:15.201584Z",
+                        "valid_from": "2026-12-24T20:25:15.201584Z",
                         "valid_to": null
                       }
                     ],
@@ -44189,7 +44210,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Wizarr",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44526,19 +44547,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T17:37:29.467982Z",
+                    "created_at": "2026-12-24T20:25:15.363015Z",
                     "first_discovery_id": null,
-                    "id": "273811b9-bb4b-410d-bcd7-2b4ff802443c",
+                    "id": "a830425b-5353-494e-bfd6-a83bd4acad10",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T17:37:29.467982Z",
+                    "last_seen_at": "2026-12-24T20:25:15.363015Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T17:37:29.467982Z",
-                    "valid_from": "2026-12-24T17:37:29.467982Z",
+                    "updated_at": "2026-12-24T20:25:15.363015Z",
+                    "valid_from": "2026-12-24T20:25:15.363015Z",
                     "valid_to": null
                   }
                 ],
@@ -44551,7 +44572,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "MeTube",
+                "service_definition": "Wizarr",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47962,19 +47983,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T17:37:29.439354Z",
+              "created_at": "2026-12-24T20:25:15.269437Z",
               "first_discovery_id": null,
-              "id": "3d360876-948f-42a8-bfcd-5530fc8837fb",
+              "id": "b5ffcb22-5f6e-4195-ba50-a6ba717d8a9b",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.439354Z",
+              "last_seen_at": "2026-12-24T20:25:15.269437Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.439354Z",
-              "valid_from": "2026-12-24T17:37:29.439354Z",
+              "updated_at": "2026-12-24T20:25:15.269437Z",
+              "valid_from": "2026-12-24T20:25:15.269437Z",
               "valid_to": null
             }
           ],
@@ -47987,7 +48008,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "MeTube",
+          "service_definition": "Wizarr",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51195,7 +51216,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "422fa279-a18a-45a0-a0b1-c65520689ca5",
+                  "id": "b7edb7df-8f2d-4b3c-8e96-3b1ffdc2d4cd",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51205,23 +51226,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "9ad67864-b045-457d-bad6-3cd4d74a7cc0",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "25ab99f4-960f-4f15-bc82-d6f3de9dea85",
+                  "id": "24ca895b-3063-45e6-9f87-8691c7f55c36",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "5366c246-177a-4884-b4e5-9053283c8721",
+                  "id": "ab2ebb4f-08f1-4562-a559-6b8e8cec7309",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "9ad67864-b045-457d-bad6-3cd4d74a7cc0",
                   "rule": "ByHost"
                 }
               ]
@@ -51251,19 +51272,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "83088b7e-a3a7-42f3-b8ba-e085ff90e2cb",
+                "id": "2045b8a1-1b55-47b3-9d15-490d24d35abc",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "5147c8c9-d359-42b5-a3c7-72cc1a9d5196",
+                "id": "8233d684-774c-4add-acc9-15a7ecdcc197",
                 "rule": "ByVLAN"
               },
               {
-                "id": "6a6e5396-f708-4960-a12a-59ceb0e9e9cf",
+                "id": "e9881581-2e62-4736-9f72-9ce200bdf625",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c5ecc001-164f-4da4-bcb9-1bf20ba1bfca",
+                "id": "226e3e99-6f69-4f66-8a94-c0e77270f5d0",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51284,7 +51305,7 @@
                 }
               },
               {
-                "id": "92868188-8548-42e1-acd4-ed847d77dc6d",
+                "id": "c2f9b502-d53e-4838-a2d8-358642c3f951",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51293,19 +51314,19 @@
                 }
               },
               {
-                "id": "b3540104-9b58-4f74-b5ab-b1aaa4f5d9f7",
+                "id": "8ed06e55-796f-4f6b-a163-1cfdbb57d761",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "cd6a6a75-9120-43a8-85ac-6d09fa40a287",
+                "id": "601eb9af-4573-4ac8-bd0a-7c13ac118e51",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "567daedc-899b-49ce-bfdf-1a35254ce92b",
+                "id": "79f01873-51f7-4598-9023-025142fa1cc8",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "fdde972e-81a6-47e7-a46f-e562bf8141e6",
+                "id": "2795b605-8fe9-444e-9781-bd1ada5e7054",
                 "rule": "ByStack"
               }
             ]

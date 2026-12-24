@@ -147,6 +147,24 @@ impl DaemonService {
         Ok(())
     }
 
+    /// Record that a daemon on standby asked for work, and nothing else. Returns the daemon as
+    /// stored: off standby when a scan started on it since the caller read it, which writing the
+    /// caller's copy would undo.
+    pub async fn check_in_on_standby(&self, daemon: &Daemon) -> Result<Daemon, anyhow::Error> {
+        let mut tx = self.storage().begin_transaction().await?;
+        let Some(mut stored) = tx.get_by_id_for_update(&daemon.id).await? else {
+            return Ok(daemon.clone());
+        };
+        if !stored.base.standby {
+            return Ok(stored);
+        }
+        stored.base.last_seen = Some(crate::server::shared::clock::now());
+        tx.update(&mut stored).await?;
+        tx.commit().await?;
+        self.announce_check_in(&daemon.base, &stored);
+        Ok(stored)
+    }
+
     /// Tell the live-update stream when a check-in changed what the daemons list shows for this
     /// daemon, so an open upgrade modal and Home see the new version without a reload.
     fn announce_check_in(&self, before: &DaemonBase, after: &Daemon) {

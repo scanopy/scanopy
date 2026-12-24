@@ -68,6 +68,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         (status = 200, description = "Rescan session started", body = ApiResponse<DiscoveryUpdatePayload>),
         (status = 404, description = "Host not found", body = ApiErrorResponse),
         (status = 400, description = "Host cannot be rescanned (never scanned, daemon gone, or daemon too old)", body = ApiErrorResponse),
+        (status = 409, description = "The host's daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -108,6 +109,7 @@ async fn rescan_host(
         (status = 200, description = "Rescan sessions started, one per daemon", body = ApiResponse<Vec<DiscoveryUpdatePayload>>),
         (status = 404, description = "A host was not found", body = ApiErrorResponse),
         (status = 400, description = "A host cannot be rescanned; the message names it", body = ApiErrorResponse),
+        (status = 409, description = "A host's daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -444,6 +446,8 @@ async fn resolve_rescan_daemon(
             daemon.base.name
         )));
     }
+
+    daemon.base.require_not_parked()?;
 
     if !supports_targeted_rescan(daemon.base.version.as_ref()) {
         return Ok(Err(match daemon.base.version {
