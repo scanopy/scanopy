@@ -27,6 +27,7 @@
 		setupWithAi_daemonWaitingDesc,
 		setupWithAi_daemonWaitingTitle,
 		setupWithAi_installHint,
+		setupWithAi_installHintWindows,
 		setupWithAi_installTitle,
 		setupWithAi_keyName,
 		setupWithAi_keyTerms,
@@ -130,8 +131,12 @@
 		<div>
 			<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
 			<p class="mt-1 text-sm text-secondary">
-				{setupWithAi_installHint()}
-				{#if os === 'windows'}{setupWithAi_windowsHint()}{/if}
+				{#if os === 'windows'}
+					{setupWithAi_installHintWindows()}
+					{setupWithAi_windowsHint()}
+				{:else}
+					{setupWithAi_installHint()}
+				{/if}
 			</p>
 		</div>
 		<OsSelector
