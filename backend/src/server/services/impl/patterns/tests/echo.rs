@@ -15,6 +15,7 @@ fn a_page_identifies_its_product_and_not_the_path_it_was_asked_for() {
     let sidekiq = r#"<!doctype html><html dir="ltr" lang="en"><head><title>[DEVELOPMENT] Sidekiq</title><link href="/sidekiq/stylesheets/style.css" media="screen" rel="stylesheet" type="text/css"></head><body class="admin" data-locale="en"><footer><div class="container"><ul class="nav"><li><p><b>Sidekiq v8.1.8</b></p></li></ul></div></footer></body></html>"#;
     let nagios = r#"<html class="dark"><head><title>Nagios: 127.0.0.1</title></head><body id="root"><iframe src="side.php" name="side"></iframe><iframe src="main.php" name="main"></iframe></body></html>"#;
     let emby = r#"{"LocalAddresses":[],"RemoteAddresses":[],"ServerName":"153749ff1a02","Version":"4.10.3.0","Id":"c9e058150e364973bfe938d6de7bdfd2"}"#;
+    let emby_4_3 = r#"<html><head><meta name="application-name" content="Emby"></head></html>"#;
     let whoami = "Hostname: 4f1c2a\nIP: 192.168.7.230\nGET {path} HTTP/1.1\nHost: 192.168.7.230\nUser-Agent: scanopy\n";
     let link = r#"<html><head><title>Admin</title></head><body><a href="{path}">Dashboard</a></body></html>"#;
 
@@ -29,6 +30,7 @@ fn a_page_identifies_its_product_and_not_the_path_it_was_asked_for() {
             "/emby/System/Info/Public",
             emby,
         ),
+        ("Emby", PortType::new_tcp(8096), "/", emby_4_3),
     ] {
         assert!(
             definition_matches_response(id, port, path, &[], page),
@@ -199,4 +201,8 @@ fn a_reason_rests_on_the_request_path_when_the_path_holds_its_text() {
     ] {
         assert!(!reason(stored).rests_on_request_path(), "{stored}");
     }
+    let minio = r#"Response for 10.0.0.5:9000/minio/health/live contained "" in body and status code was 200 was in range 200..300"#;
+    assert!(
+        !MatchReason::Container("All of".to_string(), vec![reason(minio)]).rests_on_request_path()
+    );
 }
