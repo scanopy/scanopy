@@ -29,6 +29,7 @@
 		hostVirtualizations,
 		proxmoxGuestTypes
 	} from '#lib/shared/stores/metadata.ts';
+	import { webUrl } from '#lib/shared/utils/web-url.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
@@ -102,7 +103,8 @@
 		 * (hostname, model, vendor, location) stay plain text.
 		 */
 		identifier?: boolean;
-		link?: boolean;
+		/** Drawn as a link to this address, with `value` as its text. */
+		link?: string | null;
 		/** Drawn as a mailto link to this address, with `value` as its text. */
 		mailto?: string | null;
 		/** Drawn as an OS tag rather than text. */
@@ -335,7 +337,7 @@
 					facts: [
 						editableFact('sys_location'),
 						editableFact('sys_contact', { mailto: sysContactEmail(host.sys_contact) }),
-						editableFact('management_url', { link: true })
+						editableFact('management_url', { link: webUrl(host.management_url) })
 					]
 				},
 				{
@@ -403,7 +405,7 @@
 	{:else if fact.link}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<a
-			href={fact.value}
+			href={fact.link}
 			target="_blank"
 			rel="external noopener noreferrer"
 			class="break-all text-blue-400 hover:text-blue-300"

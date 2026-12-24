@@ -1,6 +1,7 @@
 import type { FormValue } from '#lib/shared/components/forms/validators.ts';
 import type { ServerInstallSettings } from '#lib/features/billing/queries.ts';
 import type { ServerHealth } from '#lib/features/servers/queries.ts';
+import { webUrl } from '#lib/shared/utils/web-url.ts';
 import {
 	settings_serverSetup_databasePartInvalid,
 	settings_serverSetup_retentionInvalid,
@@ -38,13 +39,7 @@ export const smtpPasswordRule: Rule = (value) =>
 export const serverUrl: Rule = (value) => {
 	const text = String(value ?? '').trim();
 	if (!text) return undefined;
-	try {
-		const { protocol } = new URL(text);
-		if ((protocol === 'http:' || protocol === 'https:') && PLAIN.test(text)) return undefined;
-	} catch {
-		// Falls through to the message.
-	}
-	return settings_serverSetup_serverUrlInvalid();
+	return webUrl(text) && PLAIN.test(text) ? undefined : settings_serverSetup_serverUrlInvalid();
 };
 export const retentionDays: Rule = (value) => {
 	if (value === '' || value == null) return undefined;
