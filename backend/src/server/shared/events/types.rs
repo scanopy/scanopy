@@ -2,7 +2,7 @@ use super::install_command::InstallCommandTarget;
 use crate::server::{
     auth::r#impl::{base::PendingSiteSetup, oidc::OidcProviderMetadata},
     billing::types::base::{
-        BillingInvoice, BillingPlan, BillingReason, CancelReason, LimitSource, LimitType, SaveOffer,
+        BillingInvoice, BillingPlan, CancelReason, LimitSource, LimitType, SaveOffer,
     },
     credentials::r#impl::types::serialize_secret_value,
     license::types::LicenseKeyType,
@@ -1101,9 +1101,7 @@ impl BillingOperation {
     pub fn is_zero_dollar_notice(&self) -> bool {
         match self {
             Self::PaymentSucceeded { invoice, .. } => {
-                invoice.billing_reason == BillingReason::SubscriptionCycle
-                    && invoice.license_paid_through().is_none()
-                    && invoice.charged_nothing()
+                invoice.is_cloud_renewal() && invoice.charged_nothing()
             }
             Self::CheckoutCompleted {
                 plan, is_trialing, ..

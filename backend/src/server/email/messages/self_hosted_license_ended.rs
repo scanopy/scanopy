@@ -1,11 +1,13 @@
 use super::{Body, Content, Email, EmailCategory, links};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent instead of the cloud cancelled / trial-expired emails when the
 /// subscription that ended was for a self-hosted plan. Those emails describe
 /// a read-only cloud account. This customer's hosts are on their own server,
 /// and what they lose is the license key.
 pub struct SelfHostedLicenseEnded<'a> {
-    pub plan_name: &'a str,
+    pub plan: BillingPlan,
     /// The subscription ended because a trial ran out with no payment method,
     /// as opposed to a paid subscription being cancelled.
     pub was_trial: bool,
@@ -67,6 +69,12 @@ impl Email for SelfHostedLicenseEnded<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::plan(
+            self.plan,
+        )))
+    }
+
     fn campaign(&self) -> &'static str {
         "self_hosted_license_ended"
     }
@@ -77,7 +85,7 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 "Your license trial has ended",
                 format!(
                     "Your {} trial ended without a payment method on file, so the license was not renewed.",
-                    self.plan_name
+                    self.plan.name()
                 ),
             )
         } else if self.defaulted {
@@ -85,7 +93,7 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 "Your license has stopped",
                 format!(
                     "Your invoice for {} went unpaid past its due date, so we have written it off and the license stopped with it.",
-                    self.plan_name
+                    self.plan.name()
                 ),
             )
         } else {
@@ -93,7 +101,7 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 "Your license has ended",
                 format!(
                     "Your {} subscription has been cancelled, and the license ended with it.",
-                    self.plan_name
+                    self.plan.name()
                 ),
             )
         };
@@ -123,12 +131,12 @@ impl Email for SelfHostedLicenseEnded<'_> {
         content = if self.defaulted {
             content.paragraph(&format!(
                 "Pay the invoice from Settings to start your {} plan and license again, or contact billing@scanopy.net if this is wrong.",
-                self.plan_name
+                self.plan.name()
             ))
         } else {
             content.paragraph(&format!(
                 "Your Scanopy Cloud account stays on {}. Renew from Settings to keep the same key working, or choose another self-hosted plan.",
-                self.plan_name
+                self.plan.name()
             ))
         };
 

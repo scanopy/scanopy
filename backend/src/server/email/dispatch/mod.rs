@@ -40,6 +40,8 @@ pub enum ScheduledEmail {
     UrgentIssueAlert,
     TermsUpdate,
     AirGapKeyExpiring,
+    /// 7 days before a trial with a way to pay ends and its first charge.
+    TrialConverting,
     /// 30 days before an annual subscription or license renews.
     AnnualRenewalReminder,
     /// An alert listing Degraded Issues, and Deadline Issues whose date is Approaching, only.
@@ -120,8 +122,39 @@ pub enum Covers {
     PaidThrough(DateTime<Utc>),
     /// `renewal_reminder_sent_for`: the renewal date the reminder named.
     RenewalDate(DateTime<Utc>),
+    /// `trial_notice_sent_for`: the trial end the first-charge notice named.
+    TrialEnd(DateTime<Utc>),
     /// One of `hosts`, `sites` or `seats`.
     PlanLimit(LimitResource, LimitNotificationLevel),
+}
+
+impl Covers {
+    /// The day the customer is billed, for a notice of a coming charge.
+    fn charge_date(&self) -> Option<DateTime<Utc>> {
+        match self {
+            Self::PaidThrough(at) | Self::RenewalDate(at) | Self::TrialEnd(at) => Some(*at),
+            Self::Issues { .. }
+            | Self::SetupDigest
+            | Self::TermsVersion(_)
+            | Self::PlanLimit(..) => None,
+        }
+    }
+
+    /// For a notice of a coming charge, the marker that records it and the date it is set to.
+    fn date_marker<'a>(
+        &self,
+        notifications: &'a mut OrgNotifications,
+    ) -> Option<(&'a mut Option<DateTime<Utc>>, DateTime<Utc>)> {
+        match self {
+            Self::PaidThrough(at) => Some((&mut notifications.airgap_expiry_notified_through, *at)),
+            Self::RenewalDate(at) => Some((&mut notifications.renewal_reminder_sent_for, *at)),
+            Self::TrialEnd(at) => Some((&mut notifications.trial_notice_sent_for, *at)),
+            Self::Issues { .. }
+            | Self::SetupDigest
+            | Self::TermsVersion(_)
+            | Self::PlanLimit(..) => None,
+        }
+    }
 }
 
 /// One email due now, to its recipients.
@@ -198,8 +231,9 @@ mod tests {
     use super::*;
     use crate::server::{
         email::messages::{
-            AirgapExpiring, AnnualRenewalReminder, Email, IssueAlert, IssueDigest, IssueLine,
-            PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
+            AirgapExpiring, AnnualRenewalReminder, ComingCharge, Email, IssueAlert, IssueDigest,
+            IssueLine, PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate,
+            TrialConverting, links,
         },
         issues::{
             sweep::{record_stuck, stuck, sweep},
@@ -230,6 +264,9 @@ mod tests {
             }
             ScheduledEmail::AnnualRenewalReminder => {
                 Covers::RenewalDate(crate::server::shared::clock::now())
+            }
+            ScheduledEmail::TrialConverting => {
+                Covers::TrialEnd(crate::server::shared::clock::now())
             }
             ScheduledEmail::PlanLimitReached => {
                 Covers::PlanLimit(LimitResource::Hosts, LimitNotificationLevel::Reached)
@@ -381,6 +418,12 @@ mod tests {
             link: links::app_path("#daemons"),
             tile: None,
         }];
+        let charge = ComingCharge {
+            plan: crate::server::billing::plans::get_self_hosted_standard_plan(),
+            bills_by_invoice: false,
+            expected_at: crate::server::shared::clock::now(),
+            upcoming: None,
+        };
         for scheduled in ScheduledEmail::iter() {
             let delivery = match scheduled {
                 ScheduledEmail::UrgentIssueAlert => IssueAlert { issues: &critical }.delivery(),
@@ -392,34 +435,36 @@ mod tests {
                 .delivery(),
                 ScheduledEmail::TermsUpdate => TermsUpdate { update }.delivery(),
                 ScheduledEmail::AirGapKeyExpiring => AirgapExpiring {
-                    plan_name: "Plus",
+                    plan: charge.plan,
                     key_expires: "",
-                    renews_at: "",
-                    amount: "",
-                    bills_by_invoice: false,
+                    renewal: Some(charge.clone()),
+                }
+                .delivery(),
+                ScheduledEmail::TrialConverting => TrialConverting {
+                    charge: charge.clone(),
+                    can_extend: false,
+                    license: None,
                 }
                 .delivery(),
                 ScheduledEmail::AnnualRenewalReminder => AnnualRenewalReminder {
-                    plan_name: "Standard",
-                    renews_at: "",
-                    amount: "",
+                    charge: charge.clone(),
                 }
                 .delivery(),
                 ScheduledEmail::PlanLimitReached => PlanLimitReached {
                     first_name: None,
-                    limit_type: "hosts",
+                    resource: LimitResource::Hosts,
                     current_count: 10,
                     limit: 10,
-                    plan_name: "Free",
+                    plan: crate::server::billing::plans::get_free_plan(),
                     has_overage: false,
                 }
                 .delivery(),
                 ScheduledEmail::PlanLimitApproaching => PlanLimitApproaching {
                     first_name: None,
-                    limit_type: "hosts",
+                    resource: LimitResource::Hosts,
                     current_count: 8,
                     limit: 10,
-                    plan_name: "Free",
+                    plan: crate::server::billing::plans::get_free_plan(),
                     has_overage: false,
                 }
                 .delivery(),

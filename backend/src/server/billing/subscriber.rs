@@ -69,9 +69,7 @@ impl Subscriber<EntityOperation> for BillingService {
                 continue;
             }
 
-            let (site_count, seat_count) = self.site_and_seat_counts(org_id).await?;
-            self.update_addon_prices(org, site_count, seat_count)
-                .await?;
+            self.update_addon_prices(org).await?;
         }
 
         Ok(())

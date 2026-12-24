@@ -1,6 +1,7 @@
 //! Daemon provisioning: mint a 1:1 api key and create (or re-bind) the daemon record.
 use super::*;
 use crate::server::shared::events::types::DeletionReason;
+use crate::server::shared::types::error_codes::ErrorCode;
 
 impl DaemonService {
     /// Provision a daemon: mint an API key bound to it 1:1 and create the daemon record, or
@@ -59,6 +60,9 @@ impl DaemonService {
                 return Err(ApiError::bad_request(
                     "A reachable url is required to provision a ServerPoll daemon",
                 ));
+            }
+            if is_server_poll && !self.daemon_urls.accepts_address(&reachable_url, None) {
+                return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
             }
 
             // Check the daemon limit for Free and unverified orgs (allows 1st daemon). Re-provisioning an

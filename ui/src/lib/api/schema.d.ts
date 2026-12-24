@@ -4717,7 +4717,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.6"
+         *       "server_version": "0.20.7"
          *     }
          */
         ApiMeta: {
@@ -4728,7 +4728,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.6
+             * @example 0.20.7
              */
             server_version: string;
         };
@@ -4757,19 +4757,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-23T18:57:11.345557Z",
+             *       "created_at": "2026-12-24T02:18:26.347005Z",
              *       "first_discovery_id": null,
-             *       "id": "9baa2426-adb6-4702-9d8b-2796fa719dde",
+             *       "id": "0fed9b87-5214-4cdf-9de8-1d7002f55f53",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-23T18:57:11.345557Z",
+             *       "last_seen_at": "2026-12-24T02:18:26.347005Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-23T18:57:11.345557Z",
-             *       "valid_from": "2026-12-23T18:57:11.345557Z",
+             *       "updated_at": "2026-12-24T02:18:26.347005Z",
+             *       "valid_from": "2026-12-24T02:18:26.347005Z",
              *       "valid_to": null
              *     }
              */
@@ -5564,7 +5564,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "MultifunctionDevice",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5697,19 +5697,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-23T18:57:11.269614Z",
+             *               "created_at": "2026-12-24T02:18:26.275508Z",
              *               "first_discovery_id": null,
-             *               "id": "b625b04d-9ea2-4817-b90b-ded78d3f0952",
+             *               "id": "6b43c6b2-1fa0-40cc-a33b-10b3d26b4543",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-23T18:57:11.269614Z",
+             *               "last_seen_at": "2026-12-24T02:18:26.275508Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-23T18:57:11.269614Z",
-             *               "valid_from": "2026-12-23T18:57:11.269614Z",
+             *               "updated_at": "2026-12-24T02:18:26.275508Z",
+             *               "valid_from": "2026-12-24T02:18:26.275508Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5722,7 +5722,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Jenkins",
+             *           "service_definition": "Brother Printer",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6719,6 +6719,11 @@ export interface components {
             data?: {
                 available_upgrade?: components["schemas"]["AvailableUpgrade"] | null;
                 /**
+                 * @description Whether a new Server Poll daemon address must be `https://`. An `http://` address stored
+                 *     earlier keeps working.
+                 */
+                daemon_url_requires_https: boolean;
+                /**
                  * Format: int64
                  * @description The staleness window, in hours, a site uses when it sets none of its own.
                  */
@@ -7051,19 +7056,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-23T18:57:11.331101Z",
+             *           "created_at": "2026-12-24T02:18:26.334558Z",
              *           "first_discovery_id": null,
-             *           "id": "c0e537f9-2438-4356-ac4e-290938c4fca5",
+             *           "id": "b1138a8d-27e9-4076-969a-f645be753147",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-23T18:57:11.331101Z",
+             *           "last_seen_at": "2026-12-24T02:18:26.334558Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-23T18:57:11.331101Z",
-             *           "valid_from": "2026-12-23T18:57:11.331101Z",
+             *           "updated_at": "2026-12-24T02:18:26.334558Z",
+             *           "valid_from": "2026-12-24T02:18:26.334558Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7076,7 +7081,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Jenkins",
+             *       "service_definition": "Brother Printer",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9171,19 +9176,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-23T18:57:11.270918Z",
+         *       "created_at": "2026-12-24T02:18:26.276424Z",
          *       "first_discovery_id": null,
-         *       "id": "7bb9d8af-ac91-4b30-8956-a4c522c20f6e",
+         *       "id": "259162e9-cf86-4ce0-90e3-35811c0427e4",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-23T18:57:11.270918Z",
+         *       "last_seen_at": "2026-12-24T02:18:26.276424Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-23T18:57:11.270918Z",
-         *       "valid_from": "2026-12-23T18:57:11.270918Z",
+         *       "updated_at": "2026-12-24T02:18:26.276424Z",
+         *       "valid_from": "2026-12-24T02:18:26.276424Z",
          *       "valid_to": null
          *     }
          */
@@ -9684,7 +9689,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Jenkins",
+         *           "service_definition": "Brother Printer",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13124,7 +13129,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "MultifunctionDevice",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13257,19 +13262,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-23T18:57:11.268023Z",
+         *               "created_at": "2026-12-24T02:18:26.274461Z",
          *               "first_discovery_id": null,
-         *               "id": "2144a9ef-04ff-4906-a1ca-ff4e2ecaf1bf",
+         *               "id": "5eb7d04b-4805-4dbc-af89-3adbc8fd6da7",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-23T18:57:11.268023Z",
+         *               "last_seen_at": "2026-12-24T02:18:26.274461Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-23T18:57:11.268023Z",
-         *               "valid_from": "2026-12-23T18:57:11.268023Z",
+         *               "updated_at": "2026-12-24T02:18:26.274461Z",
+         *               "valid_from": "2026-12-24T02:18:26.274461Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13282,7 +13287,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Jenkins",
+         *           "service_definition": "Brother Printer",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -16181,7 +16186,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.6"
+         *       "server_version": "0.20.7"
          *     }
          */
         PaginatedApiMeta: {
@@ -16194,7 +16199,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.6
+             * @example 0.20.7
              */
             server_version: string;
         };
@@ -17452,6 +17457,11 @@ export interface components {
         PublicConfigResponse: {
             available_upgrade?: components["schemas"]["AvailableUpgrade"] | null;
             /**
+             * @description Whether a new Server Poll daemon address must be `https://`. An `http://` address stored
+             *     earlier keeps working.
+             */
+            daemon_url_requires_https: boolean;
+            /**
              * Format: int64
              * @description The staleness window, in hours, a site uses when it sets none of its own.
              */
@@ -18328,19 +18338,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-23T18:57:11.270421Z",
+         *           "created_at": "2026-12-24T02:18:26.276053Z",
          *           "first_discovery_id": null,
-         *           "id": "e455c98f-e178-4dd9-b2ec-77d438c33fd2",
+         *           "id": "62137b28-7755-4d03-8ff4-70d223e9b2ec",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-23T18:57:11.270421Z",
+         *           "last_seen_at": "2026-12-24T02:18:26.276053Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-23T18:57:11.270421Z",
-         *           "valid_from": "2026-12-23T18:57:11.270421Z",
+         *           "updated_at": "2026-12-24T02:18:26.276053Z",
+         *           "valid_from": "2026-12-24T02:18:26.276053Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18353,7 +18363,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Jenkins",
+         *       "service_definition": "Brother Printer",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19839,7 +19849,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "64c4b46c-e980-4dac-9e32-0e4449879e4a",
+             *           "id": "b39900d7-fdc9-42a8-ba16-d4fc93b593d4",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19849,23 +19859,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "43aba64e-e476-4678-aea0-ad57ebeebbc3",
+             *           "id": "ad9a6450-a3cc-4c91-b59d-4cb638fd7688",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "75ffe417-0472-4d87-a40f-6707f13a7354",
+             *           "id": "b95c8459-b192-4bc1-97be-a33722cd600a",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "bde0c14a-6220-4904-97bd-1240a577ce3a",
+             *           "id": "2ca478fc-80f6-45ee-8537-b98be90b0e65",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "43aba64e-e476-4678-aea0-ad57ebeebbc3",
+             *           "id": "ad9a6450-a3cc-4c91-b59d-4cb638fd7688",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19879,19 +19889,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "eb1e596d-8338-412c-a3dc-3ef5dfcb2018",
+             *         "id": "0e0a8080-2ceb-42b1-aeac-6852cd382ad7",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "6c3ac933-2743-43cc-983c-94dbe09b0962",
+             *         "id": "f4514869-0e42-42c2-b660-baf0a6ae397e",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "fbbbd44e-3746-4de0-9d60-368743a2052e",
+             *         "id": "38ce40a9-27d8-4426-b7fc-1e18dd3b5a2f",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "52fd7ec8-6d47-47fc-bdac-feab93b322c7",
+             *         "id": "1edb305d-a748-47d1-8807-4a638e2ed639",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19912,7 +19922,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "aa774965-af2c-48f4-bfa1-9728d635ec85",
+             *         "id": "b375ed2e-2b8f-4f51-86a3-75f03300ce05",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19921,19 +19931,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "468367fc-9857-4c71-a1a9-c65222eb0e40",
+             *         "id": "98d1c698-dd55-485c-8e38-478aa2da94c4",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "1b730b0d-7f86-406b-9c84-864d3bea57a6",
+             *         "id": "c78ddc5d-8c96-42b0-af3b-a6ebb4d7c0a8",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "c3809c98-1893-413d-a427-2740c1e13edb",
+             *         "id": "bcca6800-c508-4c97-91a5-34dad5fed682",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "f803d7df-e74d-4ee8-a830-b2b076b72d9a",
+             *         "id": "37a11886-caac-41a6-9ec7-46eb271b4e64",
              *         "rule": "ByStack"
              *       }
              *     ]

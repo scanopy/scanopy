@@ -32,6 +32,10 @@ impl Email for SelfHostedPaymentFailed<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::default()))
+    }
+
     fn campaign(&self) -> &'static str {
         "self_hosted_payment_failed"
     }

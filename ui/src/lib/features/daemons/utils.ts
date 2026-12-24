@@ -165,6 +165,14 @@ export function constructDaemonUrl(baseUrl: string, port: number): string {
 	}
 }
 
+export function isHttpsUrl(url: string): boolean {
+	try {
+		return new globalThis.URL(url).protocol === 'https:';
+	} catch {
+		return false;
+	}
+}
+
 const WINDOWS_MSI_GITHUB_URL =
 	'https://github.com/scanopy/scanopy/releases/latest/download/scanopy-daemon-windows-amd64.msi';
 

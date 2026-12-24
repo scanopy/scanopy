@@ -118,6 +118,8 @@ export const ERROR_CODES = {
 		'Daemon version {daemon_version} is no longer supported. This server accepts daemons newer than {last_unsupported_version}. Update the daemon.',
 	daemon_os_mismatch:
 		'This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for.',
+	daemon_url_requires_https:
+		'Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address.',
 	user_email_in_use: "Email '{email}' is already in use",
 	organization_has_active_subscription:
 		'Cancel your subscription before deleting your organization',
@@ -245,6 +247,7 @@ export interface ErrorParams {
 		last_unsupported_version: string | number;
 	};
 	daemon_os_mismatch: { expected: string | number; actual: string | number };
+	daemon_url_requires_https: Record<string, never>;
 	user_email_in_use: { email: string | number };
 	organization_has_active_subscription: Record<string, never>;
 	billing_payment_required: Record<string, never>;

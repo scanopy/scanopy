@@ -6,11 +6,12 @@ use uuid::Uuid;
 use super::email_verification::{
     create_org_on, create_site, create_user, provision_request, session_entity, state_with_email,
 };
+use super::self_hosted_licensing::{cloud_test_state, test_state_from};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_free_plan};
-use crate::server::config::AppState;
-use crate::server::daemons::r#impl::api::DaemonHealth;
-use crate::server::daemons::r#impl::base::Daemon;
+use crate::server::config::{AppState, ServerConfig};
+use crate::server::daemons::r#impl::api::{DaemonHealth, ProvisionDaemonRequest};
+use crate::server::daemons::r#impl::base::{Daemon, DaemonMode};
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::error_codes::ErrorCode;
@@ -216,4 +217,51 @@ async fn a_daemon_that_stopped_checking_in_is_listed() {
         .map(|d| (d.id, d.health))
         .collect();
     assert_eq!(listed, vec![(id, DaemonHealth::NotCheckingIn)]);
+}
+
+#[tokio::test]
+async fn cloud_provisions_a_server_poll_daemon_at_an_https_address_only() {
+    for (is_cloud, url, is_provisioned) in [
+        (true, "https://daemon.example.com:60073", true),
+        (true, "http://daemon.example.com:60073", false),
+        (false, "http://daemon.example.com:60073", true),
+    ] {
+        let (state, _container) = if is_cloud {
+            cloud_test_state().await
+        } else {
+            test_state_from(ServerConfig::default()).await
+        };
+        let org = create_org_on(&state, get_enterprise_plan()).await;
+        let owner = create_user(
+            &state,
+            org.id,
+            "o@example.com",
+            UserOrgPermissions::Owner,
+            true,
+        )
+        .await;
+        let site = create_site(&state, org.id).await;
+        let request = ProvisionDaemonRequest {
+            mode: DaemonMode::ServerPoll,
+            url: Some(url.to_string()),
+            ..provision_request(site.id, "polled")
+        };
+
+        let result = state
+            .services
+            .daemon_service
+            .provision(&request, None, session_entity(&owner, vec![site.id]))
+            .await;
+        match result {
+            Ok(_) => assert!(is_provisioned, "{url}, cloud: {is_cloud}"),
+            Err(error) => {
+                assert!(!is_provisioned, "{url}, cloud: {is_cloud}: {error}");
+                let code = error.error_code.map(|code| code.code().to_string());
+                assert_eq!(
+                    code.as_deref(),
+                    Some(ErrorCode::DaemonUrlRequiresHttps.code())
+                );
+            }
+        }
+    }
 }

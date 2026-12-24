@@ -126,7 +126,8 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
     let no_invoices =
         json!({ "object": "list", "data": [], "has_more": false, "url": "/v1/invoices" })
             .to_string();
-    let (created, listed, read, voided, updated, accepting) = (
+    let (created, listed, read, voided, updated, accepting, retrieved) = (
+        stripe.clone(),
         stripe.clone(),
         stripe.clone(),
         stripe.clone(),
@@ -197,6 +198,11 @@ fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
                 let subscription = all.find(|s| s["id"] == id.as_str()).unwrap();
                 subscription["status"] = "canceled".into();
                 subscription.to_string()
+            })
+            .get(move |Path(id): Path<String>| async move {
+                let stripe = retrieved.lock().unwrap();
+                let mut all = stripe.subscriptions.iter();
+                all.find(|s| s["id"] == id.as_str()).unwrap().to_string()
             })
             .post(move |Path(id): Path<String>| async move {
                 let mut stripe = updated.lock().unwrap();
@@ -269,7 +275,7 @@ async fn returning_customer(state: &AppState, org_id: Uuid) {
     save(state, &mut org).await;
 }
 
-async fn save(
+pub(super) async fn save(
     state: &AppState,
     org: &mut crate::server::organizations::r#impl::base::Organization,
 ) {
@@ -484,6 +490,7 @@ async fn a_replaced_plan_is_canceled_without_moving_the_license_date() {
         .await
         .unwrap();
 
+    let org = reload(&state, org_id).await;
     let stripe = stripe.lock().unwrap();
     assert_eq!(stripe.subscriptions[0]["status"], "active");
     assert_eq!(stripe.subscriptions[1]["status"], "canceled");
@@ -491,8 +498,6 @@ async fn a_replaced_plan_is_canceled_without_moving_the_license_date() {
     for asked in ["prorate=true", "invoice_now=true"] {
         assert!(!stripe.cancellations[0].contains(asked));
     }
-    drop(stripe);
-    let org = reload(&state, org_id).await;
     assert_eq!(org.base.license_paid_through, paid_through);
     assert_eq!(org.base.plan_status, Some(PlanStatus::Active));
 }
@@ -613,10 +618,10 @@ async fn the_newest_subscription_stays_whichever_update_arrives_first() {
                     .unwrap();
             }
 
+            let org = reload(&state, org_id).await;
             let stripe = stripe.lock().unwrap();
             assert_eq!(stripe.subscriptions[0]["status"], "active", "{order:?}");
             assert_eq!(stripe.subscriptions[1]["status"], "canceled", "{order:?}");
-            let org = reload(&state, org_id).await;
             assert_eq!(org.base.plan_status, Some(PlanStatus::Active), "{order:?}");
         }
     }
@@ -807,27 +812,16 @@ async fn a_replaced_plan_that_may_have_been_paid_for_is_logged_as_an_error() {
         let billing = billing_with(&state, router(org_id, stripe.clone())).await;
         returning_customer(&state, org_id).await;
 
-        let log = tempfile::NamedTempFile::new().unwrap();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::ERROR)
-            .with_ansi(false)
-            .with_writer(Arc::new(log.reopen().unwrap()))
-            .finish();
-        // With only one dispatcher alive, tracing asks the thread that first reaches a log line
-        // whether it is wanted. That can be another test's thread, which has none, and the answer
-        // is kept. A second dispatcher makes it ask them all.
-        let _second = tracing::Dispatch::new(tracing_subscriber::registry());
-        let logging = tracing::subscriber::set_default(subscriber);
-        tracing::callsite::rebuild_interest_cache();
         let now = crate::server::shared::clock::now().timestamp();
-        billing
-            .handle_subscription_update(serde_json::from_value(replaced).unwrap(), false, now)
-            .await
-            .unwrap();
-        drop(logging);
+        let replaced = serde_json::from_value(replaced).unwrap();
+        let (updated, log) = logged(
+            tracing::Level::ERROR,
+            billing.handle_subscription_update(replaced, false, now),
+        )
+        .await;
+        updated.unwrap();
 
         assert_eq!(stripe.lock().unwrap().with_status("canceled"), 1);
-        let log = std::fs::read_to_string(log.path()).unwrap();
         let case = format!("{collection}, {invoice}: {log}");
         assert_eq!(log.contains("sub_replaced"), is_logged, "{case}");
         assert_eq!(log.contains(&org_id.to_string()), is_logged, "{case}");
@@ -836,6 +830,25 @@ async fn a_replaced_plan_that_may_have_been_paid_for_is_logged_as_an_error() {
         let is_paid = is_read && invoice == "paid";
         assert_eq!(log.contains("600000"), is_paid, "{case}");
     }
+}
+
+/// What `work` returns, and what it logs at `level` and above.
+pub(super) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_ansi(false)
+        .with_writer(Arc::new(log.reopen().unwrap()))
+        .finish();
+    // With only one dispatcher alive, tracing asks the thread that first reaches a log line
+    // whether it is wanted. That can be another test's thread, which has none, and the answer
+    // is kept. A second dispatcher makes it ask them all.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    let logging = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let output = work.await;
+    drop(logging);
+    (output, std::fs::read_to_string(log.path()).unwrap())
 }
 
 #[tokio::test]

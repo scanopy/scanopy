@@ -85,10 +85,10 @@ pub fn register_service(spec: &ServiceSpec) -> Result<()> {
             .with_context(|| format!("Failed to make {} executable", path.display()))?;
     }
 
-    // Enable in /etc/rc.conf and start.
+    // Enable in /etc/rc.conf and start. A service that already runs stays on its old program and
+    // settings until it restarts, and `start` fails on it.
     run("sysrc", &[&format!("{}_enable=YES", rcvar(spec))])?;
-    run("service", &[&spec.service_id, "start"])?;
-    Ok(())
+    restart_service(spec)
 }
 
 pub fn restart_service(spec: &ServiceSpec) -> Result<()> {

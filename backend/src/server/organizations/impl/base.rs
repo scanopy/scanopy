@@ -217,6 +217,10 @@ pub struct OrgNotifications {
     /// renewal moves `next_renewal_at`, so the next year's reminder sends. `None` until the first.
     #[serde(default)]
     pub renewal_reminder_sent_for: Option<DateTime<Utc>>,
+    /// The trial end the first-charge notice last named. It goes out once per trial end, so an
+    /// extended trial gets a new notice. `None` until the first.
+    #[serde(default)]
+    pub trial_notice_sent_for: Option<DateTime<Utc>>,
     /// The `license_checkin_at` already reported as the last check-in before a
     /// silence. Reported once per silence; the next check-in moves
     /// `license_checkin_at` off it, which re-arms the report and marks the key
@@ -469,6 +473,14 @@ impl Organization {
     pub fn install_server_step_done(&self) -> bool {
         self.has_setup(SetupItemDiscriminants::InstallServer)
             || self.base.license_checkin_at.is_some()
+    }
+
+    /// Whether a server runs on the org's license key. An online key shows a server by its
+    /// check-in. An offline key never checks in, so its org counts as running one.
+    pub fn runs_a_licensed_server(&self) -> bool {
+        self.base.license_checkin_at.is_some()
+            || self.base.license_key_type
+                == Some(crate::server::license::types::LicenseKeyType::Offline)
     }
 
     /// Whether the org has a way to pay its next invoice: a card on file, or a
@@ -731,7 +743,8 @@ impl Organization {
     /// The renewal date of an active annual subscription or license that renews within
     /// [`RENEWAL_REMINDER_DAYS`] after `now`: the window the renewal reminder goes out in. `None`
     /// for a monthly plan, a plan with no Stripe subscription, and a subscription that isn't
-    /// active (trialing, cancelled, set to cancel, paused or past due).
+    /// active or paused (trialing, cancelled, set to cancel or past due). Whether a paused one
+    /// is charged depends on when its pause ends, which the dispatcher reads from Stripe.
     pub fn annual_renewal_due(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
         use crate::server::billing::types::base::BillingRate;
 
@@ -741,8 +754,35 @@ impl Organization {
         (in_window
             && self.base.plan.is_stripe_managed()
             && self.base.plan.config().rate == BillingRate::Year
-            && self.base.plan_status == Some(PlanStatus::Active))
+            && matches!(
+                self.base.plan_status,
+                Some(PlanStatus::Active | PlanStatus::Paused)
+            ))
         .then_some(renews_at)
+    }
+
+    /// Whether the subscription goes on to its next charge: not set to cancel, not over, and not a
+    /// trial with no way to pay.
+    pub fn expects_renewal(&self) -> bool {
+        match self.base.plan_status {
+            Some(PlanStatus::PendingCancellation | PlanStatus::Cancelled) => false,
+            Some(PlanStatus::Trialing) => self.can_pay(),
+            _ => true,
+        }
+    }
+
+    /// The end of a trial that converts to a paid subscription within [`TRIAL_NOTICE_DAYS`]
+    /// calendar days after `now`: the window the first-charge notice goes out in. `None` with no
+    /// way to pay, which ends the trial without a charge, and once a cancellation is scheduled.
+    pub fn trial_converting(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let trial_end = self.base.trial_end_date?;
+        let days_left = (trial_end.date_naive() - now.date_naive()).num_days();
+        (trial_end > now
+            && days_left <= TRIAL_NOTICE_DAYS
+            && self.base.plan_status == Some(PlanStatus::Trialing)
+            && self.base.plan.is_stripe_managed()
+            && self.can_pay())
+        .then_some(trial_end)
     }
 }
 
@@ -808,6 +848,10 @@ pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
 /// is ending. Long enough to cancel before the renewal bills, or to plan a
 /// move to another plan, which only becomes possible once the key expires.
 pub const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
+
+/// How far ahead of a trial's first charge the owner is told its amount and date. Visa asks for
+/// at least 7 days' notice before the first charge after a trial, Mastercard for 3 to 7.
+pub const TRIAL_NOTICE_DAYS: i64 = 7;
 
 /// How far ahead the owner of an annual subscription or license is reminded that it renews.
 pub const RENEWAL_REMINDER_DAYS: i64 = 30;
@@ -1229,8 +1273,9 @@ mod tests {
             .expect("a cloud plan at this rate")
     }
 
-    /// The reminder window is the 30 days up to an active annual renewal: not before it, not
-    /// after the date, and never for a monthly plan or a subscription that isn't active.
+    /// The reminder window is the 30 days up to an annual renewal of an active or paused
+    /// subscription: not before it, not after the date, and never for a monthly plan or in any
+    /// other state.
     #[test]
     fn an_annual_renewal_is_due_in_its_last_thirty_days() {
         use crate::server::billing::{
@@ -1248,6 +1293,10 @@ mod tests {
             assert_eq!(org.annual_renewal_due(at(60)), None, "renewal day");
         }
 
+        let mut paused = renewing(purchasable(BillingRate::Year));
+        paused.base.plan_status = Some(PlanStatus::Paused);
+        assert_eq!(paused.annual_renewal_due(at(45)), Some(at(60)));
+
         assert_eq!(
             renewing(purchasable(BillingRate::Month)).annual_renewal_due(at(45)),
             None
@@ -1257,13 +1306,54 @@ mod tests {
             PlanStatus::PendingCancellation,
             PlanStatus::Cancelled,
             PlanStatus::Trialing,
-            PlanStatus::Paused,
             PlanStatus::PastDue,
         ] {
             let mut org = renewing(get_self_hosted_standard_plan());
             org.base.plan_status = Some(status);
             assert_eq!(org.annual_renewal_due(at(45)), None, "{status:?}");
         }
+    }
+
+    /// The first-charge notice is due from 7 calendar days before the trial ends, for an org that
+    /// can pay by either means, and not once a cancellation is scheduled. An extension moves it.
+    #[test]
+    fn a_trial_that_can_pay_is_converting_in_its_last_seven_days() {
+        let trialing = || {
+            let mut org = renewing(crate::server::billing::plans::get_self_hosted_standard_plan());
+            org.base.plan_status = Some(PlanStatus::Trialing);
+            org.base.trial_end_date = Some(at(30));
+            org.base.has_payment_method = true;
+            org
+        };
+        let org = trialing();
+        assert_eq!(org.trial_converting(at(22)), None, "8 days out");
+        assert_eq!(org.trial_converting(at(23)), Some(at(30)), "7 days out");
+        assert_eq!(
+            org.trial_converting(at(29)),
+            Some(at(30)),
+            "a card added late"
+        );
+        assert_eq!(org.trial_converting(at(30)), None, "ended");
+
+        let mut extended = trialing();
+        extended.base.trial_end_date = Some(at(37));
+        assert_eq!(extended.trial_converting(at(23)), None);
+        assert_eq!(extended.trial_converting(at(30)), Some(at(37)));
+
+        let mut cannot_pay = trialing();
+        cannot_pay.base.has_payment_method = false;
+        assert_eq!(cannot_pay.trial_converting(at(25)), None);
+        cannot_pay.base.bills_by_invoice = true;
+        assert_eq!(cannot_pay.trial_converting(at(25)), Some(at(30)));
+
+        let mut cancelling = trialing();
+        cancelling.base.plan_status = Some(PlanStatus::PendingCancellation);
+        assert_eq!(cancelling.trial_converting(at(25)), None);
+
+        assert!(org.expects_renewal());
+        assert!(!cancelling.expects_renewal());
+        cannot_pay.base.bills_by_invoice = false;
+        assert!(!cannot_pay.expects_renewal(), "a trial with no way to pay");
     }
 
     /// A paid renewal moves the renewal date to the end of the period it paid for, so next
@@ -1278,6 +1368,8 @@ mod tests {
         let plan = purchasable(BillingRate::Year);
         let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
             invoice: BillingInvoice {
+                paid_at: None,
+                paid_outside_stripe: false,
                 stripe_invoice_id: "in_test".to_string().into(),
                 amount_paid_cents: 100,
                 currency: "usd".to_string().into(),

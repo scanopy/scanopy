@@ -63,7 +63,8 @@ struct Account {
     /// The plan of the customer's open quote, if one is out.
     quote: Option<BillingPlan>,
     /// Fields to set, by path: on `/subscription`, on `/customer`, and on `/moved`, the
-    /// subscription once its plan has changed. `/outage` is an invoice Stripe does not return.
+    /// subscription once its plan has changed. From then on, `/outage` is an invoice Stripe does not
+    /// return.
     with: Vec<(&'static str, Value)>,
 }
 
@@ -240,7 +241,8 @@ fn stand_in(account: Account, log: Log) -> Router {
                 }
                 ("GET", p)
                     if p.starts_with("/v1/invoices/")
-                        && !account.with.iter().any(|(path, _)| *path == "/outage") =>
+                        && !(has_moved
+                            && account.with.iter().any(|(path, _)| *path == "/outage")) =>
                 {
                     open_invoice(account.org_id, "open").to_string()
                 }
@@ -335,7 +337,7 @@ fn owner_email(org_id: Uuid) -> String {
     format!("owner-{org_id}@example.test")
 }
 
-pub(super) fn pro() -> BillingPlan {
+pub(crate) fn pro() -> BillingPlan {
     get_purchasable_plans()
         .into_iter()
         .find(|plan| matches!(plan, BillingPlan::Pro(_)))
