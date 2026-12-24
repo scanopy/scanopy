@@ -80,7 +80,16 @@ pub(super) fn limit(folder: &Path) -> Result<()> {
     };
     match problems.len() {
         1 => bail!("{first}"),
-        count => bail!("{count} problems. {}", problems[..count.min(10)].join(" ")),
+        count => {
+            let listed = problems[..count.min(10)].join(" ");
+            let more = count.saturating_sub(10);
+            let rest = if more > 0 {
+                format!(" {more} more aren't listed.")
+            } else {
+                String::new()
+            };
+            bail!("{count} problems. {listed}{rest}")
+        }
     }
 }
 
@@ -108,7 +117,7 @@ fn way_out(path: &Path, place: Place, cause: &str, fix: Option<String>) -> Strin
         Place::InTop | Place::Deeper => "delete it and try again.",
     };
     if is_named(path, place, DAEMON_BUNDLE_FOLDER) {
-        return format!("To go on, {delete} Installing a server downloads its files again.");
+        return format!("To go on, {delete} The daemon bundle then has to be downloaded again.");
     }
     let fix = match fix {
         Some(fix) => format!(
@@ -127,7 +136,7 @@ fn way_out(path: &Path, place: Place, cause: &str, fix: Option<String>) -> Strin
 /// What to do about a link. No command, since one could follow it.
 fn without_link(path: &Path, place: Place) -> &'static str {
     if is_named(path, place, SETTINGS) {
-        "An administrator has to replace it with a file of its own."
+        "An administrator has to replace it with a file of its own. Delete it unless an administrator put it there."
     } else {
         "Remove it, then try again."
     }
@@ -136,7 +145,7 @@ fn without_link(path: &Path, place: Place) -> &'static str {
 /// For an item whose permissions shut administrators out. No command, since it may be a link.
 fn shut_out(path: &Path, error: &std::io::Error) -> anyhow::Error {
     anyhow::anyhow!(
-        "Can't open {}: {error} An administrator has to replace it or its permissions.",
+        "Can't open {}: {error} An administrator has to replace it or its permissions. Delete it unless an administrator put it there.",
         name(path)
     )
 }
@@ -157,8 +166,19 @@ fn make(folder: &Path) -> Result<bool> {
     }
 }
 
+/// The path for a message, in quotes and with a long middle left out, so a name can't pass for a
+/// sentence of the message.
 fn name(path: &Path) -> String {
-    shown(&path.to_string_lossy())
+    let path: Vec<char> = shown(&path.to_string_lossy()).chars().collect();
+    let text = |part: &[char]| part.iter().collect::<String>();
+    if path.len() <= 160 {
+        return format!("\"{}\"", text(&path));
+    }
+    format!(
+        "\"{}...{}\"",
+        text(&path[..80]),
+        text(&path[path.len() - 60..])
+    )
 }
 
 /// Opens the item itself, not what it links to, for its permissions and for `access`. Others can
@@ -435,7 +455,12 @@ impl Item<'_> {
             let fix = icacls(&self.path.to_string_lossy(), "/reset");
             bail!(
                 "Another account can change {path}. {}",
-                way_out(self.path, place, "gave that access", fix)
+                way_out(
+                    self.path,
+                    place,
+                    "gave that access and you trust what the file holds",
+                    fix
+                )
             );
         }
         Ok(if is_folder {
