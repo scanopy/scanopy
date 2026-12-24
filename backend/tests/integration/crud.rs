@@ -234,6 +234,7 @@ async fn test_service_crud(ctx: &TestContext) -> Result<(), String> {
         bindings: vec![],
         site_id: ctx.site_id,
         service_definition: service_def,
+        detected_definition: None,
         virtualization_metadata: None,
         virtualization_service_id: None,
         source: EntitySource::System,

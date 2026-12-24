@@ -29,6 +29,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use email_address::EmailAddress;
 use sqlx::{Postgres, Transaction};
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -71,6 +72,15 @@ impl CrudService<User> for UserService {
 }
 
 impl UserService {
+    /// The users matching `filter`, counted per organization. One with none is absent.
+    pub async fn count_by_organization(
+        &self,
+        filter: StorableFilter<User>,
+    ) -> Result<HashMap<Uuid, u64>> {
+        let counts = self.count_by_id(filter, "users.organization_id").await?;
+        Ok(counts.into_iter().collect())
+    }
+
     /// Create a new user, and with `acceptance` record that they accepted the terms: the user's
     /// `terms_accepted_at` and the acceptance record are written in one transaction.
     pub async fn create_accepting_terms(

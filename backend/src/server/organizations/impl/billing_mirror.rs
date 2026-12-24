@@ -44,10 +44,28 @@ impl OrganizationService {
     /// when anything changed.
     pub async fn commit_billing(
         &self,
-        mut locked: LockedOrganization<'_>,
+        locked: LockedOrganization<'_>,
         events: Vec<Event<BillingOperation>>,
     ) -> Result<(), Error> {
-        let mut changed = false;
+        self.commit(locked, events, false).await
+    }
+
+    /// [`commit_billing`](Self::commit_billing) for a caller that changed `locked.org` itself, so
+    /// the row is written even when no event changes it.
+    pub async fn commit_changed_billing(
+        &self,
+        locked: LockedOrganization<'_>,
+        events: Vec<Event<BillingOperation>>,
+    ) -> Result<(), Error> {
+        self.commit(locked, events, true).await
+    }
+
+    async fn commit(
+        &self,
+        mut locked: LockedOrganization<'_>,
+        events: Vec<Event<BillingOperation>>,
+        mut changed: bool,
+    ) -> Result<(), Error> {
         for event in &events {
             changed |= event.operation.apply(&mut locked.org, event.timestamp);
         }

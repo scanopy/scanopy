@@ -97,18 +97,20 @@ pub fn name(entity: EntityDiscriminants, record: &Value) -> Option<&Value> {
 
 /// The value at a dotted path. A list on the way gives the values of all its items.
 fn at(value: &Value, path: &str) -> Value {
-    path.split('.')
-        .fold(value.clone(), |value, key| match value {
-            Value::Array(items) => items
-                .iter()
-                .flat_map(|item| match &item[key] {
-                    Value::Array(values) => values.clone(),
-                    Value::Null => Vec::new(),
-                    value => vec![value.clone()],
-                })
-                .collect(),
-            value => value[key].clone(),
-        })
+    if let Value::Array(items) = value {
+        return items
+            .iter()
+            .flat_map(|item| match at(item, path) {
+                Value::Array(values) => values,
+                Value::Null => Vec::new(),
+                value => vec![value],
+            })
+            .collect();
+    }
+    match path.split_once('.') {
+        Some((key, rest)) => at(&value[key], rest),
+        None => value[path].clone(),
+    }
 }
 
 fn without_nulls(value: Value) -> Value {

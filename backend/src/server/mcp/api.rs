@@ -2,8 +2,8 @@
 
 use axum::{
     Router,
-    body::{Body, to_bytes},
-    http::{Request, StatusCode, request::Parts},
+    body::{Body, Bytes, to_bytes},
+    http::{HeaderMap, Request, Response, StatusCode, header::CONTENT_TYPE, request::Parts},
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -46,7 +46,7 @@ impl Api {
         &self,
         path: &str,
         query: &[(String, String)],
-    ) -> Result<(StatusCode, Vec<u8>), String> {
+    ) -> Result<Response<Bytes>, String> {
         count_request(&self.caller).map_err(|e| e.message)?;
         let query = form_urlencoded::Serializer::new(String::new())
             .extend_pairs(query)
@@ -62,19 +62,19 @@ impl Api {
             Ok(response) => response,
             Err(never) => match never {},
         };
-        let status = response.status();
-        let body = to_bytes(response.into_body(), MAX_BODY_BYTES)
+        let (head, body) = response.into_parts();
+        let body = to_bytes(body, MAX_BODY_BYTES)
             .await
             .map_err(|e| e.to_string())?;
-        Ok((status, body.to_vec()))
+        Ok(Response::from_parts(head, body))
     }
 
     async fn json(&self, path: &str, query: &[(String, String)]) -> Result<Value, String> {
-        let (status, body) = self.send(path, query).await?;
-        if !status.is_success() {
-            return Err(refusal(status, &body));
+        let response = self.send(path, query).await?;
+        if !response.status().is_success() {
+            return Err(refusal(&response));
         }
-        serde_json::from_slice(&body).map_err(|e| e.to_string())
+        serde_json::from_slice(response.body()).map_err(|e| e.to_string())
     }
 
     /// One page of a list endpoint.
@@ -97,17 +97,18 @@ impl Api {
         list_path: &str,
         id: uuid::Uuid,
     ) -> Result<Value, String> {
-        let (status, body) = self.send(&format!("{list_path}/{id}"), &[]).await?;
-        match status {
+        let response = self.send(&format!("{list_path}/{id}"), &[]).await?;
+        match response.status() {
             status if status.is_success() => {
-                let mut value: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+                let mut value: Value =
+                    serde_json::from_slice(response.body()).map_err(|e| e.to_string())?;
                 Ok(value["data"].take())
             }
             StatusCode::NOT_FOUND | StatusCode::FORBIDDEN => Err(format!(
                 "No {} with id {id}, or this key can't see it",
                 <&str>::from(entity)
             )),
-            status => Err(refusal(status, &body)),
+            _ => Err(refusal(&response)),
         }
     }
 
@@ -117,26 +118,34 @@ impl Api {
         list_path: &str,
         query: &[(String, String)],
     ) -> Result<Vec<T>, String> {
-        let (status, body) = self.send(&format!("{list_path}/export/csv"), query).await?;
-        if !status.is_success() {
-            return Err(refusal(status, &body));
+        let response = self.send(&format!("{list_path}/export/csv"), query).await?;
+        if !response.status().is_success() {
+            return Err(refusal(&response));
         }
-        csv::Reader::from_reader(body.as_slice())
+        csv::Reader::from_reader(response.body().as_ref())
             .deserialize()
             .collect::<Result<_, _>>()
             .map_err(|e| e.to_string())
     }
 }
 
-/// Why a request failed, in the REST API's own words when it gave any. A value in the path or the
-/// query that can't be read is refused in plain text.
-fn refusal(status: StatusCode, body: &[u8]) -> String {
-    let json: Value = serde_json::from_slice(body).unwrap_or_default();
-    match (json["error"].as_str(), std::str::from_utf8(body)) {
-        (Some(error), _) => error.to_string(),
-        (None, Ok(text)) if status.is_client_error() && !text.trim().is_empty() => {
-            text.trim().to_string()
-        }
-        (None, _) => format!("The server answered {status}"),
-    }
+/// Why a request failed, in the REST API's own words when it gave any.
+fn refusal(response: &Response<Bytes>) -> String {
+    error_text(response.headers(), response.body())
+        .unwrap_or_else(|| format!("The server answered {}", response.status()))
+}
+
+/// The REST API's words for a failed request. Axum refuses a value in the path or the query that
+/// can't be read in plain text, and everything else is JSON.
+pub fn error_text(headers: &HeaderMap, body: &[u8]) -> Option<String> {
+    let is_text = headers
+        .get(CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/plain"));
+    let text = if is_text {
+        String::from_utf8_lossy(body).trim().to_string()
+    } else {
+        let body: Value = serde_json::from_slice(body).ok()?;
+        body["error"].as_str()?.to_string()
+    };
+    (!text.is_empty()).then_some(text)
 }

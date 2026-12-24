@@ -3,14 +3,20 @@
 
 use uuid::Uuid;
 
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::bindings::r#impl::base::Binding;
+use crate::server::services::handlers::ServiceFilterQuery;
+use crate::server::services::r#impl::base::Service;
 use crate::server::shared::attribution::AttributeSource;
+use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::handlers::list::list_page;
+use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storage;
 use crate::server::shared::types::api::GroupCount;
 use crate::server::vlans::handlers::{VlanFilterQuery, VlanOrderField};
 use crate::server::vlans::r#impl::base::{Vlan, VlanBase, VlanName, VlanNameValue};
 
-use super::{list_scope, organization, site, subnet, test_state, user};
+use super::{host, list_scope, organization, port, service, site, subnet, test_state, user};
 use crate::server::shared::storage::traits::Storable;
 
 fn counts(groups: Option<&[GroupCount]>) -> Vec<(String, u64)> {
@@ -1361,4 +1367,58 @@ async fn subnets_sorted_by_site_follow_the_site_name() {
             assert_eq!(rows, expected, "{direction:?}, grouped by {group_by:?}");
         }
     }
+}
+
+/// The app edits a service from its row in this list and saves the whole of it, so a row without
+/// its bindings deletes them.
+#[tokio::test]
+async fn saving_a_listed_service_keeps_its_bindings() {
+    let (storage, state, _container) = test_state().await;
+    let org = organization();
+    storage.organizations.create(&org).await.unwrap();
+    let site = site(&org.id);
+    storage.sites.create(&site).await.unwrap();
+    let host = host(&site.id);
+    storage.hosts.create(&host).await.unwrap();
+    let port = port(&site.id, &host.id);
+    storage.ports.create(&port).await.unwrap();
+    let mut listening = service(&site.id, &host.id);
+    listening.base.bindings = vec![Binding::new_port_serviceless(port.id, None)];
+    let stored = state
+        .services
+        .service_service
+        .create(listening, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+
+    let page = list_page::<Service>(
+        &state,
+        &list_scope(&[site.id], org.id),
+        &ServiceFilterQuery::default(),
+    )
+    .await
+    .unwrap();
+
+    let mut listed = page.data.into_iter().next().unwrap();
+    state
+        .services
+        .service_service
+        .update(
+            &mut listed,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+
+    let saved = state
+        .services
+        .service_service
+        .get_by_id(&stored.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let ids = |s: &Service| s.base.bindings.iter().map(|b| b.id).collect::<Vec<_>>();
+    assert_eq!(ids(&stored).len(), 1);
+    assert_eq!(ids(&saved), ids(&stored));
 }

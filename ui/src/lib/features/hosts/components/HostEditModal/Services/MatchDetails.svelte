@@ -1,12 +1,21 @@
 <script lang="ts">
 	import { matchReasonLabel, type MatchDetails, type MatchReason } from '#lib/shared/types.ts';
-	import { matchConfidences } from '#lib/shared/stores/metadata.ts';
+	import { matchConfidences, serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
-	import { hosts_services_matchDetails } from '#lib/paraglide/messages.js';
+	import {
+		hosts_services_matchDetails,
+		hosts_services_matchDetailsFor
+	} from '#lib/paraglide/messages.js';
 
-	let { details }: { details: MatchDetails } = $props();
+	interface Props {
+		details: MatchDetails;
+		/** The type these details are about, where the service shows another. */
+		detectedType?: string | null;
+	}
+
+	let { details, detectedType = null }: Props = $props();
 
 	let isExpanded = $state(false);
 	let rootChildren = $derived(details.reason.type === 'container' ? details.reason.data[1] : []);
@@ -32,7 +41,11 @@
 	{/if}
 {/snippet}
 
-<InfoCard title={hosts_services_matchDetails()}>
+<InfoCard
+	title={detectedType
+		? hosts_services_matchDetailsFor({ type: serviceDefinitions.getName(detectedType) })
+		: hosts_services_matchDetails()}
+>
 	<div class="flex items-center justify-between gap-2">
 		{#if rootChildren.length > 0}
 			<button

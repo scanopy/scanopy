@@ -12,7 +12,7 @@ pub(super) struct LimitCount {
 }
 
 /// What every organization's plan limits, each count by organization id. Read once per pass.
-pub(super) struct PlanUsage {
+pub(super) struct UsageByOrganization {
     hosts: HashMap<Uuid, u64>,
     sites: HashMap<Uuid, u64>,
     seats: HashMap<Uuid, u64>,
@@ -72,31 +72,19 @@ impl OrgSnapshot {
 
 impl EmailDispatchService {
     /// Every organization's plan usage, in three queries however many there are.
-    pub(super) async fn plan_usage(&self) -> Result<PlanUsage> {
+    pub(super) async fn plan_usage(&self) -> Result<UsageByOrganization> {
         let sites = self
             .site_service
             .get_all(StorableFilter::<Site>::new_for_server_wide_job())
             .await?;
-        let hosts_by_site: HashMap<Uuid, u64> = self
-            .host_service
-            .count_by_id(
-                StorableFilter::<Host>::new_for_server_wide_job().live(),
-                "hosts.site_id",
-            )
-            .await?
-            .into_iter()
-            .collect();
-        let seats = self
-            .user_service
-            .count_by_id(
-                StorableFilter::<User>::new_for_server_wide_job(),
-                "users.organization_id",
-            )
-            .await?;
-        let mut usage = PlanUsage {
+        let hosts_by_site = self.host_service.live_count_by_site().await?;
+        let mut usage = UsageByOrganization {
             hosts: HashMap::new(),
             sites: HashMap::new(),
-            seats: seats.into_iter().collect(),
+            seats: self
+                .user_service
+                .count_by_organization(StorableFilter::<User>::new_for_server_wide_job())
+                .await?,
         };
         for site in sites {
             let organization_id = site.base.organization_id;
@@ -108,7 +96,11 @@ impl EmailDispatchService {
     }
 
     /// `org`'s counts against its plan's limits. Empty for an org locked to its license.
-    pub(super) fn limit_counts(&self, org: &Organization, usage: &PlanUsage) -> Vec<LimitCount> {
+    pub(super) fn limit_counts(
+        &self,
+        org: &Organization,
+        usage: &UsageByOrganization,
+    ) -> Vec<LimitCount> {
         let plan = org.base.plan;
         if self_hosted_plan_locked(self.deployment_type, plan) {
             return Vec::new();

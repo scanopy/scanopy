@@ -19,8 +19,8 @@ pub struct InvoiceOverdue<'a> {
     pub currency: &'a str,
     pub invoice_id: &'a str,
     pub due_date: Option<DateTime<Utc>>,
-    /// Formatted date the licence key stops working.
-    pub key_expires: &'a str,
+    /// When the license key stops working. The email names no day without it.
+    pub key_stops_at: Option<DateTime<Utc>>,
     /// Purchase order number printed on the invoice, when the buyer gave one.
     pub po_number: Option<&'a str>,
     /// Stripe's hosted invoice page, or the billing tab as a fallback.
@@ -40,10 +40,13 @@ impl Email for InvoiceOverdue<'_> {
     }
 
     fn preview(&self) -> String {
-        format!(
-            "Your license key stops working on {} unless it's paid.",
-            self.key_expires
-        )
+        match self.key_stops_at {
+            Some(day) => format!(
+                "Your license key stops working on {} unless it's paid.",
+                format_timestamp(day)
+            ),
+            None => "Your license key stops working unless it's paid.".to_string(),
+        }
     }
 
     fn category(&self) -> EmailCategory {
@@ -83,10 +86,13 @@ impl Email for InvoiceOverdue<'_> {
             ));
         }
 
-        content = content.paragraph(&format!(
-            "Your license key still works until <strong>{}</strong>. After that your servers stop accepting it and go read-only.",
-            self.key_expires
-        ));
+        content = content.paragraph(&match self.key_stops_at {
+            Some(day) => format!(
+                "Your license key still works until <strong>{}</strong>. After that your servers stop accepting it and go read-only.",
+                format_timestamp(day)
+            ),
+            None => "If it stays unpaid, your license key stops working and your servers go read-only.".to_string(),
+        });
 
         Body::new()
             .content(content)

@@ -436,7 +436,7 @@ mod tests {
                 ScheduledEmail::TermsUpdate => TermsUpdate { update }.delivery(),
                 ScheduledEmail::AirGapKeyExpiring => AirgapExpiring {
                     plan: charge.plan,
-                    key_expires: "",
+                    paid_through: crate::server::shared::clock::now(),
                     renewal: Some(charge.clone()),
                 }
                 .delivery(),

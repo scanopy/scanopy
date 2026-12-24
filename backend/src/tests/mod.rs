@@ -70,6 +70,7 @@ pub mod discovery_container_recreate;
 pub mod discovery_finish;
 pub mod discovery_port_ownership;
 pub mod discovery_removed_children;
+pub mod discovery_service_identity;
 pub mod discovery_stale_port_guards;
 pub mod discovery_stale_port_holders;
 pub mod discovery_subnet_targets;
@@ -508,6 +509,7 @@ pub fn service(site_id: &Uuid, host_id: &Uuid) -> Service {
         service_definition: service_def,
         virtualization_metadata: None,
         virtualization_service_id: None,
+        detected_definition: None,
         source: EntitySource::System,
         tags: Vec::new(),
         position: 0,

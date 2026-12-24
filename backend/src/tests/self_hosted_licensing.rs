@@ -34,7 +34,7 @@ use crate::server::license::handlers::{
 };
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::{test_decoding_key, test_issuer};
-use crate::server::license::mint::{MintError, PAID_THROUGH_BUFFER_DAYS};
+use crate::server::license::mint::{MintError, PAID_THROUGH_BUFFER_DAYS, key_stops_at};
 use crate::server::license::online::{
     ENTITLEMENT_PATH, EntitlementRequest, EntitlementResponse, InstanceUsage,
 };
@@ -1085,7 +1085,9 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
     // The email names both dates, the renewed period and the installed key's
     // end, so presence alone proves nothing: assert the sentence that carries
     // the installed key's date.
-    let installed_key_expiry = paid_through_before.format("%B %-d, %Y").to_string();
+    let installed_key_expiry = key_stops_at(paid_through_before)
+        .format("%B %-d, %Y")
+        .to_string();
     assert!(
         sent.contains(&format!(
             "still ends on <strong>{installed_key_expiry}</strong>"
@@ -1359,7 +1361,7 @@ async fn the_airgap_expiry_email_warns_once_per_license_period() {
     pass().await.unwrap();
     let first_pass = sent(dir.path());
     assert!(
-        first_pass.contains(&expiring_soon.format("%B %-d, %Y").to_string()),
+        first_pass.contains(&key_stops_at(expiring_soon).format("%B %-d, %Y").to_string()),
         "the air-gapped org inside the window should be warned: {first_pass}"
     );
     assert_eq!(

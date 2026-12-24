@@ -462,6 +462,8 @@ pub enum UpdateReason {
     /// It took the container details of the generic container service discovery found on its
     /// port.
     ServiceContainerAdopted,
+    /// Discovery identified the same software as another type.
+    ServiceReidentified,
     /// A neighbour advertised its OS over LLDP.
     HostOsAdvertisedOverLldp,
     /// A MAC address tied it to its IP address.
@@ -612,6 +614,7 @@ impl UpdateReason {
             Self::ServiceContainerAdopted => {
                 "it took the details of the generic container on its port".to_string()
             }
+            Self::ServiceReidentified => "discovery identified it as another type".to_string(),
             Self::HostOsAdvertisedOverLldp => "a neighbour advertised its OS".to_string(),
             Self::InterfaceLinkedByMac => "linked to its address by MAC".to_string(),
             Self::InterfaceMergedFrom { interface_id } => {

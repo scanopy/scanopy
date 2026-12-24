@@ -1,5 +1,8 @@
+use chrono::{DateTime, Utc};
+
 use super::{Body, Content, Email, EmailCategory, links};
 use crate::server::billing::types::base::BillingPlan;
+use crate::server::email::service::format_timestamp;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent when a self-hosted licence renews and the organization holds an
@@ -9,8 +12,9 @@ use crate::server::shared::types::metadata::TypeMetadataProvider;
 /// renewal up at its next check-in.
 pub struct AirgapRenewal<'a> {
     pub plan: BillingPlan,
-    /// The date the key now installed on their server stops working.
-    pub current_key_expires: &'a str,
+    /// When the key now installed on their server stops working. The email names no day without
+    /// it.
+    pub current_key_stops_at: Option<DateTime<Utc>>,
     /// The date the replacement key runs to.
     pub renewed_through: &'a str,
 }
@@ -25,10 +29,13 @@ impl Email for AirgapRenewal<'_> {
     }
 
     fn preview(&self) -> String {
-        format!(
-            "The key on your server still ends on {}. Copy the new one before then.",
-            self.current_key_expires
-        )
+        match self.current_key_stops_at {
+            Some(day) => format!(
+                "The key on your server still ends on {}. Copy the new one before then.",
+                format_timestamp(day)
+            ),
+            None => "Copy the new key to your server before the old one ends.".to_string(),
+        }
     }
 
     fn category(&self) -> EmailCategory {
@@ -47,6 +54,17 @@ impl Email for AirgapRenewal<'_> {
     }
 
     fn body_html(&self) -> String {
+        let copy =
+            "Copy the new key from Settings and set it as <strong>SCANOPY_LICENSE_KEY</strong>";
+        let installed_key = match self.current_key_stops_at {
+            Some(day) => format!(
+                "Air-gapped keys carry their expiry inside them, so the key on your server still ends on <strong>{}</strong>. {copy} before then, or the server goes read-only.",
+                format_timestamp(day)
+            ),
+            None => format!(
+                "Air-gapped keys carry their expiry inside them, so the key on your server still ends. {copy} before it does, or the server goes read-only."
+            ),
+        };
         Body::new()
             .content(
                 Content::new()
@@ -54,12 +72,10 @@ impl Email for AirgapRenewal<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "Your Scanopy {} subscription renewed and is now paid through {}.",
-                        self.plan.name(), self.renewed_through
+                        self.plan.name(),
+                        self.renewed_through
                     ))
-                    .paragraph(&format!(
-                        "Air-gapped keys carry their expiry inside them, so the key on your server still ends on <strong>{}</strong>. Copy the new key from Settings and set it as <strong>SCANOPY_LICENSE_KEY</strong> before then, or the server goes read-only.",
-                        self.current_key_expires
-                    )),
+                    .paragraph(&installed_key),
             )
             .cta(links::SETTINGS_BILLING, "Copy your new key")
             .render()

@@ -235,6 +235,7 @@ mod removed_guests;
 mod same_device;
 mod self_report;
 mod stale_ports;
+mod stored_services;
 pub(crate) mod subnet_vlans;
 mod tiers;
 mod topology;
@@ -779,6 +780,13 @@ impl HostService {
                     .unconfirmed(false),
             )
             .await
+    }
+
+    /// Every live host, counted per site. A site with none is absent.
+    pub async fn live_count_by_site(&self) -> Result<HashMap<Uuid, u64>> {
+        let live = StorableFilter::<Host>::new_for_server_wide_job().live();
+        let counts = self.count_by_id(live, "hosts.site_id").await?;
+        Ok(counts.into_iter().collect())
     }
 
     /// Live hosts waiting for a person to confirm, merge or dismiss them, counted per site of

@@ -465,6 +465,9 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				site_id: 'site_id',
 				position: 'position',
 				service_definition: 'service_definition',
+				detected_definition: excluded(
+					"What scans detect where a person chose another type; the service's own panel shows it"
+				),
 				source: 'source',
 				tags: 'tags',
 				updated_at: 'updated_at',
