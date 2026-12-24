@@ -75,7 +75,7 @@ pub enum MatchReason {
 impl MatchReason {
     /// Whether this match rests on text the request itself carried: the words a pattern looked for
     /// are part of the path it asked for ("/zabbix" and "zabbix"), so a page that writes the path
-    /// back matched as well as the product does. No pattern looks for such words since v0.20.8, so
+    /// back matched as well as the product does. The path of no pattern contains its words since v0.20.8, so
     /// only a stored reason or an older daemon's report holds one. A pattern that looks for no
     /// words at all, as MinIO's health check does, rests on its status code instead.
     pub fn rests_on_request_path(&self) -> bool {
@@ -647,9 +647,9 @@ pub enum Pattern<'a> {
     /// PortType
     /// path: &str - ie "/", "/admin", etc
     /// body response: &str - String to match on in response
-    /// The match string never repeats a word of the path. Many servers write the address they were
-    /// asked for into the page, in every encoding, so it has to be text only the product writes.
-    /// status_code: optional, defaults to 199..400 (any ok or redirect)
+    /// The path never contains the match string. Many servers write the address they were asked for
+    /// into the page, in every encoding, so it has to be text only the product writes.
+    /// status_code: optional, defaults to 200..400 (any ok or redirect)
     Endpoint(PortType, &'a str, &'a str, Option<Range<u16>>),
 
     /// Whether or not reseponse headers from the host

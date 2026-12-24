@@ -2048,6 +2048,7 @@ impl DiscoveryOps {
 
     /// Run service matching against all registered service definitions.
     /// Returns matched services and ports. Pure logic — no side effects.
+    /// Once a container's image identified it, definitions that only a page would match are skipped.
     ///
     /// Every port records `port_source` as what found it, except a port a client probe answered
     /// on, which records that probe.
@@ -2077,11 +2078,15 @@ impl DiscoveryOps {
             let names_image =
                 container_image.is_some_and(|image| service_definition.identifies_image(image));
             // A container on the LAN is a host of its own and can hold several services. Once its
-            // image said what it is, a page naming another product is not a second one. SSH or a
-            // database beside it still is.
+            // image said what it is, a page naming another product is not a second one. A service
+            // that answers a probe in its own protocol still is, and so is a generic one.
             if identified_by_image
                 && !names_image
                 && !ServiceDefinitionExt::is_generic(&service_definition)
+                && service_definition
+                    .discovery_pattern()
+                    .client_probes()
+                    .is_empty()
             {
                 continue;
             }

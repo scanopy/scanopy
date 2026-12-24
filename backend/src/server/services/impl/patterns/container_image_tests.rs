@@ -17,7 +17,7 @@ use crate::server::services::r#impl::base::{
 };
 use crate::server::services::r#impl::container_image::is_bare_repository;
 use crate::server::services::r#impl::endpoints::{Endpoint, EndpointResponse};
-use crate::server::services::r#impl::patterns::Pattern;
+use crate::server::services::r#impl::patterns::{ClientProbe, Pattern};
 use crate::server::services::r#impl::virtualization::{
     DockerVirtualization, ServiceVirtualization,
 };
@@ -332,14 +332,27 @@ fn every_container_image_pattern_names_a_bare_repository() {
 
 /// What a scan makes of a container created from `image` that answers `responses`, by service
 /// name. `runtime` is whether it reached the scan as a container of the host, or as a host of its
-/// own on the LAN.
-async fn services_found(image: &str, runtime: bool, responses: &[Response<'_>]) -> Vec<String> {
+/// own on the LAN. `probes` are the client probes that got an answer, and the port of each.
+async fn services_found(
+    image: &str,
+    runtime: bool,
+    responses: &[Response<'_>],
+    probes: &[(ClientProbe, PortType)],
+) -> Vec<String> {
     let service = DaemonDiscoveryService::running_for_test(Uuid::new_v4()).await;
     let ops = DiscoveryOps::new(&service, DiscoveryType::default());
     let site_id = Uuid::new_v4();
     let subnet = subnet(&site_id);
     let ip_address = ip_address(&site_id, &subnet.id);
-    let ports: Vec<PortType> = responses.iter().map(|(port, ..)| *port).collect();
+    let ports: Vec<PortType> = responses
+        .iter()
+        .map(|(port, ..)| *port)
+        .chain(probes.iter().map(|(_, port)| *port))
+        .collect();
+    let client_responses: HashMap<ClientProbe, Vec<PortType>> = probes
+        .iter()
+        .map(|(probe, port)| (*probe, vec![*port]))
+        .collect();
     let endpoint_responses = captured_from(ip_address.base.ip_address, responses);
     let container = runtime.then(|| {
         ServiceVirtualization::Docker(DockerVirtualization {
@@ -360,7 +373,7 @@ async fn services_found(image: &str, runtime: bool, responses: &[Response<'_>]) 
                 endpoint_responses: &endpoint_responses,
                 virtualization_metadata: &container,
                 virtualization_service_id: None,
-                client_responses: &HashMap::new(),
+                client_responses: &client_responses,
                 managed_device: &None,
                 dns_sd: &None,
                 certificates: &[],
@@ -393,7 +406,7 @@ async fn a_known_image_wins_over_a_page_naming_another_product() {
     for definition in ServiceDefinitionRegistry::all_service_definitions() {
         for image in definition.discovery_pattern().container_images() {
             for runtime in [true, false] {
-                let found = services_found(image, runtime, &pages).await;
+                let found = services_found(image, runtime, &pages, &[]).await;
                 if !found.iter().any(|name| name == definition.name())
                     || found
                         .iter()
@@ -407,6 +420,16 @@ async fn a_known_image_wins_over_a_page_naming_another_product() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 
     // An image no definition names is still identified by its page.
-    let found = services_found("example/unknown", true, &pages[..1]).await;
+    let found = services_found("example/unknown", true, &pages[..1], &[]).await;
     assert_eq!(found, ["Zabbix"]);
+}
+
+/// A container on the LAN can run an agent beside its product. The agent answered in its own
+/// protocol, so the image does not rule it out the way it rules out a page.
+#[tokio::test]
+async fn an_agent_that_answered_its_probe_is_found_beside_a_known_image() {
+    let agent = (ClientProbe::ZabbixAgent, PortType::new_tcp(10050));
+    let found = services_found("glanceapp/glance", false, &[], &[agent]).await;
+    assert!(found.iter().any(|name| name == "Glance"), "{found:?}");
+    assert!(found.iter().any(|name| name == "Zabbix Agent"), "{found:?}");
 }

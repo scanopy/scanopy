@@ -206,3 +206,30 @@ fn a_reason_rests_on_the_request_path_when_the_path_holds_its_text() {
         !MatchReason::Container("All of".to_string(), vec![reason(minio)]).rests_on_request_path()
     );
 }
+
+/// The rule the catch-all test samples, read off every definition: a definition that also needs
+/// evidence that host lacks, such as a MAC vendor, passes it whatever text it looks for.
+#[test]
+fn no_endpoint_path_contains_the_text_looked_for() {
+    fn contained<'a>(pattern: &Pattern<'a>, out: &mut Vec<(&'a str, &'a str)>) {
+        match pattern {
+            Pattern::Endpoint(_, path, text, _) => {
+                if !text.is_empty() && path.to_lowercase().contains(&text.to_lowercase()) {
+                    out.push((path, text));
+                }
+            }
+            Pattern::AnyOf(patterns) | Pattern::AllOf(patterns) => {
+                patterns.iter().for_each(|p| contained(p, out))
+            }
+            Pattern::Not(pattern) | Pattern::Optional(pattern) => contained(pattern, out),
+            _ => {}
+        }
+    }
+
+    for definition in ServiceDefinitionRegistry::all_service_definitions() {
+        let pattern = definition.discovery_pattern();
+        let mut found = Vec::new();
+        contained(&pattern, &mut found);
+        assert!(found.is_empty(), "{}: {found:?}", definition.name());
+    }
+}
