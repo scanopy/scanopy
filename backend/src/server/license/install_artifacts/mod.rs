@@ -85,10 +85,11 @@ const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5
 const GENERATE_PASSWORD: &str = "head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n'";
 /// Polls the local server every 5 seconds for up to 3 minutes, so the verify line runs once it
 /// answers rather than straight after the start command.
-const WAIT_FOR_SERVER: &str = "for i in $(seq 36); do curl -sf http://localhost:60072/api/health >/dev/null && break; sleep 5; done";
+const WAIT_FOR_SERVER: &str = r#"api() { exec 3<>/dev/tcp/127.0.0.1/60072 && printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$1" >&3 && cat <&3; }
+for i in $(seq 36); do api /api/health 2>/dev/null | grep -q '"success":true' && break; sleep 5; done"#;
 /// Prints the edition and license fields of `/api/config`. `grep`, because `jq` is missing from a
 /// stock Debian, Ubuntu or Docker host.
-const VERIFY_COMMAND: &str = "curl -s http://localhost:60072/api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
+const VERIFY_COMMAND: &str = "api /api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
 const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag
@@ -156,6 +157,14 @@ pub struct ServerInstallSettings {
     /// The install method last picked for this server, so its command can be shown again as it was.
     #[serde(default)]
     pub method: Option<InstallMethod>,
+    /// The user chose to invite teammates. Only the setup form reads it, to show the choice again:
+    /// a blank `public_url` doesn't say whether it was made. `None` on a setup saved before it was
+    /// recorded.
+    #[serde(default)]
+    pub invites: Option<bool>,
+    /// The user chose to run daemons behind NAT, recorded like `invites`.
+    #[serde(default)]
+    pub daemon_poll: Option<bool>,
 }
 
 /// An operating system the server is installed on.
@@ -783,6 +792,29 @@ impl From<&ServerInstallSettings> for ServerCli {
     }
 }
 
+/// `value` for an env file that `os`'s script writes, so that the server reads it as typed. Quoted
+/// for Docker Compose, systemd and the Windows service, then escaped for the heredoc or here-string.
+fn env_file_value(value: &str, os: ServerOs) -> String {
+    let quoted = if is_plain(value) && !value.contains('#') {
+        value.to_string()
+    } else if value.contains(['\'', '\\']) {
+        let escaped = value
+            .replace('\\', r"\\")
+            .replace('"', r#"\""#)
+            .replace('$', r"\$");
+        format!("\"{escaped}\"")
+    } else {
+        format!("'{value}'")
+    };
+    match os {
+        ServerOs::Linux => quoted
+            .replace('\\', r"\\")
+            .replace('$', r"\$")
+            .replace('`', r"\`"),
+        ServerOs::Windows => quoted.replace('`', "``").replace('$', "`$"),
+    }
+}
+
 /// `KEY=value` lines for an env file.
 fn env_file(cli: &ServerCli) -> String {
     cli.install_env_pairs()
@@ -937,7 +969,7 @@ fn install_args(
     }
 }
 
-fn quote_bash(value: &str) -> String {
+pub(crate) fn quote_bash(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
@@ -1063,14 +1095,17 @@ impl ServerInstallValues {
         }
     }
 
-    /// `cli` with these values in place of the placeholders.
-    fn apply(&self, cli: ServerCli) -> ServerCli {
+    /// `cli` with these values in place of the placeholders, for the env file `os`'s script writes.
+    fn apply(&self, os: ServerOs, cli: ServerCli) -> ServerCli {
         let encode = |p: &str| urlencoding::encode(p).into_owned();
         ServerCli {
             license_key: Some(self.license_key.clone()),
             smtp_password: cli
                 .smtp_password
-                .map(|placeholder| self.smtp_password.clone().unwrap_or(placeholder)),
+                .map(|placeholder| match &self.smtp_password {
+                    Some(password) => env_file_value(password, os),
+                    None => placeholder,
+                }),
             database_url: match (cli.database_url, &self.database_password) {
                 (Some(url), Some(password)) => {
                     Some(url.replace(DATABASE_PASSWORD_PLACEHOLDER, &encode(password)))
@@ -1099,19 +1134,22 @@ pub fn render_server_install(
         ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
     };
     let binary_env = env_file(
-        &values.apply(ServerCli {
-            license_server_url: license_server_url.clone(),
-            database_url: Some(
-                settings
-                    .external_database
-                    .as_ref()
-                    .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
-            ),
-            integrated_daemon_url: settings
-                .integrated_daemon
-                .then(|| NATIVE_DAEMON_URL.to_string()),
-            ..ServerCli::from(settings)
-        }),
+        &values.apply(
+            settings.os,
+            ServerCli {
+                license_server_url: license_server_url.clone(),
+                database_url: Some(
+                    settings
+                        .external_database
+                        .as_ref()
+                        .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
+                ),
+                integrated_daemon_url: settings
+                    .integrated_daemon
+                    .then(|| NATIVE_DAEMON_URL.to_string()),
+                ..ServerCli::from(settings)
+            },
+        ),
     );
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
@@ -1136,10 +1174,13 @@ pub fn render_server_install(
             binary: binary.in_powershell(),
         };
     }
-    let compose_env = env_file(&values.apply(ServerCli {
-        license_server_url,
-        ..ServerCli::from(settings)
-    }));
+    let compose_env = env_file(&values.apply(
+        settings.os,
+        ServerCli {
+            license_server_url,
+            ..ServerCli::from(settings)
+        },
+    ));
     let (compose, binary) = if settings.air_gapped {
         (
             ServerInstallCommand::new(

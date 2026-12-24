@@ -364,11 +364,11 @@ impl BillingService {
             })?;
 
         // Period end: read back the cancel_at Stripe just set. Fall back to
-        // the first item's current_period_end in the unlikely event the API
+        // the plan item's current_period_end in the unlikely event the API
         // response omits cancel_at.
         let period_end_ts = updated
             .cancel_at
-            .or_else(|| updated.items.data.first().map(|i| i.current_period_end))
+            .or_else(|| base_plan_item(&updated).map(|i| i.current_period_end))
             .ok_or_else(|| anyhow!("Stripe did not return a period end"))?;
         let period_end = chrono::DateTime::<Utc>::from_timestamp(period_end_ts, 0)
             .ok_or_else(|| anyhow!("Invalid period_end timestamp from Stripe"))?;
@@ -452,14 +452,13 @@ impl BillingService {
         let sub = self.find_current_subscription(&organization).await?;
 
         // Stripe moved `current_period_end` from the top-level Subscription
-        // to per-item in newer API versions. Our subs are single-item
-        // (one base plan), so the first item carries the canonical
-        // next-invoice timestamp.
-        let Some(next_renewal_ts) = sub.items.data.first().map(|i| i.current_period_end) else {
+        // to per-item in newer API versions. The plan's own item carries the
+        // canonical next-invoice timestamp.
+        let Some(next_renewal_ts) = base_plan_item(&sub).map(|i| i.current_period_end) else {
             tracing::warn!(
                 organization_id = %organization_id,
                 subscription_id = %sub.id,
-                "Subscription has no items; cannot compute renewal date",
+                "Subscription has no plan item; cannot compute renewal date",
             );
             return Ok(None);
         };
@@ -627,9 +626,9 @@ impl BillingService {
 
     /// Webhook: an invoice was paid.
     ///
-    /// Every Stripe call is made before the first event is published. The
-    /// events send email, and a failure after them would have Stripe redeliver
-    /// this and send it again. The org is locked from the read to the write,
+    /// Every Stripe call whose failure should stop this is made before the
+    /// first event is published. The events send email, and a failure after
+    /// them would have Stripe redeliver this and send it again. The org is locked from the read to the write,
     /// and the events are applied in order in that one write, so the final
     /// `license_paid_through` is the resume's whatever order subscribers see
     /// them in.
@@ -646,6 +645,8 @@ impl BillingService {
         };
         let organization = locked.org.clone();
 
+        self.settle_replaced_renewals(&organization, &invoice)
+            .await?;
         let resume = self.prepare_license_resume(&organization, &invoice).await?;
 
         let was_past_due = organization.base.plan_status == Some(PlanStatus::PastDue);
@@ -721,7 +722,23 @@ impl BillingService {
 
         self.organization_service
             .commit_billing(locked, events)
-            .await
+            .await?;
+
+        // Takes the lock itself. The payment is recorded by now, so an error here must not have
+        // Stripe send the event again. The next added or removed seat or site sends the counts.
+        if let Err(error) = self.sync_addons_after_plan_change(&invoice).await {
+            // Named with the counts, so they can be set by hand in Stripe.
+            let counts = self.site_and_seat_counts(organization.id).await.ok();
+            tracing::error!(
+                organization_id = %organization.id,
+                invoice_id = ?invoice.id,
+                site_count = ?counts.map(|(sites, _)| sites),
+                seat_count = ?counts.map(|(_, seats)| seats),
+                error = %error,
+                "Could not send the seat and site counts after a plan change was paid"
+            );
+        }
+        Ok(())
     }
 
     /// The subscription that brings back an organization that lapsed for

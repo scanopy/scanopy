@@ -6,25 +6,29 @@
 
 use anyhow::Error;
 use async_trait::async_trait;
+use backon::Retryable;
 use secrecy::ExposeSecret;
 use std::collections::HashMap;
 
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
-    billing::types::base::BillingReason,
+    billing::types::base::{BillingPlan, BillingReason, PlanStatus},
     digest::payload::{DiscoveryDigestOperation, DiscoveryDigestOperationDiscriminants},
     email::{
         messages::{
-            ExtendedTrialEnd, SelfHostedLicenseEnded, SelfHostedTrialEnding, TrialExtended,
+            ExtendedTrialEnd, LicenseStart, SelfHostedLicenseEnded, SelfHostedTrialEnding,
+            TrialExtended,
         },
-        service::{EmailService, format_cents},
+        service::{EmailService, format_timestamp},
     },
     license::types::LicenseKeyType,
     shared::{
         entities::{Entity, EntityDiscriminants},
         events::{
             registry::SubscriberRegistration,
-            traits::{EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber},
+            traits::{
+                EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber, subscriber_backoff,
+            },
             types::{
                 AuthOperation, AuthOperationDiscriminants, BillingOperation,
                 BillingOperationDiscriminants, EntityOperation, EntityOperationDiscriminants,
@@ -50,6 +54,15 @@ impl EmailService {
         Ok(self.license_state(organization_id).await?.key_expires)
     }
 
+    async fn current_plan(&self, organization_id: uuid::Uuid) -> Result<BillingPlan, Error> {
+        let org = self
+            .organization_service
+            .get_by_id(&organization_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Organization not found"))?;
+        Ok(org.base.plan)
+    }
+
     /// [`Self::license_key_expires`], and whether the org runs a server on its key.
     async fn license_state(&self, organization_id: uuid::Uuid) -> Result<LicenseState, Error> {
         let org = self
@@ -65,12 +78,7 @@ impl EmailService {
             air_gapped: org
                 .as_ref()
                 .is_some_and(|org| org.base.license_key_type == Some(LicenseKeyType::Offline)),
-            // An online key shows a server by its check-in. An offline key never checks in, so
-            // its org counts as running one.
-            server_connected: org.is_some_and(|org| {
-                org.base.license_checkin_at.is_some()
-                    || org.base.license_key_type == Some(LicenseKeyType::Offline)
-            }),
+            server_connected: org.is_some_and(|org| org.runs_a_licensed_server()),
         })
     }
 }
@@ -146,13 +154,8 @@ impl Subscriber<BillingOperation> for EmailService {
                     // cloud trial email would be a second, wrong-footed
                     // message about scanning your network.
                     if plan.license_plan().is_none() {
-                        self.send_trial_started_email(
-                            org_owner,
-                            plan.name(),
-                            trial_days,
-                            plan.billing_period(),
-                        )
-                        .await?;
+                        self.send_trial_started_email(org_owner, plan, trial_days)
+                            .await?;
                     }
                 }
                 BillingOperation::TrialEnded {
@@ -162,32 +165,41 @@ impl Subscriber<BillingOperation> for EmailService {
                     if zero_dollar {
                         skip_zero_dollar("trial_converted", event.scope.organization_id);
                     } else {
-                        self.send_trial_converted_email(
-                            org_owner,
-                            plan.name(),
-                            plan.billing_period(),
-                        )
-                        .await?;
+                        self.send_trial_converted_email(org_owner, plan).await?;
                     }
                 }
                 BillingOperation::PlanChanged {
                     from,
                     to,
                     license_key_type,
+                    next_renewal_at,
                     ..
                 } => {
+                    // The email names the plan, which a change of billing period alone leaves as it is.
+                    if from.name() == to.name() {
+                        continue;
+                    }
                     match (from.license_plan().is_some(), to.license_plan().is_some()) {
                         // Moving from a cloud plan onto a self-hosted one is
                         // the third way an org ends up needing a license key,
                         // and the only one that raises no checkout.
                         (false, true) => {
-                            self.send_self_hosted_welcome_email(
-                                org_owner,
-                                to.name(),
-                                None,
-                                to.features().onboarding_call,
-                            )
-                            .await?;
+                            let org = self
+                                .organization_service
+                                .get_by_id(&event.scope.organization_id)
+                                .await?;
+                            let trial = org
+                                .filter(|org| org.base.plan_status == Some(PlanStatus::Trialing));
+                            let start = match trial {
+                                Some(org) => LicenseStart::TrialContinues {
+                                    ends_at: org.base.trial_end_date,
+                                },
+                                None => LicenseStart::Paid {
+                                    renews_at: next_renewal_at,
+                                },
+                            };
+                            self.send_self_hosted_welcome_email(org_owner, to, start)
+                                .await?;
                         }
                         // Between two self-hosted plans the org stays locked
                         // out of the cloud app, so the cloud email's "Open
@@ -195,7 +207,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         (true, true) => {
                             self.send_self_hosted_plan_changed_email(
                                 org_owner,
-                                to.name(),
+                                to,
                                 license_key_type == Some(LicenseKeyType::Offline),
                             )
                             .await?;
@@ -207,14 +219,20 @@ impl Subscriber<BillingOperation> for EmailService {
                             // wording; nothing is running on its key.
                             let ended_license = from_licensed
                                 .then(|| license_key_type.unwrap_or(LicenseKeyType::Online));
-                            self.send_plan_changed_email(org_owner, to.name(), ended_license)
+                            self.send_plan_changed_email(org_owner, to, ended_license)
                                 .await?;
                         }
                     }
                 }
+                // The dispatcher named the first charge and its date a week ahead
+                // (`TrialConverting`).
+                BillingOperation::TrialWillEnd {
+                    has_payment_method: true,
+                    ..
+                } => {}
                 BillingOperation::TrialWillEnd {
                     plan,
-                    has_payment_method,
+                    has_payment_method: false,
                     trial_started_at,
                     can_extend,
                     quote_pending,
@@ -228,9 +246,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         self.send_self_hosted_trial_ending_email(
                             org_owner,
                             &SelfHostedTrialEnding {
-                                plan_name: plan.name(),
-                                billing_period: plan.billing_period(),
-                                has_payment: has_payment_method,
+                                plan,
                                 key_expires: &license.key_expires,
                                 can_extend,
                                 server_connected: license.server_connected,
@@ -243,9 +259,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         self.send_trial_ending_email(
                             org_owner,
                             event.scope.organization_id,
-                            plan.name(),
-                            has_payment_method,
-                            plan.billing_period(),
+                            plan,
                             trial_started_at,
                             can_extend,
                         )
@@ -278,7 +292,13 @@ impl Subscriber<BillingOperation> for EmailService {
                     let end = if cancellation_scheduled {
                         ExtendedTrialEnd::CancellationScheduled
                     } else if has_payment_method {
-                        ExtendedTrialEnd::Converts
+                        ExtendedTrialEnd::Converts {
+                            bills_by_invoice: self
+                                .organization_service
+                                .get_by_id(&event.scope.organization_id)
+                                .await?
+                                .is_some_and(|org| org.base.bills_by_invoice),
+                        }
                     } else {
                         ExtendedTrialEnd::NoPaymentMethod
                     };
@@ -286,10 +306,9 @@ impl Subscriber<BillingOperation> for EmailService {
                         org_owner,
                         &TrialExtended {
                             source,
-                            plan_name: plan.name(),
-                            billing_period: plan.billing_period(),
+                            plan,
                             days_added,
-                            new_trial_end: &new_trial_end.format("%B %-d, %Y").to_string(),
+                            new_trial_end,
                             end,
                             key_expires: key_expires.as_deref(),
                         },
@@ -313,7 +332,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         self.send_self_hosted_license_ended_email(
                             org_owner,
                             &SelfHostedLicenseEnded {
-                                plan_name: plan.name(),
+                                plan,
                                 was_trial: was_trialing,
                                 air_gapped: license_key_type == Some(LicenseKeyType::Offline),
                                 key_expires: &license.key_expires,
@@ -323,12 +342,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         )
                         .await?;
                     } else if was_trialing {
-                        self.send_trial_expired_email(
-                            org_owner,
-                            plan.name(),
-                            plan.billing_period(),
-                        )
-                        .await?;
+                        self.send_trial_expired_email(org_owner, plan).await?;
                     } else {
                         let period_end_str = period_end.format("%B %-d, %Y").to_string();
                         self.send_subscription_cancelled_email(org_owner, &period_end_str)
@@ -382,26 +396,20 @@ impl Subscriber<BillingOperation> for EmailService {
                     // covers and that the licence keeps working meanwhile.
                     // Guarded on a due date so only a sent invoice qualifies.
                     if invoice.due_date.is_some() {
-                        let plan_name = self
-                            .organization_service
-                            .get_by_id(&event.scope.organization_id)
-                            .await?
-                            .map(|org| org.base.plan)
-                            .map(|plan| plan.name())
-                            .unwrap_or("Scanopy");
+                        let plan = self.current_plan(event.scope.organization_id).await?;
                         // A downgrade credits more than it charges, so nothing
                         // is payable and the invoice total is negative. That is
                         // money owed to the customer, not a bill.
                         if invoice.amount_due_cents > 0 {
                             self.send_invoice_issued_email(
                                 org_owner,
-                                plan_name,
+                                plan,
                                 &invoice,
                                 invoice.po_number.0.clone(),
                             )
                             .await?;
                         } else if invoice.total_cents < 0 {
-                            self.send_invoice_credited_email(org_owner, plan_name, &invoice)
+                            self.send_invoice_credited_email(org_owner, plan, &invoice)
                                 .await?;
                         }
                     }
@@ -409,30 +417,18 @@ impl Subscriber<BillingOperation> for EmailService {
                 BillingOperation::InvoiceFinalizationFailed { reason, .. } => {
                     // Nothing was issued, so there is no amount or due date to
                     // quote: the owner needs the reason and the way to fix it.
-                    let plan_name = self
-                        .organization_service
-                        .get_by_id(&event.scope.organization_id)
-                        .await?
-                        .map(|org| org.base.plan)
-                        .map(|plan| plan.name())
-                        .unwrap_or("Scanopy");
-                    self.send_invoice_finalization_failed_email(org_owner, plan_name, &reason)
+                    let plan = self.current_plan(event.scope.organization_id).await?;
+                    self.send_invoice_finalization_failed_email(org_owner, plan, &reason)
                         .await?;
                 }
                 BillingOperation::InvoiceOverdue { invoice } => {
                     // Nobody attempted a charge, so the card-decline copy
                     // would be wrong. This one tells the buyer their finance
                     // team still holds the bill and when the key stops.
-                    let plan_name = self
-                        .organization_service
-                        .get_by_id(&event.scope.organization_id)
-                        .await?
-                        .map(|org| org.base.plan)
-                        .map(|plan| plan.name())
-                        .unwrap_or("Scanopy");
+                    let plan = self.current_plan(event.scope.organization_id).await?;
                     self.send_invoice_overdue_email(
                         org_owner,
-                        plan_name,
+                        plan,
                         &invoice,
                         invoice.po_number.0.clone(),
                     )
@@ -442,52 +438,65 @@ impl Subscriber<BillingOperation> for EmailService {
                     invoice,
                     previous_license_paid_through,
                 } => {
-                    // Send usage summary for recurring billing cycles only
-                    // (skip the initial subscription invoice and one-off
-                    // charges). Self-hosted license renewals have no cloud
-                    // usage to summarize.
-                    if invoice.billing_reason == BillingReason::SubscriptionCycle {
-                        match invoice.license_paid_through() {
-                            None if zero_dollar => {
-                                skip_zero_dollar("usage_summary", event.scope.organization_id);
-                            }
-                            None => self.send_usage_summary_email(org_owner, &invoice).await?,
-                            // A renewed self-hosted licence. An online key
-                            // picks this up at its next check-in; an
-                            // air-gapped key carries its expiry inside it, so
-                            // its owner has to copy the new key by hand.
-                            Some(renewed_through) => {
-                                let Some(organization) = self
-                                    .organization_service
-                                    .get_by_id(&event.scope.organization_id)
-                                    .await?
-                                else {
-                                    continue;
-                                };
-                                if organization.base.license_key_type
-                                    == Some(LicenseKeyType::Offline)
-                                {
-                                    // The key on their server predates this
-                                    // renewal, so it still runs to the
-                                    // paid-through as it stood before this
-                                    // payment, plus the buffer and grace. The
-                                    // event carries that value because the
-                                    // org row has already moved on by the
-                                    // time this runs.
-                                    let current_key_expires = previous_license_paid_through
-                                        .map(|at| at.format("%B %-d, %Y").to_string())
-                                        .unwrap_or_else(|| "its current expiry".to_string());
-                                    let plan_name = organization.base.plan.name();
-                                    self.send_airgap_renewal_email(
-                                        org_owner,
-                                        plan_name,
-                                        &current_key_expires,
-                                        &renewed_through.format("%B %-d, %Y").to_string(),
+                    let organization = self
+                        .organization_service
+                        .get_by_id(&event.scope.organization_id)
+                        .await?;
+                    // Each email is retried on its own, so neither repeats once it is out nor holds back
+                    // the other.
+                    let mut failures = Vec::new();
+                    // A renewed self-hosted licence. An online key picks this up at its next
+                    // check-in; an air-gapped key carries its expiry inside it, so its owner has
+                    // to copy the new key by hand.
+                    if invoice.billing_reason == BillingReason::SubscriptionCycle
+                        && let Some(renewed_through) = invoice.license_paid_through()
+                        && let Some(organization) = &organization
+                        && organization.base.license_key_type == Some(LicenseKeyType::Offline)
+                    {
+                        // The key on their server predates this renewal, so it still runs to the
+                        // paid-through as it stood before this payment, plus the buffer and
+                        // grace. The event carries that value because the org row has already
+                        // moved on by the time this runs.
+                        let current_key_expires = previous_license_paid_through
+                            .map(format_timestamp)
+                            .unwrap_or_else(|| "its current expiry".to_string());
+                        let renewed_through = format_timestamp(renewed_through);
+                        let new_key = (|| {
+                            self.send_airgap_renewal_email(
+                                org_owner.clone(),
+                                organization.base.plan,
+                                &current_key_expires,
+                                &renewed_through,
+                            )
+                        })
+                        .retry(subscriber_backoff())
+                        .await;
+                        failures.extend(new_key.err());
+                    }
+                    if invoice.sends_receipt() {
+                        // A first purchase can be paid before the subscription webhook sets the
+                        // status. A trial's first charge can arrive while it still reads Trialing.
+                        let renews = invoice.billing_reason == BillingReason::SubscriptionCreate
+                            || organization.as_ref().is_some_and(|org| {
+                                matches!(
+                                    org.base.plan_status,
+                                    Some(
+                                        PlanStatus::Active
+                                            | PlanStatus::PastDue
+                                            | PlanStatus::Trialing
                                     )
-                                    .await?;
-                                }
-                            }
-                        }
+                                )
+                            });
+                        let receipt =
+                            (|| self.send_usage_summary_email(org_owner.clone(), &invoice, renews))
+                                .retry(subscriber_backoff())
+                                .await;
+                        failures.extend(receipt.err());
+                    } else if zero_dollar {
+                        skip_zero_dollar("usage_summary", event.scope.organization_id);
+                    }
+                    if let Some(failed) = NonRetryable::from_failures(failures) {
+                        return Err(failed.into());
                     }
                 }
                 BillingOperation::PaymentMethodAdded => {
@@ -496,9 +505,13 @@ impl Subscriber<BillingOperation> for EmailService {
                 BillingOperation::PaymentMethodRemoved => {
                     self.send_payment_method_removed_email(org_owner).await?;
                 }
-                BillingOperation::PaymentRecovered { amount_cents, .. } => {
-                    let amount = format_cents(amount_cents, "usd");
-                    self.send_payment_recovered_email(org_owner, &amount)
+                BillingOperation::PaymentRecovered {
+                    plan,
+                    invoice_id,
+                    amount_cents,
+                    ..
+                } => {
+                    self.send_payment_recovered_email(org_owner, plan, &invoice_id, amount_cents)
                         .await?;
                 }
                 BillingOperation::LicenseResumed {
@@ -515,7 +528,7 @@ impl Subscriber<BillingOperation> for EmailService {
                     };
                     self.send_self_hosted_license_resumed_email(
                         org_owner,
-                        plan.name(),
+                        plan,
                         &resumed_through.format("%B %-d, %Y").to_string(),
                         organization.base.license_key_type == Some(LicenseKeyType::Offline),
                     )
@@ -539,16 +552,26 @@ impl Subscriber<BillingOperation> for EmailService {
                     .await?;
                 }
                 BillingOperation::CheckoutCompleted {
-                    plan, is_trialing, ..
+                    plan,
+                    is_trialing,
+                    next_renewal_at,
+                    ..
                 } => {
                     // Covers both self-hosted signup paths: a trial start and
                     // an outright purchase.
                     if plan.license_plan().is_some() {
                         self.send_self_hosted_welcome_email(
                             org_owner,
-                            plan.name(),
-                            is_trialing.then(|| plan.current_trial_days()),
-                            plan.features().onboarding_call,
+                            plan,
+                            if is_trialing {
+                                LicenseStart::Trial {
+                                    days: plan.current_trial_days(),
+                                }
+                            } else {
+                                LicenseStart::Paid {
+                                    renews_at: next_renewal_at,
+                                }
+                            },
                         )
                         .await?;
                     } else if is_trialing {
@@ -558,7 +581,7 @@ impl Subscriber<BillingOperation> for EmailService {
                     } else if zero_dollar {
                         skip_zero_dollar("checkout_completed", event.scope.organization_id);
                     } else {
-                        self.send_checkout_completed_email(org_owner, plan.name())
+                        self.send_checkout_completed_email(org_owner, plan, next_renewal_at)
                             .await?;
                     }
                 }

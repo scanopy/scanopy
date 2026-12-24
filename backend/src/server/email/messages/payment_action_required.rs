@@ -23,6 +23,10 @@ impl Email for PaymentActionRequired<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::default()))
+    }
+
     fn campaign(&self) -> &'static str {
         "payment_action_required"
     }

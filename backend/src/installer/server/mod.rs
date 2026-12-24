@@ -19,6 +19,7 @@ pub mod package_postgresql;
 pub mod uninstall;
 pub mod upgrade;
 
+use crate::installer::data_folder::LimitDataFolder;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
@@ -229,6 +230,10 @@ impl ServerInstall {
                 target: InstallTarget::Server,
             }),
         ];
+        if cfg!(windows) {
+            // Before a step reads the settings file.
+            steps.insert(2, Box::new(LimitDataFolder));
+        }
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {
@@ -244,6 +249,10 @@ impl ServerInstall {
             steps.push(Box::new(FetchSettings));
         }
         steps.push(Box::new(CheckSecrets));
+        if cfg!(windows) {
+            // Again, since the steps before can take minutes.
+            steps.push(Box::new(LimitDataFolder));
+        }
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
         Install {
@@ -688,21 +697,7 @@ impl InstallStep<ServerInstall> for RunInstall {
                 "the setup's operating system offers no install by this method",
             )
         })?;
-        let mut command = if cfg!(windows) {
-            let mut command = Command::new("powershell");
-            command.args([
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                &script,
-            ]);
-            command
-        } else {
-            let mut command = Command::new("bash");
-            command.args(["-c", &script]);
-            command
-        };
+        let mut command = script_command();
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
         }
@@ -713,10 +708,8 @@ impl InstallStep<ServerInstall> for RunInstall {
                 // terminal input: a question inside it (the integrated daemon's install asking which
                 // daemon it replaces) would sit unseen behind the pipe, and Debian's `sudo use_pty`
                 // would leave this terminal in raw mode while it waited.
-                let mut child = command
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .spawn()?;
+                let mut child = command.stdout(Stdio::piped()).spawn()?;
+                send_script(&mut child, &script)?;
                 // The script announces each step as it starts. The last one announced is the one
                 // that stopped it, which the failure names.
                 let mut last_step = None;
@@ -746,6 +739,41 @@ impl InstallStep<ServerInstall> for RunInstall {
             None => format!("the install script stopped ({status}); its output is above"),
         };
         Err(StepError::new(failure, details))
+    }
+}
+
+/// This platform's shell, which runs the script [`send_script`] gives it. The script holds the key
+/// and passwords, and other users can read a running command's arguments.
+fn script_command() -> Command {
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("powershell");
+        command.args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "& ([scriptblock]::Create((New-Object IO.StreamReader([Console]::OpenStandardInput(), \
+             [Text.Encoding]::UTF8)).ReadToEnd()))",
+        ]);
+        command
+    } else {
+        Command::new("bash")
+    };
+    command.stdin(Stdio::piped());
+    command
+}
+
+/// Gives `child`, started from [`script_command`], its script. Bash reads all of a `{ }` group before
+/// it runs any of it, and the group's commands get no input, so none of them can read the script.
+fn send_script(child: &mut std::process::Child, script: &str) -> std::io::Result<()> {
+    let text = if cfg!(windows) {
+        format!("{script}\n")
+    } else {
+        format!("{{\n{script}\n}} </dev/null\n")
+    };
+    match child.stdin.take() {
+        Some(mut stdin) => std::io::Write::write_all(&mut stdin, text.as_bytes()),
+        None => Ok(()),
     }
 }
 

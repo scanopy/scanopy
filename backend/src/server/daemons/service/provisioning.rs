@@ -1,6 +1,7 @@
 //! Daemon provisioning: mint a 1:1 api key and create (or re-bind) the daemon record.
 use super::*;
 use crate::server::shared::events::types::DeletionReason;
+use crate::server::shared::types::error_codes::ErrorCode;
 
 impl DaemonService {
     /// Provision a daemon: mint an API key bound to it 1:1 and create the daemon record, or
@@ -60,6 +61,9 @@ impl DaemonService {
                     "A reachable url is required to provision a ServerPoll daemon",
                 ));
             }
+            if is_server_poll && !self.daemon_urls.accepts_address(&reachable_url, None) {
+                return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
+            }
 
             // Check the daemon limit for Free and unverified orgs (allows 1st daemon). Re-provisioning an
             // existing record adds no daemons, so it is exempt.
@@ -87,7 +91,6 @@ impl DaemonService {
         // shared with every other legacy daemon on the site, and must survive untouched —
         // that is exactly what keeps the daemon running until it is reconfigured.
         if let Some(old_key_id) = existing_daemon.as_ref().and_then(|d| d.base.api_key_id) {
-            let old_key = self.daemon_api_key_service.get_by_id(&old_key_id).await?;
             self.daemon_api_key_service
                 .delete(&old_key_id, auth.clone(), DeletionReason::EntitySuperseded)
                 .await
@@ -95,13 +98,6 @@ impl DaemonService {
                     tracing::error!(error = %e, api_key_id = %old_key_id, "Failed to remove superseded daemon api key");
                     ApiError::internal_error(&format!("Failed to remove superseded api key: {}", e))
                 })?;
-            // Evict the auth resolution cache so the deleted key stops resolving immediately
-            // rather than waiting out the TTL.
-            if let Some(old_key) = old_key {
-                self.daemon_api_key_service
-                    .invalidate_resolution(&old_key.base.key)
-                    .await;
-            }
         }
 
         // Generate API key (plaintext + hash)
@@ -169,17 +165,10 @@ impl DaemonService {
                     .await?;
 
                 // Complete the 1:1 binding now that the daemon exists: point the api key at its
-                // daemon. The service update bypasses preserve_immutable_fields (that guard runs
-                // only in the HTTP handler).
-                let mut api_key_to_bind = created_api_key.clone();
-                api_key_to_bind.base.daemon_id = Some(created_daemon.id);
+                // daemon.
                 if let Err(e) = self
                     .daemon_api_key_service
-                    .update(
-                        &mut api_key_to_bind,
-                        auth.clone(),
-                        UpdateReason::EntityKeyBound,
-                    )
+                    .bind_to_daemon(&created_api_key.id, created_daemon.id, auth.clone())
                     .await
                 {
                     tracing::error!(error = %e, daemon_id = %created_daemon.id, "Failed to bind api key to provisioned daemon");

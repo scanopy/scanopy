@@ -10,6 +10,10 @@ name: Prepare Release
 # - Once the notes are on dev, this skips straight to publish_release.yml. That is
 #   the retry after a failed publish or build: re-run this workflow, and the
 #   reviewed notes are reused.
+# - A retry with `target` set to hotfix/vX.Y.Z builds the release from that branch:
+#   the failed tag plus its fix, without anything merged into dev since. Cut the
+#   branch from the failed tag, delete the failed release and tag, then run this.
+#   Merge the branch into dev afterwards for the fix and the fixture commit.
 
 on:
   workflow_dispatch:
@@ -43,6 +47,11 @@ on:
         options:
           - 'no'
           - 'yes'
+      target:
+        description: 'Branch to build a retry from: dev, or hotfix/vX.Y.Z to ship the failed release plus its fix only. A hotfix branch must already carry the notes.'
+        required: false
+        default: 'dev'
+        type: string
 
 permissions: {}
 
@@ -59,7 +68,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
-        ref: dev
+        ref: ${{ inputs.target }}
         fetch-depth: 0
         fetch-tags: true
         token: ${{ secrets.RELEASE_TOKEN }}
@@ -80,12 +89,17 @@ jobs:
 
     - name: Choose phase
       id: phase
+      env:
+        TARGET: ${{ inputs.target }}
       run: |
         NOTES_FILE="backend/release-notes/v${{ inputs.version }}.md"
         echo "notes_file=$NOTES_FILE" >> $GITHUB_OUTPUT
         if [ -f "$NOTES_FILE" ]; then
-          echo "Release notes are on dev: publishing the release"
+          echo "Release notes are on $TARGET: publishing the release"
           echo "phase=release" >> $GITHUB_OUTPUT
+        elif [ "$TARGET" != dev ]; then
+          echo "::error::$NOTES_FILE is not on $TARGET. Cut $TARGET from the failed release's tag, which carries the notes."
+          exit 1
         else
           echo "No release notes on dev yet: generating them for review"
           echo "phase=notes" >> $GITHUB_OUTPUT
@@ -399,4 +413,5 @@ jobs:
     with:
       version: ${{ inputs.version }}
       deploy_mode: ${{ inputs.deploy_mode }}
+      target: ${{ inputs.target }}
     secrets: inherit

@@ -92,7 +92,7 @@ fn open_invoice(org_id: Uuid, status: &str) -> Value {
 }
 
 /// A send-invoice quote for `plan`, as `status`.
-fn quote(id: &str, plan: BillingPlan, status: &str) -> Value {
+pub(super) fn quote(id: &str, plan: BillingPlan, status: &str) -> Value {
     let now = crate::server::shared::clock::now().timestamp();
     json!({
         "id": id, "object": "quote", "status": status, "livemode": false,
@@ -298,7 +298,7 @@ fn owner_email(org_id: Uuid) -> String {
     format!("owner-{org_id}@example.test")
 }
 
-fn pro() -> BillingPlan {
+pub(crate) fn pro() -> BillingPlan {
     get_purchasable_plans()
         .into_iter()
         .find(|plan| matches!(plan, BillingPlan::Pro(_)))

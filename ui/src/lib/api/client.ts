@@ -11,6 +11,7 @@ import { pushError } from '#lib/shared/stores/feedback.ts';
 import { translateError, type ApiErrorResponse } from '#lib/i18n/errors.ts';
 import type { ErrorCode } from '#lib/generated/error-codes.ts';
 import {
+	billing_finishPayment,
 	common_httpError,
 	common_requestTimedOut,
 	common_requestUnconfirmed
@@ -432,7 +433,35 @@ const SETTINGS_LOCK_CODES = new Set<string>([
 ] satisfies ErrorCode[]);
 const AUTH_TERMS_ACCEPTANCE_REQUIRED: ErrorCode = 'auth_terms_acceptance_required';
 export const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = 'auth_email_already_verified';
+
+/** The payment for a plan waits for the customer, who finishes it on Stripe's page. */
+const BILLING_PAYMENT_UNFINISHED: ErrorCode = 'billing_payment_unfinished';
 export const AUTH_EMAIL_VERIFICATION_REQUIRED: ErrorCode = 'auth_email_verification_required';
+
+/**
+ * Watches for the plan once the customer is back from Stripe's page: it follows by webhook. An org
+ * that changes plan can be active before it pays for the new one, so there the plan has to move.
+ */
+async function awaitPlanOnReturn() {
+	const { waitForOrgUpdate } = await import('#lib/shared/billing/wait-for-org-update.ts');
+	const { queryClient, queryKeys } = await import('#lib/api/query-client.ts');
+	const before = queryClient.getQueryData<components['schemas']['OrganizationResponse']>(
+		queryKeys.organizations.current()
+	);
+	const changesPlan = before?.plan_status === 'active' || before?.plan_status === 'past_due';
+	const onReturn = () => {
+		if (document.visibilityState === 'hidden') return;
+		document.removeEventListener('visibilitychange', onReturn);
+		void waitForOrgUpdate(
+			(org) =>
+				org.plan_status === 'active' &&
+				(!changesPlan ||
+					org.plan?.type !== before?.plan?.type ||
+					org.plan?.rate !== before?.plan?.rate)
+		);
+	};
+	document.addEventListener('visibilitychange', onReturn);
+}
 
 const errorMiddleware: Middleware = {
 	async onResponse({ request, response }) {
@@ -483,6 +512,21 @@ const errorMiddleware: Middleware = {
 					const { queryClient, queryKeys } = await import('./query-client');
 					queryClient.invalidateQueries({ queryKey: queryKeys.auth.currentUser() });
 					if (request.method === 'GET') return response;
+				}
+				if (errorData.code === BILLING_PAYMENT_UNFINISHED) {
+					const url = String(errorData.params?.url);
+					// It stays until dismissed: the button is the way to finish the payment.
+					pushError(translateError(errorData), -1, [
+						{
+							label: billing_finishPayment(),
+							action: () => {
+								window.open(url, '_blank', 'noopener');
+								void awaitPlanOnReturn();
+							},
+							style: 'primary'
+						}
+					]);
+					return response;
 				}
 				pushError(translateError(errorData));
 			} catch {

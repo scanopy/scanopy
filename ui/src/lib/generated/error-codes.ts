@@ -118,6 +118,8 @@ export const ERROR_CODES = {
 		'Daemon version {daemon_version} is no longer supported. This server accepts daemons newer than {last_unsupported_version}. Update the daemon.',
 	daemon_os_mismatch:
 		'This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for.',
+	daemon_url_requires_https:
+		'Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address.',
 	user_email_in_use: "Email '{email}' is already in use",
 	organization_has_active_subscription:
 		'Cancel your subscription before deleting your organization',
@@ -140,6 +142,9 @@ export const ERROR_CODES = {
 	billing_air_gapped_plan_change_blocked:
 		'Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date.',
 	billing_trial_start_failed: "Couldn't start your trial. Try again.",
+	billing_card_declined: 'Your card was declined. Try again, or use another card.',
+	billing_payment_processing: "Your payment is being processed. Try again when it's done.",
+	billing_payment_unfinished: "Your payment isn't finished. Your bank may ask you to approve it.",
 	billing_role_needs_all_sites: 'Your plan has no sites, so people you add are Owners or Admins.',
 	rate_limit_exceeded: 'Too many requests, please try again later',
 	external_service_error: 'Error from {service}: {reason}',
@@ -242,6 +247,7 @@ export interface ErrorParams {
 		last_unsupported_version: string | number;
 	};
 	daemon_os_mismatch: { expected: string | number; actual: string | number };
+	daemon_url_requires_https: Record<string, never>;
 	user_email_in_use: { email: string | number };
 	organization_has_active_subscription: Record<string, never>;
 	billing_payment_required: Record<string, never>;
@@ -257,6 +263,9 @@ export interface ErrorParams {
 	billing_air_gapped_key_still_current: Record<string, never>;
 	billing_air_gapped_plan_change_blocked: { date: string | number };
 	billing_trial_start_failed: Record<string, never>;
+	billing_card_declined: Record<string, never>;
+	billing_payment_processing: Record<string, never>;
+	billing_payment_unfinished: Record<string, never>;
 	billing_role_needs_all_sites: Record<string, never>;
 	rate_limit_exceeded: Record<string, never>;
 	external_service_error: { service: string | number; reason: string | number };

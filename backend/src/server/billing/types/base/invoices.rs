@@ -111,6 +111,14 @@ pub struct BillingInvoice {
     /// beside a charge line, and Stripe applies its own rounding.
     #[serde(default)]
     pub total_cents: i64,
+    /// When Stripe took the payment, which a retry makes later than `created_at`. `None` before it
+    /// is paid, and for events published before this field existed.
+    #[serde(default)]
+    pub paid_at: Option<DateTime<Utc>>,
+    /// It was marked paid in Stripe by hand, for money that came another way (a bank transfer), so
+    /// Stripe charged nobody. Known only when the invoice was read with its `payments`.
+    #[serde(default)]
+    pub paid_outside_stripe: bool,
 }
 
 /// Name of the invoice custom field carrying the buyer's purchase order.
@@ -152,6 +160,29 @@ impl From<stripe_shared::InvoiceCollectionMethod> for InvoiceCollection {
 /// add their own buffer and grace window on top.
 pub const INVOICE_PAYMENT_GRACE_DAYS: i64 = 30;
 
+/// The next invoice of a subscription, as Stripe previewed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpcomingInvoice {
+    /// What Stripe would collect: after discounts, account credit and tax.
+    pub amount_cents: i64,
+    pub currency: String,
+    pub bills_at: DateTime<Utc>,
+}
+
+impl TryFrom<&stripe_billing::Invoice> for UpcomingInvoice {
+    type Error = anyhow::Error;
+
+    fn try_from(preview: &stripe_billing::Invoice) -> Result<Self, Self::Error> {
+        Ok(Self {
+            amount_cents: preview.amount_due,
+            currency: preview.currency.to_string(),
+            // A previewed invoice covers usage up to the moment it bills.
+            bills_at: DateTime::from_timestamp(preview.period_end, 0)
+                .ok_or_else(|| anyhow::anyhow!("The previewed invoice has no valid date"))?,
+        })
+    }
+}
+
 impl BillingInvoice {
     /// The invoice came to nothing and nothing was taken: a $0 price or a
     /// 100%-off coupon. An invoice that the customer's account credit paid in
@@ -160,6 +191,39 @@ impl BillingInvoice {
     /// still counts as charged when money was paid.
     pub fn charged_nothing(&self) -> bool {
         self.amount_paid_cents == 0 && self.total_cents <= 0
+    }
+
+    /// A recurring invoice for a cloud plan, with no self-hosted license on it.
+    pub fn is_cloud_renewal(&self) -> bool {
+        self.billing_reason == BillingReason::SubscriptionCycle
+            && self.license_paid_through().is_none()
+    }
+
+    /// Whether the customer is emailed our receipt for this paid invoice: every card charge, and
+    /// a cloud renewal however it is paid, unless it charged nothing.
+    pub fn sends_receipt(&self) -> bool {
+        if self.is_cloud_renewal() {
+            !self.charged_nothing()
+        } else {
+            self.collection == InvoiceCollection::ChargeAutomatically && self.amount_paid_cents > 0
+        }
+    }
+
+    /// The day the customer was charged.
+    pub fn charged_at(&self) -> DateTime<Utc> {
+        self.paid_at.unwrap_or(self.created_at)
+    }
+
+    /// When the subscription next bills after this paid invoice: the latest period end among the
+    /// lines it charges for. Credit lines are left out, since a plan change credits the old
+    /// plan's period, which can end later. `None` when no charged period runs past the payment.
+    pub fn next_charge_at(&self) -> Option<DateTime<Utc>> {
+        self.line_items
+            .iter()
+            .filter(|line| line.amount_cents > 0)
+            .map(|line| line.period_end)
+            .max()
+            .filter(|end| *end > self.charged_at())
     }
 
     /// End of the latest service period this invoice pays for on a
@@ -173,14 +237,16 @@ impl BillingInvoice {
     }
 
     /// End of the latest service period this invoice pays for on any plan, cloud or self-hosted:
-    /// the subscription's next renewal once the invoice is paid. `None` when no line is for a
-    /// plan.
+    /// the subscription's next renewal once the invoice is paid. A plan change credits the old plan's
+    /// period, which can end later, so credits are left out. A line at $0 pays for its period.
+    /// `None` when no line is for a plan.
     pub fn plan_paid_through(&self) -> Option<DateTime<Utc>> {
         let plan_products: Vec<String> = BillingPlan::iter()
             .map(|plan| plan.stripe_product_id())
             .collect();
         self.line_items
             .iter()
+            .filter(|line| line.amount_cents >= 0)
             .filter(|line| {
                 line.product
                     .as_ref()
@@ -230,6 +296,20 @@ pub(crate) fn ts_to_chrono(ts: i64) -> DateTime<Utc> {
     DateTime::<Utc>::from_timestamp(ts, 0).unwrap_or_else(crate::server::shared::clock::now)
 }
 
+/// Stripe reports the same `amount_paid` for a card charge and for an invoice marked paid by hand.
+/// Only the payment behind it differs: a payment record, not a payment intent.
+fn paid_outside_stripe(inv: &stripe_billing::Invoice) -> bool {
+    use stripe_shared::InvoicesPaymentsInvoicePaymentAssociatedPaymentType::PaymentRecord;
+
+    let mut paid = inv
+        .payments
+        .iter()
+        .flat_map(|payments| &payments.data)
+        .filter(|payment| payment.status == "paid")
+        .peekable();
+    paid.peek().is_some() && paid.all(|payment| payment.payment.type_ == PaymentRecord)
+}
+
 impl From<&stripe_billing::Invoice> for BillingInvoice {
     fn from(inv: &stripe_billing::Invoice) -> Self {
         Self {
@@ -263,6 +343,8 @@ impl From<&stripe_billing::Invoice> for BillingInvoice {
                 .into(),
             amount_due_cents: inv.amount_due,
             total_cents: inv.total,
+            paid_at: inv.status_transitions.paid_at.map(ts_to_chrono),
+            paid_outside_stripe: paid_outside_stripe(inv),
         }
     }
 }
@@ -315,6 +397,8 @@ mod tests {
     fn invoice(line_items: Vec<BillingInvoiceLineItem>) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
+            paid_at: None,
+            paid_outside_stripe: false,
             stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
             currency: "usd".to_string().into(),

@@ -230,6 +230,18 @@ pub fn daemon_bundle_dir() -> PathBuf {
         .join(DAEMON_BUNDLE_FOLDER)
 }
 
+static BUNDLE_REFUSED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Serve no bundle from `dir` until the server restarts. Called when it can't be limited to
+/// administrators.
+pub fn refuse_daemon_bundle(dir: PathBuf) {
+    let _ = BUNDLE_REFUSED.set(dir);
+}
+
+fn bundle_refused(dir: &Path) -> bool {
+    BUNDLE_REFUSED.get().is_some_and(|refused| refused == dir)
+}
+
 /// What the server's bundle folder holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -286,6 +298,9 @@ impl DaemonBundleStatus {
 impl DaemonBundleContents {
     /// Whether the folder at `dir` holds a complete bundle, from its version file.
     pub async fn read(dir: &Path) -> Self {
+        if bundle_refused(dir) {
+            return Self::Absent;
+        }
         let version = tokio::fs::read_to_string(dir.join(DAEMON_BUNDLE_VERSION_FILE))
             .await
             .ok()
@@ -327,6 +342,9 @@ pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiEr
             dir.display()
         ))
     };
+    if bundle_refused(dir) {
+        return Err(missing());
+    }
     let handle = tokio::fs::File::open(dir.join(file.to_string()))
         .await
         .map_err(|_| missing())?;
@@ -446,6 +464,26 @@ pub(super) mod tests {
             .await
             .unwrap();
         assert_eq!(body.as_ref(), bytes.as_slice());
+    }
+
+    #[tokio::test]
+    async fn a_refused_bundle_is_neither_listed_nor_served() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = "scanopy-daemon-windows-amd64.exe";
+        std::fs::write(dir.path().join(DAEMON_BUNDLE_VERSION_FILE), "0.18.2").unwrap();
+        std::fs::write(dir.path().join(name), "daemon").unwrap();
+        assert_ne!(
+            DaemonBundleContents::read(dir.path()).await,
+            DaemonBundleContents::Absent
+        );
+        assert!(serve_bundle_file(dir.path(), name).await.is_ok());
+
+        refuse_daemon_bundle(dir.path().to_path_buf());
+        assert_eq!(
+            DaemonBundleContents::read(dir.path()).await,
+            DaemonBundleContents::Absent
+        );
+        assert!(serve_bundle_file(dir.path(), name).await.is_err());
     }
 
     #[tokio::test]

@@ -151,26 +151,39 @@ fn build_scan_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
+/// How long a stop waits for blocking work already started, such as a settings write. A name lookup
+/// can take longer, and nothing needs its result any more.
+const CONTROL_STOP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// Run the daemon on the control runtime, with sessions on the scan runtime, until `shutdown`
-/// resolves.
+/// resolves, also while it is still connecting. The foreground path passes Ctrl+C; the Windows
+/// service path passes the SCM stop signal.
 fn run_on_runtimes<F: std::future::Future<Output = ()>>(
     run_args: DaemonArgs,
     shutdown: F,
 ) -> anyhow::Result<()> {
     let control = build_runtime()?;
     let scan = build_scan_runtime()?;
-    let result = control.block_on(run_daemon(run_args, scan.handle().clone(), shutdown));
+    let result = control.block_on(async {
+        tokio::select! {
+            result = run_daemon(run_args, scan.handle().clone()) => result,
+            () = shutdown => {
+                tracing::info!("Shutdown signal received");
+                tracing::info!("Daemon stopped");
+                Ok(())
+            }
+        }
+    });
     // A session stuck in synchronous code never yields its worker, so exit without waiting on it.
     scan.shutdown_background();
+    control.shutdown_timeout(CONTROL_STOP_TIMEOUT);
     result
 }
 
-/// Run the daemon until `shutdown` resolves. The foreground path passes Ctrl+C; the Windows
-/// service path passes the SCM stop signal.
-async fn run_daemon<F: std::future::Future<Output = ()>>(
+/// Run the daemon. Returns only when it can't start.
+async fn run_daemon(
     run_args: DaemonArgs,
     scan_runtime: tokio::runtime::Handle,
-    shutdown: F,
 ) -> anyhow::Result<()> {
     // Load config from the daemon run flags
     let config = AppConfig::load(run_args)?;
@@ -181,6 +194,18 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
         "scanopy={lvl},daemon={lvl},events={lvl},pnet_datalink={lvl}",
         lvl = config.log_level
     ));
+
+    // A daemon installed as a Windows service keeps its settings in the data folder. Checked before
+    // the log opens, since the check can replace the log.
+    let in_data_folder = config
+        .config_path
+        .as_deref()
+        .is_some_and(scanopy::installer::data_folder::in_data_folder);
+    let limited = if in_data_folder {
+        scanopy::installer::data_folder::limit_data_folder_at_start()
+    } else {
+        Ok(())
+    };
 
     // A log file the daemon can't create falls back to stdout instead of panicking: in a
     // container with `restart: unless-stopped` the panic became a restart loop that never
@@ -230,6 +255,12 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
             e
         );
         log_path = None;
+    }
+
+    if let Err(e) = limited {
+        tracing::error!(
+            "Scanopy's data folder isn't limited to administrators: {e:#} Then restart the daemon."
+        );
     }
 
     // From here on, a panic or a native fault leaves "Daemon crashed: ..." in the log.
@@ -580,12 +611,6 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
         }
     }
 
-    // Keep process alive until the shutdown signal (Ctrl+C in the foreground, or the SCM STOP
-    // control when running as a Windows service).
-    shutdown.await;
-
-    tracing::info!("Shutdown signal received");
-    tracing::info!("Daemon stopped");
-
-    Ok(())
+    // Keep the process alive until the caller's shutdown signal ends this.
+    std::future::pending().await
 }

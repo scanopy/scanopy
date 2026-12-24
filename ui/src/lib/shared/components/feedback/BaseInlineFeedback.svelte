@@ -20,10 +20,6 @@
 		/**
 		 * Several independent statements, rendered as a bulleted list. Prefer this over joining
 		 * them into `body`: a run that hit three unrelated problems reads as three problems.
-		 *
-		 * Unlike `body` these are escaped, not `{@html}`-ed — items can carry text this app did
-		 * not author (a scan warning quotes the error a remote endpoint returned), so they must
-		 * never be interpreted as markup.
 		 */
 		items?: string[] | null;
 		dismissableKey?: string | null;
@@ -57,12 +53,10 @@
 			<Icon class="mt-0.5 h-4 w-4 shrink-0 {textColor}" />
 			<div class="flex-1">
 				{#if title}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- trusted: all callers pass i18n or hardcoded strings -->
-					<p class="text-sm font-medium {textColor}">{@html title}</p>
+					<p class="text-sm font-medium {textColor}">{title}</p>
 				{/if}
 				{#if body}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- trusted: all callers pass i18n or hardcoded strings -->
-					<p class={`${title ? 'mt-1' : ''} text-sm ${textColor}`}>{@html body}</p>
+					<p class={`${title ? 'mt-1' : ''} text-sm ${textColor}`}>{body}</p>
 				{/if}
 				{#if items && items.length > 0}
 					<ul

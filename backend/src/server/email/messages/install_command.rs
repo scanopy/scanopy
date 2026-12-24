@@ -154,6 +154,10 @@ impl Email for InstallCommand<'_> {
         }
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         match self.target {
             InstallTarget::Daemon => "install_command",

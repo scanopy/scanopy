@@ -27,6 +27,10 @@ impl Email for InactiveOrganizationDeleted<'_> {
         EmailCategory::Account
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "inactive_org_deleted"
     }

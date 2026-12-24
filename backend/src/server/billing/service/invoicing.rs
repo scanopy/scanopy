@@ -1,5 +1,7 @@
 //! Paying for a self-hosted license by invoice: billing details, sent
 //! invoices, quotes, and the purchase order number printed on them.
+use super::checkout::{Purchase, is_running_paid_plan};
+use super::pending_changes::is_owed;
 use super::*;
 use crate::server::billing::types::api::{
     CardBillingDetails, InvoiceBillingAddress, InvoiceBillingDetails, InvoiceBillingMode,
@@ -53,7 +55,7 @@ impl BillingService {
     ) -> Result<String, Error> {
         let organization = self.get_organization(organization_id).await?;
         self.require_good_credit(&organization).await?;
-        let current = self.find_current_subscription(&organization).await.ok();
+        let current = self.current_subscription(&organization).await?;
 
         let plan = plan_to_invoice(
             current.is_some(),
@@ -80,8 +82,49 @@ impl BillingService {
                 Ok("Quote created. Download it from the Billing tab.".to_string())
             }
             InvoiceBillingMode::SendInvoice => {
-                let subscription = match current {
-                    Some(sub) => {
+                let requested = plan;
+                let running = match current {
+                    Some(sub) => Purchase::Found(sub),
+                    None => {
+                        self.one_purchase_at_a_time(organization_id, move |billing| async move {
+                            // Bought since the read above, by card or by a request like this one.
+                            if let Some(bought) = billing
+                                .unended_subscriptions(&customer_id)
+                                .await?
+                                .into_iter()
+                                .find(|sub| is_running_paid_plan(sub, organization_id))
+                            {
+                                return Ok(Purchase::Found(bought));
+                            }
+                            billing
+                                .drop_unpaid_purchases(organization_id, &customer_id)
+                                .await?;
+                            let made = CreateSubscription::new()
+                                .customer(customer_id)
+                                .items(vec![CreateSubscriptionItems {
+                                    price: Some(base_price.id.to_string()),
+                                    quantity: Some(1),
+                                    ..Default::default()
+                                }])
+                                .collection_method(SubscriptionCollectionMethod::SendInvoice)
+                                .days_until_due(INVOICE_DAYS_UNTIL_DUE)
+                                .metadata(
+                                    StripeSubscriptionMetadata::identity(
+                                        organization_id,
+                                        requested,
+                                    )
+                                    .to_stripe(),
+                                )
+                                .send(&billing.stripe)
+                                .await?;
+                            Ok(Purchase::Made(made))
+                        })
+                        .await?
+                    }
+                };
+                let subscription = match running {
+                    Purchase::Made(sub) => sub,
+                    Purchase::Found(sub) => {
                         let mut update = UpdateSubscription::new(&sub.id)
                             .collection_method(SubscriptionCollectionMethod::SendInvoice)
                             .days_until_due(INVOICE_DAYS_UNTIL_DUE);
@@ -98,24 +141,10 @@ impl BillingService {
                         }
                         update.send(&self.stripe).await?
                     }
-                    None => {
-                        CreateSubscription::new()
-                            .customer(customer_id.clone())
-                            .items(vec![CreateSubscriptionItems {
-                                price: Some(base_price.id.to_string()),
-                                quantity: Some(1),
-                                ..Default::default()
-                            }])
-                            .collection_method(SubscriptionCollectionMethod::SendInvoice)
-                            .days_until_due(INVOICE_DAYS_UNTIL_DUE)
-                            .metadata(
-                                StripeSubscriptionMetadata::identity(organization_id, plan)
-                                    .to_stripe(),
-                            )
-                            .send(&self.stripe)
-                            .await?
-                    }
                 };
+                let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
+                    .plan
+                    .unwrap_or(plan);
 
                 self.finalize_latest_invoice(subscription.id.as_str())
                     .await?;
@@ -236,10 +265,8 @@ impl BillingService {
 
         let bills_by_invoice = organization.base.bills_by_invoice;
 
-        let open_invoice = license_invoices(&self.stripe, &customer_id, InvoiceStatus::Open)
-            .await?
-            .first()
-            .map(InvoiceSummary::from);
+        let owed = self.owed_license_invoices(&organization).await?;
+        let open_invoice = owed.first().map(InvoiceSummary::from);
 
         let written_off_invoice =
             license_invoices(&self.stripe, &customer_id, InvoiceStatus::Uncollectible)
@@ -296,16 +323,30 @@ impl BillingService {
         organization_id: Uuid,
     ) -> Result<Option<DateTime<Utc>>, Error> {
         let organization = self.get_organization(organization_id).await?;
-        let Some(customer_id) = organization.base.stripe_customer_id.map(CustomerId::from) else {
-            return Ok(None);
+        Ok(self
+            .owed_license_invoices(&organization)
+            .await?
+            .iter()
+            .filter_map(|invoice| BillingInvoice::from(invoice).license_unpaid_from())
+            .min())
+    }
+
+    /// The open license invoices the org owes, see [`is_owed`].
+    async fn owed_license_invoices(
+        &self,
+        organization: &Organization,
+    ) -> Result<Vec<stripe_billing::Invoice>, Error> {
+        let Some(customer_id) = organization.base.stripe_customer_id.clone() else {
+            return Ok(vec![]);
         };
-        Ok(
-            license_invoices(&self.stripe, &customer_id, InvoiceStatus::Open)
-                .await?
-                .iter()
-                .filter_map(|invoice| BillingInvoice::from(invoice).license_unpaid_from())
-                .min(),
-        )
+        let mut open =
+            license_invoices(&self.stripe, &customer_id.into(), InvoiceStatus::Open).await?;
+        if !open.is_empty()
+            && let Some(sub) = self.current_subscription(organization).await?
+        {
+            open.retain(|invoice| is_owed(invoice, &sub));
+        }
+        Ok(open)
     }
 
     /// ONE-SHOT (remove next release, with the call in `bin/server.rs`): fill
@@ -393,10 +434,18 @@ impl BillingService {
         // The PO number the customer already carries is what the invoice
         // prints; `update_po_number` is the single writer, so accepting does
         // not offer a second place to set it.
-        let accepted = AcceptQuote::new(quote.id.clone())
-            .send(&self.stripe)
-            .await
-            .map_err(|e| anyhow!("Stripe rejected the quote acceptance: {e}"))?;
+        let quote_id = quote.id.clone();
+        let accepted = self
+            .one_purchase_at_a_time(organization_id, move |billing| async move {
+                billing
+                    .drop_unpaid_purchases(organization_id, &customer_id)
+                    .await?;
+                AcceptQuote::new(quote_id)
+                    .send(&billing.stripe)
+                    .await
+                    .map_err(|e| anyhow!("Stripe rejected the quote acceptance: {e}"))
+            })
+            .await?;
 
         // Stripe creates the subscription and leaves its first invoice in
         // draft for an hour. The buyer asked for an invoice, so send it now.
@@ -678,6 +727,7 @@ impl BillingService {
         &self,
         invoice: stripe_billing::Invoice,
     ) -> Result<(), Error> {
+        self.sync_addons_after_plan_change(&invoice).await?;
         let snapshot = BillingInvoice::from(&invoice);
         if snapshot.provisional_paid_through().is_none() {
             return Ok(());
@@ -1259,6 +1309,8 @@ mod tests {
     fn licensed_invoice(collection: InvoiceCollection, licensed: bool) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
+            paid_at: None,
+            paid_outside_stripe: false,
             stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
             currency: "usd".to_string().into(),
@@ -1338,6 +1390,8 @@ mod tests {
         // what the caller passes: every timestamp here is one Stripe reported.
         let cancelled_at = crate::server::shared::clock::now();
         let with = |id: &str, due: Option<DateTime<Utc>>| BillingInvoice {
+            paid_at: None,
+            paid_outside_stripe: false,
             stripe_invoice_id: id.to_string().into(),
             due_date: due,
             ..licensed_invoice(InvoiceCollection::SendInvoice, true)

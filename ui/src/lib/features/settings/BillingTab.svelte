@@ -19,6 +19,7 @@
 	import {
 		useResumeSubscriptionMutation,
 		useReactivateSubscriptionMutation,
+		owesSentInvoice,
 		useInvoiceBillingStatusQuery,
 		useAcceptQuoteMutation,
 		useCancelQuoteMutation,
@@ -144,6 +145,7 @@
 	let invoiceBilling = $derived(isLicensedPlan ? (invoiceBillingQuery.data ?? null) : null);
 	let pendingQuote = $derived(invoiceBilling?.pending_quote ?? null);
 	let openInvoiceUrl = $derived(invoiceBilling?.open_invoice?.hosted_invoice_url ?? null);
+	let paysByInvoice = $derived(owesSentInvoice(org?.bills_by_invoice ?? false, invoiceBilling));
 	// The invoice this org defaulted on, while it is still lapsed. Settling it
 	// is what brings the plan, the licence and payment terms back, so it
 	// outranks choosing a new plan.
@@ -288,7 +290,8 @@
 		hasManageableSubscription && (org?.has_payment_method ?? false) && !isPastDue
 	);
 
-	// The single primary action for the current state.
+	// The single primary action for the current state. A quote or an open invoice changes it, so the
+	// button stays disabled until the invoice query answers.
 	let primaryAction = $derived.by(() => {
 		// A quote in flight is the action the org is mid-way through, and
 		// accepting it is how this org pays at all, so it outranks the card
@@ -318,7 +321,7 @@
 		// card does nothing, so this outranks the card CTA below.
 		// An org paying by invoice keeps this button while the invoice is still loading: it has no card
 		// to update.
-		if (isPastDue && (openInvoiceUrl || org?.bills_by_invoice))
+		if (isPastDue && paysByInvoice)
 			return {
 				label: settings_billing_payInvoice(),
 				onclick: handlePayInvoice,
@@ -418,7 +421,7 @@
 	// to update a payment method names something they never had.
 	let pastDueNotice = $derived(
 		isPastDue
-			? openInvoiceUrl || org?.bills_by_invoice
+			? paysByInvoice
 				? settings_billing_pastDueInvoice()
 				: settings_billing_pastDue()
 			: null
@@ -755,7 +758,7 @@
 								label={primaryAction.label}
 								onclick={primaryAction.onclick}
 								icon={primaryAction.icon}
-								disabled={primaryAction.disabled ?? false}
+								disabled={(primaryAction.disabled ?? false) || invoiceBillingQuery.isLoading}
 								{secondaryAction}
 								items={menuItems}
 							/>

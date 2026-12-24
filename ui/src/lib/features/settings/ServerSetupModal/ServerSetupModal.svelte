@@ -463,6 +463,8 @@
 					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
 				integrated_daemon: value.integrated_daemon,
+				invites: value.invites,
+				daemon_poll: value.daemon_poll,
 				// The lock decides it whatever the field holds, so the command can't ask for a production
 				// server the key has no room for.
 				non_production: value.non_production || productionLocked

@@ -1,9 +1,13 @@
 //! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
+use super::checkout::{open_payment, unfinished_payment};
+use super::pending_changes::{is_owed, replaced_invoices};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
+use crate::server::organizations::service::LockedOrganization;
 use crate::server::shared::types::api::ValidationError;
-use stripe_billing::invoice::{ListInvoice, PayInvoice};
+use stripe_billing::Invoice;
+use stripe_billing::invoice::{PayInvoice, RetrieveInvoice};
 use stripe_shared::InvoiceStatus;
 use strum::IntoDiscriminant;
 
@@ -124,7 +128,7 @@ impl BillingService {
                     "Subscription switched from invoice billing to card"
                 );
             } else if sub.status == SubscriptionStatus::PastDue {
-                self.retry_open_invoices(organization_id, &sub.id).await?;
+                self.retry_open_invoices(organization_id, &sub).await?;
             }
         }
 
@@ -139,19 +143,14 @@ impl BillingService {
     /// saved, instead of waiting for Stripe's next scheduled retry. Each is Stripe's own payment
     /// attempt: it counts against the invoice, and `invoice.paid` or `invoice.payment_failed`
     /// moves the org's status as a scheduled retry would. A decline leaves the card saved and
-    /// the org past due, so it is logged rather than returned.
+    /// the org past due, so it is logged rather than returned. The invoice of a plan change that
+    /// waits for its payment is left out: it replaces the overdue one, and both would be paid.
     async fn retry_open_invoices(
         &self,
         organization_id: Uuid,
-        subscription_id: &stripe_billing::SubscriptionId,
+        subscription: &Subscription,
     ) -> Result<(), Error> {
-        let open = ListInvoice::new()
-            .subscription(subscription_id.to_string())
-            .status(InvoiceStatus::Open)
-            .send(&self.stripe)
-            .await?
-            .data;
-        for invoice in open {
+        for invoice in self.owed_invoices(subscription).await? {
             let Some(invoice_id) = invoice.id else {
                 continue;
             };
@@ -267,6 +266,14 @@ impl BillingService {
     ///
     /// Updates the Stripe subscription to the target plan's price.
     /// The webhook handles setting the plan in our database.
+    ///
+    /// A change paid by card applies once its payment goes through. Until then the org keeps its
+    /// plan and this returns the error a first purchase does. Stripe drops a change that stays
+    /// unpaid for about a day. It holds no change back for a US bank debit, so that one applies at
+    /// once.
+    ///
+    /// While a renewal paid by card is overdue, the new plan starts a fresh term at full price and
+    /// replaces that renewal, see [`Self::settle_replaced_renewals`]. By bank debit it is refused.
     pub async fn change_plan(
         &self,
         organization_id: Uuid,
@@ -314,161 +321,239 @@ impl BillingService {
             .await?
             .ok_or_else(|| anyhow!("Could not find price for target plan"))?;
 
+        let ChangeSent {
+            subscription: updated,
+            bills_by_invoice,
+            is_trialing,
+            switch_end,
+        } = self
+            .one_purchase_at_a_time(organization_id, {
+                let organization = organization.clone();
+                let price = base_price.id.to_string();
+                move |billing| async move {
+                    billing
+                        .send_plan_change(&organization, target_plan, price)
+                        .await
+                }
+            })
+            .await?;
+
+        if updated.pending_update.is_some() {
+            return Err(unfinished_payment(&self.latest_invoice(&updated).await?));
+        }
+
+        // Sent invoices otherwise sit in Stripe's hour-long draft window;
+        // the buyer needs the document now, whether it is the replacement
+        // for the voided one or the prorated difference.
+        if bills_by_invoice {
+            self.finalize_latest_invoice(updated.id.as_str()).await?;
+        }
+
+        // The plan has changed by now, so a quote that could not follow it is reported, not
+        // returned as a failed change. Accepting the old quote is still refused.
+        let quote_note = match self
+            .carry_quote_to_plan(&organization, target_plan, &base_price)
+            .await
+        {
+            Ok(note) => note,
+            Err(error) => {
+                tracing::warn!(
+                    organization_id = %organization_id,
+                    error = %error,
+                    "Could not carry the open quote to the new plan"
+                );
+                None
+            }
+        };
+
+        let changed = if let Some(end) = switch_end {
+            format!(
+                "Plan changed to {}. Your trial now runs to {}.",
+                target_plan.name(),
+                end.format("%B %-d, %Y")
+            )
+        } else if is_trialing {
+            format!(
+                "Plan changed to {}. Your trial continues.",
+                target_plan.name()
+            )
+        } else {
+            format!("Plan changed to {}.", target_plan.name())
+        };
+        Ok(match quote_note {
+            Some(note) => format!("{changed} {note}"),
+            None => changed,
+        })
+    }
+
+    /// Asks Stripe to move the org's subscription to `target_plan`. Runs under the org's lock, so a
+    /// second change finds what the first one did, and no add-on count is sent in between.
+    async fn send_plan_change(
+        &self,
+        organization: &Organization,
+        target_plan: BillingPlan,
+        base_price: String,
+    ) -> Result<ChangeSent, Error> {
+        let organization_id = organization.id;
         // `find_current_subscription` is the one definition of "the org's live
         // subscription", and it includes past due. A narrower filter here meant
         // an invoice buyer whose invoice went unpaid passed every eligibility
         // gate and then failed on this lookup alone.
-        if let Ok(sub) = self.find_current_subscription(&organization).await {
-            let sub = &sub;
-            // Find the base price item to replace
-            let base_item = sub
-                .items
-                .data
-                .first()
-                .ok_or_else(|| anyhow!("No subscription items found"))?;
-
-            // A subscription billed by invoice with money still owed is a
-            // special case: the buyer's finance team holds one invoice for the
-            // old plan that nobody has paid. Void it and restart the term, so
-            // exactly one invoice exists at the new price. Stripe's proration
-            // cannot do this — it credits unused time whether or not the
-            // invoice was ever paid, which would hand back money that never
-            // arrived. Once the invoice is paid, proration is right: it credits
-            // the unused part and bills the difference.
-            let bills_by_invoice =
-                sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice;
-            let voided_unpaid = if bills_by_invoice {
-                self.void_open_license_invoices(&organization).await?
-            } else {
-                false
-            };
-
-            // The air-gapped key keeps the license term on the customer's server, so the move
-            // credits none of it and the cloud plan bills from now on a fresh term.
-            let keeps_air_gapped_term = organization.keeps_air_gapped_term_on_move(target_plan);
-
-            let proration = if sub.status == SubscriptionStatus::Trialing
-                || voided_unpaid
-                || keeps_air_gapped_term
-            {
-                UpdateSubscriptionProrationBehavior::None
-            } else {
-                UpdateSubscriptionProrationBehavior::AlwaysInvoice
-            };
-
-            let mut items = vec![UpdateSubscriptionItems {
-                id: Some(base_item.id.to_string()),
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }];
-            // A plan with no add-on prices (the self-hosted tiers, Starter)
-            // also drops any seat/site add-on items. They are priced for
-            // the old plan, and Stripe rejects a subscription whose items
-            // bill on different intervals, such as a monthly add-on beside a
-            // yearly self-hosted base.
-            let target_config = target_plan.config();
-            if target_config.seat_cents.is_none() && target_config.site_cents.is_none() {
-                items.extend(
-                    sub.items
-                        .data
-                        .iter()
-                        .skip(1)
-                        .map(|item| UpdateSubscriptionItems {
-                            id: Some(item.id.to_string()),
-                            deleted: Some(true),
-                            ..Default::default()
-                        }),
-                );
-            }
-
-            let is_trialing = sub.status == SubscriptionStatus::Trialing;
-            let mut metadata = StripeSubscriptionMetadata::identity(organization_id, target_plan);
-            let mut update = UpdateSubscription::new(&sub.id);
-
-            // A switch mid-trial never shortens the trial, and runs it to the
-            // target plan's full length when that is later. The metadata
-            // tells the webhook the new end is this switch, not an extension.
-            let switch_end = match (is_trialing, sub.trial_start, sub.trial_end) {
-                (true, Some(start), Some(end)) => switched_trial_end(
-                    ts_to_chrono(start),
-                    ts_to_chrono(end),
-                    target_plan.current_trial_days(),
-                ),
-                _ => None,
-            };
-            if let Some(end) = switch_end {
-                metadata.scanopy_trial_switch_end = Some(end.timestamp());
-                update = update.trial_end(UpdateSubscriptionTrialEnd::Timestamp(end.timestamp()));
-            }
-
-            if voided_unpaid || keeps_air_gapped_term {
-                // Nothing was paid for the old term, or the air-gapped key keeps
-                // it, so the new plan starts a fresh one rather than inheriting
-                // its stub.
-                update = update.billing_cycle_anchor(UpdateSubscriptionBillingCycleAnchor::Now);
-            }
-            let updated = update
-                .items(items)
-                .metadata(metadata.to_stripe())
-                .proration_behavior(proration)
-                // Clear any pending cancellation. We standardize on `cancel_at`
-                // everywhere we SET or READ scheduled-cancellation state, but
-                // async-stripe-billing's UpdateSubscription has no way to send
-                // `cancel_at: null` (Option::is_none is skip-serialized), so the
-                // documented canonical clear `cancel_at_period_end(false)` is
-                // the only SDK-supported path. Stripe interprets it as "clear
-                // all scheduled cancellation state" regardless of how cancel_at
-                // was originally set.
-                .cancel_at_period_end(false)
-                .send(&self.stripe)
-                .await?;
-
-            // Sent invoices otherwise sit in Stripe's hour-long draft window;
-            // the buyer needs the document now, whether it is the replacement
-            // for the voided one or the prorated difference.
-            if bills_by_invoice {
-                self.finalize_latest_invoice(updated.id.as_str()).await?;
-            }
-
-            // The plan has changed by now, so a quote that could not follow it is reported, not
-            // returned as a failed change. Accepting the old quote is still refused.
-            let quote_note = match self
-                .carry_quote_to_plan(&organization, target_plan, &base_price)
-                .await
-            {
-                Ok(note) => note,
-                Err(error) => {
-                    tracing::warn!(
-                        organization_id = %organization_id,
-                        error = %error,
-                        "Could not carry the open quote to the new plan"
-                    );
-                    None
-                }
-            };
-
-            let changed = if let Some(end) = switch_end {
-                format!(
-                    "Plan changed to {}. Your trial now runs to {}.",
-                    target_plan.name(),
-                    end.format("%B %-d, %Y")
-                )
-            } else if is_trialing {
-                format!(
-                    "Plan changed to {}. Your trial continues.",
-                    target_plan.name()
-                )
-            } else {
-                format!("Plan changed to {}.", target_plan.name())
-            };
-            Ok(match quote_note {
-                Some(note) => format!("{changed} {note}"),
-                None => changed,
-            })
+        let sub = &self
+            .find_current_subscription(organization)
+            .await
+            .map_err(|_| anyhow!("No active subscription found to modify"))?;
+        let bills_by_invoice =
+            sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice;
+        let is_trialing = sub.status == SubscriptionStatus::Trialing;
+        let is_charged_now = !bills_by_invoice && !is_trialing;
+        // A sent invoice is voided below, before the change.
+        let (by_bank_debit, overdue_renewals) = if is_charged_now {
+            tokio::try_join!(self.pays_by_bank_debit(sub), self.overdue_renewals(sub))?
         } else {
-            Err(anyhow!("No active subscription found to modify"))
+            (false, vec![])
+        };
+        let waits_for_payment = is_charged_now && !by_bank_debit;
+        if by_bank_debit && let Some(renewal) = overdue_renewals.first() {
+            return Err(open_payment(renewal));
         }
+
+        // Find the base price item to replace
+        let base_item =
+            base_plan_item(sub).ok_or_else(|| anyhow!("No subscription items found"))?;
+
+        // Everything that asks Stripe first, so a failed lookup leaves nothing half done.
+        let mut items = vec![UpdateSubscriptionItems {
+            id: Some(base_item.id.to_string()),
+            price: Some(base_price),
+            quantity: Some(1),
+            ..Default::default()
+        }];
+        // Add-ons are priced per plan and billing period, so they move with the base price.
+        // Stripe accepts a monthly add-on on a yearly plan and keeps charging it. A plan with
+        // no add-on prices (the self-hosted tiers, Starter) drops every other item.
+        let target_config = target_plan.config();
+        if target_config.seat_cents.is_none() && target_config.site_cents.is_none() {
+            items.extend(
+                sub.items
+                    .data
+                    .iter()
+                    .filter(|item| item.id != base_item.id)
+                    .inspect(|item| {
+                        // Every price of ours has a lookup key.
+                        if item.price.lookup_key.is_none() {
+                            tracing::error!(
+                                %organization_id,
+                                item_id = %item.id,
+                                price_id = %item.price.id,
+                                unit_amount = ?item.price.unit_amount,
+                                quantity = ?item.quantity,
+                                "Removing an item at a negotiated price with a plan change"
+                            );
+                        }
+                    })
+                    .map(|item| UpdateSubscriptionItems {
+                        id: Some(item.id.to_string()),
+                        deleted: Some(true),
+                        ..Default::default()
+                    }),
+            );
+        } else {
+            let (site_count, seat_count) = self.site_and_seat_counts(organization_id).await?;
+            items.extend(
+                self.addon_items(sub, target_plan, site_count, seat_count)
+                    .await?,
+            );
+        }
+
+        // A subscription billed by invoice with money still owed is a
+        // special case: the buyer's finance team holds one invoice for the
+        // old plan that nobody has paid. Void it and restart the term, so
+        // exactly one invoice exists at the new price. Stripe's proration
+        // cannot do this — it credits unused time whether or not the
+        // invoice was ever paid, which would hand back money that never
+        // arrived. Once the invoice is paid, proration is right: it credits
+        // the unused part and bills the difference.
+        let voided_unpaid = if bills_by_invoice {
+            self.void_open_license_invoices(organization).await?
+        } else {
+            false
+        };
+
+        // The air-gapped key keeps the license term on the customer's server, so the move
+        // credits none of it and the cloud plan bills from now on a fresh term.
+        let keeps_air_gapped_term = organization.keeps_air_gapped_term_on_move(target_plan);
+
+        // Nothing was paid for the old term, or the air-gapped key keeps it, so the new plan
+        // starts a fresh one rather than inheriting its stub.
+        let starts_fresh_term =
+            voided_unpaid || keeps_air_gapped_term || !overdue_renewals.is_empty();
+
+        let proration = if is_trialing || starts_fresh_term {
+            UpdateSubscriptionProrationBehavior::None
+        } else {
+            UpdateSubscriptionProrationBehavior::AlwaysInvoice
+        };
+
+        let mut metadata = StripeSubscriptionMetadata::identity(organization_id, target_plan);
+        // Those an earlier change replaced stay named until `invoice.paid` has voided them.
+        let mut replaced = replaced_invoices(&sub.metadata);
+        replaced.extend(
+            overdue_renewals
+                .iter()
+                .filter_map(|renewal| renewal.id.as_ref().map(|id| id.to_string())),
+        );
+        // Sent empty too, so it takes the place of an older list.
+        metadata.scanopy_replaced_invoices = Some(replaced);
+        let mut update = UpdateSubscription::new(&sub.id);
+
+        // A switch mid-trial never shortens the trial, and runs it to the
+        // target plan's full length when that is later. The metadata
+        // tells the webhook the new end is this switch, not an extension.
+        let switch_end = match (is_trialing, sub.trial_start, sub.trial_end) {
+            (true, Some(start), Some(end)) => switched_trial_end(
+                ts_to_chrono(start),
+                ts_to_chrono(end),
+                target_plan.current_trial_days(),
+            ),
+            _ => None,
+        };
+        if let Some(end) = switch_end {
+            metadata.scanopy_trial_switch_end = Some(end.timestamp());
+            update = update.trial_end(UpdateSubscriptionTrialEnd::Timestamp(end.timestamp()));
+        }
+
+        if starts_fresh_term {
+            update = update.billing_cycle_anchor(UpdateSubscriptionBillingCycleAnchor::Now);
+        }
+        // Stripe holds the items and the metadata back together, so the webhook moves the plan
+        // when the payment lands.
+        if waits_for_payment {
+            update =
+                update.payment_behavior(UpdateSubscriptionPaymentBehavior::PendingIfIncomplete);
+        }
+        let updated = update
+            .items(items)
+            .metadata(metadata.to_stripe())
+            .proration_behavior(proration)
+            // Clear any pending cancellation. We standardize on `cancel_at`
+            // everywhere we SET or READ scheduled-cancellation state, but
+            // async-stripe-billing's UpdateSubscription has no way to send
+            // `cancel_at: null` (Option::is_none is skip-serialized), so the
+            // documented canonical clear `cancel_at_period_end(false)` is
+            // the only SDK-supported path. Stripe interprets it as "clear
+            // all scheduled cancellation state" regardless of how cancel_at
+            // was originally set.
+            .cancel_at_period_end(false)
+            .send(&self.stripe)
+            .await?;
+
+        Ok(ChangeSent {
+            subscription: updated,
+            bills_by_invoice,
+            is_trialing,
+            switch_end,
+        })
     }
 
     pub(crate) async fn get_org_from_invoice(
@@ -486,101 +571,129 @@ impl BillingService {
             .at_most_one()
     }
 
-    pub(crate) async fn handle_invoice_payment_failed(
+    /// The organization that owes `invoice`, held under its lock, with the invoice as Stripe has it
+    /// now. `None` when `event`, a failed payment on it, changes nothing about the organization.
+    async fn lock_debtor(
         &self,
-        invoice: stripe_billing::Invoice,
-    ) -> Result<(), Error> {
+        invoice: Invoice,
+        event: &'static str,
+    ) -> Result<Option<(LockedOrganization<'_>, Invoice)>, Error> {
         let Some(organization) = self.get_org_from_invoice(&invoice).await? else {
-            tracing::debug!("No org found for invoice.payment_failed — ignoring");
-            return Ok(());
+            tracing::debug!(event, "No organization has this customer, ignoring");
+            return Ok(None);
+        };
+        let ignored = |reason: &'static str| {
+            tracing::info!(organization_id = %organization.id, event, reason, "Payment event ignored");
+        };
+        let Some(locked) = self
+            .organization_service
+            .lock_for_update(organization.id)
+            .await?
+        else {
+            return Ok(None);
         };
 
-        // Skip for Free plan orgs — legacy $0 subscriptions may still generate invoices
-        if organization.base.plan.is_free() {
-            tracing::info!(organization_id = %organization.id, "Skipping payment_failed — Free plan (legacy subscription)");
-            return Ok(());
+        let org = &locked.org;
+        let reason = if org.base.plan.is_free() {
+            // Legacy $0 subscriptions may still generate invoices.
+            Some("the plan is Free")
+        } else if org.is_lapsed() {
+            // It is buying a plan again. Past due would let it back in unpaid.
+            Some("the plan has ended")
+        } else if !org.can_pay() {
+            // The trial auto-cancel flow. An org billed by invoice has no card by design, so
+            // `has_payment_method` alone would silence it here.
+            Some("no way to pay")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            ignored(reason);
+            return Ok(None);
         }
 
-        // Skip only for an org with no way to pay at all, which is the trial
-        // auto-cancel flow this guard exists for. `has_payment_method` alone
-        // means "a card is attached in Stripe", so it is permanently false for
-        // an invoice-billed org and would drop every genuine failure for a
-        // customer paying against a purchase order.
-        if !organization.can_pay() {
-            tracing::info!(organization_id = %organization.id, "Skipping payment_failed — no way to pay (trial auto-cancel)");
-            return Ok(());
-        }
-
-        self.organization_service
-            .apply_billing(
-                organization.id,
-                vec![Event::new(
-                    OrgScope {
-                        organization_id: organization.id,
-                    },
-                    BillingOperation::PaymentFailed {
-                        invoice_id: invoice
-                            .id
-                            .as_ref()
-                            .map(|i| i.to_string())
-                            .unwrap_or_default()
-                            .into(),
-                        amount_cents: invoice.amount_due,
-                        plan: organization.base.plan,
-                        attempt_count: invoice.attempt_count as u32,
-                    },
-                    AuthenticatedEntity::System,
-                )],
-            )
+        // The event can arrive after the payment was retried or the invoice voided, and a purchase
+        // holds this lock while it voids one.
+        let Some(id) = invoice.id else {
+            return Ok(None);
+        };
+        let invoice = RetrieveInvoice::new(id)
+            .customize()
+            .timeout(std::time::Duration::from_secs(10))
+            .send(&self.stripe)
             .await?;
+        if invoice.status != Some(InvoiceStatus::Open) {
+            ignored("the invoice is no longer open");
+            return Ok(None);
+        }
+        // The org keeps the plan it paid for, so it owes nothing.
+        if let Some(sub) = self.current_subscription(org).await?
+            && !is_owed(&invoice, &sub)
+        {
+            ignored("the invoice is for a waiting plan change, or a paid change replaced it");
+            return Ok(None);
+        }
+        Ok(Some((locked, invoice)))
+    }
 
-        Ok(())
+    pub(crate) async fn handle_invoice_payment_failed(
+        &self,
+        invoice: Invoice,
+    ) -> Result<(), Error> {
+        let Some((locked, invoice)) = self.lock_debtor(invoice, "invoice.payment_failed").await?
+        else {
+            return Ok(());
+        };
+        let failed = Event::new(
+            OrgScope {
+                organization_id: locked.org.id,
+            },
+            BillingOperation::PaymentFailed {
+                invoice_id: invoice
+                    .id
+                    .as_ref()
+                    .map(|i| i.to_string())
+                    .unwrap_or_default()
+                    .into(),
+                amount_cents: invoice.amount_due,
+                plan: locked.org.base.plan,
+                attempt_count: invoice.attempt_count as u32,
+            },
+            AuthenticatedEntity::System,
+        );
+        self.organization_service
+            .commit_billing(locked, vec![failed])
+            .await
     }
 
     pub(crate) async fn handle_invoice_payment_action_required(
         &self,
-        invoice: stripe_billing::Invoice,
+        invoice: Invoice,
     ) -> Result<(), Error> {
-        let Some(organization) = self.get_org_from_invoice(&invoice).await? else {
-            tracing::debug!("No org found for invoice.payment_action_required — ignoring");
+        let Some((locked, invoice)) = self
+            .lock_debtor(invoice, "invoice.payment_action_required")
+            .await?
+        else {
             return Ok(());
         };
-
-        // Skip for Free plan orgs — legacy $0 subscriptions may still generate invoices
-        if organization.base.plan.is_free() {
-            tracing::info!(organization_id = %organization.id, "Skipping payment_action_required — Free plan (legacy subscription)");
-            return Ok(());
-        }
-
-        // As in `handle_invoice_payment_failed`: an invoice-billed org has no
-        // card by design, so the bare mirror would silence it here too.
-        if !organization.can_pay() {
-            tracing::info!(organization_id = %organization.id, "Skipping payment_action_required — no way to pay (trial auto-cancel)");
-            return Ok(());
-        }
-
+        let action_required = Event::new(
+            OrgScope {
+                organization_id: locked.org.id,
+            },
+            BillingOperation::PaymentActionRequired {
+                invoice_id: invoice
+                    .id
+                    .as_ref()
+                    .map(|i| i.to_string())
+                    .unwrap_or_default()
+                    .into(),
+                hosted_invoice_url: invoice.hosted_invoice_url.clone().into(),
+            },
+            AuthenticatedEntity::System,
+        );
         self.organization_service
-            .apply_billing(
-                organization.id,
-                vec![Event::new(
-                    OrgScope {
-                        organization_id: organization.id,
-                    },
-                    BillingOperation::PaymentActionRequired {
-                        invoice_id: invoice
-                            .id
-                            .as_ref()
-                            .map(|i| i.to_string())
-                            .unwrap_or_default()
-                            .into(),
-                        hosted_invoice_url: invoice.hosted_invoice_url.clone().into(),
-                    },
-                    AuthenticatedEntity::System,
-                )],
-            )
-            .await?;
-
-        Ok(())
+            .commit_billing(locked, vec![action_required])
+            .await
     }
 
     /// Find the active / trialing / paused subscription for an org. Used by
@@ -613,16 +726,29 @@ impl BillingService {
             .send(&self.stripe)
             .await?;
 
+        // One made by hand in Stripe names no org, and a plan change must not take it over.
         Ok(subs.data.into_iter().find(|s| {
-            matches!(
-                s.status,
-                SubscriptionStatus::Active
-                    | SubscriptionStatus::Trialing
-                    | SubscriptionStatus::Paused
-                    | SubscriptionStatus::PastDue
-            )
+            StripeSubscriptionMetadata::from_stripe(&s.metadata).organization_id
+                == Some(organization.id)
+                && matches!(
+                    s.status,
+                    SubscriptionStatus::Active
+                        | SubscriptionStatus::Trialing
+                        | SubscriptionStatus::Paused
+                        | SubscriptionStatus::PastDue
+                )
         }))
     }
+}
+
+/// A plan change as Stripe took it.
+struct ChangeSent {
+    /// Still on the old plan while the change waits for its payment.
+    subscription: Subscription,
+    bills_by_invoice: bool,
+    is_trialing: bool,
+    /// Where the trial now ends, when the change moved it.
+    switch_end: Option<DateTime<Utc>>,
 }
 
 /// The SetupIntent behind the in-app payment form. With a

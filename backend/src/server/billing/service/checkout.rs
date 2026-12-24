@@ -1,6 +1,13 @@
 //! Plan choice, trial creation, paid subscriptions, addon pricing, and customer teardown.
 use super::*;
+use crate::server::billing::service::pending_changes::{is_for_pending_change, is_for_plan_change};
+use crate::server::billing::service::webhooks::is_running;
+use crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT;
 use crate::server::shared::types::api::ValidationError;
+use crate::server::users::r#impl::base::User;
+use stripe_billing::Invoice;
+use stripe_billing::invoice::{RetrieveInvoice, VoidInvoiceInvoice};
+use stripe_shared::PaymentIntentStatus;
 
 impl BillingService {
     /// Put the org on `plan` from the plan picker, in the app, for cloud and license plans
@@ -45,7 +52,9 @@ impl BillingService {
             return Err(ValidationError::new("Add a payment method to choose this plan.").into());
         }
 
-        if live {
+        // The org can say past due after Stripe has ended the subscription, and then there is nothing
+        // to change.
+        if live && self.current_subscription(&organization).await?.is_some() {
             self.change_plan(organization_id, plan, authentication)
                 .await
         } else {
@@ -146,42 +155,24 @@ impl BillingService {
 
         // A trial is allowed once per org, so the key is the org: a retried or
         // concurrent request returns the first subscription instead of opening a
-        // second trial before `trial_end_date` lands on the org. While the first
-        // request is still in flight Stripe refuses the second with
-        // `idempotency_key_in_use`, so that one waits and asks again, and gets the
-        // first subscription back once it lands.
-        let idempotency_key = format!("trial-subscription-{organization_id}");
-        let mut attempt = 0;
-        let subscription = loop {
-            attempt += 1;
-            let result = CreateSubscription::new()
-                .customer(customer_id.clone())
-                .items(vec![CreateSubscriptionItems {
-                    price: Some(base_price.id.to_string()),
-                    quantity: Some(1),
-                    ..Default::default()
-                }])
-                .trial_period_days(plan.current_trial_days())
-                .trial_settings(CreateSubscriptionTrialSettings::new(
-                    CreateSubscriptionTrialSettingsEndBehavior::new(
-                        CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
-                    ),
-                ))
-                .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe())
-                .customize()
-                .request_strategy(RequestStrategy::Idempotent(
-                    IdempotencyKey::new(idempotency_key.clone())
-                        .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?,
-                ))
-                .send(&self.stripe)
-                .await;
-            match result {
-                Err(e) if attempt < TRIAL_START_ATTEMPTS && is_idempotent_request_in_flight(&e) => {
-                    tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
-                }
-                other => break other.map_err(|e| anyhow!(e.to_string()))?,
-            }
-        };
+        // second trial before `trial_end_date` lands on the org.
+        let request = CreateSubscription::new()
+            .customer(customer_id)
+            .items(vec![CreateSubscriptionItems {
+                price: Some(base_price.id.to_string()),
+                quantity: Some(1),
+                ..Default::default()
+            }])
+            .trial_period_days(plan.current_trial_days())
+            .trial_settings(CreateSubscriptionTrialSettings::new(
+                CreateSubscriptionTrialSettingsEndBehavior::new(
+                    CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
+                ),
+            ))
+            .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe());
+        let subscription = self
+            .create_subscription_once(request, format!("trial-subscription-{organization_id}"))
+            .await?;
 
         // Publish checkout_started event for email automation
         self.event_bus
@@ -198,19 +189,7 @@ impl BillingService {
             ))
             .await;
 
-        // Write the trial onto the org now, through the handler the
-        // subscription webhook runs, so the app unlocks and a license key
-        // passes check-in when this returns rather than when the webhook
-        // arrives. The webhook then finds the org already trialing and
-        // announces nothing twice. A failure is returned: the caller retries,
-        // and the idempotency key above hands back the same subscription.
-        self.handle_subscription_update(
-            subscription,
-            false,
-            crate::server::shared::clock::now().timestamp(),
-        )
-        .await
-        .map_err(|e| anyhow!("Could not record the new trial: {e}"))?;
+        self.record_subscription(subscription).await?;
 
         Ok(format!("Your {} trial has started!", plan.name()))
     }
@@ -221,9 +200,17 @@ impl BillingService {
     /// cloud and self-hosted alike.
     ///
     /// Stripe charges the customer's default payment method for the first
-    /// invoice. A card that needs 3D Secure leaves that invoice requiring
-    /// action; the existing `invoice.payment_action_required` webhook carries
-    /// the hosted URL where the customer finishes authenticating.
+    /// invoice. A declined card, or one that needs 3D Secure, leaves the
+    /// subscription incomplete with that invoice open, and this returns an
+    /// error. The next attempt voids a declined invoice and buys again. While
+    /// the customer can still approve the payment, it buys nothing and names
+    /// the page where they finish it. One purchase never leaves two invoices
+    /// to pay.
+    ///
+    /// A repeat is safe. It finds the subscription in Stripe and records it
+    /// instead of buying another. Purchases for one org take turns under the
+    /// org's lock, so that holds for two that start together. They carry no
+    /// idempotency key: Stripe repeats a stored error under one for a day.
     pub async fn create_paid_subscription(
         &self,
         organization_id: Uuid,
@@ -233,7 +220,7 @@ impl BillingService {
         let auth_for_event = authentication.clone();
 
         let customer_id = self
-            .get_or_create_customer(organization_id, authentication)
+            .get_or_create_customer(organization_id, authentication.clone())
             .await?;
 
         let base_price = self
@@ -241,17 +228,53 @@ impl BillingService {
             .await?
             .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
 
-        let subscription = CreateSubscription::new()
-            .customer(customer_id)
-            .items(vec![CreateSubscriptionItems {
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }])
-            .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe())
-            .send(&self.stripe)
-            .await
-            .map_err(|e| anyhow!(e.to_string()))?;
+        let purchase = self
+            .one_purchase_at_a_time(organization_id, move |billing| async move {
+                let earlier = billing.unended_subscriptions(&customer_id).await?;
+                if let Some(bought) = earlier
+                    .iter()
+                    .find(|sub| is_running_paid_plan(sub, organization_id))
+                {
+                    return Ok(Purchase::Found(bought.clone()));
+                }
+                for unpaid in earlier
+                    .iter()
+                    .filter(|sub| is_unpaid_purchase(sub, organization_id))
+                {
+                    let invoice = billing.latest_invoice(unpaid).await?;
+                    if !was_declined(&invoice) {
+                        return Err(unfinished_payment(&invoice));
+                    }
+                    billing.void_unpaid_invoice(invoice).await?;
+                }
+                let made = CreateSubscription::new()
+                    .customer(customer_id.clone())
+                    .items(vec![CreateSubscriptionItems {
+                        price: Some(base_price.id.to_string()),
+                        quantity: Some(1),
+                        ..Default::default()
+                    }])
+                    .metadata(
+                        StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe(),
+                    )
+                    .send(&billing.stripe)
+                    .await?;
+                Ok(Purchase::Made(made))
+            })
+            .await?;
+        let subscription = match purchase {
+            Purchase::Made(subscription) => subscription,
+            Purchase::Found(bought) => {
+                let bought_plan = StripeSubscriptionMetadata::from_stripe(&bought.metadata).plan;
+                self.record_subscription(bought).await?;
+                if bought_plan != Some(plan) {
+                    return self
+                        .change_plan(organization_id, plan, authentication)
+                        .await;
+                }
+                return Ok(format!("You're on the {} plan.", plan.name()));
+            }
+        };
 
         self.event_bus
             .publish(Event::new(
@@ -261,21 +284,176 @@ impl BillingService {
                     has_trial: false,
                     auto_started: false,
                     stripe_id: subscription.id.to_string(),
-                    subscription_status: Some(subscription.status),
+                    subscription_status: Some(subscription.status.clone()),
                 },
                 auth_for_event,
             ))
             .await;
 
+        if subscription.status == SubscriptionStatus::Incomplete {
+            return Err(unfinished_payment(
+                &self.latest_invoice(&subscription).await?,
+            ));
+        }
+        self.record_subscription(subscription).await?;
+
         Ok(format!("You're on the {} plan.", plan.name()))
     }
 
-    pub async fn update_addon_prices(
+    /// Runs `work`, which looks for the org's subscription in Stripe and creates one, under the
+    /// org's lock. It stops before others give up waiting for the lock. Stripe may still finish what
+    /// it was asked, and the next attempt then finds the subscription in the list. `work` must not
+    /// write the org: that takes the same lock.
+    ///
+    /// It runs in its own task, so a browser that drops the request doesn't release the lock while
+    /// Stripe is creating the subscription.
+    pub(super) async fn one_purchase_at_a_time<T, W>(
         &self,
-        organization: Organization,
-        site_count: u64,
-        seat_count: u64,
+        organization_id: Uuid,
+        work: impl FnOnce(BillingService) -> W + Send + 'static,
+    ) -> Result<T, Error>
+    where
+        T: Send + 'static,
+        W: Future<Output = Result<T, Error>> + Send,
+    {
+        let billing = self.clone();
+        tokio::spawn(async move {
+            let organizations = billing.organization_service.clone();
+            let lock = organizations.lock_organization(organization_id).await?;
+            let result = tokio::time::timeout(PURCHASE_TIMEOUT, work(billing))
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("Stripe took too long to answer")));
+            lock.release().await?;
+            result
+        })
+        .await?
+    }
+
+    /// The customer's subscriptions that haven't ended, newest first. Stripe names its list
+    /// endpoints as the ones to read right after a write, unlike its search.
+    pub(super) async fn unended_subscriptions(
+        &self,
+        customer_id: &CustomerId,
+    ) -> Result<Vec<Subscription>, Error> {
+        Ok(ListSubscription::new()
+            .customer(customer_id.clone())
+            .limit(100)
+            .send(&self.stripe)
+            .await?
+            .data)
+    }
+
+    /// Ends the purchases of an org whose first payment waits for the customer, who now pays another
+    /// way. Approving one later would pay for the plan twice. Refuses while a payment is going
+    /// through.
+    pub(super) async fn drop_unpaid_purchases(
+        &self,
+        organization_id: Uuid,
+        customer_id: &CustomerId,
     ) -> Result<(), Error> {
+        for unpaid in self
+            .unended_subscriptions(customer_id)
+            .await?
+            .iter()
+            .filter(|sub| is_unpaid_purchase(sub, organization_id))
+        {
+            let invoice = self.latest_invoice(unpaid).await?;
+            if !waits_for_customer(&invoice) {
+                return Err(unfinished_payment(&invoice));
+            }
+            self.void_unpaid_invoice(invoice).await?;
+        }
+        Ok(())
+    }
+
+    /// Stripe refuses to void a paid invoice, so a payment that went through since the invoice was
+    /// read stops the caller instead of being lost.
+    pub(super) async fn void_unpaid_invoice(&self, invoice: Invoice) -> Result<(), Error> {
+        if let Some(id) = invoice.id {
+            VoidInvoiceInvoice::new(id).send(&self.stripe).await?;
+        }
+        Ok(())
+    }
+
+    /// The newest invoice of a subscription, with its payment.
+    pub(super) async fn latest_invoice(
+        &self,
+        subscription: &Subscription,
+    ) -> Result<Invoice, Error> {
+        let id = subscription
+            .latest_invoice
+            .as_ref()
+            .and_then(|invoice| invoice.id().clone())
+            .ok_or_else(|| anyhow!("Subscription {} has no invoice", subscription.id))?;
+        self.invoice_with_payment(id).await
+    }
+
+    pub(super) async fn invoice_with_payment(
+        &self,
+        id: stripe_shared::InvoiceId,
+    ) -> Result<Invoice, Error> {
+        Ok(RetrieveInvoice::new(id)
+            .expand(vec!["payments.data.payment.payment_intent".to_string()])
+            .send(&self.stripe)
+            .await?)
+    }
+
+    /// Creates a subscription under `idempotency_key`, so a repeated or concurrent request gets the
+    /// first one's back. While the first request is still in flight Stripe refuses the second with
+    /// `idempotency_key_in_use`, so that one waits and asks again.
+    async fn create_subscription_once(
+        &self,
+        request: CreateSubscription,
+        idempotency_key: String,
+    ) -> Result<Subscription, Error> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let result = request
+                .customize()
+                .request_strategy(RequestStrategy::Idempotent(
+                    IdempotencyKey::new(idempotency_key.clone())
+                        .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?,
+                ))
+                .send(&self.stripe)
+                .await;
+            match result {
+                Err(e)
+                    if attempt < CREATE_SUBSCRIPTION_ATTEMPTS
+                        && is_idempotent_request_in_flight(&e) =>
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
+                }
+                other => return other.map_err(|e| anyhow!(e.to_string())),
+            }
+        }
+    }
+
+    /// Writes a new subscription onto the org now, through the handler the subscription webhook
+    /// runs, so the app unlocks and a license key passes check-in when the purchase returns rather
+    /// than when the webhook arrives. The webhook then finds nothing new to announce. A failure is
+    /// returned: the caller retries, and gets the same subscription back.
+    async fn record_subscription(&self, subscription: Subscription) -> Result<(), Error> {
+        self.handle_subscription_update(
+            subscription,
+            false,
+            crate::server::shared::clock::now().timestamp(),
+        )
+        .await
+        .map_err(|e| anyhow!("Could not record the new subscription: {e}"))
+    }
+
+    /// Sends Stripe the org's seat and site counts of now. Takes the org's lock, so none is sent
+    /// while a plan change is on its way to Stripe, which would drop the change.
+    pub async fn update_addon_prices(&self, organization: Organization) -> Result<(), Error> {
+        self.one_purchase_at_a_time(organization.id, move |billing| async move {
+            billing.send_addon_counts(organization).await
+        })
+        .await
+    }
+
+    async fn send_addon_counts(&self, organization: Organization) -> Result<(), Error> {
+        let (site_count, seat_count) = self.site_and_seat_counts(organization.id).await?;
         tracing::info!(
             organization_id = %organization.id,
             site_count = %site_count,
@@ -283,8 +461,7 @@ impl BillingService {
             "Updating addon prices"
         );
 
-        let plan = organization.base.plan;
-        if plan.is_free() {
+        if organization.base.plan.is_free() {
             // Free plan has no addons to update.
             return Ok(());
         }
@@ -299,18 +476,6 @@ impl BillingService {
                 )
             })?;
 
-        let extra_sites = if let Some(included_sites) = plan.config().included_sites {
-            site_count.saturating_sub(included_sites)
-        } else {
-            0
-        };
-
-        let extra_seats = if let Some(included_seats) = plan.config().included_seats {
-            seat_count.saturating_sub(included_seats)
-        } else {
-            0
-        };
-
         // Query all subscriptions and filter for Active or Trialing status
         // This ensures trial subscriptions are included when syncing addon quantities
         let org_subscriptions = ListSubscription::new()
@@ -322,82 +487,34 @@ impl BillingService {
             .data
             .iter()
             .find(|s| {
-                matches!(
-                    s.status,
-                    SubscriptionStatus::Active | SubscriptionStatus::Trialing
-                )
+                // One made by hand in Stripe names no org, and keeps its own items.
+                StripeSubscriptionMetadata::from_stripe(&s.metadata).organization_id
+                    == Some(organization.id)
+                    && matches!(
+                        s.status,
+                        SubscriptionStatus::Active | SubscriptionStatus::Trialing
+                    )
             })
             .ok_or_else(|| anyhow!("No active or trialing subscription found"))?;
 
-        // Build items array - need to update quantities on existing items
-        let mut items_to_update = vec![];
-
-        // Track what we found
-        let mut found_seat_item = false;
-        let mut found_site_item = false;
-
-        // Find existing subscription items by price lookup key
-        for item in &subscription.items.data {
-            let price_id = &item.price.id;
-
-            // Check if this is a seat addon item
-            if let Some(seat_lookup) = plan.stripe_seat_addon_price_lookup_key()
-                && let Some(seat_price) = self.get_price_from_lookup_key(seat_lookup).await?
-                && price_id == &seat_price.id
-            {
-                found_seat_item = true;
-                items_to_update.push(UpdateSubscriptionItems {
-                    id: Some(item.id.to_string()),
-                    price: Some(price_id.to_string()),
-                    quantity: Some(extra_seats),
-                    deleted: if extra_seats == 0 { Some(true) } else { None },
-                    ..Default::default()
-                });
-                continue;
-            }
-
-            // Check if this is a site addon item
-            if let Some(site_lookup) = plan.stripe_site_addon_price_lookup_key()
-                && let Some(site_price) = self.get_price_from_lookup_key(site_lookup).await?
-                && price_id == &site_price.id
-            {
-                found_site_item = true;
-                items_to_update.push(UpdateSubscriptionItems {
-                    id: Some(item.id.to_string()),
-                    price: Some(price_id.to_string()),
-                    quantity: Some(extra_sites),
-                    deleted: if extra_sites == 0 { Some(true) } else { None },
-                    ..Default::default()
-                });
-                continue;
-            }
+        // Stripe drops a plan change that waits for its payment when the items change. The counts
+        // follow once it is paid or dropped, see `sync_addons_after_plan_change`.
+        if subscription.pending_update.is_some() {
+            tracing::info!(
+                organization_id = %organization.id,
+                subscription_id = %subscription.id,
+                "Left the add-on quantities as they are while a plan change waits for its payment"
+            );
+            return Ok(());
         }
 
-        // Add new seat item if needed
-        if !found_seat_item
-            && extra_seats > 0
-            && let Some(seat_lookup) = plan.stripe_seat_addon_price_lookup_key()
-            && let Some(seat_price) = self.get_price_from_lookup_key(seat_lookup).await?
-        {
-            items_to_update.push(UpdateSubscriptionItems {
-                price: Some(seat_price.id.to_string()),
-                quantity: Some(extra_seats),
-                ..Default::default()
-            });
-        }
-
-        // Add new site item if needed
-        if !found_site_item
-            && extra_sites > 0
-            && let Some(site_lookup) = plan.stripe_site_addon_price_lookup_key()
-            && let Some(site_price) = self.get_price_from_lookup_key(site_lookup).await?
-        {
-            items_to_update.push(UpdateSubscriptionItems {
-                price: Some(site_price.id.to_string()),
-                quantity: Some(extra_sites),
-                ..Default::default()
-            });
-        }
+        // The subscription names its plan as soon as it changes, and the org a webhook later.
+        let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
+            .plan
+            .unwrap_or(organization.base.plan);
+        let items_to_update = self
+            .addon_items(subscription, plan, site_count, seat_count)
+            .await?;
 
         // Update the subscription if there are changes
         if !items_to_update.is_empty() {
@@ -410,13 +527,145 @@ impl BillingService {
             tracing::info!(
                 organization_id = %organization.id,
                 subscription_id = %subscription.id,
-                extra_seats = ?extra_seats,
-                extra_sites = ?extra_sites,
                 "Updated subscription addon quantities"
             );
         }
 
         Ok(())
+    }
+
+    /// Sends Stripe the seat and site counts of now, once `invoice`, for a plan change, is paid or
+    /// void. [`Self::update_addon_prices`] sends none while the change waits.
+    pub(super) async fn sync_addons_after_plan_change(
+        &self,
+        invoice: &Invoice,
+    ) -> Result<(), Error> {
+        if !is_for_plan_change(invoice) {
+            return Ok(());
+        }
+        let Some(organization) = self.get_org_from_invoice(invoice).await? else {
+            return Ok(());
+        };
+        let Some(sub) = self.current_subscription(&organization).await? else {
+            return Ok(());
+        };
+        // An error, so Stripe sends the event again.
+        if is_for_pending_change(invoice, &sub) {
+            return Err(anyhow!(
+                "Stripe has not finished the plan change of subscription {}",
+                sub.id
+            ));
+        }
+        if !is_running(&sub.status) {
+            return Ok(());
+        }
+        self.update_addon_prices(organization).await
+    }
+
+    /// The subscription items that charge for `plan`'s extra seats and sites, each on one item at
+    /// the plan's own price. An item at another of our prices, such as a monthly one on a plan that
+    /// is now yearly, moves to that price. Any further item for the same add-on is removed.
+    ///
+    /// An add-on is left as it is when the customer pays a price we didn't list, and when Stripe
+    /// doesn't have the plan's price.
+    pub(super) async fn addon_items(
+        &self,
+        subscription: &Subscription,
+        plan: BillingPlan,
+        site_count: u64,
+        seat_count: u64,
+    ) -> Result<Vec<UpdateSubscriptionItems>, Error> {
+        let config = plan.config();
+        let extra = |count: u64, included: Option<u64>| {
+            included.map_or(0, |included| count.saturating_sub(included))
+        };
+        let addons = [
+            (
+                SEAT_PRODUCTS,
+                ["_seats_"].as_slice(),
+                plan.stripe_seat_addon_price_lookup_key(),
+                extra(seat_count, config.included_seats),
+            ),
+            (
+                SITE_PRODUCTS,
+                &["_sites_", "_networks_"],
+                plan.stripe_site_addon_price_lookup_key(),
+                extra(site_count, config.included_sites),
+            ),
+        ];
+
+        let mut items = vec![];
+        for (products, key_parts, lookup_key, quantity) in addons {
+            let held: Vec<_> = subscription
+                .items
+                .data
+                .iter()
+                .filter(|item| products.contains(&item.price.product.id().as_str()))
+                .collect();
+            let is_ours = |price: &Price| {
+                let key = price.lookup_key.as_ref();
+                key.is_some_and(|key| key_parts.iter().any(|part| key.contains(part)))
+            };
+            if !held.iter().all(|item| is_ours(&item.price)) {
+                tracing::info!(
+                    subscription_id = %subscription.id,
+                    ?products,
+                    "Left an add-on at a negotiated price as it is"
+                );
+                continue;
+            }
+            let price = match lookup_key {
+                Some(key) if quantity > 0 => {
+                    let Some(price) = self.get_price_from_lookup_key(key.clone()).await? else {
+                        tracing::error!(
+                            subscription_id = %subscription.id,
+                            lookup_key = %key,
+                            "Stripe has no price for this add-on, so its quantity was not updated"
+                        );
+                        continue;
+                    };
+                    Some(price.id)
+                }
+                _ => None,
+            };
+
+            // One already at the price stays: moving another there would leave two at one price.
+            let kept = price.as_ref().and_then(|price| {
+                let at_price = held.iter().find(|item| item.price.id == *price);
+                at_price.or(held.first()).map(|item| &item.id)
+            });
+            for item in &held {
+                let is_kept = kept == Some(&item.id);
+                items.push(UpdateSubscriptionItems {
+                    id: Some(item.id.to_string()),
+                    price: price.as_ref().filter(|_| is_kept).map(|id| id.to_string()),
+                    quantity: is_kept.then_some(quantity),
+                    deleted: (!is_kept).then_some(true),
+                    ..Default::default()
+                });
+            }
+            if let (Some(price), None) = (&price, kept) {
+                items.push(UpdateSubscriptionItems {
+                    price: Some(price.to_string()),
+                    quantity: Some(quantity),
+                    ..Default::default()
+                });
+            }
+        }
+        Ok(items)
+    }
+
+    /// How many sites and seats the org has.
+    pub(crate) async fn site_and_seat_counts(
+        &self,
+        organization_id: Uuid,
+    ) -> Result<(u64, u64), Error> {
+        let sites = StorableFilter::<Site>::new_from_org_id(&organization_id);
+        let users = StorableFilter::<User>::new_from_org_id(&organization_id);
+        Ok((
+            self.site_service.get_all(sites).await?.len() as u64,
+            self.user_service.get_all(users).await?.len() as u64,
+        ))
     }
 
     /// Get existing customer or create new one. On create or adopt, writes the
@@ -541,8 +790,106 @@ impl BillingService {
     }
 }
 
-/// How many times a trial start asks Stripe while another request for the same trial is in flight.
-const TRIAL_START_ATTEMPTS: u64 = 4;
+/// How long a purchase holds the org's lock. Shorter than [`DEFAULT_LOCK_TIMEOUT`], which a webhook
+/// for the same org waits.
+const PURCHASE_TIMEOUT: std::time::Duration =
+    DEFAULT_LOCK_TIMEOUT.saturating_sub(std::time::Duration::from_secs(5));
+
+pub(super) enum Purchase {
+    /// The org had bought a plan already.
+    Found(Subscription),
+    Made(Subscription),
+}
+
+/// Whether Stripe is collecting on a paid plan here. A Free org can hold an old $0 subscription.
+pub(super) fn is_running_paid_plan(sub: &Subscription, organization_id: Uuid) -> bool {
+    let identity = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
+    matches!(
+        sub.status,
+        SubscriptionStatus::Active | SubscriptionStatus::Trialing
+    ) && identity.organization_id == Some(organization_id)
+        && identity.plan.is_some_and(|plan| !plan.is_free())
+}
+
+/// Whether `sub` is a purchase of this org whose first payment is still open.
+fn is_unpaid_purchase(sub: &Subscription, organization_id: Uuid) -> bool {
+    sub.status == SubscriptionStatus::Incomplete
+        && StripeSubscriptionMetadata::from_stripe(&sub.metadata).organization_id
+            == Some(organization_id)
+}
+
+/// Whether the invoice's payment failed and nothing about it is left to finish. A payment that is
+/// processing or waits for the customer's bank isn't declined, and neither is one Stripe didn't
+/// report on.
+fn was_declined(invoice: &Invoice) -> bool {
+    every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::RequiresPaymentMethod,
+            PaymentIntentStatus::Canceled,
+        ],
+    )
+}
+
+/// Whether nothing happens to the invoice's payment until the customer acts: it was declined, or
+/// their bank asks them to approve it.
+fn waits_for_customer(invoice: &Invoice) -> bool {
+    every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::RequiresPaymentMethod,
+            PaymentIntentStatus::Canceled,
+            PaymentIntentStatus::RequiresAction,
+            PaymentIntentStatus::RequiresConfirmation,
+        ],
+    )
+}
+
+fn every_payment_is(invoice: &Invoice, statuses: &[PaymentIntentStatus]) -> bool {
+    let payments = invoice.payments.as_ref().map_or(&[][..], |list| &list.data);
+    !payments.is_empty()
+        && payments.iter().all(|payment| {
+            payment
+                .payment
+                .payment_intent
+                .as_ref()
+                .and_then(|intent| intent.as_object())
+                .is_some_and(|intent| statuses.contains(&intent.status))
+        })
+}
+
+/// What to tell a customer whose payment for a plan is still open.
+pub(super) fn unfinished_payment(invoice: &Invoice) -> Error {
+    if was_declined(invoice) {
+        return ApiError::card_declined().into();
+    }
+    open_payment(invoice)
+}
+
+/// Whether `invoice` is paid already, or will be without the customer: a bank debit takes days.
+pub(super) fn payment_is_on_its_way(invoice: &Invoice) -> bool {
+    every_payment_is(
+        invoice,
+        &[
+            PaymentIntentStatus::Processing,
+            PaymentIntentStatus::Succeeded,
+        ],
+    )
+}
+
+/// Where a customer pays `invoice`, or that its payment is on the way.
+pub(super) fn open_payment(invoice: &Invoice) -> Error {
+    if payment_is_on_its_way(invoice) {
+        return ApiError::payment_processing().into();
+    }
+    match &invoice.hosted_invoice_url {
+        Some(url) => ApiError::payment_unfinished(url.clone()).into(),
+        None => anyhow!("The unpaid invoice has no payment page"),
+    }
+}
+
+/// How many times a request for a subscription asks Stripe while another one for it is in flight.
+const CREATE_SUBSCRIPTION_ATTEMPTS: u64 = 4;
 
 /// Stripe refused the request because another one with the same idempotency key hasn't finished.
 /// Asking again once it has returns that request's result.

@@ -100,12 +100,12 @@ export type SetupFormValues = typeof DEFAULT_VALUES;
  */
 export function formValuesFrom(saved: ServerInstallSettings): SetupFormValues {
 	const db = saved.external_database ?? null;
-	const reachable = saved.public_url != null;
 	return {
 		...DEFAULT_VALUES,
 		integrated_daemon: saved.integrated_daemon ?? false,
-		invites: reachable,
-		daemon_poll: reachable,
+		// A setup saved before these were recorded can't say, so it shows the form's defaults.
+		invites: saved.invites ?? DEFAULT_VALUES.invites,
+		daemon_poll: saved.daemon_poll ?? DEFAULT_VALUES.daemon_poll,
 		send_email: saved.smtp_relay != null,
 		use_secure_session_cookies: saved.use_secure_session_cookies ?? false,
 		disable_registration: saved.disable_registration ?? false,

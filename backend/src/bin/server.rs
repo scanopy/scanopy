@@ -139,6 +139,12 @@ async fn run(
             lvl = config.log_level
         ))
     };
+    // The Windows service, which alone has a log file, runs from the data folder. Checked before the
+    // log opens, since the check can replace the log.
+    let limited = match &log_file {
+        Some(_) => scanopy::installer::data_folder::limit_data_folder_at_start(),
+        None => Ok(()),
+    };
     // Written synchronously, as the daemon's log file is, so the lines before a crash aren't lost
     // in a queue.
     let log_file_writer = match &log_file {
@@ -167,6 +173,18 @@ async fn run(
         }))
         .with(DbTimingLayer.with_filter(DbTimingLayer::filter()))
         .init();
+
+    if let Err(e) = limited {
+        use scanopy::server::daemons::r#impl::install_artifacts::{
+            daemon_bundle_dir, refuse_daemon_bundle,
+        };
+        refuse_daemon_bundle(daemon_bundle_dir());
+        tracing::error!(
+            target: LOG_TARGET,
+            "Scanopy's data folder isn't limited to administrators, so this server gives daemon hosts \
+             no files from its daemon-bundle folder: {e:#} Then restart the scanopy-server service."
+        );
+    }
 
     let (web_ui, web_ui_warning) = web_assets::resolve(
         web_external_path.as_deref(),

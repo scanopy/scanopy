@@ -25,6 +25,10 @@ impl Email for SubscriptionCancelled<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::default()))
+    }
+
     fn campaign(&self) -> &'static str {
         "subscription_cancelled"
     }

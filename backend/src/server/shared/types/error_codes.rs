@@ -254,6 +254,8 @@ pub enum ErrorCode {
     },
     /// Daemon runs on a different OS from the one it was created for
     DaemonOsMismatch { expected: String, actual: String },
+    /// Scanopy Cloud connects to a daemon over HTTPS only
+    DaemonUrlRequiresHttps,
 
     // === User ===
     /// Email is already in use
@@ -296,6 +298,13 @@ pub enum ErrorCode {
     /// A license buyer's trial could not start when their key was requested,
     /// so no key was issued. Retrying is safe: the trial start is idempotent.
     BillingTrialStartFailed,
+    /// The first payment of a plan was declined, so the plan was not bought.
+    BillingCardDeclined,
+    /// The first payment of a plan is going through. The customer has nothing left to do.
+    BillingPaymentProcessing,
+    /// The first payment of a plan waits for the customer's bank. `url` is
+    /// Stripe's page where they finish it. Buying again before then would charge twice.
+    BillingPaymentUnfinished { url: String },
     /// The plan has no sites (a license plan on Scanopy Cloud), so a person on it takes a role
     /// that reaches every site.
     BillingRoleNeedsAllSites,
@@ -514,6 +523,9 @@ impl ErrorCode {
             Self::DaemonOsMismatch { .. } => {
                 "This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for."
             }
+            Self::DaemonUrlRequiresHttps => {
+                "Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address."
+            }
 
             // User
             Self::UserEmailInUse { .. } => "Email '{email}' is already in use",
@@ -551,6 +563,13 @@ impl ErrorCode {
                 "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
             }
             Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
+            Self::BillingCardDeclined => "Your card was declined. Try again, or use another card.",
+            Self::BillingPaymentProcessing => {
+                "Your payment is being processed. Try again when it's done."
+            }
+            Self::BillingPaymentUnfinished { .. } => {
+                "Your payment isn't finished. Your bank may ask you to approve it."
+            }
             Self::BillingRoleNeedsAllSites => {
                 "Your plan has no sites, so people you add are Owners or Admins."
             }
@@ -619,6 +638,7 @@ impl ErrorCode {
             | Self::DaemonStandby
             | Self::DaemonNotRegistered
             | Self::DaemonPlanRequired
+            | Self::DaemonUrlRequiresHttps
             | Self::OrganizationHasActiveSubscription
             | Self::BillingPaymentRequired
             | Self::BillingSubscriptionRequired
@@ -629,6 +649,8 @@ impl ErrorCode {
             | Self::BillingPlanRequired
             | Self::BillingAirGappedKeyStillCurrent
             | Self::BillingTrialStartFailed
+            | Self::BillingCardDeclined
+            | Self::BillingPaymentProcessing
             | Self::BillingRoleNeedsAllSites
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired
@@ -640,6 +662,7 @@ impl ErrorCode {
 
             // Billing with params
             Self::BillingAirGappedPlanChangeBlocked { date } => Some(json_map! { "date" => date }),
+            Self::BillingPaymentUnfinished { url } => Some(json_map! { "url" => url }),
 
             // Validation with params
             Self::ValidationRequired { field }

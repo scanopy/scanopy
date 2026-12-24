@@ -25,6 +25,8 @@ fn settings() -> ServerInstallSettings {
         external_database: None,
         os: ServerOs::Linux,
         method: None,
+        invites: Some(true),
+        daemon_poll: Some(true),
     }
 }
 
@@ -483,10 +485,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let command = artifacts.command(method).unwrap();
         let install = &command.install;
-        // The wait and verify lines read the local server only.
-        let without_verify = install
-            .replace(WAIT_FOR_SERVER, "")
-            .replace(VERIFY_COMMAND, "");
+        // An offline host may lack curl and can't install it, so not even the wait uses it.
         for network in [
             "curl",
             "apt-get update",
@@ -494,7 +493,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
             "docker compose -f docker-compose.commercial.yml pull",
         ] {
             assert!(
-                !without_verify.contains(network),
+                !install.contains(network),
                 "{method:?} install runs {network}"
             );
         }
@@ -514,16 +513,13 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         1,
         "one server binary download"
     );
-    // The packages come from the release archive the download saved; the install unpacks it and
-    // installs only those the server doesn't already have.
+    // apt reads only the archive the download saved, never the host's own sources.
+    assert!(binary.install.contains(POSTGRESQL_ARCHIVE));
     assert!(
         binary
             .install
-            .contains(&format!("tar -xf {POSTGRESQL_ARCHIVE} -C postgresql"))
+            .contains("-o Dir::Etc::SourceParts=/dev/null")
     );
-    assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
-    assert!(binary.install.contains("-o Dir::Etc::SourceList=/dev/null"));
-    assert!(binary.install.contains("\"${PACKAGES[@]}\""));
     assert!(binary.install.contains("\nset -e\n"));
 }
 
@@ -838,10 +834,7 @@ fn the_windows_install_lines_parse_back() {
         };
         assert_eq!(args.env_file.to_str(), Some(windows::WINDOWS_ENV_FILE));
         assert_eq!(args.depends_on.as_deref(), depends_on);
-        assert!(install.contains(&format!(
-            "Set-Content -Path \"{}\"",
-            windows::WINDOWS_ENV_FILE
-        )));
+        assert!(install.contains(&format!("WriteAllText(\"{}\"", windows::WINDOWS_ENV_FILE)));
 
         let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
         let cli = DaemonCli::try_parse_from(invocation(install, &daemon_exe)).unwrap();
@@ -1358,5 +1351,48 @@ fn the_os_release_check_shows_only_where_the_install_checks_the_release() {
         },
     ] {
         assert_eq!(os_check(InstallMethod::Binary, &other), None);
+    }
+}
+
+/// The server reads the email password as typed, from the file bash writes.
+#[cfg(unix)]
+#[test]
+fn an_email_password_with_special_characters_reaches_the_server_as_typed() {
+    for password in [
+        "plain-Pass.1",
+        r##"#p a\s$x'"q`\"##,
+        "$HOME `id` $(id)",
+        r"\$x \\ \n",
+        "pass#word é%",
+    ] {
+        let script = render_server_install(
+            &settings(),
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues {
+                smtp_password: Some(password.to_string()),
+                ..ServerInstallValues::placeholders()
+            },
+        )
+        .command(InstallMethod::Compose)
+        .unwrap()
+        .install
+        .clone();
+        let start = script.find("cat > .env <<EOF").unwrap();
+        let end = start + script[start..].find("\nEOF\n").unwrap() + "\nEOF\n".len();
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("bash")
+            .args(["-c", &script[start..end]])
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let read = dotenvy::from_path_iter(dir.path().join(".env"))
+            .unwrap()
+            .map(|line| line.unwrap())
+            .find(|(key, _)| key == "SCANOPY_SMTP_PASSWORD")
+            .unwrap()
+            .1;
+        assert_eq!(read, password);
     }
 }

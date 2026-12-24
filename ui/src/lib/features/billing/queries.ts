@@ -388,6 +388,17 @@ function useOwnerInvoiceBillingStatusQuery() {
 }
 
 /**
+ * Whether what the org owes is an invoice we sent, which it pays on the invoice's own page. An open
+ * invoice a card is charged for has no due date, and a new card pays it.
+ */
+export function owesSentInvoice(
+	billsByInvoice: boolean,
+	billing: Pick<InvoiceBillingStatus, 'open_invoice'> | null
+): boolean {
+	return billsByInvoice || billing?.open_invoice?.due_date != null;
+}
+
+/**
  * Whether this org has a quote out that it has not yet accepted.
  *
  * The card prompts (banner, trial modal) ask an org to add a payment method

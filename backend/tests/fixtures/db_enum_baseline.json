@@ -263,14 +263,10 @@
     "IcmpSweepTimedOut",
     "ReverseDnsTimedOut",
     "CredentialDaemonOsMismatch",
-    "CredentialDaemonTooOld",
     "IntegrationWithoutCredential",
     "SnmpWalkFailed",
     "CredentialNeedsNewerDaemon",
     "CredentialWithoutTarget",
-    "ProxmoxGuestOutsideScan",
-    "ProxmoxGuestBehindNode",
-    "ProxmoxGuestIsolated",
     "UnconfirmedHostInferred",
     "CredentialLoginUnavailable",
     "GuestOutsideScan",
@@ -321,8 +317,8 @@
     "Dependency",
     "Topology",
     "Snapshot",
-    "Unknown",
-    "TagGroup"
+    "TagGroup",
+    "Server"
   ],
   "EntitySource": [
     "Manual",
@@ -410,7 +406,6 @@
     "TrialEndingWithoutPayment",
     "BillingPastDue",
     "LicenseExpiring",
-    "LicenseGrace",
     "LicenseInstanceLimit",
     "UpgradeAvailable",
     "EmailDeliveryFailing",
@@ -418,9 +413,10 @@
     "DefaultDatabasePassword",
     "InsecureSessionCookies",
     "ClientIpSourceNotSet",
-    "LicenseServerSilent",
     "AirGappedKeyExpiring",
-    "LicensedServerOutdated"
+    "TrialEndingWithQuote",
+    "ServerHealth",
+    "AirGappedRenewalInvoice"
   ],
   "IssueKey": [
     "Entity",
@@ -428,6 +424,10 @@
     "FailedScans",
     "Org",
     "UncoveredIntegration"
+  ],
+  "LicenseKeyType": [
+    "online",
+    "offline"
   ],
   "LldpChassisId": [
     "ChassisComponent",
@@ -464,6 +464,21 @@
     "Historical",
     "AdHoc"
   ],
+  "ServerArch": [
+    "Amd64",
+    "Arm64"
+  ],
+  "ServerDistro": [
+    "Debian12",
+    "Debian13",
+    "Ubuntu2204",
+    "Ubuntu2404",
+    "Other"
+  ],
+  "ServerOs": [
+    "Linux",
+    "Windows"
+  ],
   "ServiceVirtualization": [
     "Docker",
     "Podman"
@@ -474,8 +489,6 @@
     "OpenTopology",
     "AnswerReferralSource",
     "AnswerProfile",
-    "ReviewUnconfirmed",
-    "ExplorePerspectives",
     "ApplicationTags",
     "Dependencies",
     "Tags",
@@ -483,11 +496,10 @@
     "MultiSite",
     "ApiKeys",
     "Share",
-    "UnconfirmedHosts",
-    "UnconfirmedSubnets",
     "ExploreViews",
     "DependencyTutorial",
-    "InstallServer"
+    "InstallServer",
+    "ClientTags"
   ],
   "SnmpWalkGroup": [
     "Lldp",

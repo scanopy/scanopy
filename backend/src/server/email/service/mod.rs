@@ -1,3 +1,5 @@
+mod invoices;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,9 +11,9 @@ use uuid::Uuid;
 use super::dispatch::{Delivery, DispatchPass};
 use super::messages::{
     AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest, Email,
-    EmailAttachment, EmailCategory, EmailChangedOld, InactiveOrganizationDeleted,
+    EmailAttachment, EmailCategory, EmailChangedOld, EmailRecord, InactiveOrganizationDeleted,
     InactiveOrganizationNotice, InstallCommand, Invite, InvoiceCredited, InvoiceFinalizationFailed,
-    InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
+    InvoiceIssued, InvoiceOverdue, LicenseStart, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
     OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed,
     PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged, ReleaseNotes,
     SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
@@ -168,8 +170,19 @@ impl EmailService {
         }
         // Only Scanopy Cloud relays through SES; another relay would pass the
         // header on to the recipient.
-        let ses_tags = (!self.deployment_type.is_self_hosted())
-            .then(|| ses_message_tags(email, recipient.as_ref().map(|user| user.id)));
+        let ses_tags = if self.deployment_type.is_self_hosted() {
+            None
+        } else {
+            let customer = match (&recipient, email.record()) {
+                (Some(user), Some(EmailRecord::Billing(_))) => self.stripe_customer(user).await,
+                _ => None,
+            };
+            Some(ses_message_tags(
+                email,
+                recipient.as_ref(),
+                customer.as_deref(),
+            ))
+        };
         let sent = self
             .transport
             .send(
@@ -191,6 +204,23 @@ impl EmailService {
             self.publish_email_sent(&user, email).await;
         }
         Ok(true)
+    }
+
+    /// The Stripe customer `user`'s org pays as, which finds a billing email's record. Best-effort:
+    /// the email goes out without it, and `org_id` still finds the record.
+    async fn stripe_customer(&self, user: &User) -> Option<String> {
+        let organization_id = user.base.organization_id;
+        match self.organization_service.get_by_id(&organization_id).await {
+            Ok(organization) => organization?.base.stripe_customer_id,
+            Err(e) => {
+                tracing::warn!(
+                    organization_id = %organization_id,
+                    error = %e,
+                    "Could not read the Stripe customer; sending a billing email without its customer tag",
+                );
+                None
+            }
+        }
     }
 
     /// Record the outcome of a send on a self-hosted server: its error, or `None` for one that
@@ -371,19 +401,10 @@ impl EmailService {
     pub async fn send_trial_started_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
         trial_days: u32,
-        billing_period: &str,
     ) -> Result<()> {
-        self.send(
-            to,
-            &TrialStarted {
-                plan_name,
-                trial_days,
-                billing_period,
-            },
-        )
-        .await
+        self.send(to, &TrialStarted { plan, trial_days }).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -391,9 +412,7 @@ impl EmailService {
         &self,
         to: EmailAddress,
         org_id: Uuid,
-        plan_name: &str,
-        has_payment: bool,
-        billing_period: &str,
+        plan: BillingPlan,
         trial_started_at: Option<DateTime<Utc>>,
         can_extend: bool,
     ) -> Result<()> {
@@ -403,9 +422,7 @@ impl EmailService {
         self.send(
             to,
             &TrialEnding {
-                has_payment,
-                plan_name,
-                billing_period,
+                plan,
                 hosts_count: metrics.hosts_count,
                 sites_count: metrics.sites_count,
                 daemons_count: metrics.daemons_count,
@@ -441,14 +458,14 @@ impl EmailService {
     pub async fn send_self_hosted_license_resumed_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
         resumes_through: &str,
         air_gapped: bool,
     ) -> Result<()> {
         self.send(
             to,
             &SelfHostedLicenseResumed {
-                plan_name,
+                plan,
                 resumes_through,
                 air_gapped,
             },
@@ -459,17 +476,11 @@ impl EmailService {
     pub async fn send_self_hosted_plan_changed_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
         air_gapped: bool,
     ) -> Result<()> {
-        self.send(
-            to,
-            &SelfHostedPlanChanged {
-                plan_name,
-                air_gapped,
-            },
-        )
-        .await
+        self.send(to, &SelfHostedPlanChanged { plan, air_gapped })
+            .await
     }
 
     pub async fn send_trial_extended_email(
@@ -483,45 +494,29 @@ impl EmailService {
     pub async fn send_trial_expired_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
-        billing_period: &str,
+        plan: BillingPlan,
     ) -> Result<()> {
-        self.send(
-            to,
-            &TrialExpired {
-                plan_name,
-                billing_period,
-            },
-        )
-        .await
+        self.send(to, &TrialExpired { plan }).await
     }
 
     pub async fn send_trial_converted_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
-        billing_period: &str,
+        plan: BillingPlan,
     ) -> Result<()> {
-        self.send(
-            to,
-            &TrialConverted {
-                plan_name,
-                billing_period,
-            },
-        )
-        .await
+        self.send(to, &TrialConverted { plan }).await
     }
 
     pub async fn send_plan_changed_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
         ended_license: Option<LicenseKeyType>,
     ) -> Result<()> {
         self.send(
             to,
             &PlanChanged {
-                plan_name,
+                plan,
                 ended_license,
             },
         )
@@ -578,8 +573,22 @@ impl EmailService {
         self.send(to, &PaymentMethodRemoved).await
     }
 
-    pub async fn send_payment_recovered_email(&self, to: EmailAddress, amount: &str) -> Result<()> {
-        self.send(to, &PaymentRecovered { amount }).await
+    pub async fn send_payment_recovered_email(
+        &self,
+        to: EmailAddress,
+        plan: BillingPlan,
+        invoice_id: &str,
+        amount_cents: i64,
+    ) -> Result<()> {
+        self.send(
+            to,
+            &PaymentRecovered {
+                plan,
+                invoice_id,
+                amount_cents,
+            },
+        )
+        .await
     }
 
     pub async fn send_cancellation_initiated_email(
@@ -617,27 +626,19 @@ impl EmailService {
     pub async fn send_checkout_completed_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
+        renews_at: Option<DateTime<Utc>>,
     ) -> Result<()> {
-        self.send(to, &CheckoutCompleted { plan_name }).await
+        self.send(to, &CheckoutCompleted { plan, renews_at }).await
     }
 
     pub async fn send_self_hosted_welcome_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
-        trial_days: Option<u32>,
-        onboarding_call: bool,
+        plan: BillingPlan,
+        start: LicenseStart,
     ) -> Result<()> {
-        self.send(
-            to,
-            &SelfHostedWelcome {
-                plan_name,
-                trial_days,
-                onboarding_call,
-            },
-        )
-        .await
+        self.send(to, &SelfHostedWelcome { plan, start }).await
     }
 
     pub async fn send_payment_failed_email(&self, to: EmailAddress) -> Result<()> {
@@ -647,14 +648,14 @@ impl EmailService {
     pub async fn send_airgap_renewal_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
+        plan: BillingPlan,
         current_key_expires: &str,
         renewed_through: &str,
     ) -> Result<()> {
         self.send(
             to,
             &AirgapRenewal {
-                plan_name,
+                plan,
                 current_key_expires,
                 renewed_through,
             },
@@ -691,161 +692,6 @@ impl EmailService {
             },
         )
         .await
-    }
-
-    /// A plan change that credits more than it charges. Nothing is payable, so
-    /// this says what the credit is and where it goes rather than presenting a
-    /// negative invoice.
-    pub async fn send_invoice_credited_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-        invoice: &BillingInvoice,
-    ) -> Result<()> {
-        let credit = format_cents(invoice.total_cents.abs(), &invoice.currency);
-        self.send(
-            to,
-            &InvoiceCredited {
-                plan_name,
-                credit: &credit,
-            },
-        )
-        .await
-    }
-
-    /// A sent invoice for a self-hosted licence was finalized. Stripe mails the
-    /// document; this says what it covers and that the licence keeps working
-    /// until it is paid.
-    pub async fn send_invoice_issued_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-        invoice: &BillingInvoice,
-        po_number: Option<String>,
-    ) -> Result<()> {
-        let amount = format_cents(invoice.amount_due_cents, &invoice.currency);
-        let due_date = invoice.due_date.map(format_timestamp).unwrap_or_default();
-        let cta_href = invoice
-            .hosted_invoice_url
-            .0
-            .clone()
-            .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
-        self.send(
-            to,
-            &InvoiceIssued {
-                plan_name,
-                amount: &amount,
-                due_date: &due_date,
-                po_number: po_number.as_deref(),
-                cta_href: &cta_href,
-            },
-        )
-        .await
-    }
-
-    /// Stripe refused to finalize a licence invoice, so it was never issued.
-    pub async fn send_invoice_finalization_failed_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-        reason: &str,
-    ) -> Result<()> {
-        self.send(to, &InvoiceFinalizationFailed { plan_name, reason })
-            .await
-    }
-
-    /// A sent invoice passed its due date. The licence still has its grace
-    /// period, so this names the date the key stops rather than the due date.
-    pub async fn send_invoice_overdue_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-        invoice: &BillingInvoice,
-        po_number: Option<String>,
-    ) -> Result<()> {
-        let amount = format_cents(invoice.amount_due_cents, &invoice.currency);
-        let due_date = invoice.due_date.map(format_timestamp).unwrap_or_default();
-        let key_expires = invoice
-            .provisional_paid_through()
-            .map(format_timestamp)
-            .unwrap_or_default();
-        let cta_href = invoice
-            .hosted_invoice_url
-            .0
-            .clone()
-            .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
-        self.send(
-            to,
-            &InvoiceOverdue {
-                plan_name,
-                amount: &amount,
-                due_date: &due_date,
-                key_expires: &key_expires,
-                po_number: po_number.as_deref(),
-                cta_href: &cta_href,
-            },
-        )
-        .await
-    }
-
-    pub async fn send_usage_summary_email(
-        &self,
-        to: EmailAddress,
-        invoice: &BillingInvoice,
-    ) -> Result<()> {
-        // Use line item period (actual service dates), not invoice-level period
-        // (which is when items were added to the invoice)
-        let period = invoice
-            .line_items
-            .first()
-            .map(|item| format_invoice_period(item.period_start, item.period_end))
-            .unwrap_or_else(|| format_invoice_period(invoice.period_start, invoice.period_end));
-        let invoice_date = format_timestamp(invoice.created_at);
-
-        // `amount_paid` already reflects discounts, account credits and pause
-        // credits, so this total is authoritative — but we never re-render line
-        // items here, because a hand-built table won't reconcile against those
-        // separate Stripe credit lines. The canonical breakdown is the invoice
-        // itself: attach the PDF, falling back to the hosted link if Stripe
-        // hasn't rendered the PDF yet.
-        let total = format_cents(invoice.amount_paid_cents, &invoice.currency);
-        let attachment = self.fetch_invoice_pdf(invoice).await;
-
-        self.send(
-            to,
-            &UsageSummary {
-                period: &period,
-                invoice_date: &invoice_date,
-                total: &total,
-                attachment,
-                hosted_invoice_url: invoice.hosted_invoice_url.as_deref(),
-            },
-        )
-        .await
-    }
-
-    /// Best-effort fetch of the Stripe invoice PDF for attaching. Stripe
-    /// renders the PDF lazily and `invoice_pdf` is a public signed link, so we
-    /// GET it directly with a short timeout; any miss (not ready, slow, error)
-    /// returns `None` and the caller falls back to the hosted invoice URL.
-    async fn fetch_invoice_pdf(&self, invoice: &BillingInvoice) -> Option<EmailAttachment> {
-        let url = invoice.invoice_pdf.as_deref()?;
-        let response = self
-            .http
-            .get(url)
-            .timeout(Duration::from_secs(2))
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let bytes = response.bytes().await.ok()?;
-        Some(EmailAttachment {
-            filename: format!("scanopy-invoice-{}.pdf", invoice.stripe_invoice_id),
-            content_type: "application/pdf".to_string(),
-            bytes: bytes.to_vec(),
-        })
     }
 
     // ========================================================================

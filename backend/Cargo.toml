@@ -1,6 +1,6 @@
 [package]
 name = "scanopy-server"
-version = "0.20.6"
+version = "0.20.7"
 edition = "2024"
 description = "Scanopy HTTP API server"
 # LICENSE.md (AGPL-3.0) or COMMERCIAL-LICENSE.md.
@@ -357,6 +357,10 @@ windows = { version = "0.52", features = [
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Kernel",
     "Win32_System_LibraryLoader",
+    # Permissions of the data folder (installer/data_folder.rs).
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
 ]}
 # Windows Service Control Manager integration: lets the daemon run under the SCM (report
 # RUNNING/STOPPED, handle the STOP control) when launched as a service by `daemon install`.

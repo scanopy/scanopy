@@ -1,4 +1,6 @@
 use super::{Body, Content, Email, EmailCategory, links};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Tells a self-hosted buyer their licence is back after they settled the
 /// invoice we had written off. Fired by the email subscriber on
@@ -7,7 +9,7 @@ use super::{Body, Content, Email, EmailCategory, links};
 /// Air-gapped holders need a second step: their key carries its own expiry, so
 /// a resumed date on the server changes nothing until they copy the new key.
 pub struct SelfHostedLicenseResumed<'a> {
-    pub plan_name: &'a str,
+    pub plan: BillingPlan,
     pub resumes_through: &'a str,
     pub air_gapped: bool,
 }
@@ -34,6 +36,12 @@ impl Email for SelfHostedLicenseResumed<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::plan(
+            self.plan,
+        )))
+    }
+
     fn campaign(&self) -> &'static str {
         "self_hosted_license_resumed"
     }
@@ -44,7 +52,7 @@ impl Email for SelfHostedLicenseResumed<'_> {
             .paragraph("Hi there,")
             .paragraph(&format!(
                 "Thank you for settling your invoice. Your {} plan is active again, and your license runs through {}.",
-                self.plan_name, self.resumes_through
+                self.plan.name(), self.resumes_through
             ));
 
         content = if self.air_gapped {

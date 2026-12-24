@@ -1,13 +1,14 @@
 use super::{Body, Content, Email, EmailCategory, links};
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent when a cloud trial ends without conversion: the org moves to Free,
 /// with a CTA to the plan picker.
-pub struct TrialExpired<'a> {
-    pub plan_name: &'a str,
-    pub billing_period: &'a str,
+pub struct TrialExpired {
+    pub plan: BillingPlan,
 }
 
-impl Email for TrialExpired<'_> {
+impl Email for TrialExpired {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -24,6 +25,12 @@ impl Email for TrialExpired<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::plan(
+            self.plan,
+        )))
+    }
+
     fn campaign(&self) -> &'static str {
         "trial_expired"
     }
@@ -36,7 +43,7 @@ impl Email for TrialExpired<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "Your {} {} trial has ended, and your organization is now on Free. Everything Scanopy found is still here, and your daemons still run the scans you start. The topology view, tagging and scheduled scans come back when you choose a plan.",
-                        self.plan_name, self.billing_period
+                        self.plan.name(), self.plan.billing_period()
                     ))
                     .paragraph("Choose a paid plan from Settings to pick up where the trial left off. Your sites, hosts and schedules are all still there."),
             )

@@ -10,6 +10,7 @@ use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
 use super::port_report::{PortReport, PortReporter};
 use super::*;
 use crate::daemon::shared::config::DaemonArgs;
+use crate::installer::data_folder::{LimitDataFolder, limit_data_folder};
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
 use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
@@ -124,6 +125,10 @@ impl DaemonInstall {
             Box::new(ResolveTarget),
             Box::new(DaemonPortFree),
         ];
+        if cfg!(windows) && !self.no_service {
+            // Before the target step reads the settings an earlier install left there.
+            steps.insert(1, Box::new(LimitDataFolder));
+        }
         if !self.no_service {
             steps.push(Box::new(ServiceManagerPresent));
         }
@@ -538,6 +543,10 @@ impl InstallStep<DaemonInstall> for WriteConfig {
         // per-user path, since the user runs the daemon themselves.
         let plan = ctx.settings.plan();
         let config_path = plan.config_dir.join("config.json");
+        if !ctx.settings.no_service {
+            // Again, since the download can take minutes.
+            limit_data_folder().or_fail(InstallFailure::WriteFailed)?;
+        }
         ConfigStore::new(config_path.clone(), plan.config.clone())
             .persist()
             .await
@@ -573,7 +582,16 @@ impl InstallStep<DaemonInstall> for RegisterService {
             port_report.release().await;
         }
         platform::register_service(&spec).or_fail(InstallFailure::ServiceRegisterFailed)?;
-        println!("    Registered and started service '{}'.", spec.service_id);
+        let plan = ctx.settings.plan();
+        let started = if plan.installed.iter().any(|i| i.slot == plan.slot) {
+            "restarted"
+        } else {
+            "started"
+        };
+        println!(
+            "    Registered and {started} service '{}'.",
+            spec.service_id
+        );
         println!(
             "      Config: {}",
             spec.config_dir.join("config.json").display()
