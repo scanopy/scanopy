@@ -172,9 +172,8 @@ impl HostService {
     /// Whether an existing resolved-interface binding still stands, and what to do if it does not.
     ///
     /// Runs once per live `interface_neighbor_interfaces` row rather than once per local
-    /// interface (GH #701: a port can have several such rows now). `remote_host_id` is the host
-    /// behind `bound_id` — the caller already has it from `NeighborAdjacency`'s interface list, so
-    /// this does not re-query for it.
+    /// interface (GH #701: a port can have several such rows now). `bound` is the far-end
+    /// port the row names, which the caller loaded with every other bound port.
     ///
     /// Reciprocal evidence is consulted first, and that is what keeps this from churning: a binding
     /// the pairing confirms is left untouched rather than being torn down and rebuilt on every
@@ -182,14 +181,14 @@ impl HostService {
     pub(super) async fn re_examine_port_binding(
         &self,
         interface: &Interface,
-        bound_id: Uuid,
-        remote_host_id: Uuid,
+        bound: &Interface,
         candidates: &[InterfaceNeighborCandidate],
         reciprocal: &HashMap<(Uuid, Uuid), Uuid>,
         resolver: &impl LldpResolver,
     ) -> Result<PortBinding> {
+        let remote_host_id = bound.base.host_id;
         if let Some(&paired_id) = reciprocal.get(&(interface.id, remote_host_id)) {
-            return Ok(if paired_id == bound_id {
+            return Ok(if paired_id == bound.id {
                 PortBinding::Stands
             } else {
                 // Two locally-known interfaces naming each other beat an identifier the far end
@@ -220,16 +219,7 @@ impl HostService {
             return Ok(PortBinding::Stands);
         }
 
-        let bound_filter = StorableFilter::<Interface>::new_from_entity_ids(&[bound_id]).live();
-        let Some(bound) = self
-            .interface_service
-            .get_unique(bound_filter)
-            .await?
-            .at_most_one()?
-        else {
-            return Ok(PortBinding::Stands);
-        };
-        let Some(mac) = bound.base.mac_address else {
+        let Some(mac) = &bound.base.mac_address else {
             return Ok(PortBinding::Stands);
         };
 

@@ -255,11 +255,32 @@ impl InterfaceNeighborService {
     // ========================================================================
 
     /// Reconcile one local interface's resolved adjacency set against what one resolution pass
-    /// concluded.
+    /// concluded. See [`Self::reconcile_neighbors`].
+    pub async fn reconcile_interface_neighbors(
+        &self,
+        site_id: Uuid,
+        interface_id: Uuid,
+        desired: &[DesiredNeighbor],
+        scan_time: DateTime<Utc>,
+        discovery_id: Option<Uuid>,
+    ) -> Result<()> {
+        self.reconcile_neighbors(
+            site_id,
+            &HashMap::from([(interface_id, desired.to_vec())]),
+            scan_time,
+            discovery_id,
+        )
+        .await
+    }
+
+    /// Reconcile the resolved adjacency sets of several local interfaces, keyed by interface,
+    /// against what one resolution pass concluded. Reads both link tables once and writes each
+    /// batch at once, so a site's pass costs the same few round trips however many ports it has.
     ///
-    /// `desired` is every neighbour this pass resolved for `interface_id` — the reciprocal tier
+    /// Each value is every neighbour this pass resolved for that interface: the reciprocal tier
     /// and the chassis/CDP ladder have already run and already deduped by remote host, so this is
-    /// purely a diff-and-write against storage. A row not named by `desired` is deleted outright:
+    /// purely a diff-and-write against storage. A row its interface's set does not name is deleted
+    /// outright:
     /// ordinary discovery writes retire what stopped being true the same way `create.rs`'s
     /// end-of-scan interface prune does (a hard `delete`, not a soft SCD2 close) — closed
     /// historical copies exist only where a taken `Snapshot`'s close-and-clone produced them
@@ -269,136 +290,164 @@ impl InterfaceNeighborService {
     /// which is what keeps a stable network from paying an SCD2-adjacent write per link per scan.
     ///
     /// A `Manual` row is a person's statement, not this pass's conclusion: it is never deleted or
-    /// rewritten here, whether or not `desired` names it. A pass that resolves the same pair leaves
-    /// the row as the person set it.
-    pub async fn reconcile_interface_neighbors(
+    /// rewritten here, whether or not its interface's set names it. A pass that resolves the same
+    /// pair leaves the row as the person set it.
+    pub async fn reconcile_neighbors(
         &self,
         site_id: Uuid,
-        interface_id: Uuid,
-        desired: &[DesiredNeighbor],
+        desired: &HashMap<Uuid, Vec<DesiredNeighbor>>,
         scan_time: DateTime<Utc>,
         discovery_id: Option<Uuid>,
     ) -> Result<()> {
-        let existing_interfaces = self
+        let interface_ids: Vec<Uuid> = desired.keys().copied().collect();
+        let stored_interfaces = self
             .resolved_interfaces
-            .get_for(&R::NEIGHBOR_INTERFACE_LOCAL.at(interface_id))
+            .get_for_many(&R::NEIGHBOR_INTERFACE_LOCAL, &interface_ids)
             .await?;
-        let existing_hosts = self
+        let stored_hosts = self
             .resolved_hosts
-            .get_for(&R::NEIGHBOR_HOST_LOCAL.at(interface_id))
+            .get_for_many(&R::NEIGHBOR_HOST_LOCAL, &interface_ids)
             .await?;
 
-        let desired_interface_ids: HashSet<Uuid> = desired
-            .iter()
-            .filter_map(|d| d.neighbor.interface_id())
-            .collect();
-        let desired_host_ids: HashSet<Uuid> = desired
-            .iter()
-            .filter_map(|d| match d.neighbor {
-                Neighbor::Host(id) => Some(id),
-                Neighbor::Interface(_) => None,
-            })
-            .collect();
+        let mut stale_interfaces: Vec<Uuid> = Vec::new();
+        let mut stale_hosts: Vec<Uuid> = Vec::new();
+        let mut updated_interfaces: Vec<InterfaceNeighborInterface> = Vec::new();
+        let mut updated_hosts: Vec<InterfaceNeighborHost> = Vec::new();
+        let mut created_interfaces: Vec<InterfaceNeighborInterface> = Vec::new();
+        let mut created_hosts: Vec<InterfaceNeighborHost> = Vec::new();
 
-        for row in &existing_interfaces {
-            if row.base.source != AttributeSource::Manual
-                && !desired_interface_ids.contains(&row.base.neighbor_interface_id)
-            {
-                self.resolved_interfaces.delete(&row.id).await?;
-            }
-        }
-        for row in &existing_hosts {
-            if row.base.source != AttributeSource::Manual
-                && !desired_host_ids.contains(&row.base.neighbor_host_id)
-            {
-                self.resolved_hosts.delete(&row.id).await?;
-            }
-        }
+        for (&interface_id, desired) in desired {
+            let existing_interfaces = stored_interfaces
+                .get(&interface_id)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let existing_hosts = stored_hosts
+                .get(&interface_id)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
 
-        for DesiredNeighbor {
-            neighbor,
-            seen_at,
-            source,
-        } in desired
-        {
-            match neighbor {
-                Neighbor::Interface(neighbor_interface_id) => {
-                    let existing = existing_interfaces
-                        .iter()
-                        .find(|r| r.base.neighbor_interface_id == *neighbor_interface_id);
-                    match existing {
-                        Some(existing) if existing.base.source == AttributeSource::Manual => {}
-                        Some(existing)
-                            if existing.base.neighbor_seen_at == *seen_at
-                                && existing.base.source == *source =>
-                        {
-                            // Unchanged: no write, matching `persist_neighbor`'s no-op branch.
-                        }
-                        Some(existing) => {
-                            let mut updated = existing.clone();
-                            updated.base.neighbor_seen_at = *seen_at;
-                            updated.base.source = *source;
-                            updated.refresh_scan_timestamps(scan_time);
-                            if let Some(id) = discovery_id {
-                                updated.last_discovery_id = Some(id);
+            stale_interfaces.extend(
+                existing_interfaces
+                    .iter()
+                    .filter(|row| {
+                        row.base.source != AttributeSource::Manual
+                            && !desired.iter().any(|d| {
+                                d.neighbor.interface_id() == Some(row.base.neighbor_interface_id)
+                            })
+                    })
+                    .map(|row| row.id),
+            );
+            stale_hosts.extend(
+                existing_hosts
+                    .iter()
+                    .filter(|row| {
+                        row.base.source != AttributeSource::Manual
+                            && !desired.iter().any(
+                                |d| matches!(d.neighbor, Neighbor::Host(id) if id == row.base.neighbor_host_id),
+                            )
+                    })
+                    .map(|row| row.id),
+            );
+
+            for DesiredNeighbor {
+                neighbor,
+                seen_at,
+                source,
+            } in desired
+            {
+                match neighbor {
+                    Neighbor::Interface(neighbor_interface_id) => {
+                        let existing = existing_interfaces
+                            .iter()
+                            .find(|r| r.base.neighbor_interface_id == *neighbor_interface_id);
+                        match existing {
+                            Some(existing) if existing.base.source == AttributeSource::Manual => {}
+                            Some(existing)
+                                if existing.base.neighbor_seen_at == *seen_at
+                                    && existing.base.source == *source =>
+                            {
+                                // Unchanged: no write, matching `persist_neighbor`'s no-op branch.
                             }
-                            self.resolved_interfaces.update(&mut updated).await?;
+                            Some(existing) => {
+                                let mut updated = existing.clone();
+                                updated.base.neighbor_seen_at = *seen_at;
+                                updated.base.source = *source;
+                                updated.refresh_scan_timestamps(scan_time);
+                                if let Some(id) = discovery_id {
+                                    updated.last_discovery_id = Some(id);
+                                }
+                                updated_interfaces.push(updated);
+                            }
+                            None => {
+                                let mut created = InterfaceNeighborInterface::new(
+                                    InterfaceNeighborInterfaceBase {
+                                        site_id,
+                                        interface_id,
+                                        neighbor_interface_id: *neighbor_interface_id,
+                                        neighbor_seen_at: *seen_at,
+                                        source: *source,
+                                    },
+                                );
+                                created.originate_scan_timestamps(scan_time);
+                                created.last_seen_at = scan_time;
+                                created.first_discovery_id = discovery_id;
+                                created.last_discovery_id = discovery_id;
+                                created_interfaces.push(created);
+                            }
                         }
-                        None => {
-                            let mut created =
-                                InterfaceNeighborInterface::new(InterfaceNeighborInterfaceBase {
-                                    site_id,
-                                    interface_id,
-                                    neighbor_interface_id: *neighbor_interface_id,
-                                    neighbor_seen_at: *seen_at,
-                                    source: *source,
-                                });
-                            created.originate_scan_timestamps(scan_time);
-                            created.last_seen_at = scan_time;
-                            created.first_discovery_id = discovery_id;
-                            created.last_discovery_id = discovery_id;
-                            self.resolved_interfaces.create(&created).await?;
+                    }
+                    Neighbor::Host(neighbor_host_id) => {
+                        let existing = existing_hosts
+                            .iter()
+                            .find(|r| r.base.neighbor_host_id == *neighbor_host_id);
+                        match existing {
+                            Some(existing) if existing.base.source == AttributeSource::Manual => {}
+                            Some(existing)
+                                if existing.base.neighbor_seen_at == *seen_at
+                                    && existing.base.source == *source => {}
+                            Some(existing) => {
+                                let mut updated = existing.clone();
+                                updated.base.neighbor_seen_at = *seen_at;
+                                updated.base.source = *source;
+                                updated.refresh_scan_timestamps(scan_time);
+                                if let Some(id) = discovery_id {
+                                    updated.last_discovery_id = Some(id);
+                                }
+                                updated_hosts.push(updated);
+                            }
+                            None => {
+                                let mut created =
+                                    InterfaceNeighborHost::new(InterfaceNeighborHostBase {
+                                        site_id,
+                                        interface_id,
+                                        neighbor_host_id: *neighbor_host_id,
+                                        neighbor_seen_at: *seen_at,
+                                        source: *source,
+                                    });
+                                created.originate_scan_timestamps(scan_time);
+                                created.last_seen_at = scan_time;
+                                created.first_discovery_id = discovery_id;
+                                created.last_discovery_id = discovery_id;
+                                created_hosts.push(created);
+                            }
                         }
                     }
                 }
-                Neighbor::Host(neighbor_host_id) => {
-                    let existing = existing_hosts
-                        .iter()
-                        .find(|r| r.base.neighbor_host_id == *neighbor_host_id);
-                    match existing {
-                        Some(existing) if existing.base.source == AttributeSource::Manual => {}
-                        Some(existing)
-                            if existing.base.neighbor_seen_at == *seen_at
-                                && existing.base.source == *source => {}
-                        Some(existing) => {
-                            let mut updated = existing.clone();
-                            updated.base.neighbor_seen_at = *seen_at;
-                            updated.base.source = *source;
-                            updated.refresh_scan_timestamps(scan_time);
-                            if let Some(id) = discovery_id {
-                                updated.last_discovery_id = Some(id);
-                            }
-                            self.resolved_hosts.update(&mut updated).await?;
-                        }
-                        None => {
-                            let mut created =
-                                InterfaceNeighborHost::new(InterfaceNeighborHostBase {
-                                    site_id,
-                                    interface_id,
-                                    neighbor_host_id: *neighbor_host_id,
-                                    neighbor_seen_at: *seen_at,
-                                    source: *source,
-                                });
-                            created.originate_scan_timestamps(scan_time);
-                            created.last_seen_at = scan_time;
-                            created.first_discovery_id = discovery_id;
-                            created.last_discovery_id = discovery_id;
-                            self.resolved_hosts.create(&created).await?;
-                        }
-                    }
-                }
             }
         }
+
+        self.resolved_interfaces
+            .delete_many(&stale_interfaces)
+            .await?;
+        self.resolved_hosts.delete_many(&stale_hosts).await?;
+        self.resolved_interfaces
+            .update_many(&updated_interfaces)
+            .await?;
+        self.resolved_hosts.update_many(&updated_hosts).await?;
+        self.resolved_interfaces
+            .create_many(&created_interfaces)
+            .await?;
+        self.resolved_hosts.create_many(&created_hosts).await?;
 
         Ok(())
     }

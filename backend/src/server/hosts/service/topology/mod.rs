@@ -308,9 +308,8 @@ impl HostService {
             .resolved_for_interfaces(&interface_ids)
             .await?;
 
-        // The host behind every already-bound far-end port, in one query rather than one each —
-        // needed to re-key an existing full-resolution row's bound interface back to the remote
-        // host `reciprocal`/`re_examine_port_binding` key on.
+        // Every already-bound far-end port, in one query rather than one each: its host is what
+        // `reciprocal`/`re_examine_port_binding` key on, and its MAC is what the latter checks.
         let bound_ids: Vec<Uuid> = existing_by_interface
             .values()
             .flatten()
@@ -318,11 +317,11 @@ impl HostService {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let mut host_of_interface: HashMap<Uuid, Uuid> = HashMap::new();
+        let mut bound_ports: HashMap<Uuid, Interface> = HashMap::new();
         if !bound_ids.is_empty() {
             let filter = StorableFilter::<Interface>::new_from_entity_ids(&bound_ids).live();
             for bound in self.interface_service.get_all(filter).await? {
-                host_of_interface.insert(bound.id, bound.base.host_id);
+                bound_ports.insert(bound.id, bound);
             }
         }
 
@@ -345,6 +344,8 @@ impl HostService {
         let mut re_observed_ports: HashSet<Uuid> = HashSet::new();
         let mut re_advertised_addresses: HashSet<IpAddr> = HashSet::new();
 
+        let mut resolved_links: HashMap<Uuid, Vec<DesiredNeighbor>> = HashMap::new();
+
         for interface in &interfaces {
             let candidates = candidates_by_interface
                 .get(&interface.id)
@@ -361,7 +362,7 @@ impl HostService {
             let mut desired: HashMap<Uuid, DesiredNeighbor> = HashMap::new();
             for row in &existing_rows {
                 let remote_host_id = match row.neighbor {
-                    Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
+                    Neighbor::Interface(id) => bound_ports.get(&id).map(|port| port.base.host_id),
                     Neighbor::Host(id) => Some(id),
                 };
                 if let Some(remote_host_id) = remote_host_id {
@@ -385,18 +386,12 @@ impl HostService {
                 .filter(|r| r.neighbor.is_full_resolution() && r.source != AttributeSource::Manual)
             {
                 let bound_id = row.neighbor.interface_id().expect("full resolution");
-                let Some(&remote_host_id) = host_of_interface.get(&bound_id) else {
+                let Some(bound) = bound_ports.get(&bound_id) else {
                     continue;
                 };
+                let remote_host_id = bound.base.host_id;
                 match self
-                    .re_examine_port_binding(
-                        interface,
-                        bound_id,
-                        remote_host_id,
-                        &candidates,
-                        &reciprocal,
-                        &resolver,
-                    )
+                    .re_examine_port_binding(interface, bound, &candidates, &reciprocal, &resolver)
                     .await?
                 {
                     PortBinding::Stands => {}
@@ -630,17 +625,11 @@ impl HostService {
                 }
             }
 
-            let final_desired: Vec<DesiredNeighbor> = desired.into_values().collect();
-            self.interface_neighbor_service
-                .reconcile_interface_neighbors(
-                    site_id,
-                    interface.id,
-                    &final_desired,
-                    scan_time,
-                    None,
-                )
-                .await?;
+            resolved_links.insert(interface.id, desired.into_values().collect());
         }
+        self.interface_neighbor_service
+            .reconcile_neighbors(site_id, &resolved_links, scan_time, None)
+            .await?;
 
         let (recorded_port_ids, re_advertised_ports) = self
             .record_advertised_far_end_ports(site_id, advertised_ports, scan_time)
@@ -986,22 +975,21 @@ impl HostService {
             }
         }
 
+        let far_ends: Vec<Uuid> = by_host.keys().copied().collect();
+        let mut stored = match self.interface_service.get_for_hosts(&far_ends, None).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!(
+                    site_id = %site_id,
+                    error = %e,
+                    "Could not tell which far ends already have ports; recording none"
+                );
+                return (recorded_ids, re_advertised_ids);
+            }
+        };
+
         for (host_id, ports) in by_host {
-            let existing = match self
-                .interface_service
-                .get_all(StorableFilter::<Interface>::new_from_host_ids(&[host_id]).live())
-                .await
-            {
-                Ok(rows) => rows,
-                Err(e) => {
-                    tracing::warn!(
-                        host_id = %host_id,
-                        error = %e,
-                        "Could not tell whether a far end already has ports; leaving it alone"
-                    );
-                    continue;
-                }
-            };
+            let existing = stored.remove(&host_id).unwrap_or_default();
             // The device has described itself, which beats any advertisement about it.
             if existing.iter().any(|row| row.base.if_index.is_some()) {
                 continue;
@@ -1208,7 +1196,7 @@ impl HostService {
         let filter = StorableFilter::<Interface>::new_for_unresolved_fdb_in_site(site_id);
         let unresolved = self.interface_service.get_all(filter).await?;
 
-        let mut resolved_count: u32 = 0;
+        let mut links: HashMap<Uuid, Vec<DesiredNeighbor>> = HashMap::new();
 
         for interface in unresolved {
             // The SQL filter above already restricts to exactly one learned MAC
@@ -1243,21 +1231,19 @@ impl HostService {
                 _ => Neighbor::Host(host_id),
             };
 
-            self.interface_neighbor_service
-                .reconcile_interface_neighbors(
-                    site_id,
-                    interface.id,
-                    &[DesiredNeighbor {
-                        neighbor,
-                        seen_at: Some(scan_time),
-                        source: AttributeSource::ForwardingTable,
-                    }],
-                    scan_time,
-                    None,
-                )
-                .await?;
-            resolved_count += 1;
+            links.insert(
+                interface.id,
+                vec![DesiredNeighbor {
+                    neighbor,
+                    seen_at: Some(scan_time),
+                    source: AttributeSource::ForwardingTable,
+                }],
+            );
         }
+        self.interface_neighbor_service
+            .reconcile_neighbors(site_id, &links, scan_time, None)
+            .await?;
+        let resolved_count = links.len() as u32;
 
         if resolved_count > 0 {
             tracing::debug!(
