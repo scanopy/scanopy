@@ -4,6 +4,16 @@ use super::*;
 use crate::installer::cli::{Cli, ServerCommand, Target};
 use crate::server::license::install_artifacts::ExternalDatabase;
 
+/// The OS these tests run on, whose install script they read.
+const HOST_OS: ServerOs = if cfg!(windows) {
+    ServerOs::Windows
+} else {
+    ServerOs::Linux
+};
+
+/// Docker Compose, except on Windows, where a server installs only as a service.
+const HOST_USES_DOCKER: bool = !cfg!(windows);
+
 fn args(extra: &[&str]) -> ServerInstallArgs {
     let cli = Cli::try_parse_from(
         ["scanopy", "server", "install", "--license-key", "key"]
@@ -56,6 +66,7 @@ fn written(script: &str) -> SettingsFile {
 #[test]
 fn the_cli_renders_the_real_values_into_the_server_s_flags() {
     let install = fetched(ServerInstallSettings {
+        os: HOST_OS,
         smtp_relay: Some("smtp.example".into()),
         smtp_username: Some("scanopy".into()),
         external_database: Some(ExternalDatabase {
@@ -108,11 +119,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
     let setup = ServerInstallSettings {
         public_url: Some("https://scanopy.example.com".to_string()),
         air_gapped: true,
-        os: if cfg!(windows) {
-            ServerOs::Windows
-        } else {
-            ServerOs::Linux
-        },
+        os: HOST_OS,
         ..Default::default()
     };
     std::fs::write(
@@ -122,7 +129,10 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
     .unwrap();
     let release_dir = folder.path().to_str().unwrap();
     let settings = ServerInstall {
-        args: args(&["--docker", "--release-dir", release_dir]),
+        args: ServerInstallArgs {
+            docker: HOST_USES_DOCKER,
+            ..args(&["--release-dir", release_dir])
+        },
         license_key: "key".to_string(),
         key_from_command: false,
         new_database_password: "generated".to_string(),
@@ -152,7 +162,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
         },
     );
     let expected = offline
-        .command(InstallMethod::Compose)
+        .command(InstallMethod::from_docker(HOST_USES_DOCKER))
         .map(|command| command.install.clone());
     assert!(expected.is_some());
     assert_eq!(ctx.settings.script(), expected);
@@ -229,7 +239,10 @@ fn compose_server(folder: &std::path::Path) -> InstalledServer {
 fn setup_of(id: Option<u128>) -> FetchedInstall {
     FetchedInstall {
         instance_id: id.map(uuid::Uuid::from_u128),
-        settings: Default::default(),
+        settings: ServerInstallSettings {
+            os: HOST_OS,
+            ..Default::default()
+        },
     }
 }
 
@@ -247,7 +260,7 @@ fn the_settings_file_keeps_the_ids_of_earlier_installs() {
         (1, vec![id(1), id(3), id(2)]),
     ] {
         let mut install = fetched(ServerInstallSettings::default());
-        install.args.docker = true;
+        install.args.docker = HOST_USES_DOCKER;
         install.fetched = Some(setup_of(Some(latest)));
         install.existing.instance_ids = ids;
         install.existing.settings = Some(SettingsFile::default());
@@ -323,11 +336,7 @@ async fn a_copied_folder_for_another_server_is_refused() {
         instance_id: Some(id(5)),
         settings: ServerInstallSettings {
             air_gapped: true,
-            os: if cfg!(windows) {
-                ServerOs::Windows
-            } else {
-                ServerOs::Linux
-            },
+            os: HOST_OS,
             ..Default::default()
         },
     };

@@ -440,6 +440,7 @@ async fn one_yes_of_two_changes_nothing() {
 }
 
 /// A dialog that breaks or goes unanswered is no yes, whatever the app would have answered.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_dialog_without_an_answer_changes_nothing() {
     for fault in [Fault::Fails, Fault::NeverAnswers] {
