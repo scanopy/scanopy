@@ -208,11 +208,12 @@ pub struct GroupIdQuery {
 // Combined query types for child entities with site filtering
 // ============================================================================
 
-/// Query for filtering ports by host_id and/or site_id.
+/// Query for filtering ports and interfaces by their hosts and/or site_id.
 #[derive(Deserialize, Default, Debug, Clone, IntoParams)]
 pub struct HostChildQuery {
-    /// Filter by host ID
-    pub host_id: Option<Uuid>,
+    /// Filter by host ID. Repeat the parameter to pass several.
+    #[serde(alias = "host_id")]
+    pub host_ids: Option<Vec<Uuid>>,
     /// Filter by site ID
     pub site_id: Option<Uuid>,
     /// Filter by specific entity IDs (for selective loading)
@@ -251,8 +252,8 @@ impl FilterQueryExtractor for HostChildQuery {
             None => filter.site_ids(user_site_ids),
         };
         // Then apply host filter
-        match self.host_id {
-            Some(id) => filter.host_id(&id),
+        match &self.host_ids {
+            Some(ids) => filter.host_ids(ids),
             None => filter,
         }
     }
