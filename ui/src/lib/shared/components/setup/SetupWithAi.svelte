@@ -9,6 +9,7 @@
 	import { CONNECTION_POLL_MS } from '#lib/shared/components/setup/connection-status.ts';
 	import {
 		connectedKey,
+		usedSince,
 		type AgentSetup,
 		type SetupTarget
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -130,9 +131,8 @@
 	}));
 	$effect(() => {
 		const key = keyQuery.data;
-		if (ready == null || key?.id !== ready.key.id || key.last_used == null) return;
-		if (ready.key.type === 'new' || key.last_used !== ready.key.usedBefore)
-			ready.command = 'connected';
+		if (ready == null || key?.id !== ready.key.id) return;
+		if (usedSince(ready.key, key.last_used)) ready.command = 'connected';
 	});
 
 	// On Windows the CLI is in Program Files, not on PATH.

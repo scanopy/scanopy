@@ -51,6 +51,15 @@ export function newAgentSetup(): AgentSetup {
 	return { state: { type: 'idle' } };
 }
 
+/**
+ * Whether `key`, last used at `lastUsed`, was used since its command appeared. `lastUsed` can come
+ * from a cache that is older than `usedBefore`, so only a later time counts.
+ */
+export function usedSince(key: AgentKey, lastUsed: string | null | undefined): boolean {
+	if (lastUsed == null) return false;
+	return key.type === 'new' || Date.parse(lastUsed) > Date.parse(key.usedBefore);
+}
+
 /** How far `setup` was when the user left it, for analytics. */
 export function agentSetupStatus({ state }: AgentSetup) {
 	return state.type === 'ready' ? state.command : state.type;
