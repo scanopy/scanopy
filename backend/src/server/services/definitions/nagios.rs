@@ -22,8 +22,15 @@ impl ServiceDefinition for Nagios {
     fn device_type(&self) -> DeviceTypeImplication {
         DeviceTypeImplication::Server
     }
+    // The frame that holds the menu. "nagios" is the path itself, and a page that writes the
+    // requested address back would match it.
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(PortType::Http, "/nagios", "nagios", None)
+        Pattern::Endpoint(
+            PortType::Http,
+            "/nagios",
+            "src=\"side.php\" name=\"side\"",
+            None,
+        )
     }
     fn is_generic(&self) -> bool {
         true

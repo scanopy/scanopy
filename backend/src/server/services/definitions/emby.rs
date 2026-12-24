@@ -23,11 +23,13 @@ impl ServiceDefinition for Emby {
         DeviceTypeImplication::Server
     }
 
+    // The answer never names the product. `RemoteAddresses` is a field Emby sends and Jellyfin,
+    // which answers the same path, does not.
     fn discovery_pattern(&self) -> Pattern<'_> {
         Pattern::Endpoint(
             PortType::new_tcp(8096),
             "/emby/System/Info/Public",
-            "Emby",
+            "\"RemoteAddresses\"",
             None,
         )
     }

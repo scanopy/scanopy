@@ -10,6 +10,7 @@ use crate::server::services::definitions::podman::Podman;
 use crate::server::services::definitions::proxmox::Proxmox;
 use crate::server::services::definitions::vcenter::VCenter;
 use crate::server::services::r#impl::categories::ServiceCategory;
+use crate::server::services::r#impl::container_image::same_repository;
 use crate::server::services::r#impl::patterns::Pattern;
 use crate::server::services::r#impl::virtualization::ServiceVirtualizationDiscriminants;
 use crate::server::shared::logos::Logo;
@@ -250,9 +251,18 @@ pub trait ServiceDefinitionExt {
     fn is_open_ports(&self) -> bool;
     fn has_logo(&self) -> bool;
     fn gated_by_raw_socket_scanning(&self) -> bool;
+    /// Whether a container created from `image` is this service.
+    fn identifies_image(&self, image: &str) -> bool;
 }
 
 impl ServiceDefinitionExt for Box<dyn ServiceDefinition> {
+    fn identifies_image(&self, image: &str) -> bool {
+        self.discovery_pattern()
+            .container_images()
+            .iter()
+            .any(|repository| same_repository(image, repository))
+    }
+
     fn can_be_manually_added(&self) -> bool {
         !matches!(
             ServiceDefinition::category(self),
