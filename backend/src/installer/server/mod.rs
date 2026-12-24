@@ -33,7 +33,7 @@ use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
-    DockerReady, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
+    DockerReady, DockerState, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
 };
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
@@ -59,6 +59,8 @@ const SERVER_PORT: u16 = 60072;
 /// runs every migration.
 const HEALTH_WAIT: Duration = Duration::from_secs(180);
 const HEALTH_POLL: Duration = Duration::from_secs(5);
+/// Ends the name of the copy an install saves of a settings file it replaces: when it did.
+const BACKUP_SUFFIX: &str = "%Y%m%d-%H%M%S";
 
 /// The settings file a binary install's service reads: `/etc/scanopy/server.env` on Linux, and
 /// `%ProgramData%\Scanopy\server.env` on Windows. None on Windows without `ProgramData`.
@@ -248,7 +250,7 @@ impl ServerInstall {
                     instance_ids: self.existing.instance_ids.clone(),
                     stack: self.existing.stack.clone(),
                     read_from_files: self.existing.read_from_files.clone(),
-                    backup_suffix: chrono::Local::now().format("%Y%m%d-%H%M%S").to_string(),
+                    backup_suffix: chrono::Local::now().format(BACKUP_SUFFIX).to_string(),
                 }),
             cli: std::env::current_exe().map_or_else(
                 |_| "scanopy".to_string(),

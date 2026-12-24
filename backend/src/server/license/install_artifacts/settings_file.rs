@@ -151,6 +151,12 @@ impl SettingsFile {
         self.note(HASH_NOTE) == Some(&hash(&self.text))
     }
 
+    /// Whether an install wrote the file, edited since or not. False for one v0.20.6 or v0.20.7
+    /// wrote, which has no hash.
+    pub fn written_by_install(&self) -> bool {
+        self.note(HASH_NOTE).is_some()
+    }
+
     /// The value the server gets for `key`. Of two lines for one key, Docker Compose and systemd
     /// use the last, and the Windows service the first.
     pub fn get(&self, key: &str) -> Option<&str> {

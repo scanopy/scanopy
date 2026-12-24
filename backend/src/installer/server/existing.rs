@@ -307,16 +307,37 @@ impl InstallStep<ServerInstall> for FindExistingServer {
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &mut ctx.settings;
         // An install that stopped before it wrote the settings left nothing to protect.
-        settings.existing.installed = upgrade::find_installed()
-            .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
-        settings.existing.check_method(settings.method())?;
-        if settings.existing.installed.is_none() && compose_data_behind_stopped_docker() {
+        let found = upgrade::find_installed();
+        if found.is_err() && compose_data_behind_stopped_docker() {
             return Err(StepError::new(
                 InstallFailure::ServerInstalled,
                 "Docker isn't running, and it holds the database of a Scanopy server installed with \
                  Docker Compose. Nothing was changed. Start Docker, then run this again",
             ));
         }
+        settings.existing.installed = match found {
+            Ok(found) => found,
+            Err(e) if docker_volume_exists(&database_volume(COMPOSE_PROJECT)) => {
+                return Err(StepError::new(
+                    InstallFailure::ServerInstalled,
+                    format!(
+                        "Docker holds the database of a Scanopy server installed with Docker Compose, \
+                         and that server can't be checked. {e:#}. Nothing was changed"
+                    ),
+                ));
+            }
+            // A Compose install checks Docker next and says what to fix. A service doesn't need it.
+            Err(_) if DockerState::probe().failure().is_some() => None,
+            Err(e) => {
+                return Err(StepError::new(
+                    InstallFailure::DockerPermission,
+                    format!("{e:#}. Nothing was changed"),
+                ));
+            }
+        }
+        .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
+        settings.existing.check_method(settings.method())?;
+
         let env_file = match &settings.existing.installed {
             Some(server) => server.env_file(),
             None if settings.args.docker => Some(settings.compose_folder().join(".env")),

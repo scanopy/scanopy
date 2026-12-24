@@ -30,7 +30,7 @@ use crate::installer::runner::{
 use crate::installer::service_manager;
 use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
-use crate::server::license::install_artifacts::InstallMethod;
+use crate::server::license::install_artifacts::{COMPOSE_FILE, InstallMethod};
 
 #[derive(Args)]
 pub struct ServerUpgradeArgs {
@@ -114,21 +114,43 @@ fn run(mut command: Command, failure: InstallFailure, what: &str) -> Result<(), 
 }
 
 /// The server installed on this host: a Compose stack started from the server's compose file, else
-/// the binary install's program.
-pub(super) fn find_installed() -> Option<InstalledServer> {
-    if let Some((project, files)) = compose_projects().into_iter().next() {
-        return Some(InstalledServer::Compose { project, files });
+/// the binary install's program. An error when Docker can't list its stacks and there is no program.
+pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
+    let stacks = compose_projects();
+    if let Ok(stacks) = &stacks
+        && let Some(stack) = stacks.first()
+    {
+        return Ok(Some(InstalledServer::Compose {
+            project: stack.project.clone(),
+            files: stack.config_files.clone(),
+        }));
     }
     let binary = if cfg!(windows) {
-        PathBuf::from(std::env::var_os("ProgramFiles")?)
-            .join("Scanopy")
-            .join(SERVICE_EXE)
+        std::env::var_os("ProgramFiles")
+            .map(|folder| PathBuf::from(folder).join("Scanopy").join(SERVICE_EXE))
     } else {
-        server_service().bin_path
+        Some(server_service().bin_path)
     };
-    binary
-        .is_file()
-        .then_some(InstalledServer::Binary { binary })
+    match binary.filter(|binary| binary.is_file()) {
+        Some(binary) => Ok(Some(InstalledServer::Binary { binary })),
+        None => stacks.map(|_| None),
+    }
+}
+
+/// Stops an upgrade of a stack whose containers don't name their compose file: `docker compose`
+/// would take the one in the current folder, or none.
+fn check_compose_files(installed: &InstalledServer) -> Result<(), StepError> {
+    match installed {
+        InstalledServer::Compose { project, files } if files.is_empty() => Err(StepError::new(
+            InstallFailure::CommandInvalid,
+            format!(
+                "the containers of the Compose stack '{project}' don't say which compose file they \
+                 were started from. Nothing was changed. Run `docker compose -f {COMPOSE_FILE} \
+                 pull` and `docker compose -f {COMPOSE_FILE} up -d` in that file's folder instead"
+            ),
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Stops an air-gapped upgrade whose folder lacks the installed server's new release, before it
@@ -164,7 +186,13 @@ impl InstallStep<ServerUpgrade> for FindServer {
         "Finding the installed server"
     }
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
-        let installed = find_installed().ok_or_else(|| {
+        let found = find_installed().map_err(|e| {
+            StepError::new(
+                InstallFailure::DockerPermission,
+                format!("{e:#}. Nothing was changed"),
+            )
+        })?;
+        let installed = found.ok_or_else(|| {
             StepError::new(
                 InstallFailure::CommandInvalid,
                 format!(
@@ -174,6 +202,7 @@ impl InstallStep<ServerUpgrade> for FindServer {
                 ),
             )
         })?;
+        check_compose_files(&installed)?;
         ctx.settings.installed = Some(installed);
         Ok(())
     }
@@ -434,6 +463,23 @@ mod tests {
         assert_eq!(
             reports.last().map(|r| r.outcome),
             Some(InstallOutcome::Failed(InstallFailure::NotElevated))
+        );
+    }
+
+    /// `docker compose` without a file takes the current folder's, which can be another stack's.
+    #[test]
+    fn a_stack_without_its_compose_file_is_not_upgraded() {
+        let stack = |files| InstalledServer::Compose {
+            project: "own".to_string(),
+            files,
+        };
+        assert!(check_compose_files(&stack(vec![PathBuf::from(COMPOSE_FILE)])).is_ok());
+        let err = check_compose_files(&stack(Vec::new())).unwrap_err();
+        assert_eq!(err.failure, InstallFailure::CommandInvalid);
+        let text = err.detail;
+        assert!(
+            text.contains("'own'") && text.contains(COMPOSE_FILE),
+            "{text}"
         );
     }
 

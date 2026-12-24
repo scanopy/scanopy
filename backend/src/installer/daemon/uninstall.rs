@@ -6,7 +6,7 @@ use super::*;
 /// Print a uniform per-item disposition line for uninstall, e.g.
 /// `Config at /etc/…/config.json: Deleted` or
 /// `Binary at /usr/local/bin/scanopy-daemon: Kept (re-run with --purge to delete)`.
-pub(crate) fn report_disposition(label: &str, deleted: bool) {
+fn report_disposition(label: &str, deleted: bool) {
     if deleted {
         println!("{label}: Deleted");
     } else {
@@ -215,7 +215,7 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
     if platform::deregister_service(&spec).context("Failed to remove the system service")? {
         removed_anything = true;
         found_anything = true;
-        println!("Service '{}': Removed", spec.service_id);
+        println!("Service '{}': Deleted", spec.service_id);
     } else {
         println!("Service '{}': Not found", spec.service_id);
     }

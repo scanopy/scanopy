@@ -22,7 +22,7 @@ const CLI_EXE_GITHUB_URL: &str =
 /// version is pinned: bump it to the newest 17.x when a release goes out.
 pub(super) const POSTGRES_INSTALLER_URL: &str =
     "https://get.enterprisedb.com/postgresql/postgresql-17.12-1-windows-x64.exe";
-const POSTGRES_INSTALLER: &str = "postgresql-installer.exe";
+pub(super) const POSTGRES_INSTALLER: &str = "postgresql-installer.exe";
 /// The Windows service the installer registers, which the server's service depends on.
 pub(super) const POSTGRES_SERVICE: &str = "postgresql-x64-17";
 /// The env file, readable by administrators only. The service runs from its folder, which also
