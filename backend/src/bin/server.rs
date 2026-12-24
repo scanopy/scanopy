@@ -18,7 +18,6 @@ use axum::{
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
 use scanopy::server::metrics::db::DbTimingLayer;
-use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
     auth::middleware::{
         demo_mode::demo_mode_middleware, logging::request_logging_middleware,
@@ -34,15 +33,17 @@ use scanopy::server::{
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
     shared::handlers::factory::{create_public_share_routes, create_router},
-    shared::web_assets::{self, WebUi},
+    shared::{
+        csp,
+        web_assets::{self, WebUi},
+    },
     shared::{services::traits::CrudService, storage::filter::StorableFilter},
-    shares::handlers::{ShareIndexHtml, share_html_handler},
+    shares::handlers::share_html_handler,
 };
 use tower::ServiceBuilder;
 use tower_http::{
     compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
-    services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
@@ -191,6 +192,7 @@ async fn run(
         web_assets::is_embedded(),
         cfg!(debug_assertions),
     );
+    let web_ui = Arc::new(web_ui);
 
     // Startup banner
     tracing::info!(target: LOG_TARGET, "");
@@ -484,24 +486,8 @@ async fn run(
     let base_router = base_router.with_state(state.clone());
     tracing::info!(target: LOG_TARGET, "  Routes registered");
 
-    let api_router = match &web_ui {
-        WebUi::External { path, .. } => {
-            tracing::debug!(target: LOG_TARGET, "  Serving web assets from {:?}", path);
-            base_router.fallback_service(
-                ServeDir::new(path)
-                    .append_index_html_on_directories(true)
-                    .fallback(ServeFile::new(path.join("index.html"))),
-            )
-        }
-        WebUi::Embedded => {
-            tracing::debug!(target: LOG_TARGET, "  Serving web assets compiled into the binary");
-            base_router.fallback(web_assets::fallback_handler)
-        }
-        WebUi::Disabled => {
-            tracing::debug!(target: LOG_TARGET, "  Web assets not configured (API-only mode)");
-            base_router
-        }
-    };
+    let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
+    let api_router = web_ui.mount(base_router, oidc_logo_sources.clone());
 
     let session_store = state.session_store.clone();
 
@@ -567,31 +553,11 @@ async fn run(
         HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
 
-    let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
-
-    // Every outside host the browser may reach comes from the browser's outbound connections,
-    // so a host with no docs row is refused.
-    let csp_value = format!(
-        "default-src 'self'; \
-        script-src 'self' 'unsafe-inline' {script}; \
-        style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: {img} {oidc_logo_sources}; \
-        font-src 'self'; \
-        connect-src 'self' {connect}; \
-        frame-src 'self' {frame}; \
-        frame-ancestors 'self'; \
-        base-uri 'self'; \
-        form-action 'self'",
-        script = csp_sources(CspDirective::Script),
-        img = csp_sources(CspDirective::Img),
-        connect = csp_sources(CspDirective::Connect),
-        frame = csp_sources(CspDirective::Frame),
-        oidc_logo_sources = oidc_logo_sources
-    );
-
+    // The page sets its own, which also allows its inline scripts.
     let csp = SetResponseHeaderLayer::if_not_present(
         HeaderName::from_static("content-security-policy"),
-        HeaderValue::from_str(&csp_value).expect("OIDC values will not change during runtime"),
+        HeaderValue::from_str(&csp::app_policy(&[], &oidc_logo_sources))
+            .expect("OIDC values will not change during runtime"),
     );
 
     // Create main app with all middleware
@@ -653,13 +619,11 @@ async fn run(
     // global (looser) CSP, so we intercept the HTML here.
     // The embedded branch serves the compiled-in copy, so a standalone binary
     // serves share links with the same per-share CSP a container deploy does.
-    if let Some(index_html) = web_ui.share_index_html() {
-        let share_index = ShareIndexHtml(Arc::new(index_html));
-
+    if web_ui.is_enabled() {
         public_share_app = public_share_app
             .route("/share/{id}", axum::routing::get(share_html_handler))
             .route("/share/{id}/embed", axum::routing::get(share_html_handler))
-            .layer(Extension(share_index));
+            .layer(Extension(web_ui.clone()));
     }
 
     let public_share_app = public_share_app
@@ -867,8 +831,8 @@ async fn run(
             }
         }
     }
-    match &web_ui {
-        WebUi::External { path, .. } => {
+    match web_ui.as_ref() {
+        WebUi::External { path } => {
             tracing::info!(target: LOG_TARGET, "  Web UI:          enabled (from {})", path.display());
         }
         WebUi::Embedded => {

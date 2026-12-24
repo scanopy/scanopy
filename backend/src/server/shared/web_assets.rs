@@ -16,18 +16,32 @@
 //!    release build it almost always means a from-source build that left out
 //!    `embed-ui`, so it warns.
 //!
-//! Responses here deliberately set only `Content-Type`. Cache-control and the
-//! security headers come from the layers wrapping the whole router, so
-//! embedded and on-disk serving stay identical in everything but the source
-//! of the bytes.
+//! `index.html` is sent only by [`WebUi::page`], which allows the page's own
+//! inline scripts in its Content-Security-Policy. Every other response here
+//! sets only `Content-Type`: cache-control and the other security headers come
+//! from the layers wrapping the whole router, so embedded and on-disk serving
+//! stay identical in everything but the source of the bytes.
 
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    http::{HeaderValue, StatusCode, Uri, header},
+    response::{Html, IntoResponse, Response},
+    routing::any,
+};
+use tower_http::services::ServeDir;
+
+use super::csp;
+
+const INDEX: &str = "index.html";
 
 #[cfg(feature = "embed-ui")]
 mod embedded {
-    use axum::http::{Uri, header};
+    use axum::http::header;
     use axum::response::{IntoResponse, Response};
     use rust_embed::Embed;
 
@@ -38,38 +52,12 @@ mod embedded {
     #[folder = "../ui/build"]
     struct WebAssets;
 
-    const INDEX: &str = "index.html";
-
     pub fn index_html() -> Option<String> {
-        let file = WebAssets::get(INDEX)?;
+        let file = WebAssets::get(super::INDEX)?;
         String::from_utf8(file.data.into_owned()).ok()
     }
 
-    /// Serve an embedded file, falling back to `index.html` for anything not
-    /// found — the SPA owns client-side routing, which is the same behavior
-    /// `ServeDir(...).fallback(ServeFile::new(index.html))` gives on the
-    /// external-path branch.
-    pub async fn handler(uri: Uri) -> Response {
-        let path = uri.path().trim_start_matches('/');
-
-        // A bare `/` or a directory path resolves to that directory's
-        // index.html, matching `append_index_html_on_directories`.
-        let candidate = if path.is_empty() || path.ends_with('/') {
-            format!("{path}{INDEX}")
-        } else {
-            path.to_string()
-        };
-
-        serve(&candidate)
-            .or_else(|| serve(INDEX))
-            .unwrap_or_else(|| {
-                // Only reachable if the build had no index.html, which the
-                // startup check rules out before this handler is mounted.
-                (axum::http::StatusCode::NOT_FOUND, "Not found").into_response()
-            })
-    }
-
-    fn serve(path: &str) -> Option<Response> {
+    pub fn asset(path: &str) -> Option<Response> {
         let file = WebAssets::get(path)?;
         let mime = mime_guess::from_path(path).first_or_octet_stream();
         Some(
@@ -88,7 +76,7 @@ pub fn is_embedded() -> bool {
 }
 
 /// The compiled-in `index.html`, or `None` when no UI is embedded.
-pub fn index_html() -> Option<String> {
+fn embedded_index_html() -> Option<String> {
     #[cfg(feature = "embed-ui")]
     {
         embedded::index_html()
@@ -99,31 +87,25 @@ pub fn index_html() -> Option<String> {
     }
 }
 
-/// Router fallback that serves the compiled-in UI.
-///
-/// Only mount this when [`is_embedded`] is true; without the feature it
-/// answers 404 for everything.
-pub async fn fallback_handler(uri: axum::http::Uri) -> axum::response::Response {
+/// A compiled-in file other than the page, or `None` when there is no such file.
+fn embedded_asset(uri: &Uri) -> Option<Response> {
     #[cfg(feature = "embed-ui")]
     {
-        embedded::handler(uri).await
+        embedded::asset(uri.path().trim_start_matches('/'))
     }
     #[cfg(not(feature = "embed-ui"))]
     {
         let _ = uri;
-        use axum::response::IntoResponse;
-        (axum::http::StatusCode::NOT_FOUND, "Not found").into_response()
+        None
     }
 }
 
 /// The source the server serves the web app from, as chosen by [`resolve`].
 #[derive(Debug)]
 pub enum WebUi {
-    /// Served from `SCANOPY_WEB_EXTERNAL_PATH`. `index_html` is read during
-    /// resolution, so the share routes never go back to disk for it.
+    /// Served from `SCANOPY_WEB_EXTERNAL_PATH`.
     External {
         path: PathBuf,
-        index_html: String,
     },
     Embedded,
     Disabled,
@@ -134,12 +116,69 @@ impl WebUi {
         !matches!(self, WebUi::Disabled)
     }
 
-    /// The document the share routes serve under their per-share CSP.
-    pub fn share_index_html(&self) -> Option<String> {
+    /// The current `index.html`. Read from disk each time for an external path, so a UI rebuilt
+    /// under a running server is served with the scripts and assets it now names.
+    async fn index_html(&self) -> io::Result<String> {
         match self {
-            WebUi::External { index_html, .. } => Some(index_html.clone()),
-            WebUi::Embedded => index_html(),
-            WebUi::Disabled => None,
+            WebUi::External { path } => tokio::fs::read_to_string(path.join(INDEX)).await,
+            WebUi::Embedded => embedded_index_html().ok_or_else(|| io::ErrorKind::NotFound.into()),
+            WebUi::Disabled => Err(io::ErrorKind::NotFound.into()),
+        }
+    }
+
+    /// Respond with `index.html` under the policy `policy` builds from the CSP sources of the
+    /// page's own inline scripts. Answers 503 while the file can't be read, as during a UI rebuild.
+    pub async fn page(&self, policy: impl FnOnce(&[String]) -> String) -> Response {
+        let html = match self.index_html().await {
+            Ok(html) => html,
+            Err(e) => {
+                tracing::error!(error = %e, "The web UI's index.html could not be read");
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The web UI is unavailable. Try again in a minute.",
+                )
+                    .into_response();
+            }
+        };
+        let policy = HeaderValue::try_from(policy(&csp::inline_script_hashes(&html)))
+            .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'"));
+        ([(header::CONTENT_SECURITY_POLICY, policy)], Html(html)).into_response()
+    }
+
+    /// Add the web app to `router`: its assets, and the page for every path that is neither an
+    /// asset nor a route, because the SPA owns client-side routing.
+    pub fn mount(self: &Arc<Self>, router: Router, oidc_logo_sources: String) -> Router {
+        let ui = self.clone();
+        let page = move || {
+            let (ui, oidc_logo_sources) = (ui.clone(), oidc_logo_sources.clone());
+            async move {
+                ui.page(|scripts| csp::app_policy(scripts, &oidc_logo_sources))
+                    .await
+            }
+        };
+        match self.as_ref() {
+            WebUi::External { path } => router
+                // ServeDir would send the file without the page's policy.
+                .route("/index.html", any(page.clone()))
+                .fallback_service(
+                    ServeDir::new(path)
+                        .append_index_html_on_directories(false)
+                        .fallback(any(page)),
+                ),
+            WebUi::Embedded => {
+                router
+                    .route("/index.html", any(page.clone()))
+                    .fallback(move |uri: Uri| {
+                        let page = page.clone();
+                        async move {
+                            match embedded_asset(&uri) {
+                                Some(asset) => asset,
+                                None => page().await,
+                            }
+                        }
+                    })
+            }
+            WebUi::Disabled => router,
         }
     }
 }
@@ -208,11 +247,10 @@ pub fn resolve(
     };
 
     match external_path {
-        Some(path) => match std::fs::read_to_string(path.join("index.html")) {
-            Ok(index_html) => (
+        Some(path) => match std::fs::read_to_string(path.join(INDEX)) {
+            Ok(_) => (
                 WebUi::External {
                     path: path.to_path_buf(),
-                    index_html,
                 },
                 None,
             ),
@@ -242,7 +280,6 @@ mod tests {
         let (ui, warning) = resolve(Some(dir.path()), true, false);
 
         assert!(warning.is_none());
-        assert_eq!(ui.share_index_html().as_deref(), Some("<html>disk</html>"));
         assert!(matches!(ui, WebUi::External { .. }));
     }
 
@@ -296,5 +333,58 @@ mod tests {
 
         assert!(matches!(ui, WebUi::Embedded));
         assert!(warning.is_none());
+    }
+
+    /// A running server for the web app in `dir`, and its address.
+    async fn serve(dir: &Path) -> String {
+        let (ui, _) = resolve(Some(dir), false, false);
+        let app = Arc::new(ui).mount(Router::new(), String::new());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        address
+    }
+
+    #[allow(clippy::disallowed_methods)] // a local listener, not an outbound connection
+    async fn get(url: String) -> (StatusCode, Option<String>, String) {
+        let response = reqwest::get(url).await.unwrap();
+        let policy = response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .map(|value| value.to_str().unwrap().to_string());
+        (response.status(), policy, response.text().await.unwrap())
+    }
+
+    #[tokio::test]
+    async fn the_page_allows_its_own_scripts_on_every_path_and_after_a_rebuild() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join(INDEX);
+        std::fs::write(&index, "<script>first()</script>").unwrap();
+        std::fs::write(dir.path().join("app.js"), "asset()").unwrap();
+        let server = serve(dir.path()).await;
+
+        for html in ["<script>first()</script>", "<script>rebuilt()</script>"] {
+            std::fs::write(&index, html).unwrap();
+            let own_script = csp::inline_script_hashes(html).remove(0);
+            for path in ["/", "/index.html", "/login?next=1"] {
+                let (status, policy, body) = get(format!("{server}{path}")).await;
+                assert_eq!((status, body.as_str()), (StatusCode::OK, html), "{path}");
+                assert!(policy.unwrap().contains(&own_script), "{path}");
+            }
+        }
+
+        let (_, policy, body) = get(format!("{server}/app.js")).await;
+        assert_eq!((policy, body.as_str()), (None, "asset()"));
+    }
+
+    #[tokio::test]
+    async fn a_page_that_cannot_be_read_is_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join(INDEX);
+        std::fs::write(&index, "<html></html>").unwrap();
+        let server = serve(dir.path()).await;
+        std::fs::remove_file(&index).unwrap();
+
+        assert_eq!(get(server).await.0, StatusCode::SERVICE_UNAVAILABLE);
     }
 }
