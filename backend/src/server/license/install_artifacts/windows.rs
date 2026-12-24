@@ -94,7 +94,11 @@ fn local_database(files: Files, password: &str, kept: bool) -> String {
 $DbPassword = {password}
 $Kept = {kept}
 $Options = "{WINDOWS_DATA_DIR}\{POSTGRES_SETUP_FILE}"
-if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
+if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{
+  ## Its password file is there when an earlier run of this command stopped
+  if ((Test-Path "$env:ProgramFiles\PostgreSQL\17") -and -not (Test-Path $Options)) {{
+    throw "$env:ProgramFiles\PostgreSQL\17 already exists, and this install didn't set it up. To use that PostgreSQL, run the Scanopy setup again with your existing database chosen, and enter its details. If nothing uses it, uninstall PostgreSQL 17, delete that folder, then run this again."
+  }}{download}
   $Superuser = New-Secret
   ## In a file, since other users can read a running program's arguments
 {}

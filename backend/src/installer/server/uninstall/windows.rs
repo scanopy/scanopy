@@ -214,9 +214,49 @@ fn remove_database(tally: &mut Tally, purge: bool, env: &str, set_up: bool) -> R
             );
             return Ok(());
         }
+    } else {
+        check_new_cluster(&postgres.join("data"))?;
     }
     remove_postgres(&postgres)?;
     tally.deleted(&label);
+    Ok(())
+}
+
+/// Stops when the PostgreSQL data in `data` holds more than a new cluster does. Without the scanopy
+/// database there is no password to ask PostgreSQL with, and the PostgreSQL here can be the user's own.
+/// PostgreSQL numbers the databases and tables that users add from 16384, and names their folders and
+/// files by those numbers.
+pub(super) fn check_new_cluster(data: &Path) -> Result<()> {
+    let base = data.join("base");
+    let failed = || format!("Failed to read {}", base.display());
+    let databases = match std::fs::read_dir(&base) {
+        Ok(databases) => databases,
+        // The setup stopped before there was a cluster.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).with_context(failed),
+    };
+    let added = |name: &std::ffi::OsStr| {
+        let name = name.to_string_lossy();
+        let number = name.split(|c: char| !c.is_ascii_digit()).next();
+        number
+            .and_then(|number| number.parse::<u32>().ok())
+            .is_some_and(|number| number >= 16384)
+    };
+    for database in databases {
+        let database = database.with_context(failed)?;
+        let mut holds_more = added(&database.file_name());
+        if !holds_more && database.file_type().with_context(failed)?.is_dir() {
+            for file in std::fs::read_dir(database.path()).with_context(failed)? {
+                holds_more |= added(&file.with_context(failed)?.file_name());
+            }
+        }
+        if holds_more {
+            anyhow::bail!(
+                "PostgreSQL 17 was kept, since {} holds databases or tables added after it was installed",
+                data.display()
+            );
+        }
+    }
     Ok(())
 }
 

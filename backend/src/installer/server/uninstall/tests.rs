@@ -1,5 +1,6 @@
 use super::own_files::delete_files_command;
 use super::stacks::{ComposeStackHere, Container, inspected, servers_among};
+use super::windows::check_new_cluster;
 use super::*;
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, InstallMethod, ServerInstallSettings,
@@ -266,6 +267,38 @@ fn a_linux_uninstall_keeps_what_others_put_in_its_folders() {
         |folder| {
             delete(find(none.path(), folder).files()[1]);
         },
+    );
+}
+
+/// A setup that failed leaves no password to ask PostgreSQL with. The PostgreSQL in its folder can be
+/// the user's own, so the purge goes on only for a cluster nobody added anything to.
+#[test]
+fn a_purge_after_a_failed_setup_removes_only_a_new_postgresql() {
+    let cluster = |files: &[&str]| {
+        let data = tempfile::tempdir().unwrap();
+        for file in files {
+            let file = data.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"x").unwrap();
+        }
+        data
+    };
+    let new = ["base/1/1259", "base/4/1259_fsm", "base/5/PG_VERSION"];
+    let removable = |more: &[&str]| {
+        let data = cluster(&[&new[..], more].concat());
+        check_new_cluster(data.path()).is_ok()
+    };
+    assert!(removable(&[]), "new cluster");
+    assert!(!removable(&["base/16388/1259"]), "one more database");
+    assert!(!removable(&["base/5/16390_fsm"]), "a table in postgres");
+    assert!(
+        check_new_cluster(cluster(&[]).path()).is_ok(),
+        "no cluster yet"
+    );
+    // `base` is a file, so it can't be listed.
+    assert!(
+        check_new_cluster(cluster(&["base"]).path()).is_err(),
+        "unreadable"
     );
 }
 
