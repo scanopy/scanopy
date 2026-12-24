@@ -380,10 +380,7 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
         // the old daemon's, and the server rejects it alongside the new key. Re-running install
         // with the same key keeps it.
         if let Some(existing) = installed.iter().find(|i| i.slot == slot)
-            && replaces_daemon(
-                existing.api_key.as_deref(),
-                identity_args.daemon_api_key.as_deref(),
-            )
+            && existing.is_replaced_by(selector.as_deref(), identity_args.daemon_api_key.as_deref())
         {
             config.forget_server_identity(&identity_args);
         }
