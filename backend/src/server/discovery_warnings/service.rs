@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -106,6 +106,30 @@ impl DiscoveryWarningService {
             found.insert(host_id, discovery_id);
         }
         Ok(found)
+    }
+
+    /// Which of these unconfirmed hosts a recorded scan of the site already reported.
+    pub async fn unconfirmed_hosts_reported(
+        &self,
+        site_id: Uuid,
+        host_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>> {
+        if host_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(&[site_id])
+            .uuids_column("host_id", host_ids)
+            .text_column_in(
+                "code",
+                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
+            );
+        Ok(self
+            .storage
+            .count_by_group(filter, "host_id")
+            .await?
+            .into_iter()
+            .filter_map(|(host_id, _)| host_id?.parse().ok())
+            .collect())
     }
 
     /// For each of these assumed ranges, given with its site, the evidence it was drawn from. A row

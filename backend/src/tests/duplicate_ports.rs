@@ -4,7 +4,7 @@
 //! nothing else. Driven through `resolve_lldp_links` and `resolve_fdb_links` in the order session
 //! completion runs them, because each reads what the other wrote.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -37,8 +37,14 @@ use crate::server::{
         storage::{factory::StorageFactory, filter::StorableFilter, traits::Storage},
     },
     snapshots::types::base::Snapshot,
+    topology::{
+        service::{context::TopologyContext, l2_builder::L2Builder, view::ViewBuilder},
+        types::{base::TopologyOptions, grouping::GroupingConfig, views::TopologyView},
+    },
 };
 
+use super::self_hosted_licensing::cloud_test_state;
+use super::tenant_isolation::{post, tenant};
 use super::{host, organization, site, subnet, test_services};
 
 const SNMP: AttributeSource = AttributeSource::Probe(ClientProbe::Snmp);
@@ -101,9 +107,14 @@ impl Lab {
 
     /// A switch port whose forwarding table holds [`MAC`].
     async fn learning_port(&self) -> Interface {
+        self.port_that_learned(&[MAC]).await
+    }
+
+    async fn port_that_learned(&self, macs: &[&str]) -> Interface {
+        let macs = macs.iter().map(|m| m.to_string()).collect();
         let switch = self.host("learning-switch").await;
         self.store(InterfaceBase {
-            fdb_macs: Some(FdbMacs::new(FdbMacsValue(vec![MAC.to_string()]), SNMP)),
+            fdb_macs: Some(FdbMacs::new(FdbMacsValue(macs), SNMP)),
             ..walked(switch.id, 5, "Gi0/5", None)
         })
         .await
@@ -181,8 +192,75 @@ impl Lab {
             .unwrap();
     }
 
+    async fn port_ids(&self, host_id: Uuid) -> HashSet<Uuid> {
+        self.ports(host_id)
+            .await
+            .into_iter()
+            .map(|p| p.id)
+            .collect()
+    }
+
+    /// The interfaces of `host_id` the L2 map links to this switch port.
+    async fn drawn_between(&self, port_id: Uuid, host_id: Uuid) -> Vec<Uuid> {
+        let site = [self.site_id];
+        let hosts = StorableFilter::<Host>::new_from_site_ids(&site).live();
+        let hosts = self.storage.hosts.get_all(hosts).await.unwrap();
+        let addresses = StorableFilter::<IPAddress>::new_from_site_ids(&site).live();
+        let addresses = self.storage.ip_addresses.get_all(addresses).await.unwrap();
+        let interfaces = StorableFilter::<Interface>::new_from_site_ids(&site).live();
+        let interfaces = self.storage.interfaces.get_all(interfaces).await.unwrap();
+        let rows = self
+            .services
+            .interface_neighbor_service
+            .resolved_for_site(self.site_id, None)
+            .await
+            .unwrap();
+        let options = TopologyOptions::default();
+        let context = TopologyContext::new(
+            &hosts,
+            &addresses,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &interfaces,
+            &[],
+            &[],
+            &options,
+            TopologyView::L2Physical,
+        )
+        .with_neighbours(&rows);
+        let grouping = GroupingConfig {
+            container_rules: vec![],
+            element_rules: vec![],
+            element_sort: Default::default(),
+        };
+        let (nodes, edges) = L2Builder.build(&context, &grouping);
+        edges
+            .into_iter()
+            .filter(|edge| edge.source == port_id)
+            .map(|edge| edge.target)
+            .inspect(|end| assert!(nodes.iter().any(|node| node.id == *end)))
+            .filter(|end| {
+                interfaces
+                    .iter()
+                    .any(|i| i.id == *end && i.base.host_id == host_id)
+            })
+            .collect()
+    }
+
     /// Submit `ports` as `device`'s whole ifTable, the way a daemon does.
     async fn walk(&self, device: &Host, ports: Vec<InterfaceBase>) {
+        self.submit(device, ports, true).await
+    }
+
+    /// Submit `ports` without claiming they are all the device has.
+    async fn report(&self, device: &Host, ports: Vec<InterfaceBase>) {
+        self.submit(device, ports, false).await
+    }
+
+    async fn submit(&self, device: &Host, ports: Vec<InterfaceBase>, whole_table: bool) {
         let interfaces = ports
             .into_iter()
             .map(|base| {
@@ -201,7 +279,7 @@ impl Lab {
                 vec![],
                 interfaces,
                 vec![],
-                true,
+                whole_table,
                 InterfaceDataComplete::default(),
                 &crate::server::ports::r#impl::coverage::PortCoverage::default(),
                 None,
@@ -684,4 +762,303 @@ async fn a_scan_that_reported_the_merged_row_reports_the_surviving_one() {
             .collect::<HashSet<_>>(),
         live
     );
+}
+
+/// A Linux bridge and its member port, both walked. The bridge holds the address, and nothing links
+/// it: the two share a MAC, and an address goes only to a port.
+async fn bridge_host(lab: &Lab) -> (Host, Interface) {
+    let device = lab.host(CHASSIS).await;
+    let member = lab
+        .store(walked(device.id, 2, "eth0", Some(mac(SNMP))))
+        .await;
+    lab.store(InterfaceBase {
+        if_type: Some(if_type::PROP_VIRTUAL),
+        ip_configured: true,
+        ..walked(device.id, 3, "br0", Some(mac(SNMP)))
+    })
+    .await;
+    (device, member)
+}
+
+/// Other devices' MACs behind the same switch port, so no link is stored for it.
+const WITH_GUESTS: &[&str] = &[MAC, "f8:bc:12:dc:20:02", "f8:bc:12:dc:20:03"];
+
+/// The L2 map draws a device behind a port that learned several MACs from the forwarding table
+/// alone. Merging its row into the member port moves that end of the link and keeps the link.
+#[tokio::test]
+async fn a_bridge_host_behind_a_crowded_port_stays_linked_when_its_row_is_merged() {
+    let lab = Lab::new().await;
+    let (device, member) = bridge_host(&lab).await;
+    let address = lab.address(device.id).await;
+    let recorded = lab
+        .store(mac_only(
+            device.id,
+            AttributeSource::ForwardingTable,
+            Some(address.id),
+        ))
+        .await;
+    let access = lab.port_that_learned(WITH_GUESTS).await;
+    assert_eq!(
+        lab.drawn_between(access.id, device.id).await,
+        vec![recorded.id]
+    );
+
+    lab.resolve(&ScannedEntityIds::default()).await;
+
+    assert_eq!(lab.ports(device.id).await.len(), 2);
+    assert_eq!(
+        lab.drawn_between(access.id, device.id).await,
+        vec![member.id]
+    );
+}
+
+/// Bond members can't be told apart, so no port is recorded for them. The device is still drawn
+/// behind the switch port, on the same member each time.
+#[tokio::test]
+async fn a_bonded_host_behind_a_crowded_port_is_linked() {
+    let lab = Lab::new().await;
+    let device = lab.host(CHASSIS).await;
+    lab.address(device.id).await;
+    let first = lab
+        .store(walked(device.id, 1, "eth0", Some(mac(SNMP))))
+        .await;
+    lab.store(walked(device.id, 2, "eth1", Some(mac(SNMP))))
+        .await;
+    let access = lab.port_that_learned(WITH_GUESTS).await;
+
+    for _ in 0..2 {
+        lab.resolve(&ScannedEntityIds::default()).await;
+        assert_eq!(lab.ports(device.id).await.len(), 2);
+        assert_eq!(
+            lab.drawn_between(access.id, device.id).await,
+            vec![first.id]
+        );
+    }
+}
+
+/// A link that can't be written fails the whole write, so links it would have replaced stay.
+#[tokio::test]
+async fn links_stay_as_they_were_when_one_of_them_cannot_be_written() {
+    let lab = Lab::new().await;
+    let near = lab.host("near").await;
+    let far = lab.host("far").await;
+    let kept = lab.store(walked(near.id, 1, "eth0", None)).await;
+    let other = lab.store(walked(near.id, 2, "eth1", None)).await;
+    let far_port = lab.store(walked(far.id, 1, "eth0", None)).await;
+    lab.link(kept.id, Neighbor::Interface(far_port.id), SNMP)
+        .await;
+    let before = lab.links(kept.id).await;
+
+    let to = |neighbor| {
+        vec![DesiredNeighbor {
+            neighbor,
+            seen_at: None,
+            source: SNMP,
+        }]
+    };
+    let deleted_meanwhile = Uuid::new_v4();
+    let written = lab
+        .services
+        .interface_neighbor_service
+        .reconcile_neighbors(
+            lab.site_id,
+            &HashMap::from([
+                (kept.id, to(Neighbor::Host(far.id))),
+                (other.id, to(Neighbor::Interface(deleted_meanwhile))),
+            ]),
+            crate::server::shared::clock::now(),
+            None,
+        )
+        .await;
+
+    assert!(written.is_err());
+    assert_eq!(lab.links(kept.id).await, before);
+}
+
+/// A row that states an interface type describes an interface someone listed, whatever else it
+/// leaves out.
+#[tokio::test]
+async fn a_row_with_a_type_is_never_merged_away() {
+    let lab = Lab::new().await;
+    let device = lab.host(CHASSIS).await;
+    lab.store(walked(device.id, 1, "eth0", Some(mac(SNMP))))
+        .await;
+    lab.store(InterfaceBase {
+        if_type: Some(if_type::IEEE80211),
+        ..mac_only(device.id, AttributeSource::Unspecified, None)
+    })
+    .await;
+    let before = content(lab.ports(device.id).await);
+
+    lab.resolve(&ScannedEntityIds::default()).await;
+
+    assert_eq!(content(lab.ports(device.id).await), before);
+}
+
+/// Merging a large site's pairs gives the site's host lock back along the way, so a scan's hosts
+/// wait for some of the merges and not for all. A label a person adds meanwhile is kept.
+#[tokio::test]
+async fn a_host_write_gets_its_turn_while_a_large_site_is_merged() {
+    const PAIRS: usize = 40;
+    let lab = Lab::new().await;
+    for n in 0..PAIRS {
+        let device = lab.host(&format!("device-{n}")).await;
+        lab.store(mac_only(device.id, SNMP, None)).await;
+        lab.store(mac_only(device.id, AttributeSource::ForwardingTable, None))
+            .await;
+    }
+    let hosts = lab.services.host_service.clone();
+    let live = async || {
+        lab.storage
+            .interfaces
+            .get_all(StorableFilter::<Interface>::new_from_site_ids(&[lab.site_id]).live())
+            .await
+            .unwrap()
+    };
+
+    let first = hosts.lock_host_dedup(lab.site_id).await.unwrap();
+    let scan = async {
+        lab.resolve(&ScannedEntityIds::default()).await;
+    };
+    let host_write = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let queued = hosts.lock_host_dedup(lab.site_id);
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            first.release().await.unwrap();
+        };
+        let (turn, ()) = tokio::join!(queued, release);
+        let rows = live().await;
+        let paired = |row: &&Interface| {
+            rows.iter()
+                .any(|r| r.base.host_id == row.base.host_id && r.id != row.id)
+        };
+        let waiting = rows.iter().filter(paired).count() / 2;
+        let kept = rows
+            .iter()
+            .filter(paired)
+            .find(|r| r.base.interface_source == SNMP)
+            .cloned();
+        if let Some(mut labelled) = kept {
+            labelled.base.if_alias = Some("Reception".to_string());
+            lab.storage.interfaces.update(&mut labelled).await.unwrap();
+        }
+        turn.unwrap().release().await.unwrap();
+        waiting
+    };
+    let ((), waiting) = tokio::join!(scan, host_write);
+
+    assert!(waiting > 0, "the write waited for every merge");
+    let rows = live().await;
+    assert_eq!(rows.len(), PAIRS);
+    assert_eq!(
+        rows.iter()
+            .filter(|r| r.base.if_alias.as_deref() == Some("Reception"))
+            .count(),
+        1
+    );
+}
+
+/// PROFINET DCP reports a device's MAC and nothing else about its port. A repeated report updates
+/// the row it already has, for a bridge host (its member port) and for a bond (the one row that
+/// stands for whichever member answered).
+#[tokio::test]
+async fn a_repeated_report_of_a_shared_mac_adds_no_row() {
+    let lab = Lab::new().await;
+    let report = |host_id| vec![mac_only(host_id, AttributeSource::ProfinetDcp, None)];
+
+    let (bridge, _) = bridge_host(&lab).await;
+    let before: HashSet<Uuid> = lab.port_ids(bridge.id).await;
+    lab.report(&bridge, report(bridge.id)).await;
+    assert_eq!(lab.port_ids(bridge.id).await, before);
+
+    let bond = lab.host("bond").await;
+    for (index, name) in [(1, "eth0"), (2, "eth1")] {
+        lab.store(walked(bond.id, index, name, Some(mac(SNMP))))
+            .await;
+    }
+    lab.report(&bond, report(bond.id)).await;
+    let reported = lab.port_ids(bond.id).await;
+    assert_eq!(reported.len(), 3);
+    lab.resolve(&ScannedEntityIds::default()).await;
+    lab.report(&bond, report(bond.id)).await;
+    assert_eq!(lab.port_ids(bond.id).await, reported);
+}
+
+/// The neighbour names the device but a port that isn't there, and the forwarding table names the
+/// port. The stored link stays the same row from scan to scan.
+#[tokio::test]
+async fn a_link_the_forwarding_table_placed_is_not_replaced_on_each_scan() {
+    let lab = Lab::new().await;
+    let (device, member) = bridge_host(&lab).await;
+    lab.address(device.id).await;
+    let access = lab.learning_port().await;
+    lab.services
+        .interface_neighbor_service
+        .replace_candidates_from_discovery(
+            lab.site_id,
+            access.id,
+            vec![InterfaceNeighborEvidence {
+                lldp_port_id: Some(LldpPortId::InterfaceName("swp9".into())),
+                ..far_end_evidence()
+            }],
+            InterfaceDataComplete::default(),
+        )
+        .await
+        .unwrap();
+    lab.resolve(&ScannedEntityIds::default()).await;
+    let first = lab.links(access.id).await;
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].neighbor, Neighbor::Interface(member.id));
+
+    lab.resolve(&ScannedEntityIds::default()).await;
+
+    let again = lab.links(access.id).await;
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].id, first[0].id);
+
+    // The table no longer holds the device's MAC, so only the neighbour's word is left.
+    let mut access = access;
+    access.base.fdb_macs = None;
+    lab.storage.interfaces.update(&mut access).await.unwrap();
+    lab.resolve(&ScannedEntityIds::default()).await;
+    assert_eq!(
+        lab.links(access.id).await[0].neighbor,
+        Neighbor::Host(device.id)
+    );
+}
+
+/// An interface created through the API is a person's, however little it says, so the merge leaves
+/// it where it is.
+#[tokio::test]
+async fn an_interface_created_through_the_api_is_never_merged_away() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let device = host(&mine.site.id);
+    let hosts = &state.services.host_service;
+    hosts.storage().create(&device).await.unwrap();
+    let interfaces = &state.services.interface_service;
+    interfaces
+        .storage()
+        .create(&Interface::new(InterfaceBase {
+            site_id: mine.site.id,
+            ..walked(device.id, 1, "eth0", Some(mac(SNMP)))
+        }))
+        .await
+        .unwrap();
+    let body = serde_json::to_value(Interface::new(InterfaceBase {
+        site_id: mine.site.id,
+        ..mac_only(device.id, SNMP, None)
+    }))
+    .unwrap();
+
+    let (status, _) = post(mine.addr, "/api/v1/interfaces", &body).await;
+    assert_eq!(status, 200);
+    let scan_time = crate::server::shared::clock::now();
+    hosts
+        .resolve_lldp_links(mine.site.id, scan_time, &ScannedEntityIds::default())
+        .await
+        .unwrap();
+
+    assert_eq!(interfaces.get_for_host(&device.id).await.unwrap().len(), 2);
 }

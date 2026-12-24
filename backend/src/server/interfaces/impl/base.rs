@@ -1,6 +1,6 @@
 use crate::server::interface_neighbors::r#impl::base::InterfaceNeighborEvidence;
 pub use crate::server::interface_neighbors::r#impl::base::Neighbor;
-use crate::server::ip_addresses::r#impl::base::MacEvidence;
+use crate::server::ip_addresses::r#impl::base::{MacEvidence, mac_of};
 use crate::server::shared::attribution::{self, AttributeSource, AttributeValue, Attributed};
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::types::{
@@ -690,6 +690,16 @@ impl Interface {
             .is_none_or(|if_type| !if_type::EXCLUDED_IF_TYPES.contains(&if_type))
     }
 
+    /// Whether this port's forwarding table holds `other`'s MAC.
+    pub fn has_learned(&self, other: &Self) -> bool {
+        let Some(mac) = mac_of(&other.base.mac_address) else {
+            return false;
+        };
+        self.base
+            .fdb_macs()
+            .is_some_and(|macs| macs.iter().any(|raw| raw.parse() == Ok(mac)))
+    }
+
     /// Whether this row's MAC is all that identifies it: a switch's forwarding table or a neighbour
     /// reported the port, and nothing that lists the device's own interfaces has. A row a person
     /// entered or labelled is never one.
@@ -700,6 +710,7 @@ impl Interface {
         self.base.if_index.is_none()
             && self.base.if_name.is_none()
             && self.base.if_alias.is_none()
+            && self.base.if_type.is_none()
             && self.base.interface_source != AttributeSource::Manual
             && self.base.if_descr.as_deref().is_none_or(|descr| {
                 descr.is_empty()
