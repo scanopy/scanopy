@@ -42,6 +42,7 @@
 		try {
 			const result = await healthCheckMutation.mutateAsync({
 				url: daemon.url,
+				daemon_id: id,
 				check_health: true
 			});
 			healthResult = {

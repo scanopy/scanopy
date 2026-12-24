@@ -64,7 +64,7 @@
 	import {
 		buildDefaultValues,
 		buildInstallConfig,
-		constructDaemonUrl,
+		daemonAddress,
 		detectOS,
 		slugifySiteName,
 		type DaemonOS
@@ -457,6 +457,13 @@
 	);
 	// Check for form validation errors (only visible fields)
 	let visibleFields = $derived(getVisibleFieldIds(formValues));
+	let serverPollAddress = $derived(
+		daemonAddress(
+			String(formValues.daemonUrl ?? ''),
+			Number(formValues.daemonPort) || 60073,
+			formValues.behindProxy === true
+		)
+	);
 	let hasErrors = $derived.by(() => {
 		const fieldMeta = form.state.fieldMeta;
 		for (const fieldKey of Object.keys(fieldMeta)) {
@@ -563,7 +570,9 @@
 				name: daemonName,
 				site_id: selectedSiteId,
 				mode,
-				url: isServerPoll ? constructDaemonUrl(daemonUrlBase, daemonPort) : null,
+				...(isServerPoll
+					? daemonAddress(daemonUrlBase, daemonPort, form.state.values['behindProxy'] === true)
+					: { url: null }),
 				seed_credential_refs: seedCredentialRefs,
 				os: selectedOS
 			});
@@ -655,12 +664,10 @@
 			if (formValues.mode === 'server_poll' && isCloudDeployment && serverPollReachable !== true) {
 				const daemonUrlBase = String(formValues.daemonUrl ?? '');
 				if (!daemonUrlBase) return;
-				const port = Number(formValues.daemonPort) || 60073;
-				const fullUrl = constructDaemonUrl(daemonUrlBase, port);
 				isTestingReachability = true;
 				try {
 					const result = await testReachabilityMutation.mutateAsync({
-						url: fullUrl,
+						url: serverPollAddress.url,
 						check_health: false
 					});
 					serverPollReachable = result.reachable;
@@ -1158,10 +1165,7 @@
 							daemonMode={(formValues.mode as DaemonMode) ?? 'daemon_poll'}
 							daemonName={String(formValues.name ?? 'scanopy-daemon')}
 							logFilePath={String(formValues.logFile ?? '')}
-							daemonUrl={constructDaemonUrl(
-								String(formValues.daemonUrl ?? ''),
-								Number(formValues.daemonPort) || 60073
-							)}
+							daemonUrl={serverPollAddress.url}
 							{provisionedDaemonId}
 							{installReport}
 							{waitProgressing}

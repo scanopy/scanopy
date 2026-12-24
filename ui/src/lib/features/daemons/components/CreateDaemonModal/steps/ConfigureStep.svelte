@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import type { FormValue } from '#lib/shared/components/forms/validators.ts';
+	import { url, urlWithoutPort } from '#lib/shared/components/forms/validators.ts';
+	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 
@@ -17,6 +19,8 @@
 	import {
 		common_name,
 		common_port,
+		daemons_config_behindProxy,
+		daemons_config_behindProxyHelp,
 		daemons_config_daemonUrl,
 		daemons_config_daemonUrlHelpNoPort,
 		daemons_config_mode,
@@ -105,6 +109,7 @@
 	const daemonUrlValidators = {
 		onBlur: ({ value }: { value: FormValue }) =>
 			getValidators(daemonUrlDef.id).onBlur?.({ value }) ??
+			(formValues.behindProxy ? url(value) : urlWithoutPort(value)) ??
 			(requiresHttps && !isHttpsUrl(String(value ?? ''))
 				? errors_daemon_url_requires_https()
 				: undefined)
@@ -141,7 +146,7 @@
 	// Reset reachability when URL or port changes
 	let prevUrlPort = $state('');
 	$effect(() => {
-		const key = `${daemonUrl}:${daemonPort}`;
+		const key = `${daemonUrl}:${daemonPort}:${formValues.behindProxy}`;
 		if (key !== prevUrlPort) {
 			prevUrlPort = key;
 			reachabilityResult = null;
@@ -259,6 +264,17 @@
 				</form.Field>
 			</div>
 		</div>
+
+		<form.Field name="behindProxy">
+			{#snippet children(field: AnyFieldApi)}
+				<Checkbox
+					label={daemons_config_behindProxy()}
+					{field}
+					id="behindProxy"
+					helpText={daemons_config_behindProxyHelp()}
+				/>
+			{/snippet}
+		</form.Field>
 
 		{#if showHttpWarning}
 			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />

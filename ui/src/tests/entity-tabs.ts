@@ -166,6 +166,9 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				standby_cleared_at: excluded(
 					'Internal: starts the grace window of the nightly inactivity check, and tells a daemon that only a restart wakes'
 				),
+				listen_port: excluded(
+					'Set only behind a reverse proxy; the edit modal shows it, and the URL column shows where the server connects'
+				),
 				install_report: excluded(
 					'Shown as install stages in the daemon setup wizard; a connected daemon reports through its status'
 				)
