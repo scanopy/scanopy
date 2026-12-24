@@ -272,13 +272,12 @@ fn active_session_error() -> ApiError {
     )
 }
 
-/// Clear the way to delete the daemons `ids`, or refuse. A daemon checking in that runs a session
+/// Clear the way to delete `daemons`, all of which the caller may delete, or refuse. A daemon checking in that runs a session
 /// the user can still cancel and hasn't refuses, since cancelling is the user's step. Otherwise
 /// every unfinished session of the daemon ends here, queued ones included, so none outlives it: an
 /// inactive daemon (never connected, or stopped checking in) can't confirm or end them, and a
 /// daemon whose sessions all have a cancel requested won't finish them once deleted. Every daemon
-/// is checked before any session ends, and one the caller can't delete returns the delete's own
-/// error.
+/// is checked for such a session before any session ends.
 async fn end_sessions_of_deleted_daemons(state: &AppState, daemons: &[Daemon]) -> ApiResult<()> {
     let discovery_service = &state.services.discovery_service;
     let mut ending = Vec::new();

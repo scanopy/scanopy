@@ -31,7 +31,7 @@ use axum::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -574,15 +574,15 @@ where
         return Err(ApiError::bulk_empty());
     }
     let filter = StorableFilter::<T>::new_from_entity_ids(ids);
-    let mut entities = T::get_service(state).get_all(filter).await?;
+    let entities = T::get_service(state).get_all(filter).await?;
+    let mut entities: HashMap<Uuid, T> = entities.into_iter().map(|e| (e.id(), e)).collect();
     for id in ids {
-        match entities.iter().find(|entity| entity.id() == *id) {
+        match entities.get(id) {
             Some(entity) if is_accessible(state, auth, entity)? => {}
             _ => return Err(ApiError::entity_not_found::<T>(id)),
         }
     }
-    entities.sort_by_key(|entity| ids.iter().position(|id| *id == entity.id()));
-    Ok(entities)
+    Ok(ids.iter().filter_map(|id| entities.remove(id)).collect())
 }
 
 /// The records among `ids` that exist. Refused when the caller can't access one of them.
