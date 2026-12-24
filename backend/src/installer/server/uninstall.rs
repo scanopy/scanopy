@@ -15,6 +15,7 @@ use crate::installer::daemon::integrated_daemon;
 use crate::installer::daemon::uninstall::{
     remove_matching, remove_shared_binary, report_disposition,
 };
+use crate::installer::data_folder;
 use crate::installer::service_manager::{self, ServiceSpec};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID};
 use crate::server::license::install_artifacts::{
@@ -71,6 +72,11 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
         confirm_purge()?;
     }
 
+    let windows = match data_folder::data_folder() {
+        Some(folder) => windows_settings(&folder)?,
+        None => None,
+    };
+
     let mut tally = Tally::default();
     // Before the server's settings go: they say which daemon is the integrated one.
     if let Some(daemon) = integrated_daemon() {
@@ -85,7 +91,7 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
     }
     remove_compose(&mut tally, args.purge)?;
     if cfg!(windows) {
-        remove_windows(&mut tally, args.purge)?;
+        remove_windows(&mut tally, args.purge, windows)?;
     } else {
         remove_linux(&mut tally, args.purge)?;
     }
@@ -370,9 +376,26 @@ fn drop_linux_database() -> Result<()> {
     Ok(())
 }
 
+/// The data folder and the settings file in it, read once only administrators can change them. `None`
+/// without a settings file.
+fn windows_settings(data: &Path) -> Result<Option<(PathBuf, String)>> {
+    data_folder::limit_for_uninstall(data)?;
+    let env_file = data.join("server.env");
+    if !env_file.exists() {
+        return Ok(None);
+    }
+    let env = std::fs::read_to_string(&env_file)
+        .with_context(|| format!("Failed to read {}", env_file.display()))?;
+    Ok(Some((data.to_path_buf(), env)))
+}
+
 /// The Windows service, its firewall rule and program, and with `--purge` the data folder (the env
 /// file, log and daemon bundle) and the database.
-fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
+fn remove_windows(
+    tally: &mut Tally,
+    purge: bool,
+    settings: Option<(PathBuf, String)>,
+) -> Result<()> {
     if service_manager::deregister_service(&server_service())? {
         tally.removed(&format!("Service '{SERVICE_ID}'"));
     }
@@ -403,15 +426,9 @@ fn remove_windows(tally: &mut Tally, purge: bool) -> Result<()> {
             );
         }
     }
-    let Some(program_data) = std::env::var_os("ProgramData") else {
+    let Some((data, env)) = settings else {
         return Ok(());
     };
-    let data = Path::new(&program_data).join("Scanopy");
-    let env_file = data.join("server.env");
-    if !env_file.exists() {
-        return Ok(());
-    }
-    let env = std::fs::read_to_string(&env_file).unwrap_or_default();
     if created_by_install(&env) {
         // The install adds PostgreSQL only where none is installed, so a database it created means it
         // put PostgreSQL here. Purge removes it unless it has gained other databases.
@@ -577,6 +594,39 @@ fn remove_windows_postgres(dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs an administrator, as a CI runner is.
+    #[cfg(windows)]
+    #[test]
+    fn settings_another_account_can_change_stop_the_uninstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("Scanopy");
+        assert!(windows_settings(&data).unwrap().is_none());
+        assert!(!data.exists());
+
+        std::fs::create_dir(&data).unwrap();
+        let file = data.join("server.env");
+        std::fs::write(&file, "A=b").unwrap();
+        assert_eq!(windows_settings(&data).unwrap().unwrap().1, "A=b");
+
+        let given = Command::new("icacls")
+            .arg(&file)
+            .args(["/grant", "*S-1-1-0:F"])
+            .output()
+            .unwrap();
+        assert!(given.status.success());
+        assert!(windows_settings(&data).is_err());
+    }
+
+    /// Without its settings, a purge would keep the database and still delete the folder.
+    #[test]
+    fn unreadable_settings_stop_the_uninstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("Scanopy");
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("server.env"), [0xff, 0xfe]).unwrap();
+        assert!(windows_settings(&data).is_err());
+    }
 
     /// Only a stack started from the server's compose file comes down: the host's other Compose
     /// projects, including one with a file of a similar name, stay up.

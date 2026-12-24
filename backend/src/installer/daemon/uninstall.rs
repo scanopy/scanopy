@@ -16,6 +16,9 @@ pub(crate) fn report_disposition(label: &str, deleted: bool) {
 
 pub(super) async fn run_uninstall(args: UninstallArgs) -> Result<()> {
     require_elevation("uninstall")?;
+    if let Some(folder) = crate::installer::data_folder::data_folder() {
+        crate::installer::data_folder::limit_for_uninstall(&folder)?;
+    }
 
     let installed = installed_daemons();
     let targets = uninstall_targets(&installed, &args)?;
