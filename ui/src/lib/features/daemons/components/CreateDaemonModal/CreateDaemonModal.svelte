@@ -769,13 +769,13 @@
 	}
 
 	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
-	// set up is the first to connect of those that didn't exist when the step opened.
+	// set up is the first to connect of those that hadn't when the step opened.
 	let knownDaemons = $state<Set<string> | null>(null);
 	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && activeTab === 'agent' });
 	$effect(() => {
 		if (activeTab !== 'agent' || knownDaemons != null) return;
 		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
-		knownDaemons = new Set(daemonsQuery.data.map((d) => d.id));
+		knownDaemons = new Set(daemonsQuery.data.filter((d) => d.last_seen).map((d) => d.id));
 	});
 	let agentDaemon = $derived.by(() => {
 		const known = knownDaemons;
