@@ -26,8 +26,17 @@ defaults:
     working-directory: ./backend
 
 jobs:
+  scope:
+    uses: ./.github/workflows/notes_only.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   test:
     name: daemon-lint-and-test
+    needs: scope
+    # A skipped job satisfies the required check. If the scope lookup fails, this runs.
+    if: ${{ !cancelled() && needs.scope.outputs.notes_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
