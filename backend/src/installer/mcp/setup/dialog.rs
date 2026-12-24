@@ -2,6 +2,7 @@
 //! text and the user answers it. The agent does neither.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use rmcp::{
@@ -9,7 +10,7 @@ use rmcp::{
     model::{
         CallToolResponse, CallToolResult, ContentBlock, ElicitRequest, ElicitRequestParams,
         ElicitResult, ElicitationAction, ElicitationSchema, InputRequest, InputRequiredResult,
-        InputResponses, ProtocolVersion,
+        InputResponses, ProtocolVersion, RequestStateCodec, SealOptions,
     },
     service::RequestContext,
 };
@@ -24,12 +25,18 @@ const WAIT: Duration = Duration::from_secs(10 * 60);
 #[cfg(test)]
 const WAIT: Duration = Duration::from_secs(3);
 
+/// Seals what a dialog showed, with a key that lives as long as this process. The app keeps the
+/// sealed text between the two calls, and can't write one of its own.
+static SEAL: LazyLock<RequestStateCodec> = LazyLock::new(|| {
+    RequestStateCodec::try_new(rand::random::<[u8; 32]>()).expect("the key is 32 bytes")
+});
+
 /// Names a question in a call that is repeated with its answer.
 fn named(question: usize) -> String {
     format!("agreement-{question}")
 }
 
-/// What a repeated call says the app showed.
+/// What the dialog showed, as a repeated call brings it back.
 #[derive(Serialize, Deserialize)]
 struct Shown {
     change: String,
@@ -39,6 +46,8 @@ struct Shown {
 /// The user's agreement, as far as one tool call has it.
 pub struct Dialog {
     context: RequestContext<RoleServer>,
+    /// The tool call's arguments. An answer counts only for a call with the same ones.
+    arguments: Vec<u8>,
     /// The answer a repeated call brought, and the change it answers.
     earlier: Option<(ElicitationAction, String)>,
 }
@@ -53,13 +62,16 @@ pub enum Answer {
 impl Dialog {
     /// From 2026-07-28 on, MCP asks by ending the call: the app shows the dialog and repeats the
     /// call with the answer. The app sends back which change it showed, and the setup compares that
-    /// with the change it would make now.
+    /// with the change it would make now. An answer after `WAIT` counts for nothing.
     pub fn new(
         context: RequestContext<RoleServer>,
+        arguments: Vec<u8>,
         answers: Option<InputResponses>,
         shown: Option<String>,
     ) -> Self {
-        let shown = shown.and_then(|shown| serde_json::from_str::<Shown>(&shown).ok());
+        let shown = shown
+            .and_then(|sealed| SEAL.open_with(&sealed, &arguments).ok())
+            .and_then(|shown| serde_json::from_slice::<Shown>(&shown).ok());
         let earlier = answers.zip(shown).map(|(mut answers, shown)| {
             let mut action = |question| {
                 answers
@@ -73,7 +85,11 @@ impl Dialog {
                 .find(|action| *action != ElicitationAction::Accept);
             (refusal.unwrap_or(ElicitationAction::Accept), shown.change)
         });
-        Self { context, earlier }
+        Self {
+            context,
+            arguments,
+            earlier,
+        }
     }
 
     /// The change a repeated call says the user accepted.
@@ -125,9 +141,13 @@ impl Dialog {
                 .enumerate()
                 .map(|(question, request)| (named(question), request))
                 .collect();
-            return Answer::End(
-                InputRequiredResult::new(Some(requests), Some(json!(shown).to_string())).into(),
+            let sealed = SEAL.seal_with(
+                json!(shown).to_string().as_bytes(),
+                &SealOptions::new()
+                    .associated_data(&self.arguments)
+                    .ttl(WAIT),
             );
+            return Answer::End(InputRequiredResult::new(Some(requests), Some(sealed)).into());
         }
         let peer = self.context.peer.clone();
         for question in questions {

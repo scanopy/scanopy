@@ -1,6 +1,7 @@
 //! `scanopy mcp install`: checks an MCP key, saves it, adds `scanopy mcp` to an AI agent on this
 //! machine and, when asked to, starts the agent on a setup.
 
+use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,17 +13,17 @@ use directories_next::BaseDirs;
 use reqwest::StatusCode;
 use rmcp::model::ListToolsResult;
 use rustls::CertificateError;
-use serde_json::{Map, Value, json};
+use serde_json::value::RawValue;
+use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 
 use super::certificate;
-use super::connection::{Connection, ErrorAnswer, Server};
+use super::connection::{Connection, ErrorAnswer, Server, cloud};
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget, SetupTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::installer::server::download::replace_private;
 use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
-use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::trusted_ca::certificate_error;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
@@ -30,6 +31,9 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 /// The name the AI agents list Scanopy under.
 const ENTRY: &str = "scanopy";
+
+/// Where the AI agents' settings files list MCP servers.
+const SERVERS: &str = "mcpServers";
 
 /// The app shows this command with everything in it. Whatever else the install has to know, it asks.
 #[derive(Args)]
@@ -40,7 +44,7 @@ pub struct McpInstallArgs {
     pub key: Option<String>,
     /// Your Scanopy server, when it isn't Scanopy Cloud.
     #[arg(long, requires = "key")]
-    pub server_url: Option<String>,
+    pub server_url: Option<reqwest::Url>,
     /// Start your AI agent on setting up a daemon or a server.
     #[arg(long, value_enum)]
     pub set_up: Option<SetupTarget>,
@@ -53,10 +57,7 @@ impl McpInstallArgs {
             return Connection::load();
         };
         let connection = Connection {
-            server_url: self
-                .server_url
-                .clone()
-                .unwrap_or_else(|| CLOUD_BASE_URL.to_string()),
+            server_url: self.server_url.clone().unwrap_or_else(cloud),
             key: key.trim().to_string(),
             accepted_certificate: None,
         };
@@ -177,7 +178,7 @@ impl AgentInstall {
 }
 
 fn mcp_servers(entry: Value) -> anyhow::Result<String> {
-    let settings = json!({ "mcpServers": { ENTRY: entry } });
+    let settings = json!({ SERVERS: { ENTRY: entry } });
     Ok(serde_json::to_string_pretty(&settings)?)
 }
 
@@ -216,7 +217,7 @@ impl InstallStep<AgentInstall> for CheckKey {
         if connection.is_unencrypted() {
             println!(
                 "    Warning: {} has no HTTPS, so your key travels to it unencrypted.",
-                connection.server_url
+                connection.address()
             );
         }
         let (server, tools) = connect(connection, ctx.platform.interactive)
@@ -225,7 +226,7 @@ impl InstallStep<AgentInstall> for CheckKey {
         if let Some(target) = ctx.settings.args.set_up {
             check_level(&tools, target).map_err(|e| step_error(InstallFailure::KeyRejected, &e))?;
         }
-        println!("    Connected to {}.", server.connection.server_url);
+        println!("    Connected to {}.", server.connection.address());
         ctx.settings.server = Some(server);
         Ok(())
     }
@@ -377,7 +378,7 @@ async fn connect(
 ) -> anyhow::Result<(Server, ListToolsResult)> {
     loop {
         let server = connection.open()?;
-        let url = server.connection.server_url.clone();
+        let url = server.connection.address().to_string();
         let refused = match server.call("tools/list", json!({})).await {
             Ok(tools) => return Ok((server, tools)),
             Err(refused) => refused,
@@ -393,7 +394,8 @@ async fn connect(
             }
             problem => format!("The certificate of {url} isn't valid: {problem}."),
         });
-        let (Some(problem), true) = (untrusted, is_terminal && url != CLOUD_BASE_URL) else {
+        let (Some(problem), true) = (untrusted, is_terminal && !server.connection.is_cloud())
+        else {
             return Err(refused);
         };
         let Some(fingerprint) = certificate::shown_by(&url).await? else {
@@ -668,20 +670,43 @@ fn replace(file: &Path, text: &str) -> anyhow::Result<()> {
     Ok(replace_private(&file, text.as_bytes(), permissions)?)
 }
 
-/// The settings with Scanopy's entry added or replaced, and everything else as it was.
+/// The settings with Scanopy's entry added or replaced, and the rest of the text as it was.
 fn with_entry(settings: &str, entry: Value) -> anyhow::Result<String> {
-    let mut settings: Map<String, Value> = if settings.trim().is_empty() {
-        Map::new()
-    } else {
-        serde_json::from_str(settings)?
+    if settings.trim().is_empty() {
+        return Ok(serde_json::to_string_pretty(
+            &json!({ SERVERS: { ENTRY: entry } }),
+        )?);
+    }
+    let members: BTreeMap<String, &RawValue> = serde_json::from_str(settings)?;
+    let Some(servers) = members.get(SERVERS).map(|servers| servers.get()) else {
+        return Ok(with_member(settings, SERVERS, &json!({ ENTRY: entry })));
     };
-    settings
-        .entry("mcpServers")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .ok_or_else(|| anyhow!("mcpServers isn't an object"))?
-        .insert(ENTRY.to_string(), entry);
-    Ok(serde_json::to_string_pretty(&settings)?)
+    let entries: BTreeMap<String, &RawValue> =
+        serde_json::from_str(servers).map_err(|_| anyhow!("{SERVERS} isn't an object"))?;
+    Ok(match entries.get(ENTRY).map(|old| old.get()) {
+        Some(old) if serde_json::from_str::<Value>(old)? == entry => settings.to_string(),
+        Some(old) => with_part(settings, old, &entry.to_string()),
+        None => with_part(settings, servers, &with_member(servers, ENTRY, &entry)),
+    })
+}
+
+/// `text` with `part`, a slice of it, replaced.
+fn with_part(text: &str, part: &str, new: &str) -> String {
+    let start = part.as_ptr() as usize - text.as_ptr() as usize;
+    let end = start + part.len();
+    format!("{}{new}{}", &text[..start], &text[end..])
+}
+
+/// The JSON object `object` with a member added at its end, spaced like its first one.
+fn with_member(object: &str, name: &str, value: &Value) -> String {
+    let inside = object.trim_start();
+    let inside = inside.strip_prefix('{').unwrap_or(inside);
+    let spacing = &inside[..inside.len() - inside.trim_start().len()];
+    let members = object.trim_end();
+    let members = members.strip_suffix('}').unwrap_or(members).trim_end();
+    let comma = if members.ends_with('{') { "" } else { "," };
+    let end = &object[members.len()..];
+    format!("{members}{comma}{spacing}{}: {value}{end}", json!(name))
 }
 
 /// The file `program` names on `path`. Windows also looks in the current folder, and before PATH,
@@ -752,8 +777,39 @@ mod tests {
         assert_eq!(after["mcpServers"]["other"]["command"], "x");
         assert_eq!(after["mcpServers"]["scanopy"], launch.entry());
 
+        // Outside Scanopy's entry, the text is the user's own: its order, spacing and numbers.
+        let own = "{\n\t\"z\": 1.50,\n\t\"mcpServers\": {\n\t\t\"b\": {\"command\": \"x\"},\n\t\t\"a\": {}\n\t},\n\t\"a\": [1,2]\n}\n";
+        let after = with_entry(own, launch.entry()).unwrap();
+        let mut rest = after.as_str();
+        for part in [
+            "{\n\t\"z\": 1.50,\n\t\"mcpServers\": {\n\t\t\"b\": {\"command\": \"x\"},\n\t\t\"a\": {}",
+            "\"scanopy\"",
+            "\n\t},\n\t\"a\": [1,2]\n}\n",
+        ] {
+            let at = rest
+                .find(part)
+                .unwrap_or_else(|| panic!("{part:?} in {after}"));
+            rest = &rest[at + part.len()..];
+        }
+
+        // An entry goes into any settings, and adding it again changes nothing.
+        for before in [
+            "",
+            "{}",
+            "{ }\n",
+            r#"{"a":1}"#,
+            r#"{"mcpServers":{}}"#,
+            own,
+            before,
+        ] {
+            let once = with_entry(before, launch.entry()).unwrap();
+            let read: Value = serde_json::from_str(&once).unwrap();
+            assert_eq!(read["mcpServers"]["scanopy"], launch.entry(), "{once}");
+            assert_eq!(with_entry(&once, launch.entry()).unwrap(), once);
+        }
+        assert!(with_entry(r#"{"mcpServers":[]}"#, launch.entry()).is_err());
+
         assert!(with_entry("// comment\n{}", launch.entry()).is_err());
-        assert!(with_entry("", launch.entry()).is_ok());
     }
 
     #[test]

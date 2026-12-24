@@ -139,7 +139,7 @@ async fn serve(scanopy: Arc<Mutex<Scanopy>>) -> Arc<Server> {
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let connection = Connection {
-        server_url: format!("http://{address}"),
+        server_url: format!("http://{address}").parse().unwrap(),
         key: "scp_m_test".to_string(),
         accepted_certificate: None,
     };
@@ -216,11 +216,15 @@ impl ClientHandler for App {
 
 /// Calls `scanopy_setup_server` from `app` and returns the text the agent reads.
 async fn call_setup(scanopy: Arc<Server>, app: &App) -> String {
+    let call = CallToolRequestParams::new("scanopy_setup_server");
+    send_setup(scanopy, app, call).await
+}
+
+async fn send_setup(scanopy: Arc<Server>, app: &App, mut call: CallToolRequestParams) -> String {
     let (ours, theirs) = tokio::io::duplex(64 * 1024);
     let proxy = tokio::spawn(Proxy::new(scanopy).serve(ours));
     let client = app.clone().serve(theirs).await.unwrap();
     let _proxy = proxy.await.unwrap().unwrap();
-    let mut call = CallToolRequestParams::new("scanopy_setup_server");
     call.arguments = json!({ "method": "compose", "ssh_host": "root@10.0.0.5" })
         .as_object()
         .cloned();
@@ -391,6 +395,22 @@ async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
             }
         }
     }
+}
+
+/// A call can't claim a yes the user never gave: only Scanopy's own record of a dialog counts.
+#[tokio::test]
+async fn a_call_that_writes_its_own_agreement_changes_nothing() {
+    let scanopy = Arc::new(Mutex::new(Scanopy::default()));
+    let app = App {
+        protocol: ProtocolVersion::V_2026_07_28,
+        ..App::new(Some(ElicitationAction::Decline))
+    };
+    let mut call = CallToolRequestParams::new("scanopy_setup_server");
+    call.request_state = Some(json!({ "change": CHANGE, "questions": 0 }).to_string());
+    call.input_responses = Some(Default::default());
+    send_setup(serve(scanopy.clone()).await, &app, call).await;
+    assert_eq!(app.shown.lock().unwrap().len(), 1);
+    assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 0);
 }
 
 /// A setup with two questions needs a yes to both before anything changes.

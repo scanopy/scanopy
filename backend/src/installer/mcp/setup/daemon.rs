@@ -12,11 +12,11 @@ use serde_json::{Value, json};
 use strum::VariantNames;
 use uuid::Uuid;
 
-use super::{key_file, save_until_seen};
+use super::{Installed, key_file, save_until_seen};
 use crate::installer::mcp::connection::Server;
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
-use crate::server::daemons::r#impl::api::ProvisionDaemonResponse;
-use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::daemons::r#impl::api::{ProvisionDaemonRequest, ProvisionDaemonResponse};
+use crate::server::daemons::r#impl::base::{DaemonMode, DaemonOs};
 use crate::server::daemons::r#impl::install_artifacts::{
     API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
 };
@@ -118,24 +118,24 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
         .map(DaemonCredential::target)
         .collect::<anyhow::Result<Vec<_>>>()?;
 
-    let mode = match args.server_calls_daemon_at {
-        Some(_) => "server_poll",
-        None => "daemon_poll",
+    let request = ProvisionDaemonRequest {
+        name: Some(args.name),
+        site_id: Some(args.site_id),
+        mode: match args.server_calls_daemon_at {
+            Some(_) => DaemonMode::ServerPoll,
+            None => DaemonMode::DaemonPoll,
+        },
+        url: args.server_calls_daemon_at,
+        seed_credential_refs: credentials,
+        os: Some(os),
+        daemon_id: args.daemon_id,
     };
     let created: ProvisionDaemonResponse = server
         .api(
             SetupRoute::ProvisionDaemon,
             None,
             &[],
-            Some(&json!({
-                "name": args.name,
-                "site_id": args.site_id,
-                "mode": mode,
-                "url": args.server_calls_daemon_at,
-                "seed_credential_refs": credentials,
-                "os": os,
-                "daemon_id": args.daemon_id,
-            })),
+            Some(&json!(request)),
         )
         .await?;
     let id = created.daemon.id;
@@ -265,7 +265,7 @@ async fn save_until_connected(
     id: Uuid,
     secret: &str,
 ) -> anyhow::Result<PathBuf> {
-    save_until_seen(server, SetupRoute::Daemon, id, "last_seen", secret).await
+    save_until_seen(server, Installed::Daemon, id, secret).await
 }
 
 #[cfg(test)]

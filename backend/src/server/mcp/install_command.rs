@@ -68,7 +68,7 @@ mod tests {
     }
 
     /// The arguments a shell passes to `scanopy mcp` for `command`, as the CLI reads them.
-    fn read(command: &str) -> (Option<String>, Option<String>, Option<SetupTarget>) {
+    fn read(command: &str) -> (Option<String>, Option<url::Url>, Option<SetupTarget>) {
         let (_, args) = command.rsplit_once(" mcp ").unwrap();
         let script = format!("printf '%s\\n' {args}");
         let output = std::process::Command::new("sh")
@@ -86,7 +86,10 @@ mod tests {
     #[test]
     fn the_cli_reads_back_what_the_command_was_made_for() {
         let key = Some("scp_m_test".to_string());
-        for url in ["https://scanopy.example", "http://a'b; touch $HOME `id`"] {
+        for url in [
+            "https://scanopy.example",
+            "http://scanopy.example/a'b; touch $HOME `id`",
+        ] {
             let command = |url, set_up| {
                 McpInstallCommands::new(DownloadSource::Scarf, url, "scp_m_test", set_up).unix
             };
@@ -94,7 +97,7 @@ mod tests {
                 read(&command(url, Some(SetupTarget::Daemon))),
                 (
                     key.clone(),
-                    Some(url.to_string()),
+                    Some(url.parse().unwrap()),
                     Some(SetupTarget::Daemon)
                 )
             );

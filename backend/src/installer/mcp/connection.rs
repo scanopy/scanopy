@@ -5,22 +5,25 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow, bail};
 use directories_next::ProjectDirs;
+use reqwest::Url;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::certificate::accepting_only;
 use crate::installer::server::download::replace_private;
+use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::{is_loopback, local_client};
 use crate::server::shared::trusted_ca::certificate_error;
 
+/// The longest a call takes, and the longest a download goes without a byte.
 const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Saved in a file only the user can read.
 #[derive(Serialize, Deserialize)]
 pub struct Connection {
-    pub server_url: String,
+    pub server_url: Url,
     pub key: String,
     /// The SHA-256 fingerprint of a certificate this computer doesn't trust and the user accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,18 +75,25 @@ impl Connection {
                 ApiKeyType::Mcp.prefix()
             );
         }
-        let url = reqwest::Url::parse(&self.server_url)
-            .with_context(|| format!("{} isn't a URL", self.server_url))?;
-        match url.scheme() {
+        match self.server_url.scheme() {
             "https" | "http" => Ok(()),
             scheme => bail!("Scanopy servers use https, not {scheme}"),
         }
     }
 
+    /// The server's address as people write it, without a slash at the end.
+    pub fn address(&self) -> &str {
+        self.server_url.as_str().trim_end_matches('/')
+    }
+
+    /// Whether this is Scanopy Cloud, whose certificate is always a public one.
+    pub fn is_cloud(&self) -> bool {
+        self.server_url.origin() == cloud().origin()
+    }
+
     /// Whether the key crosses a network in the clear.
     pub fn is_unencrypted(&self) -> bool {
-        reqwest::Url::parse(&self.server_url)
-            .is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
+        self.server_url.scheme() == "http" && !self.server_url.host_str().is_some_and(is_loopback)
     }
 
     /// Opens the server for calls, all over one HTTP client.
@@ -96,13 +106,18 @@ impl Connection {
             // A redirect could carry the key to an address `check` never saw.
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
-            .timeout(TIMEOUT)
+            .read_timeout(TIMEOUT)
             .build()?;
         Ok(Server {
             connection: self,
             http,
         })
     }
+}
+
+/// The address of Scanopy Cloud.
+pub fn cloud() -> Url {
+    CLOUD_BASE_URL.parse().expect("CLOUD_BASE_URL is a URL")
 }
 
 /// An answer that is not a success: an error, or a redirect.
@@ -121,11 +136,11 @@ pub struct Server {
 
 impl Server {
     fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.connection.server_url.trim_end_matches('/'))
+        format!("{}{path}", self.connection.address())
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> anyhow::Result<reqwest::Response> {
-        let server = &self.connection.server_url;
+        let server = self.connection.address();
         let response = request
             .bearer_auth(&self.connection.key)
             .send()
@@ -150,13 +165,22 @@ impl Server {
             );
             bail!(ErrorAnswer { status, message });
         }
-        let body: Value = response.json().await.unwrap_or_default();
+        // A value in the address that can't be read is refused in plain text.
+        let is_text = response
+            .headers()
+            .get("content-type")
+            .is_some_and(|value| value.as_bytes().starts_with(b"text/plain"));
+        let text = response.text().await.unwrap_or_default();
+        let body: Value = serde_json::from_str(&text).unwrap_or_default();
         let message = match body["error"].as_str() {
             // An unfinished payment names the page where the user finishes it.
             Some(error) => match body["params"]["url"].as_str() {
                 Some(url) => format!("{server} answered {status}: {error} {url}"),
                 None => format!("{server} answered {status}: {error}"),
             },
+            None if is_text && !text.trim().is_empty() => {
+                format!("{server} answered {status}: {}", text.trim())
+            }
             None => format!("{server} answered {status}"),
         };
         bail!(ErrorAnswer { status, message });
@@ -171,6 +195,7 @@ impl Server {
         let request = self
             .http
             .post(self.url(MCP_PATH))
+            .timeout(TIMEOUT)
             .header("accept", "application/json, text/event-stream")
             .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }));
         let mut body: Value = self.send(request).await?.json().await?;
@@ -191,6 +216,7 @@ impl Server {
         let mut request = self
             .http
             .request(route.method(), self.url(&route.path(id)))
+            .timeout(TIMEOUT)
             .query(query);
         if let Some(body) = body {
             request = request.json(body);
@@ -215,7 +241,7 @@ mod tests {
 
     fn connection(server_url: &str, key: &str) -> Connection {
         Connection {
-            server_url: server_url.to_string(),
+            server_url: server_url.parse().unwrap(),
             key: key.to_string(),
             accepted_certificate: None,
         }
@@ -244,5 +270,10 @@ mod tests {
         assert!(is_unencrypted("http://scanopy.example"));
         assert!(!is_unencrypted("https://scanopy.example"));
         assert!(!is_unencrypted("http://localhost:60072"));
+
+        let is_cloud = |url: &str| connection(url, "scp_m_x").is_cloud();
+        assert!(is_cloud(CLOUD_BASE_URL));
+        assert!(is_cloud(&format!("{CLOUD_BASE_URL}/")));
+        assert!(!is_cloud("https://scanopy.example"));
     }
 }

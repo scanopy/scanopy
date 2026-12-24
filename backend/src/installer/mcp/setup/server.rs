@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow, bail};
 use rmcp::schemars::{self, JsonSchema, Schema, SchemaGenerator};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use super::daemon::target_os;
-use super::{key_file, save_until_seen};
+use super::{Installed, key_file, save_until_seen};
 use crate::installer::mcp::connection::Server;
 use crate::server::billing::plans::get_purchasable_plans;
 use crate::server::billing::types::base::BillingPlan;
@@ -31,11 +32,11 @@ use crate::server::shared::types::metadata::HasId;
 const PLAN_WAIT_SECONDS: u32 = 30;
 
 fn method_schema(_: &mut SchemaGenerator) -> Schema {
-    schemars::json_schema!({ "type": "string", "enum": ["compose", "binary"] })
+    schemars::json_schema!({ "type": "string", "enum": InstallMethod::iter().collect::<Vec<_>>() })
 }
 
 fn os_schema(_: &mut SchemaGenerator) -> Schema {
-    schemars::json_schema!({ "type": "string", "enum": ["linux", "windows"] })
+    schemars::json_schema!({ "type": "string", "enum": ServerOs::iter().collect::<Vec<_>>() })
 }
 
 fn plan_schema(_: &mut SchemaGenerator) -> Schema {
@@ -52,7 +53,7 @@ fn yes() -> bool {
 }
 
 /// A PostgreSQL database the user already runs.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct DatabaseArgs {
     /// Host name or IPv4 address.
     pub host: String,
@@ -64,7 +65,7 @@ pub struct DatabaseArgs {
 }
 
 /// The mail server Scanopy sends email through.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct EmailArgs {
     pub smtp_relay: String,
     /// Defaults to 465.
@@ -76,7 +77,7 @@ pub struct EmailArgs {
     pub from: String,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetupServerArgs {
     /// compose runs the server in Docker Compose, on Linux. binary installs a system service, and
     /// PostgreSQL with it.
@@ -306,7 +307,7 @@ async fn install(
         // It never contacts Scanopy, so only the hour ends the wait.
         key_file::save_until(key, || async { false })?
     } else {
-        save_until_seen(server, SetupRoute::Server, id, "last_seen_at", key).await?
+        save_until_seen(server, Installed::Server, id, key).await?
     };
     let with_key_file = |command: &str| {
         key_file::read_from_file(
