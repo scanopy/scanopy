@@ -7,8 +7,8 @@ name: Release
 # A manual run is a dry run on the chosen branch: it builds and tests everything, unsigned, and
 # skips the publishing jobs and the check against the production database copy.
 #
-# Every job builds the commit `resolve` picked, so what ships is what was tested even when the
-# branch moves during the run.
+# Every job builds the tagged commit, so what ships is what was tested and what the tag names, even
+# when the branch moves during the run.
 
 on:
   release:
@@ -29,9 +29,10 @@ jobs:
       tag: ${{ steps.commit.outputs.tag }}
       deploy_mode: ${{ steps.deploy_mode.outputs.mode }}
     steps:
+      # On a release, `github.sha` is the tagged commit.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.target_commitish || github.ref_name }}
+          ref: ${{ github.sha }}
 
       - name: Resolve commit and version
         id: commit
@@ -41,7 +42,7 @@ jobs:
         run: |
           VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           {
-            echo "sha=$(git rev-parse HEAD)"
+            echo "sha=$GITHUB_SHA"
             echo "target=$TARGET"
             echo "tag=${RELEASE_TAG:-v$VERSION}"
           } | tee -a "$GITHUB_OUTPUT"
@@ -216,6 +217,12 @@ jobs:
             jq -r --arg type "$1" --arg name "$2" 'select(.reason == "compiler-artifact" and .profile.test
               and .target.name == $name and (.target.kind | index($type))) | .executable' "$RUNNER_TEMP/build.json"
           }
+          # A test file that no job below runs has to fail here, or its tests would pass unnoticed.
+          if ! jq -es 'all(.[] | select(.reason == "compiler-artifact" and .profile.test and (.target.kind | index("test")));
+              .target.name == "integration")' "$RUNNER_TEMP/build.json" > /dev/null; then
+            echo "::error::backend/tests has a test target that no release job runs. Add it to this workflow."
+            exit 1
+          fi
           cp "$(test_binary lib scanopy)" target/debug/library-tests
           cp "$(test_binary test integration)" target/debug/integration-tests
           tar -C target/debug -I 'zstd -T0' -cf "$RUNNER_TEMP/compiled-tests.tar.zst" \

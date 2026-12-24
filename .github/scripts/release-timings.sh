@@ -15,11 +15,17 @@ if [ -z "$previous" ]; then
     exit 0
 fi
 
-jobs() {
+run_jobs() {
     gh api --paginate "repos/$GH_REPO/actions/runs/$1/jobs?per_page=100" | jq -s 'map(.jobs[])'
 }
 
-comparison=$(jq -n --slurpfile now <(jobs "$run") --slurpfile before <(jobs "$previous") '
+# Files, not <(...), which would hide a failed API call.
+files=$(mktemp -d)
+trap 'rm -rf "$files"' EXIT
+run_jobs "$run" > "$files/now.json"
+run_jobs "$previous" > "$files/before.json"
+
+comparison=$(jq -n --slurpfile now "$files/now.json" --slurpfile before "$files/before.json" '
     def seconds: (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601);
     def finished: map(select(.conclusion == "success" or .conclusion == "failure"));
     def total: if length == 0 then null

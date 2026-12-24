@@ -4,21 +4,15 @@
 # binaries were linked against.
 
 x-prebuilt-build: &prebuilt-build
-  dockerfile_inline: |
-    FROM ubuntu:${UBUNTU_VERSION:?}
-    RUN apt-get update && apt-get install -y \
-        ca-certificates curl iproute2 iputils-ping net-tools procps tcpdump \
-        && rm -rf /var/lib/apt/lists/*
-    RUN mkdir -p /root/.config/scanopy/daemon \
-        && ln -s /root/.config/scanopy/daemon /root/.config/daemon
-    WORKDIR /app
+  args:
+    RUNTIME_IMAGE: ubuntu:${UBUNTU_VERSION:?}
 
 # The binaries record compatibility fixtures under the path they were compiled in, so backend is
 # mounted there too. Only backend: with ui/ next to it, the server also records ui/static/openapi.json,
 # and validating the replay against that spec overflows the test thread's stack.
 services:
   server:
-    build: !override
+    build:
       <<: *prebuilt-build
     command: !override ["/app/target/debug/server"]
     volumes: !override
@@ -28,7 +22,7 @@ services:
       - ui-build:/app/static:ro
 
   daemon:
-    build: !override
+    build:
       <<: *prebuilt-build
     command: !override ["/app/target/debug/daemon"]
     volumes: !override
@@ -37,7 +31,7 @@ services:
       - ./data/daemon_config:/root/.config/scanopy/daemon
 
   daemon-serverpoll:
-    build: !override
+    build:
       <<: *prebuilt-build
     command: !override ["/app/target/debug/daemon"]
     volumes: !override
