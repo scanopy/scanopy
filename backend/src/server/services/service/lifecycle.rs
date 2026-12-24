@@ -51,34 +51,6 @@ impl ServiceService {
         Ok(services)
     }
 
-    /// Get paginated services matching filter, ordered by the specified column.
-    /// Also loads bindings and tags for each service.
-    pub async fn get_paginated_ordered(
-        &self,
-        filter: StorableFilter<Service>,
-        order_by: &str,
-    ) -> Result<PaginatedResult<Service>> {
-        let mut paginated = self.storage.get_paginated(filter, order_by).await?;
-
-        if !paginated.items.is_empty() {
-            let service_ids: Vec<Uuid> = paginated.items.iter().map(|s| s.id).collect();
-            let bindings_map = self
-                .binding_service
-                .get_for_many(&R::BINDING_SERVICE, &service_ids)
-                .await?;
-
-            for service in &mut paginated.items {
-                if let Some(bindings) = bindings_map.get(&service.id) {
-                    service.base.bindings = bindings.clone();
-                }
-            }
-
-            self.bulk_hydrate_tags(&mut paginated.items, None).await?;
-        }
-
-        Ok(paginated)
-    }
-
     pub fn set_host_service(&self, host_service: Arc<HostService>) -> Result<(), Arc<HostService>> {
         self.host_service.set(host_service)
     }
