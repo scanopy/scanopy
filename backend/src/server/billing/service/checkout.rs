@@ -63,8 +63,8 @@ impl BillingService {
         }
     }
 
-    /// Fails while Stripe waits for money on the organization's subscription. A plan change whose
-    /// payment was declined still changes the plan.
+    /// Fails while Stripe waits for money on the organization's subscription. A card change waits for
+    /// its payment, but one paid by bank debit or invoice moves the plan first.
     pub async fn require_paid(&self, organization_id: Uuid) -> Result<(), Error> {
         let organization = self.get_organization(organization_id).await?;
         match self.current_subscription(&organization).await? {
