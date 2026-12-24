@@ -12,8 +12,9 @@ x-prebuilt-build: &prebuilt-build
         && ln -s /root/.config/scanopy/daemon /root/.config/daemon
     WORKDIR /app
 
-# The binaries record compatibility fixtures under the path they were compiled in, so the checkout
-# is mounted there too.
+# The binaries record compatibility fixtures under the path they were compiled in, so backend is
+# mounted there too. Only backend: with ui/ next to it, the server also records ui/static/openapi.json,
+# and validating the replay against that spec overflows the test thread's stack.
 services:
   server:
     build: !override
@@ -21,7 +22,7 @@ services:
     command: !override ["/app/target/debug/server"]
     volumes: !override
       - ./backend:/app
-      - .:${GITHUB_WORKSPACE:?}
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
       - data-volume:/data
       - ui-build:/app/static:ro
 
@@ -31,7 +32,7 @@ services:
     command: !override ["/app/target/debug/daemon"]
     volumes: !override
       - ./backend:/app
-      - .:${GITHUB_WORKSPACE:?}
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
       - ./data/daemon_config:/root/.config/scanopy/daemon
 
   daemon-serverpoll:
@@ -40,5 +41,5 @@ services:
     command: !override ["/app/target/debug/daemon"]
     volumes: !override
       - ./backend:/app
-      - .:${GITHUB_WORKSPACE:?}
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
       - ./data/daemon_serverpoll_config:/root/.config/scanopy/daemon
