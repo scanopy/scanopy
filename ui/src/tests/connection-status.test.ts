@@ -13,6 +13,7 @@ import {
 
 type InstallReport = components['schemas']['InstallReport'];
 type Daemon = components['schemas']['Daemon'];
+type Server = components['schemas']['Server'];
 
 const START = Date.parse('2026-12-12T10:00:00Z');
 
@@ -95,13 +96,23 @@ describe('newerReport', () => {
 
 describe('newlyConnected', () => {
 	const seen = '2026-12-12T10:00:00Z';
-	const daemon = (id: string, last_seen: string | null) => ({ id, last_seen }) as Daemon;
+	// As the API sends them: a daemon that never connected has no `last_seen`, a server has a null.
+	const daemon = (id: string, last_seen?: string) =>
+		({ id, ...(last_seen && { last_seen }) }) as Daemon;
+	const server = (id: string, first_seen_at: string | null) => ({ id, first_seen_at }) as Server;
 
 	it('finds a daemon that was created before the wait and connects during it', () => {
-		const known = connectedIds([daemon('running', seen), daemon('installing', null)]);
+		const known = connectedIds([daemon('running', seen), daemon('installing')]);
 		expect(newlyConnected([daemon('running', seen)], known)).toBeNull();
 		const arrived = newlyConnected([daemon('running', seen), daemon('installing', seen)], known);
 		expect(arrived?.id).toBe('installing');
+	});
+
+	it('waits for the first contact of a daemon or server that is only saved', () => {
+		const known = connectedIds([]);
+		expect(newlyConnected([daemon('saved')], known)).toBeNull();
+		expect(newlyConnected([server('saved', null)], known)).toBeNull();
+		expect(newlyConnected([server('saved', seen)], known)?.id).toBe('saved');
 	});
 
 	it('finds nothing before the wait has started', () => {
