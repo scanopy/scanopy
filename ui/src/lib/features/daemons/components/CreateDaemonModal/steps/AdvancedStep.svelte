@@ -7,11 +7,13 @@
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
+	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import {
 		daemons_docsConfigOptions,
 		daemons_docsConfigOptionsLinkText
 	} from '#lib/paraglide/messages.js';
 	import { fieldDefs, sectionDefs } from '../../../config';
+	import { splitInterfaces } from '../../../utils';
 
 	interface Props {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,7 +71,20 @@
 			}
 		};
 	}
+
+	// The names the interfaces list splits into, so a comma inside a name shows as a split.
+	let interfaceNames = $derived(splitInterfaces(String(formValues.interfaces ?? '')));
 </script>
+
+{#snippet interfaceTags()}
+	{#if interfaceNames.length > 0}
+		<div class="flex flex-wrap gap-1">
+			{#each interfaceNames as name, i (i)}
+				<Tag label={name} />
+			{/each}
+		</div>
+	{/if}
+{/snippet}
 
 <div class="space-y-6">
 	<InlineInfo
@@ -116,6 +131,7 @@
 														: (def.placeholder ?? '')
 												)}
 										helpText={def.helpText()}
+										hint={def.id === 'interfaces' ? interfaceTags : undefined}
 									/>
 								{/snippet}
 							</form.Field>

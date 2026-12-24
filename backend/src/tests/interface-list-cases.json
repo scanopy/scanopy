@@ -1,0 +1,8 @@
+[
+  { "value": "eth1,wifi", "names": ["eth1", "wifi"] },
+  { "value": "eth0, Ethernet 4 ,", "names": ["eth0", "Ethernet 4"] },
+  { "value": "Office, Floor 2", "names": ["Office", "Floor 2"] },
+  { "value": "Office\\, Floor 2,Wi-Fi", "names": ["Office, Floor 2", "Wi-Fi"] },
+  { "value": "\\Device\\NPF_{A77E386F},Wi-Fi", "names": ["\\Device\\NPF_{A77E386F}", "Wi-Fi"] },
+  { "value": "", "names": [] }
+]

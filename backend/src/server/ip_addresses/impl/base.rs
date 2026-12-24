@@ -18,6 +18,9 @@ use validator::Validate;
 
 pub const ALL_IP_ADDRESSES_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0));
 
+/// What the packet capture library puts before an adapter's GUID to name it on Windows.
+pub const WINDOWS_DEVICE_PREFIX: &str = r"\Device\NPF_";
+
 /// Whether `mac` is the all-zero placeholder: what firmware and OS APIs report for an interface
 /// with no hardware address (Net-SNMP's `lo`, several platforms' NIC enumeration).
 ///
@@ -140,7 +143,22 @@ impl IPAddressBase {
 
     /// Merge a newer discovery reading of this address into the row on file: its MAC by rung, and
     /// its source taken if the row had none ([`AttributeSource::keep_or_heal`]).
+    ///
+    /// The name is the user's to edit, so it stays, except for the device name earlier daemons
+    /// reported for a Windows adapter: the name Windows shows for the same adapter replaces it.
     pub fn merge_discovered(&mut self, incoming: &IPAddressBase) {
+        let has_device_name = self
+            .name
+            .as_deref()
+            .is_some_and(|name| name.starts_with(WINDOWS_DEVICE_PREFIX));
+        let mac = mac_of(&self.mac_address);
+        if has_device_name
+            && incoming.name.is_some()
+            && mac.is_some()
+            && mac == mac_of(&incoming.mac_address)
+        {
+            self.name = incoming.name.clone();
+        }
         self.apply_mac_address(incoming.mac_address.clone());
         self.ip_address_source = self
             .ip_address_source
@@ -414,5 +432,33 @@ mod tests {
         let a = make_ip_address("10.0.0.1".parse().unwrap(), s1, None, id);
         let b = make_ip_address("20.0.0.1".parse().unwrap(), s2, None, id);
         assert_eq!(a, b, "Same non-nil ID should be equal");
+    }
+
+    /// Daemons used to report a Windows adapter's `\Device\NPF_{GUID}` as the address's name, and
+    /// a rescan kept it. The name is editable, so a rescan may replace only that one.
+    #[test]
+    fn a_rescan_replaces_only_a_windows_device_name() {
+        let mac = |last| Some(MacAddress::new([0xAA, 0xBB, 0xCC, 0xDD, 0xEE, last]));
+        let row = |name: Option<&str>, mac| {
+            let ip = "192.168.1.10".parse().unwrap();
+            let mut row = make_ip_address(ip, Uuid::nil(), mac, Uuid::nil()).base;
+            row.name = name.map(str::to_string);
+            row
+        };
+        let device = r"\Device\NPF_{A77E386F}";
+        for (stored, stored_mac, incoming, expected) in [
+            (Some(device), mac(1), Some("Ethernet 4"), Some("Ethernet 4")),
+            // A name a person gave it.
+            (Some("Uplink"), mac(1), Some("Ethernet 4"), Some("Uplink")),
+            // Another adapter now holds the address, or none is known to have.
+            (Some(device), mac(2), Some("Ethernet 4"), Some(device)),
+            (Some(device), None, Some("Ethernet 4"), Some(device)),
+            // A scan from another daemon reads no name.
+            (Some(device), mac(1), None, Some(device)),
+        ] {
+            let mut merged = row(stored, stored_mac);
+            merged.merge_discovered(&row(incoming, mac(1)));
+            assert_eq!(merged.name.as_deref(), expected, "{stored:?} {incoming:?}");
+        }
     }
 }

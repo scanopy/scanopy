@@ -78,6 +78,28 @@ fn parse_integration_target_token(token: &str) -> anyhow::Result<IntegrationTarg
     }
 }
 
+/// The interface names in a comma-separated `interfaces` value. `\,` is a comma inside a name, and
+/// a backslash anywhere else is part of the name, as in `\Device\NPF_{GUID}`. The app's install form
+/// previews the split with `splitInterfaces`, which follows the same rule.
+pub(crate) fn split_interfaces(list: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for part in list.split(',') {
+        match names.last_mut() {
+            Some(name) if name.ends_with('\\') => {
+                name.pop();
+                name.push(',');
+                name.push_str(part);
+            }
+            _ => names.push(part.to_string()),
+        }
+    }
+    names
+        .iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
 /// The daemon config file's contents with the names it was written under before the site rename
 /// read as the current ones: `network_id` as `site_id`, and an integration target's
 /// `"scope":"Network"` as `"Site"`. A file holding both ids keeps `site_id`. The next save writes
@@ -360,8 +382,9 @@ pub struct DaemonArgs {
     #[arg(long)]
     pub port_scan_batch_size: Option<usize>,
 
-    /// The daemon scans every subnet its host has an interface with. List interfaces to scan only those, for example eth0,eth1
-    #[arg(long, value_delimiter = ',')]
+    /// The daemon scans every subnet its host has an interface with. List interfaces to scan only those, for example eth0,eth1, or Ethernet 4,Wi-Fi on Windows. If a name contains a comma, type \, for it
+    // One comma-separated list per use of the flag, as typed. `AppConfig::load` splits it.
+    #[arg(long)]
     pub interfaces: Option<Vec<String>>,
 
     /// Directory that holds this daemon's `config.json`. Overrides the default per-user location.
@@ -866,12 +889,7 @@ impl AppConfig {
 
         // Handle SCANOPY_INTERFACES specially - Figment doesn't auto-split comma-separated values
         if let Ok(interfaces_str) = std::env::var("SCANOPY_INTERFACES") {
-            let interfaces: Vec<String> = interfaces_str
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            figment = figment.merge(("interfaces", interfaces));
+            figment = figment.merge(("interfaces", split_interfaces(&interfaces_str)));
         }
 
         // SCANOPY_CREDENTIAL_IDS carries the compact integration-target token grammar (see
@@ -976,8 +994,9 @@ impl AppConfig {
         if let Some(port_scan_batch_size) = cli_args.port_scan_batch_size {
             figment = figment.merge(("port_scan_batch_size", port_scan_batch_size));
         }
-        if let Some(interface) = cli_args.interfaces {
-            figment = figment.merge(("interfaces", interface));
+        if let Some(lists) = cli_args.interfaces {
+            let interfaces: Vec<String> = lists.iter().flat_map(|l| split_interfaces(l)).collect();
+            figment = figment.merge(("interfaces", interfaces));
         }
         let mut config: AppConfig = figment
             .extract()
@@ -1460,7 +1479,8 @@ mod tests {
     use serial_test::serial;
 
     use crate::daemon::shared::config::{
-        ConfigStore, DaemonArgs, DaemonCli, config_with_site_names, parse_integration_target_tokens,
+        ConfigStore, DaemonArgs, DaemonCli, config_with_site_names,
+        parse_integration_target_tokens, split_interfaces,
     };
     use crate::server::credentials::r#impl::mapping::IntegrationTarget;
     use crate::{daemon::shared::config::AppConfig, tests::DAEMON_CONFIG_FIXTURE};
@@ -1972,6 +1992,35 @@ mod tests {
             .join(" ")
             .trim_end_matches('.')
             .to_string()
+    }
+
+    /// The app's `splitInterfaces` is tested on the same file, so its preview shows this split.
+    #[test]
+    fn interfaces_split_on_unescaped_commas() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            value: String,
+            names: Vec<String>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../tests/interface-list-cases.json")).unwrap();
+        for Case { value, names } in cases {
+            assert_eq!(split_interfaces(&value), names, "{value}");
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn interfaces_flag_takes_a_list_and_repeats() {
+        let cli = DaemonCli::parse_from([
+            "scanopy-daemon",
+            "--interfaces",
+            r"Office\, Floor 2,Wi-Fi",
+            "--interfaces",
+            "eth0",
+        ]);
+        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+        assert_eq!(config.interfaces, ["Office, Floor 2", "Wi-Fi", "eth0"]);
     }
 
     /// Regression test for https://github.com/scanopy/scanopy/issues/463

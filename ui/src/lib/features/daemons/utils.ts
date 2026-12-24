@@ -106,7 +106,18 @@ export interface AdvancedInstallConfig {
 	bind_address?: string;
 	allow_self_signed_certs?: boolean;
 	accept_invalid_scan_certs?: boolean;
-	interfaces?: string[];
+	/** The comma-separated list as typed: the daemon splits it. */
+	interfaces?: string;
+}
+
+/**
+ * The interface names in an `interfaces` value, split as the daemon splits it (`split_interfaces`
+ * in the daemon's config): on each comma, with `\,` for a comma inside a name.
+ */
+export function splitInterfaces(value: string): string[] {
+	return (value.match(/(?:\\,|[^,])+/g) ?? [])
+		.map((name) => name.replaceAll('\\,', ',').trim())
+		.filter(Boolean);
 }
 
 /**
@@ -120,7 +131,7 @@ export interface AdvancedInstallConfig {
 export function buildInstallConfig(
 	values: Record<string, string | number | boolean>
 ): AdvancedInstallConfig {
-	const config: Record<string, string | number | boolean | string[]> = {};
+	const config: Record<string, string | number | boolean> = {};
 
 	for (const def of fieldDefs) {
 		if (!def.section || def.docsOnly) continue;
@@ -129,16 +140,6 @@ export function buildInstallConfig(
 		if (value === '' || value === null || value === undefined) continue;
 		if (value === def.defaultValue) continue;
 		if (!fieldPassesValidation(def, value)) continue;
-
-		// `--interfaces` is comma-delimited on the CLI but a list here.
-		if (def.id === 'interfaces') {
-			const list = String(value)
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean);
-			if (list.length > 0) config.interfaces = list;
-			continue;
-		}
 
 		config[camelToSnake(def.id)] = value;
 	}

@@ -403,7 +403,7 @@ pub struct InstallCommandQuery {
     pub allow_self_signed_certs: Option<bool>,
     /// Continue scanning targets that present an untrusted certificate.
     pub accept_invalid_scan_certs: Option<bool>,
-    /// Comma-separated interface names.
+    /// Comma-separated interface names. `\,` is a comma inside a name.
     pub interfaces: Option<String>,
     /// Comma-separated credential/integration tokens (for the docker-compose env).
     pub credential_refs: Option<String>,
@@ -437,12 +437,12 @@ impl InstallCommandQuery {
             bind_address: self.bind_address.clone(),
             allow_self_signed_certs: self.allow_self_signed_certs,
             accept_invalid_scan_certs: self.accept_invalid_scan_certs,
-            interfaces: self.interfaces.as_ref().map(|s| {
-                s.split(',')
-                    .map(|p| p.trim().to_string())
-                    .filter(|p| !p.is_empty())
-                    .collect()
-            }),
+            // The daemon splits the list, so an escaped comma has to reach it as typed.
+            interfaces: self
+                .interfaces
+                .clone()
+                .filter(|list| !list.trim().is_empty())
+                .map(|list| vec![list]),
             ..Default::default()
         }
     }
