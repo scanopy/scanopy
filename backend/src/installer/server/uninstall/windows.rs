@@ -52,10 +52,13 @@ impl WindowsInstall {
     pub(super) fn purge_list(&self) -> Vec<String> {
         let mut list = Vec::new();
         if let Some(exe) = program().filter(|exe| exe.exists()) {
-            list.push(format!("Service '{SERVICE_ID}' and its firewall rule"));
+            list.push(format!("Service '{SERVICE_ID}'"));
             list.push(exe.display().to_string());
         }
-        if self.created_database() && postgres_dir().exists() {
+        if has_firewall_rule() {
+            list.push(format!("Firewall rule '{SERVICE_ID}'"));
+        }
+        if self.created_database() && postgres_uninstaller().exists() {
             list.push(format!(
                 "Database '{DATABASE}' in the local PostgreSQL, with every host, scan and user"
             ));
@@ -86,17 +89,14 @@ impl WindowsInstall {
             Ok(false) => {}
             Err(e) => tally.left(format!("{e:#}"), format!("sc.exe delete {SERVICE_ID}")),
         }
-        let rule = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                &format!(
-                    "if (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue) {{ Remove-NetFirewallRule -Name {SERVICE_ID}; 'removed' }}"
-                ),
-            ])
-            .output();
-        if rule.is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("removed")) {
-            tally.deleted(&format!("Firewall rule '{SERVICE_ID}'"));
+        if has_firewall_rule() {
+            let rule = format!("Firewall rule '{SERVICE_ID}'");
+            let delete = format!("Remove-NetFirewallRule -Name {SERVICE_ID}");
+            if powershell_succeeds(&format!("{delete} -ErrorAction Stop")) {
+                tally.deleted(&rule);
+            } else {
+                tally.left(format!("{rule} wasn't deleted"), delete);
+            }
         }
         if let Some(exe) = program() {
             if exe.exists() {
@@ -156,6 +156,23 @@ impl WindowsInstall {
     }
 }
 
+/// Whether the firewall rule the install script adds is here. An install from a settings file adds
+/// none.
+fn has_firewall_rule() -> bool {
+    powershell_succeeds(&format!(
+        "Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction Stop"
+    ))
+}
+
+fn powershell_succeeds(command: &str) -> bool {
+    Command::new("powershell")
+        .args(["-NoProfile", "-Command", command])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// The server's program.
 fn program() -> Option<PathBuf> {
     let program_files = std::env::var_os("ProgramFiles")?;
@@ -179,7 +196,7 @@ fn remove_database(tally: &mut Tally, purge: bool, env: &str, set_up: bool) -> R
         tally.kept(&label);
         return Ok(());
     }
-    if !postgres.join("uninstall-postgresql.exe").exists() {
+    if !postgres_uninstaller().exists() {
         println!(
             "Folder at {}: Kept (PostgreSQL was uninstalled from it). Delete it if nothing else uses it",
             postgres.display()
@@ -268,6 +285,10 @@ fn postgres_dir() -> PathBuf {
     Path::new(&std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"PostgreSQL\17")
 }
 
+fn postgres_uninstaller() -> PathBuf {
+    postgres_dir().join("uninstall-postgresql.exe")
+}
+
 /// Whether Windows has a service called `name`.
 pub(in crate::installer::server) fn windows_service_exists(name: &str) -> bool {
     Command::new("sc")
@@ -284,7 +305,7 @@ pub(in crate::installer::server) fn windows_service_exists(name: &str) -> bool {
 fn remove_postgres(dir: &Path) -> Result<()> {
     // Its output says the data folder stays, which the deletion below makes untrue, so it shows
     // only when it fails.
-    let out = Command::new(dir.join("uninstall-postgresql.exe"))
+    let out = Command::new(postgres_uninstaller())
         .args(["--mode", "unattended"])
         .output()
         .context("Failed to run the PostgreSQL uninstaller")?;

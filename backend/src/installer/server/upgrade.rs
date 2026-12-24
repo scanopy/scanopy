@@ -30,7 +30,7 @@ use crate::installer::runner::{
 use crate::installer::service_manager;
 use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
-use crate::server::license::install_artifacts::InstallMethod;
+use crate::server::license::install_artifacts::{COMPOSE_FILE, InstallMethod};
 
 #[derive(Args)]
 pub struct ServerUpgradeArgs {
@@ -116,8 +116,11 @@ fn run(mut command: Command, failure: InstallFailure, what: &str) -> Result<(), 
 /// The server installed on this host: a Compose stack started from the server's compose file, else
 /// the binary install's program.
 pub(super) fn find_installed() -> Option<InstalledServer> {
-    if let Some((project, files)) = compose_projects().into_iter().next() {
-        return Some(InstalledServer::Compose { project, files });
+    if let Some(stack) = compose_projects().into_iter().next() {
+        return Some(InstalledServer::Compose {
+            project: stack.project,
+            files: stack.config_files,
+        });
     }
     let binary = if cfg!(windows) {
         PathBuf::from(std::env::var_os("ProgramFiles")?)
@@ -174,6 +177,19 @@ impl InstallStep<ServerUpgrade> for FindServer {
                 ),
             )
         })?;
+        if let InstalledServer::Compose { project, files } = &installed
+            && files.is_empty()
+        {
+            return Err(StepError::new(
+                InstallFailure::CommandInvalid,
+                format!(
+                    "the containers of the Compose stack '{project}' don't say which compose file \
+                     they were started from. Nothing was changed. Run `docker compose -f \
+                     {COMPOSE_FILE} pull` and `docker compose -f {COMPOSE_FILE} up -d` in that \
+                     file's folder instead"
+                ),
+            ));
+        }
         ctx.settings.installed = Some(installed);
         Ok(())
     }

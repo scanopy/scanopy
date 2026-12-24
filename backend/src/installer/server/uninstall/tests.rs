@@ -1,5 +1,5 @@
-use super::compose::servers_among;
 use super::own_files::delete_files_command;
+use super::stacks::{ComposeStackHere, Container, servers_among};
 use super::*;
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, InstallMethod, ServerInstallSettings,
@@ -120,7 +120,15 @@ fn delete(own: &OwnFiles) -> Tally {
 }
 
 fn stack_in(folder: &Path, project: &str) -> ComposeServer {
-    ComposeServer::find(project.to_string(), vec![folder.join(COMPOSE_FILE)]).unwrap()
+    ComposeServer::find(ComposeStackHere {
+        project: project.to_string(),
+        config_files: vec![folder.join(COMPOSE_FILE)],
+        folder: Some(folder.to_path_buf()),
+        containers: vec![format!("{project}-server-1")],
+        volumes: vec![format!("{project}_postgres_data")],
+        ..Default::default()
+    })
+    .unwrap()
 }
 
 /// This release's assets of an air-gapped download, with `names`.
@@ -166,7 +174,7 @@ fn the_printed_command_deletes_the_same_files() {
     let calls = bin.path().join("calls");
     for (name, script) in [
         ("sudo", "exec \"$@\"".to_string()),
-        ("docker", format!("echo \"$@\" > '{}'", calls.display())),
+        ("docker", format!("echo \"$@\" >> '{}'", calls.display())),
         (
             "rmdir",
             "shift; for d in \"$@\"; do /bin/rmdir \"$d\" 2>/dev/null || [ -d \"$d\" ] || exit 1; done"
@@ -191,7 +199,12 @@ fn the_printed_command_deletes_the_same_files() {
             .unwrap();
         assert!(status.success());
         let docker = std::fs::read_to_string(&calls).unwrap();
-        assert!(docker.trim_end().ends_with("down --volumes"), "{docker}");
+        assert!(
+            docker
+                .trim_end()
+                .ends_with("volume rm scanopy_postgres_data"),
+            "{docker}"
+        );
     });
 }
 
@@ -205,7 +218,7 @@ fn a_purge_deletes_a_copied_download_and_keeps_the_users_files() {
     let now: Vec<&str> = now.iter().map(String::as_str).collect();
     for ours in [EARLIER_BINARY, &now, WINDOWS_DOWNLOAD] {
         deletes_only(ours, THEIRS, |folder| {
-            let searched = Searched::find(&[folder.to_path_buf()], &[], |_| false).unwrap();
+            let searched = Searched::find(&[folder.to_path_buf()], &[], |_| Vec::new()).unwrap();
             assert!(searched.stacks.is_empty());
             delete(&searched.downloads[0]).finish().unwrap();
         });
@@ -296,7 +309,7 @@ fn a_purge_lists_every_file_it_deletes() {
         ["server.env", "server.env.20261223-101500", "key"],
     );
     let folders = [folder("compose"), folder("copied")];
-    let searched = Searched::find(&folders, &[], |_| false).unwrap();
+    let searched = Searched::find(&folders, &[], |_| Vec::new()).unwrap();
     assert_eq!((searched.stacks.len(), searched.downloads.len()), (1, 1));
     let plan = Plan {
         daemon: None,
@@ -354,7 +367,7 @@ fn settings_shared_with_another_project_stay() {
     assert!(folder.join(".env").exists());
     // Without its containers it isn't taken for a server either.
     assert!(
-        ComposeServer::left_in(&folder, |_| false)
+        ComposeServer::left_in(&folder, |_| Vec::new())
             .unwrap()
             .is_none()
     );
@@ -452,7 +465,9 @@ fn a_purge_that_stops_partway_can_be_finished() {
     assert!(purge(&[stack_in(&folder, "scanopy")]).is_err());
     lock(&folder, 0o755);
     assert!(folder.join(".env").exists());
-    let left = ComposeServer::left_in(&folder, |_| false).unwrap().unwrap();
+    let left = ComposeServer::left_in(&folder, |_| Vec::new())
+        .unwrap()
+        .unwrap();
     purge(&[left]).unwrap();
     assert!(files_in(&folder).is_empty());
 }
@@ -517,23 +532,155 @@ fn unreadable_settings_stop_the_uninstall() {
     assert!(WindowsInstall::find(&data).is_err());
 }
 
-/// Only a stack started from the server's compose file comes down: the host's other Compose
-/// projects, including one with a file of a similar name, stay up.
+fn container(name: &str, labels: &[(&str, &str)], volumes: &[&str]) -> Container {
+    let label =
+        |(name, value): &(&str, &str)| (format!("com.docker.compose.{name}"), value.to_string());
+    Container {
+        name: name.to_string(),
+        labels: labels.iter().map(label).collect(),
+        licensed: false,
+        volumes: volumes.iter().map(|volume| volume.to_string()).collect(),
+    }
+}
+
+/// Another stack can have the server's project name. Its files, containers and volumes aren't the
+/// server's, and an override the server was started with is.
 #[test]
-fn only_the_servers_compose_stack_is_taken_down() {
-    let projects = [
-        (
-            "scanopy".to_string(),
-            "/root/scanopy/docker-compose.commercial.yml".to_string(),
+fn only_the_servers_own_containers_make_its_stack() {
+    let own = format!("/opt/scanopy/{COMPOSE_FILE}");
+    let with_override = format!("{own},/opt/scanopy/override.yml");
+    let project = ("project", "scanopy");
+    let files = "project.config_files";
+    let similar = format!("/srv/media/compose.yml,/srv/media/{COMPOSE_FILE}.bak");
+    let containers = [
+        container(
+            "scanopy-app-1",
+            &[project, (files, "/srv/other/docker-compose.yml")],
+            &["scanopy_app"],
         ),
-        (
-            "media".to_string(),
-            "/srv/media/compose.yml,/srv/media/docker-compose.commercial.yml.bak".to_string(),
+        container(
+            "scanopy-postgres-1",
+            &[project, (files, &own)],
+            &["scanopy_postgres_data"],
+        ),
+        container(
+            "scanopy-server-1",
+            &[project, (files, &with_override)],
+            &["scanopy_extra", "shared"],
+        ),
+        container(
+            "media-app-1",
+            &[("project", "media"), (files, &similar)],
+            &[],
         ),
     ];
-    let found = servers_among(projects.into_iter());
+    let volumes = [
+        ("scanopy_app", "scanopy"),
+        ("scanopy_extra", "scanopy"),
+        ("scanopy_postgres_data", "scanopy"),
+        ("shared", ""),
+    ]
+    .map(|(name, project)| (name.to_string(), project.to_string()));
+    let expected = ComposeStackHere {
+        project: "scanopy".to_string(),
+        config_files: vec![own.into(), "/opt/scanopy/override.yml".into()],
+        folder: Some("/opt/scanopy".into()),
+        containers: vec!["scanopy-postgres-1".into(), "scanopy-server-1".into()],
+        volumes: vec!["scanopy_extra".into(), "scanopy_postgres_data".into()],
+        used_by: Vec::new(),
+    };
+    assert_eq!(servers_among(&containers, &volumes), [expected]);
+}
+
+/// A second stack's database can be the volume of the server's.
+#[test]
+fn a_purge_stops_when_another_container_uses_the_database() {
+    let own = format!("/opt/scanopy/{COMPOSE_FILE}");
+    let labels = |file| [("project", "scanopy"), ("project.config_files", file)];
+    let database = "scanopy_postgres_data";
+    let containers = [
+        container("scanopy-server-1", &labels(own.as_str()), &[]),
+        container(
+            "other-db",
+            &labels("/srv/other/docker-compose.yml"),
+            &[database],
+        ),
+    ];
+    let volumes = [(database.to_string(), "scanopy".to_string())];
+    let none = Path::new("/nonexistent");
+    let plan = Plan {
+        daemon: None,
+        stacks: servers_among(&containers, &volumes)
+            .into_iter()
+            .map(|stack| ComposeServer::find(stack).unwrap())
+            .collect(),
+        host: HostInstall::Linux(LinuxInstall::find(none, none, &[]).unwrap()),
+        searched: Searched::default(),
+    };
+    let problem = plan.check_volumes_unused().unwrap_err().to_string();
+    assert!(
+        problem.contains("other-db") && problem.contains(database),
+        "{problem}"
+    );
+}
+
+/// Containers that don't name their compose file are the server's when their project's server has a
+/// license key. A Community server has none.
+#[test]
+fn a_server_is_found_without_the_name_of_its_compose_file() {
+    let part = |service, licensed| Container {
+        licensed,
+        ..container(
+            &format!("own-{service}-1"),
+            &[("project", "own"), ("service", service)],
+            &[],
+        )
+    };
+    let stack = |licensed| {
+        [
+            part("postgres", false),
+            part("server", licensed),
+            part("cache", false),
+        ]
+    };
+    let found = servers_among(&stack(true), &[]);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].0, "scanopy");
+    assert_eq!(found[0].containers, ["own-postgres-1", "own-server-1"]);
+    // `docker compose down` passes over containers without its labels and still succeeds.
+    let command = ComposeServer::find(found[0].clone())
+        .unwrap()
+        .delete_command();
+    assert!(
+        command.contains("docker rm own-postgres-1 own-server-1"),
+        "{command}"
+    );
+    assert!(
+        ComposeServer::find(found[0].clone())
+            .unwrap()
+            .own
+            .paths
+            .is_empty()
+    );
+    assert!(servers_among(&stack(false), &[]).is_empty());
+}
+
+/// Without the compose file, `docker compose` can't tell the server from another stack with its
+/// project name, so the command names the server's containers and its database.
+#[test]
+fn without_the_compose_file_the_command_names_what_it_removes() {
+    let dir = tempfile::tempdir().unwrap();
+    fill(dir.path(), [COMPOSE_FILE, ".env"]);
+    assert!(
+        stack_in(dir.path(), "own")
+            .delete_command()
+            .contains("docker compose")
+    );
+    std::fs::remove_file(dir.path().join(COMPOSE_FILE)).unwrap();
+    let command = stack_in(dir.path(), "own").delete_command();
+    assert!(!command.contains("docker compose"), "{command}");
+    for named in ["own-server-1", "own_postgres_data", ".env"] {
+        assert!(command.contains(named), "{command}");
+    }
 }
 
 /// `--purge` drops only the database the install says it created. A database the user named is
@@ -585,7 +732,7 @@ fn files_found_only_by_searching_need_a_yes() {
         daemon: None,
         stacks: Vec::new(),
         host: HostInstall::Linux(LinuxInstall::find(&none, &none, &[]).unwrap()),
-        searched: Searched::find(&folders, &[], |_| false).unwrap(),
+        searched: Searched::find(&folders, &[], |_| Vec::new()).unwrap(),
     };
     let list = plan.searched.purge_list();
     assert!(

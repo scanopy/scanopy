@@ -215,7 +215,7 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
     if platform::deregister_service(&spec).context("Failed to remove the system service")? {
         removed_anything = true;
         found_anything = true;
-        println!("Service '{}': Removed", spec.service_id);
+        println!("Service '{}': Deleted", spec.service_id);
     } else {
         println!("Service '{}': Not found", spec.service_id);
     }

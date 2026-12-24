@@ -6,9 +6,10 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result};
 
 use super::super::download::{Download, replace_private};
-use super::super::existing::{compose_stack, database_volume, docker_volume_exists};
+use super::super::existing::{compose_stack, database_volume};
 use super::Tally;
-use super::own_files::{OwnFiles, is_settings_file};
+use super::own_files::{OwnFiles, delete_files_command, is_settings_file};
+use super::stacks::{self, ComposeStackHere};
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, COMPOSE_PROJECT, SettingsFile, quote_bash,
 };
@@ -17,32 +18,34 @@ use crate::server::license::install_artifacts::{
 /// in it.
 const SERVER_DATA_FOLDER: &str = "data";
 
-/// A Compose server, and what `--purge` deletes of it besides its volumes.
+/// A Compose server, and what `--purge` deletes of it.
 pub(super) struct ComposeServer {
     pub(super) project: String,
     config_files: Vec<PathBuf>,
+    /// The names of its containers.
+    containers: Vec<String>,
+    /// The names of its volumes.
+    volumes: Vec<String>,
+    /// The containers outside the stack that mount one of its volumes, with that volume.
+    pub(super) used_by: Vec<(String, String)>,
     /// The compose file, the settings with their copies, the daemon files, and what an air-gapped
     /// download put beside them.
     pub(super) own: OwnFiles,
-    /// Whether Docker has its containers or volumes.
-    in_docker: bool,
     /// The settings file, when another project's settings are in it too. It stays.
     pub(super) shared_env: Option<PathBuf>,
 }
 
 impl ComposeServer {
-    pub(super) fn find(project: String, config_files: Vec<PathBuf>) -> Result<Self> {
-        let folder = config_files
-            .first()
-            .and_then(|file| file.parent())
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
-        Self::in_folder(project, folder, config_files, true)
+    pub(super) fn find(stack: ComposeStackHere) -> Result<Self> {
+        Self::in_folder(stack)
     }
 
     /// What an earlier uninstall left of a server in `folder`, whose containers are gone. Its
-    /// settings file says that a server was there, and `in_docker` whether its volumes still are.
-    pub(super) fn left_in(folder: &Path, in_docker: impl Fn(&str) -> bool) -> Result<Option<Self>> {
+    /// settings file says that a server was there, and `volumes_left` which of its volumes still are.
+    pub(super) fn left_in(
+        folder: &Path,
+        volumes_left: impl Fn(&str) -> Vec<String>,
+    ) -> Result<Option<Self>> {
         let Some(env) = read_env(&folder.join(".env"))? else {
             return Ok(None);
         };
@@ -54,21 +57,21 @@ impl ComposeServer {
             .into_iter()
             .filter(|file| file.is_file())
             .collect();
-        Self::in_folder(
-            project.to_string(),
-            folder.to_path_buf(),
-            files,
-            in_docker(project),
-        )
-        .map(Some)
+        let stack = ComposeStackHere {
+            project: project.to_string(),
+            config_files: files,
+            folder: Some(folder.to_path_buf()),
+            volumes: volumes_left(project),
+            ..Default::default()
+        };
+        Self::in_folder(stack).map(Some)
     }
 
-    fn in_folder(
-        project: String,
-        folder: PathBuf,
-        config_files: Vec<PathBuf>,
-        in_docker: bool,
-    ) -> Result<Self> {
+    /// Without a folder, only what Docker has of it goes.
+    fn in_folder(stack: ComposeStackHere) -> Result<Self> {
+        let Some(folder) = stack.folder.clone() else {
+            return Ok(Self::with_files(stack, OwnFiles::default(), None));
+        };
         let env_file = folder.join(".env");
         let shared_env = read_env(&env_file)?
             .is_some_and(|env| !is_installs_own(&env))
@@ -87,7 +90,7 @@ impl ComposeServer {
             own.inner.push(data);
         }
         // Compose can run it from another folder than the settings'.
-        for file in &config_files {
+        for file in &stack.config_files {
             if file.file_name().is_some_and(|name| name == COMPOSE_FILE)
                 && file.symlink_metadata().is_ok()
                 && !own.paths.contains(file)
@@ -95,113 +98,122 @@ impl ComposeServer {
                 own.add(file.clone());
             }
         }
-        Ok(Self {
-            project,
-            config_files,
+        Ok(Self::with_files(stack, own, shared_env))
+    }
+
+    fn with_files(stack: ComposeStackHere, own: OwnFiles, shared_env: Option<PathBuf>) -> Self {
+        Self {
+            project: stack.project,
+            config_files: stack.config_files,
+            containers: stack.containers,
+            volumes: stack.volumes,
+            used_by: stack.used_by,
             own,
-            in_docker,
             shared_env,
-        })
-    }
-
-    /// `docker compose` for the stack. Without its compose file, Docker still knows its containers
-    /// by the project, and runs from `/` so that no other compose file is taken for it.
-    fn command(&self) -> Command {
-        let mut command = Command::new("docker");
-        command.args(["compose", "-p", &self.project]);
-        if self.config_files.iter().all(|file| file.is_file()) {
-            for file in &self.config_files {
-                command.arg("-f").arg(file);
-            }
         }
-        command.current_dir("/");
-        command
     }
 
-    /// Stops the stack and removes its containers, and with `volumes` its database.
+    /// Whether the files that describe the stack are still there. Without them, `docker compose
+    /// down` takes every container and volume of the project name, another stack's too.
+    fn has_config_files(&self) -> bool {
+        !self.config_files.is_empty() && self.config_files.iter().all(|file| file.is_file())
+    }
+
+    /// Stops the stack and removes its containers, and with `volumes` its volumes. Those go by name:
+    /// `down --volumes` also takes ones the list doesn't show.
     pub(super) fn down(&self, volumes: bool) -> Result<()> {
-        let mut down = self.command();
-        down.arg("down");
+        if self.containers.is_empty() {
+            // Only its volumes are left.
+        } else if self.has_config_files() {
+            let mut args = vec!["compose".into(), "-p".into(), self.project.clone()];
+            for file in &self.config_files {
+                args.extend(["-f".into(), file.to_string_lossy().into_owned()]);
+            }
+            args.push("down".into());
+            docker(&args)?;
+        } else {
+            docker(&[&["stop".to_string()], &self.containers[..]].concat())?;
+            docker(&[&["rm".to_string()], &self.containers[..]].concat())?;
+        }
+        if volumes && !self.volumes.is_empty() {
+            docker(&[&["volume".to_string(), "rm".to_string()], &self.volumes[..]].concat())?;
+        }
         if volumes {
-            down.arg("--volumes");
-        }
-        let status = down.status().context("Failed to run docker compose down")?;
-        if !status.success() {
-            anyhow::bail!(
-                "`docker compose down` for '{}' failed ({status})",
-                self.project
-            );
-        }
-        if !volumes {
-            return Ok(());
-        }
-        // The ones Compose leaves when it runs without the compose file.
-        let left = Command::new("docker")
-            .args(["volume", "ls", "--quiet", "--filter"])
-            .arg(format!("label=com.docker.compose.project={}", self.project))
-            .output()
-            .context("Failed to run docker volume ls")?;
-        for volume in String::from_utf8_lossy(&left.stdout).lines() {
-            let status = Command::new("docker")
-                .args(["volume", "rm", volume])
-                .stdout(Stdio::null())
-                .status()
-                .context("Failed to run docker volume rm")?;
-            if !status.success() {
-                anyhow::bail!("`docker volume rm {volume}` failed ({status})");
+            for (volume, _) in stacks::volumes(Some(&self.project)).unwrap_or_default() {
+                println!("Docker volume '{volume}': Kept (nothing shows that this server used it)");
             }
         }
         Ok(())
     }
 
-    /// The command that does what [`Self::down`] does.
-    fn down_command(&self, volumes: bool) -> String {
-        let config: String = self
-            .config_files
-            .iter()
-            .map(|file| format!(" -f {}", quote_bash(&file.to_string_lossy())))
-            .collect();
-        let volumes = if volumes { " --volumes" } else { "" };
-        format!(
-            "sudo docker compose -p {}{config} down{volumes}",
-            quote_bash(&self.project)
-        )
+    /// The commands that do what [`Self::down`] does, while its `containers` are there.
+    fn down_commands(&self, volumes: bool, containers: &[String]) -> Vec<String> {
+        let mut commands = Vec::new();
+        if containers.is_empty() {
+            // Only its volumes are left.
+        } else if self.has_config_files() {
+            let config: String = self
+                .config_files
+                .iter()
+                .map(|file| format!(" -f {}", quote_bash(&file.to_string_lossy())))
+                .collect();
+            commands.push(format!(
+                "sudo docker compose -p {}{config} down",
+                quote_bash(&self.project)
+            ));
+        } else {
+            let names = containers.join(" ");
+            commands.push(format!("sudo docker stop {names}"));
+            commands.push(format!("sudo docker rm {names}"));
+        }
+        if volumes && !self.volumes.is_empty() {
+            commands.push(format!("sudo docker volume rm {}", self.volumes.join(" ")));
+        }
+        commands
     }
 
-    /// The command that deletes what a plain uninstall keeps: the volumes, then the same files a
-    /// purge deletes.
+    /// The command that removes the server with its data: its containers, its volumes, then the same
+    /// files a purge deletes.
     pub(super) fn delete_command(&self) -> String {
-        let mut command = self.down_command(true);
+        self.delete_with(&self.containers)
+    }
+
+    /// The same once `containers` are the only ones left of it.
+    fn delete_with(&self, containers: &[String]) -> String {
+        let mut commands = self.down_commands(true, containers);
         if !self.own.paths.is_empty() {
-            command.push_str(" && ");
-            command.push_str(&super::own_files::delete_files_command(&self.own.paths));
+            commands.push(delete_files_command(&self.own.paths));
         }
         let folders: String = self
             .own
             .inner
             .iter()
             .chain([&self.own.folder])
-            .filter(|folder| !folder.is_symlink())
+            .filter(|folder| !folder.as_os_str().is_empty() && !folder.is_symlink())
             .map(|folder| format!(" {}", quote_bash(&folder.to_string_lossy())))
             .collect();
         if !folders.is_empty() {
-            command.push_str(&format!(
-                " && sudo rmdir --ignore-fail-on-non-empty{folders}"
-            ));
+            commands.push(format!("sudo rmdir --ignore-fail-on-non-empty{folders}"));
         }
-        command
+        commands.join(" && ")
+    }
+
+    fn volume_label(&self, volume: &str) -> String {
+        if volume == database_volume(&self.project) {
+            format!("Docker volume '{volume}' (the database, with every host, scan and user)")
+        } else {
+            format!("Docker volume '{volume}'")
+        }
+    }
+
+    fn in_docker(&self) -> bool {
+        !self.containers.is_empty() || !self.volumes.is_empty()
     }
 
     /// What `--purge` deletes, for the user to read first.
     pub(super) fn purge_list(&self) -> Vec<String> {
-        let volumes = self.in_docker.then(|| {
-            format!(
-                "Docker volumes of '{}' (the database, with every host, scan and user)",
-                self.project
-            )
-        });
+        let volumes = self.volumes.iter().map(|volume| self.volume_label(volume));
         volumes
-            .into_iter()
             .chain(self.own.paths.iter().map(|path| path.display().to_string()))
             .collect()
     }
@@ -216,7 +228,7 @@ pub(super) fn remove(
     down: impl Fn(&ComposeServer, bool) -> Result<()>,
 ) {
     let mut still_up: Vec<&Path> = Vec::new();
-    for stack in stacks.iter().filter(|stack| stack.in_docker) {
+    for stack in stacks.iter().filter(|stack| stack.in_docker()) {
         match down(stack, purge) {
             Ok(()) => tally.deleted(&format!("Compose stack '{}'", stack.project)),
             Err(e) => {
@@ -224,7 +236,7 @@ pub(super) fn remove(
                 let command = if purge {
                     stack.delete_command()
                 } else {
-                    stack.down_command(false)
+                    stack.down_commands(false, &stack.containers).join(" && ")
                 };
                 tally.left(format!("{e:#}"), command);
             }
@@ -238,8 +250,8 @@ pub(super) fn remove(
             keep(tally, stack);
             continue;
         }
-        if stack.in_docker {
-            tally.deleted(&format!("Volumes of '{}' (the database)", stack.project));
+        for volume in &stack.volumes {
+            tally.deleted(&format!("Docker volume '{volume}'"));
         }
         stack.own.delete(tally);
         if let Some(env) = &stack.shared_env {
@@ -251,27 +263,18 @@ pub(super) fn remove(
     }
 }
 
-/// Whether Docker has the volumes of `project` and no containers of that name, which would be
-/// another server's.
-pub(super) fn only_volumes_left(project: &str) -> bool {
-    let containers = Command::new("docker")
-        .args(["ps", "--all", "--quiet", "--filter"])
-        .arg(format!("label=com.docker.compose.project={project}"))
-        .output();
-    containers.is_ok_and(|out| out.status.success() && out.stdout.is_empty())
-        && docker_volume_exists(&database_volume(project))
-}
-
 /// Says what a plain uninstall keeps of `stack` and how to delete it.
 fn keep(tally: &mut Tally, stack: &ComposeServer) {
     let env_file = stack.own.folder.join(".env");
-    if let Err(e) = save_stack(&stack.project, &stack.config_files, &env_file) {
-        tally.left(format!("{e:#}"), stack.delete_command());
+    if env_file.is_absolute()
+        && let Err(e) = save_stack(&stack.project, &stack.config_files, &env_file)
+    {
+        tally.left(format!("{e:#}"), stack.delete_with(&[]));
     }
     println!(
         "Its database volume and files: Kept. To delete them, with every host, scan and user:"
     );
-    println!("  {}", stack.delete_command());
+    println!("  {}", stack.delete_with(&[]));
 }
 
 /// The settings in `file`, or None when there is no such file.
@@ -314,43 +317,18 @@ fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Resul
     .with_context(|| format!("Failed to write {}", env_file.display()))
 }
 
-/// The Compose projects on this host started from the server's compose file, with their files.
-/// None when Docker isn't here.
-pub(in crate::installer::server) fn compose_projects() -> Vec<(String, Vec<PathBuf>)> {
-    #[derive(serde::Deserialize)]
-    struct Project {
-        #[serde(rename = "Name")]
-        name: String,
-        #[serde(rename = "ConfigFiles")]
-        config_files: String,
+/// Runs `docker` from `/`, so that no compose file or settings of the current folder count.
+fn docker(args: &[String]) -> Result<()> {
+    let command = format!("docker {}", args.join(" "));
+    let status = Command::new("docker")
+        .args(args)
+        .current_dir("/")
+        // The names of what it stopped or deleted, which the uninstall says itself.
+        .stdout(Stdio::null())
+        .status()
+        .with_context(|| format!("Failed to run `{command}`"))?;
+    if !status.success() {
+        anyhow::bail!("`{command}` failed ({status})");
     }
-    let Ok(out) = Command::new("docker")
-        .args(["compose", "ls", "--all", "--format", "json"])
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return Vec::new();
-    };
-    let projects: Vec<Project> = serde_json::from_slice(&out.stdout).unwrap_or_default();
-    servers_among(projects.into_iter().map(|p| (p.name, p.config_files)))
-}
-
-/// The projects whose files include the server's compose file. Compose lists a project's files
-/// comma-separated.
-pub(super) fn servers_among(
-    projects: impl Iterator<Item = (String, String)>,
-) -> Vec<(String, Vec<PathBuf>)> {
-    projects
-        .map(|(name, files)| {
-            (
-                name,
-                files.split(',').map(PathBuf::from).collect::<Vec<_>>(),
-            )
-        })
-        .filter(|(_, files)| {
-            files
-                .iter()
-                .any(|f| f.file_name().is_some_and(|n| n == COMPOSE_FILE))
-        })
-        .collect()
+    Ok(())
 }

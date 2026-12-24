@@ -9,6 +9,7 @@
 mod compose;
 mod linux;
 mod own_files;
+mod stacks;
 #[cfg(test)]
 mod tests;
 mod windows;
@@ -33,7 +34,7 @@ use crate::server::license::install_artifacts::{
     CREATED_DATABASE, SettingsFile, local_database_password,
 };
 
-pub(super) use self::compose::compose_projects;
+pub(super) use self::stacks::compose_projects;
 pub(super) use self::windows::windows_service_exists;
 
 /// The binary install's program folder and settings folder on Linux.
@@ -138,19 +139,19 @@ struct Searched {
 }
 
 impl Searched {
-    /// What is in `folders`, without the ones the `running` servers are in. `in_docker` says whether
-    /// a project's volumes are still there.
+    /// What is in `folders`, without the ones the `running` servers are in. `volumes_left`
+    /// gives a project's volumes that are still there.
     fn find(
         folders: &[PathBuf],
         running: &[ComposeServer],
-        in_docker: impl Fn(&str) -> bool,
+        volumes_left: impl Fn(&str) -> Vec<String>,
     ) -> Result<Self> {
         let mut searched = Self::default();
         for folder in folders {
             if running.iter().any(|stack| &stack.own.folder == folder) {
                 continue;
             }
-            if let Some(stack) = ComposeServer::left_in(folder, &in_docker)? {
+            if let Some(stack) = ComposeServer::left_in(folder, &volumes_left)? {
                 searched.stacks.push(stack);
                 continue;
             }
@@ -189,7 +190,7 @@ impl Plan {
     fn find(purge: bool) -> Result<Self> {
         let stacks = compose_projects()
             .into_iter()
-            .map(|(project, config_files)| ComposeServer::find(project, config_files))
+            .map(ComposeServer::find)
             .collect::<Result<Vec<_>>>()?;
         let host = match data_folder::data_folder() {
             Some(data) => HostInstall::Windows(WindowsInstall::find(&data)?),
@@ -200,7 +201,7 @@ impl Plan {
             )?),
         };
         let searched = if purge {
-            Searched::find(&install_folders(), &stacks, compose::only_volumes_left)?
+            Searched::find(&install_folders(), &stacks, stacks::volumes_left)?
         } else {
             Searched::default()
         };
@@ -228,6 +229,18 @@ impl Plan {
             HostInstall::Windows(install) => install.purge_list(),
         });
         list
+    }
+
+    /// Stops when a container that stays uses a volume `--purge` deletes, such as another Scanopy
+    /// server's with the same project name.
+    fn check_volumes_unused(&self) -> Result<()> {
+        let mut used = self.stacks.iter().flat_map(|stack| &stack.used_by);
+        if let Some((container, volume)) = used.next() {
+            anyhow::bail!(
+                "The container '{container}' isn't this server's and uses the Docker volume '{volume}', which --purge deletes. Nothing was changed. Remove that container first, or run this without --purge to keep the volume."
+            );
+        }
+        Ok(())
     }
 
     /// The data `--purge` finds and keeps, a line for each item.
@@ -352,6 +365,7 @@ pub async fn run_uninstall(args: ServerUninstallArgs) -> Result<()> {
     }
     let plan = Plan::find(args.purge)?;
     if args.purge {
+        plan.check_volumes_unused()?;
         show_purge(&plan, args.yes)?;
     }
     let tally = plan.run(args.purge, args.purge && !args.yes)?;
