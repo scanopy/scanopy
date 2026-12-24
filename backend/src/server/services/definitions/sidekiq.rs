@@ -24,10 +24,11 @@ impl ServiceDefinition for Sidekiq {
     }
     fn discovery_pattern(&self) -> Pattern<'_> {
         // Sidekiq workers listen on no port of their own. Its web dashboard is mounted at
-        // /sidekiq in the Rails app, which serves on 3000 or behind a proxy on 80.
+        // /sidekiq in the Rails app, which serves on 3000 or behind a proxy on 80. Its footer
+        // prints "Sidekiq v" and the version.
         Pattern::AnyOf(vec![
-            Pattern::Endpoint(PortType::Http3000, "/sidekiq", "sidekiq", Some(200..300)),
-            Pattern::Endpoint(PortType::Http, "/sidekiq", "sidekiq", Some(200..300)),
+            Pattern::Endpoint(PortType::Http3000, "/sidekiq", "Sidekiq v", Some(200..300)),
+            Pattern::Endpoint(PortType::Http, "/sidekiq", "Sidekiq v", Some(200..300)),
         ])
     }
     fn logo(&self) -> Option<Logo> {

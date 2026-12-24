@@ -23,13 +23,20 @@ impl ServiceDefinition for PfBlockerNg {
         DeviceTypeImplication::Server
     }
 
+    // pfSense serves the package's script without a login, and its header names the author.
+    // `/pfblockerng` itself is a folder without an index page.
     fn discovery_pattern(&self) -> Pattern<'_> {
         Pattern::AllOf(vec![
             Pattern::AllOf(vec![
                 Pattern::Port(PortType::DnsTcp),
                 Pattern::Port(PortType::DnsUdp),
             ]),
-            Pattern::Endpoint(PortType::Http, "/pfblockerng", "pfblockerng", None),
+            Pattern::Endpoint(
+                PortType::Http,
+                "/pfblockerng/pfBlockerNG.js",
+                "BBcan177",
+                None,
+            ),
         ])
     }
 

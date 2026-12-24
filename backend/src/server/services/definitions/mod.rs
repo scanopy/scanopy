@@ -1,5 +1,5 @@
 use crate::server::ports::r#impl::base::PortType;
-use crate::server::services::r#impl::definitions::ServiceDefinition;
+use crate::server::services::r#impl::definitions::{ServiceDefinition, ServiceDefinitionExt};
 use crate::server::shared::types::metadata::HasId;
 use inventory;
 
@@ -33,6 +33,35 @@ impl ServiceDefinitionRegistry {
         inventory::iter::<ServiceDefinitionFactory>()
             .map(|factory| factory.create())
             .collect()
+    }
+
+    /// Every definition in the order a scan tries them: the ones that name `container_image`, then
+    /// the specific ones, the generic ones, those that only place a host or container, and
+    /// Unclaimed Open Ports. A container keeps its first match, so its image decides what it is
+    /// whatever its pages say.
+    pub fn in_match_order(container_image: Option<&str>) -> Vec<Box<dyn ServiceDefinition>> {
+        use crate::server::services::definitions::{
+            docker_container::DockerContainer, gateway::Gateway, open_ports::OpenPorts,
+            podman_container::PodmanContainer,
+        };
+
+        let mut definitions = Self::all_service_definitions();
+        definitions.sort_by_cached_key(|definition| {
+            if container_image.is_some_and(|image| definition.identifies_image(image)) {
+                0
+            } else if !ServiceDefinitionExt::is_generic(definition) {
+                1
+            } else if definition.id() == OpenPorts.id() {
+                4
+            } else if [DockerContainer.id(), PodmanContainer.id(), Gateway.id()]
+                .contains(&definition.id())
+            {
+                3
+            } else {
+                2
+            }
+        });
+        definitions
     }
 
     pub fn service_exists(id: &str) -> bool {
