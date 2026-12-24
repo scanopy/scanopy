@@ -838,7 +838,7 @@
 	"daemons_installPromptServices": "Install a daemon to start discovering services on your network.",
 	"daemons_installPromptSubnets": "Install a daemon to start discovering subnets on your network.",
 	"daemons_installPromptTopology": "Install a daemon to start mapping your network topology.",
-	"daemons_installPromptViewer": "A member, admin, or owner of your organization can install one.",
+	"daemons_installPromptViewer": "An admin or owner of your organization can install one.",
 	"daemons_installPromptVlans": "Install a daemon to start discovering VLANs on your network.",
 	"daemons_installReturnToCommands": "Return to install commands",
 	"daemons_lastSeen": "Last Seen",
