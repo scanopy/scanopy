@@ -135,10 +135,15 @@ impl CrudService<Service> for ServiceService {
         &self,
         filter: StorableFilter<Service>,
     ) -> Result<PaginatedResult<Service>, anyhow::Error> {
-        let mut paginated = self
-            .storage()
-            .get_paginated(filter, "created_at ASC")
-            .await?;
+        self.get_paginated_ordered(filter, "created_at ASC").await
+    }
+
+    async fn get_paginated_ordered(
+        &self,
+        filter: StorableFilter<Service>,
+        order_by: &str,
+    ) -> Result<PaginatedResult<Service>, anyhow::Error> {
+        let mut paginated = self.storage().get_paginated(filter, order_by).await?;
 
         if !paginated.items.is_empty() {
             let service_ids: Vec<Uuid> = paginated.items.iter().map(|s| s.id).collect();
