@@ -74,14 +74,19 @@ fn raise_fd_limit() {
     // Generous cap. macOS clamps setrlimit at kern.maxfilesperproc and rejects
     // RLIM_INFINITY, so request min(hard, TARGET) rather than "unlimited".
     const TARGET: u64 = scanopy::daemon::utils::base::TARGET_FD_LIMIT as u64;
-    // `None` is no limit.
+    // `None` is no limit. The log shows it as the number the system uses for that.
+    let logged = |limit: Option<u64>| limit.unwrap_or(libc::RLIM_INFINITY as u64);
     let Rlimit {
         current: soft,
         maximum: hard,
     } = getrlimit(Resource::Nofile);
     let desired = hard.map_or(TARGET, |hard| TARGET.min(hard));
     if soft.is_none_or(|soft| soft >= desired) {
-        tracing::debug!(?soft, ?hard, "FD limit already sufficient");
+        tracing::debug!(
+            soft = logged(soft),
+            hard = logged(hard),
+            "FD limit already sufficient"
+        );
         return;
     }
     let raised = Rlimit {
@@ -90,15 +95,14 @@ fn raise_fd_limit() {
     };
     match setrlimit(Resource::Nofile, raised) {
         Ok(()) => tracing::info!(
-            old_soft = ?soft,
+            old_soft = logged(soft),
             new_soft = desired,
-            ?hard,
+            hard = logged(hard),
             "Raised open-file-descriptor limit for scan concurrency"
         ),
-        Err(error) => tracing::warn!(
+        Err(_) => tracing::warn!(
             attempted = desired,
-            ?hard,
-            %error,
+            hard = logged(hard),
             "Failed to raise FD soft limit; deep-scan concurrency may stay low"
         ),
     }

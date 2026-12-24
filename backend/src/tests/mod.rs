@@ -140,8 +140,10 @@ pub mod virtualization_tree;
 pub mod virtualizer_cascade;
 pub mod vlan_last_seen;
 
-pub const DAEMON_CONFIG_FIXTURE: &str = "src/tests/daemon_config.json";
-pub const SERVER_DB_FIXTURE: &str = "src/tests/scanopy.sql";
+// Absolute, since a test that enters a `figment::Jail` moves the whole process to another folder.
+pub const DAEMON_CONFIG_FIXTURE: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/daemon_config.json");
+pub const SERVER_DB_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/scanopy.sql");
 
 /// The test process's one Postgres server, started by the first test that needs it.
 static TEST_SERVER_PORT: OnceCell<u16> = OnceCell::const_new();
