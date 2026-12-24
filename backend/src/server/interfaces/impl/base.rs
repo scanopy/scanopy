@@ -813,10 +813,17 @@ impl Interface {
     /// - A reading from a lower-ranked source fills only fields the row has empty, and its
     ///   address link only when the row has none. It never clears `ip_configured`, which only a
     ///   source that read the device's own address table can set.
-    pub fn defer_to_owning_source(&mut self, existing: &Self, incoming_source: AttributeSource) {
+    /// - A reading that is only a MAC (`describes_port` false) fills like a lower-ranked one, whatever
+    ///   its source ranks: a PROFINET answer outranks an SNMP walk and says nothing about the port.
+    pub fn defer_to_owning_source(
+        &mut self,
+        existing: &Self,
+        incoming_source: AttributeSource,
+        describes_port: bool,
+    ) {
         let owner = self.base.interface_source;
         let reading = self.base.clone();
-        if incoming_source.rank() >= owner.rank() {
+        if describes_port && incoming_source.rank() >= owner.rank() {
             self.base.merge_port_fields(&reading, &existing.base);
             if incoming_source.rank() > owner.rank() {
                 self.base.interface_source = incoming_source;

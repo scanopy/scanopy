@@ -254,7 +254,9 @@ fn draw_to_ports_sharing_a_mac<'a>(
                 IdentityResolution::Ambiguous(ports) => carrying
                     .iter()
                     .filter(|i| ports.contains(&i.id))
-                    .min_by_key(|i| (i.base.if_index, i.id))
+                    // `None` sorts before every number, and a row without one isn't a member the device
+                    // lists.
+                    .min_by_key(|i| (i.base.if_index.is_none(), i.base.if_index, i.id))
                     .map(|i| i.id),
                 IdentityResolution::NotFound | IdentityResolution::NoStrategy => None,
             };

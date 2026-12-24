@@ -86,7 +86,20 @@ impl HostService {
                 break;
             }
 
-            let dedup_guard = self.lock_host_dedup(site_id).await?;
+            // The merges already made are the caller's to stamp, so a lock that can't be taken ends the
+            // run and keeps them. The next scan merges the rest.
+            let dedup_guard = match self.lock_host_dedup(site_id).await {
+                Ok(guard) => guard,
+                Err(e) => {
+                    tracing::warn!(
+                        %site_id,
+                        merged = merged.len(),
+                        error = %e,
+                        "Stopped merging ports stored twice"
+                    );
+                    break;
+                }
+            };
             for merge in batch {
                 tried.insert(merge.duplicate);
                 match self.merge_duplicate_port(site_id, merge).await {

@@ -26,7 +26,8 @@ use crate::server::{
         service::DesiredNeighbor,
     },
     interfaces::r#impl::base::{
-        FdbMacs, FdbMacsValue, Interface, InterfaceBase, InterfaceDataComplete, if_type,
+        FdbMacs, FdbMacsValue, IfOperStatus, Interface, InterfaceBase, InterfaceDataComplete,
+        if_type,
     },
     ip_addresses::r#impl::base::{IPAddress, IPAddressBase, MacEvidence, MacEvidenceValue},
     lldp::{LldpChassisId, LldpPortId},
@@ -834,6 +835,15 @@ async fn a_bonded_host_behind_a_crowded_port_is_linked() {
             vec![first.id]
         );
     }
+
+    // A report that names no member adds a row for whichever answered. It isn't a better end.
+    let report = mac_only(device.id, AttributeSource::ProfinetDcp, None);
+    lab.report(&device, vec![report]).await;
+    assert_eq!(lab.ports(device.id).await.len(), 3);
+    assert_eq!(
+        lab.drawn_between(access.id, device.id).await,
+        vec![first.id]
+    );
 }
 
 /// A link that can't be written fails the whole write, so links it would have replaced stay.
@@ -1061,4 +1071,54 @@ async fn an_interface_created_through_the_api_is_never_merged_away() {
         .unwrap();
 
     assert_eq!(interfaces.get_for_host(&device.id).await.unwrap().len(), 2);
+}
+
+/// A report that is only a MAC says nothing about the port it matches, whatever its source ranks.
+/// The port keeps its name, address and owner, and the next walk still updates it.
+#[tokio::test]
+async fn a_report_of_a_mac_leaves_the_walked_port_to_its_walk() {
+    let lab = Lab::new().await;
+    let windows = lab.host("windows").await;
+    let address = lab.address(windows.id).await;
+    let table = |oper_status| {
+        vec![
+            InterfaceBase {
+                ip_configured: true,
+                oper_status: Some(oper_status),
+                ..walked(windows.id, 1, "Ethernet", Some(mac(SNMP)))
+            },
+            walked(windows.id, 2, "Ethernet-WFP-0000", Some(mac(SNMP))),
+        ]
+    };
+    lab.walk(&windows, table(IfOperStatus::Up)).await;
+    let before = content(lab.ports(windows.id).await);
+    assert!(
+        before
+            .iter()
+            .any(|(_, _, port)| port.ip_address_id == Some(address.id))
+    );
+
+    let report = mac_only(windows.id, AttributeSource::ProfinetDcp, None);
+    lab.report(&windows, vec![report]).await;
+    let content_after = content(lab.ports(windows.id).await);
+    // The MAC itself may be attributed to the report, which heard it from the device.
+    let without_mac = |rows: Vec<(Uuid, DateTime<Utc>, InterfaceBase)>| {
+        rows.into_iter()
+            .map(|(id, created_at, mut base)| {
+                base.mac_address = None;
+                (id, created_at, base)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(without_mac(content_after), without_mac(before));
+
+    lab.walk(&windows, table(IfOperStatus::Down)).await;
+    let port = lab
+        .ports(windows.id)
+        .await
+        .into_iter()
+        .find(|p| p.base.if_name.as_deref() == Some("Ethernet"))
+        .unwrap();
+    assert_eq!(port.base.oper_status, Some(IfOperStatus::Down));
+    assert_eq!(port.base.ip_address_id, Some(address.id));
 }
