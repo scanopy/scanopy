@@ -577,6 +577,34 @@ async fn a_corrected_service_is_seen_only_while_its_port_answers() {
     assert!(lab.on_port().await.is_empty(), "released once stale");
 }
 
+/// Containers on one port number share the host's port row. One answering doesn't make a corrected
+/// one that is gone count as seen.
+#[tokio::test]
+async fn another_container_on_the_port_number_does_not_keep_a_corrected_one_seen() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    let (lan, port) = (lab.lan_ip(), lab.tcp(PORT));
+    let (first, second) = (lab.bridge_ip("172.17.0.2"), lab.bridge_ip("172.17.0.3"));
+    let runtime = lab.runtime(&lan);
+    let gone = lab.container_as("Zabbix", "gone", &runtime, vec![(&port, &first)]);
+    let stays = lab.container_as("Grafana", "stays", &runtime, vec![(&port, &second)]);
+    lab.scan(
+        vec![lan.clone(), first, second.clone()],
+        vec![port],
+        vec![runtime.clone(), gone, stays.clone()],
+    )
+    .await;
+    let zabbix = lab.named("gone").await.unwrap();
+    lab.person_sets_type(&zabbix, "AudioBookShelf").await;
+    let before = lab.named("gone").await.unwrap().last_seen_at;
+
+    lab.scan(vec![lan, second], vec![port], vec![runtime, stays.clone()])
+        .await;
+
+    assert!(lab.named("stays").await.unwrap().last_seen_at > before);
+    assert_eq!(lab.named("gone").await.unwrap().last_seen_at, before);
+}
+
 /// A person adding the detected type beside a corrected service gets a service of their own.
 #[tokio::test]
 async fn an_api_create_of_the_detected_type_is_a_new_service() {
