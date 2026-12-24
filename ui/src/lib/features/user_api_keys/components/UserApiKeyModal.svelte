@@ -20,6 +20,10 @@
 	import PermissionSelect from '#lib/shared/components/api-keys/PermissionSelect.svelte';
 	import RoleAccessSummary from '#lib/shared/components/api-keys/RoleAccessSummary.svelte';
 	import SiteAccessSelect from '#lib/shared/components/api-keys/SiteAccessSelect.svelte';
+	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
+	import { detectOS, type DaemonOS } from '#lib/features/daemons/utils.ts';
+	import type { components } from '#lib/api/schema';
 
 	import type { UserApiKey } from '../queries';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -47,6 +51,9 @@
 		common_save,
 		common_saving,
 		common_type,
+		setupWithAi_installTitle,
+		setupWithAi_windowsHint,
+		userApiKeys_connectAgentHint,
 		userApiKeys_createApiKey,
 		userApiKeys_enableHelp,
 		userApiKeys_namePlaceholder,
@@ -88,6 +95,10 @@
 	let loading = $state(false);
 	let deleting = $state(false);
 	let generatedKey = $state<string | null>(null);
+	/** For a new MCP key, the command that connects an AI agent with it. */
+	let connectAgent = $state<components['schemas']['McpInstallCommands'] | null>(null);
+	// The computer the agent runs on.
+	let agentOs = $state<DaemonOS>(detectOS());
 
 	let isEditing = $derived(apiKey !== null);
 	let title = $derived(
@@ -134,10 +145,12 @@
 		const defaults = getDefaultValues();
 		form.reset(defaults);
 		generatedKey = null;
+		connectAgent = null;
 	}
 
 	function handleOnClose() {
 		generatedKey = null;
+		connectAgent = null;
 		onClose();
 	}
 
@@ -158,6 +171,7 @@
 		try {
 			const result = await createMutation.mutateAsync(formData);
 			generatedKey = result.keyString;
+			connectAgent = result.mcpInstall;
 		} catch {
 			// The API client reports the failure.
 		} finally {
@@ -370,6 +384,31 @@
 					onGenerate={handleGenerateKey}
 					onRotate={handleRotateKey}
 				/>
+
+				{#if connectAgent}
+					<section class="space-y-4">
+						<div>
+							<h3 class="text-base font-semibold text-primary">{setupWithAi_installTitle()}</h3>
+							<p class="mt-1 text-sm text-secondary">
+								{userApiKeys_connectAgentHint()}
+								{#if agentOs === 'windows'}{setupWithAi_windowsHint()}{/if}
+							</p>
+						</div>
+						<OsSelector
+							osOptions={['macos', 'linux', 'windows']}
+							selectedOS={agentOs}
+							onOsSelect={(value) => (agentOs = value)}
+							showMethods={false}
+						/>
+						<CodeContainer
+							language={agentOs === 'windows' ? 'powershell' : 'bash'}
+							expandable={false}
+							maxHeight=""
+							showLineNumbers={false}
+							code={agentOs === 'windows' ? connectAgent.windows : connectAgent.unix}
+						/>
+					</section>
+				{/if}
 			</div>
 		</div>
 
