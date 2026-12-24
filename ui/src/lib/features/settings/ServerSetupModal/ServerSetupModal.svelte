@@ -885,8 +885,10 @@
 	$effect(() => {
 		if (isAgentStep(activeTab)) {
 			if (status === 'connected' || agentSetup.state.type !== 'ready' || newServer == null) return;
-			// The agent saved this server and chose how it runs. This form's own settings aren't its.
+			// The agent saved this server and chose how it runs. This form's own settings and check
+			// aren't its.
 			settings = null;
+			verifyResult = null;
 			setupServerId = newServer.id;
 			agentSetup.state.command = 'connected';
 			activeTab = 'agent-install';
