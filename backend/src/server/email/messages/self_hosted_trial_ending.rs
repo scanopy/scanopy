@@ -10,8 +10,8 @@ use crate::server::shared::types::metadata::TypeMetadataProvider;
 /// instead.
 pub struct SelfHostedTrialEnding<'a> {
     pub plan: BillingPlan,
-    /// Formatted date the key stops working if the trial lapses: the trial
-    /// end plus the buffer every key is minted with.
+    /// Formatted day the key stops working and the server turns read-only if the trial lapses,
+    /// which is after the trial's end. Paying keeps the key working only before the trial ends.
     pub key_expires: &'a str,
     /// The org has not used its one self-serve extension, so the email offers it.
     pub can_extend: bool,
@@ -39,15 +39,9 @@ impl Email for SelfHostedTrialEnding<'_> {
         if !self.server_connected {
             "No server has connected with your key yet.".to_string()
         } else if self.quote_pending {
-            format!(
-                "Accept your quote before {} to keep your key working.",
-                self.key_expires
-            )
+            "Accept your quote before the trial ends to keep your key working.".to_string()
         } else {
-            format!(
-                "Add a payment method before {} to keep your key working.",
-                self.key_expires
-            )
+            "Add a payment method before the trial ends to keep your key working.".to_string()
         }
     }
 
@@ -107,7 +101,7 @@ impl Email for SelfHostedTrialEnding<'_> {
                         self.plan.name(), self.plan.billing_period()
                     ))
                     .paragraph(&format!(
-                        "When the trial ends your license lapses. Your key keeps working until {}, then your server goes read-only. Accept the quote in Settings > Billing before then, and Scanopy sends the invoice for your purchase order.",
+                        "When the trial ends your license lapses. Your key keeps working until {}, then your server goes read-only. Accept the quote in Settings > Billing before the trial ends, and Scanopy sends the invoice for your purchase order.",
                         self.key_expires
                     )),
                 links::SETTINGS_BILLING,
@@ -122,12 +116,12 @@ impl Email for SelfHostedTrialEnding<'_> {
                     ))
                     .paragraph(&if self.air_gapped {
                         format!(
-                            "When the trial ends your license lapses. Your air-gapped key keeps working until {}, then your server goes read-only. Add a payment method in Settings before then. After your first payment, download a new key from Settings > License and load it on your server.",
+                            "When the trial ends your license lapses. Your air-gapped key keeps working until {}, then your server goes read-only. Add a payment method in Settings before the trial ends. After your first payment, download a new key from Settings > License and load it on your server.",
                             self.key_expires
                         )
                     } else {
                         format!(
-                            "When the trial ends your license lapses. Your key keeps working until {}, then your server stops accepting it and goes read-only. Add a payment method in Settings before then to keep the same key working.",
+                            "When the trial ends your license lapses. Your key keeps working until {}, then your server stops accepting it and goes read-only. Add a payment method in Settings before the trial ends to keep the same key working.",
                             self.key_expires
                         )
                     }),

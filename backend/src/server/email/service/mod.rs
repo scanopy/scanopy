@@ -448,7 +448,7 @@ impl EmailService {
     pub async fn send_self_hosted_license_ended_email(
         &self,
         to: EmailAddress,
-        email: &SelfHostedLicenseEnded<'_>,
+        email: &SelfHostedLicenseEnded,
     ) -> Result<()> {
         self.send(to, email).await
     }

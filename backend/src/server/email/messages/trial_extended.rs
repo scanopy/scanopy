@@ -155,7 +155,7 @@ impl Email for TrialExtended<'_> {
                 "There is no payment method on file. Add one before the trial ends to keep your plan. Without one, your organization moves to Free when the trial ends.",
             ),
             (ExtendedTrialEnd::NoPaymentMethod, Some(key_expires)) => content.paragraph(&format!(
-                "There is no payment method on file, so your license lapses when the trial ends. Your key keeps working until {key_expires}, then your server stops accepting it and goes read-only. Add a payment method before then to keep the same key working."
+                "There is no payment method on file, so your license lapses when the trial ends. Your key keeps working until {key_expires}, then your server stops accepting it and goes read-only. Add a payment method before the trial ends to keep the same key working."
             )),
             (ExtendedTrialEnd::CancellationScheduled, None) => content.paragraph(
                 "Your subscription is set to cancel, so your organization moves to Free when the trial ends.",
