@@ -146,6 +146,18 @@ impl Service {
                 || self.base.virtualization_metadata.is_none())
     }
 
+    /// Whether two merged hosts each stored this one service: the same name and type, shown or
+    /// detected. A name that is only its type's own changes with the type a person chose, so two of
+    /// those count as the same.
+    pub fn is_duplicate_of(&self, other: &Service) -> bool {
+        let named_after_type = |s: &Service| s.base.name == s.base.service_definition.name();
+        let same_name =
+            self.base.name == other.base.name || named_after_type(self) && named_after_type(other);
+        same_name
+            && (self.base.service_definition.id() == other.base.service_definition.id()
+                || self.scanned_definition().id() == other.scanned_definition().id())
+    }
+
     /// The name discovery gives a service of this type (`from_discovery`).
     fn default_name(&self) -> &str {
         let container_name = self
