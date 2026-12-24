@@ -12,13 +12,16 @@
 		useUpdateServerMutation
 	} from '#lib/features/servers/queries.ts';
 	import {
+		connectedIds,
 		newerReport,
+		newlyConnected,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		agentSetupStatus,
 		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
@@ -653,7 +656,7 @@
 	function switchToManual() {
 		trackEvent('setup_with_ai_switched_to_manual', {
 			target: 'server',
-			command: agentSetup.command
+			command: agentSetupStatus(agentSetup)
 		});
 		setupMethod = 'manual';
 		handleTabChange('deployment');
@@ -846,7 +849,7 @@
 	}
 
 	function startWaiting() {
-		knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
+		knownInstances = connectedIds(servers);
 		status = 'waiting';
 	}
 
@@ -856,19 +859,16 @@
 	}
 	// The agent's server is one that hadn't connected when its step opened.
 	$effect(() => {
-		if (activeTab !== 'agent' || knownInstances != null || !serversQuery.isSuccess) return;
-		knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
+		if (activeTab !== 'agent' || knownInstances != null) return;
+		if (!serversQuery.isSuccess || serversQuery.isFetching) return;
+		knownInstances = connectedIds(servers);
 	});
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
 	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
 	// counts too. The live-update stream refreshes the list, so nothing polls.
 	let knownInstances = $state<Set<string> | null>(null);
-	let newServer = $derived.by(() => {
-		const known = knownInstances;
-		if (known == null) return null;
-		return servers.find((s) => s.first_seen_at != null && !known.has(s.id)) ?? null;
-	});
+	let newServer = $derived(newlyConnected(servers, knownInstances));
 	let arrived = $derived(setupServer?.first_seen_at != null || newServer != null);
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.

@@ -16,9 +16,9 @@ use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
 
 use super::certificate;
-use super::connection::{Connection, Refused, Server};
+use super::connection::{Connection, ErrorAnswer, Server};
 use crate::installer::network::NetworkProblem;
-use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget, SetupTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
 use crate::installer::server::download::replace_private;
 use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
@@ -43,7 +43,7 @@ pub struct McpInstallArgs {
     pub server_url: Option<String>,
     /// Start your AI agent on setting up a daemon or a server.
     #[arg(long, value_enum)]
-    pub set_up: Option<InstallTarget>,
+    pub set_up: Option<SetupTarget>,
 }
 
 impl McpInstallArgs {
@@ -75,6 +75,13 @@ enum AiClient {
 }
 
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
+    let platform = Platform::current();
+    // sudo may keep the user's home folder, and then root would own the key file and settings there.
+    if platform.elevated && std::env::var_os("SUDO_UID").is_some() {
+        bail!(
+            "Run `scanopy mcp install` without sudo. It sets up the AI agent of the user who runs it."
+        );
+    }
     let settings = AgentInstall {
         args,
         launch: Launch::current()?,
@@ -89,7 +96,7 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
         platform: Platform {
             // The questions go to stdout.
             interactive: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
-            ..Platform::current()
+            ..platform
         },
         reporter: None,
     };
@@ -175,7 +182,7 @@ fn mcp_servers(entry: Value) -> anyhow::Result<String> {
 }
 
 /// What the user does in an agent this command didn't open.
-fn next_step(set_up: Option<InstallTarget>) -> String {
+fn next_step(set_up: Option<SetupTarget>) -> String {
     match set_up {
         Some(target) => format!(
             "Start a new session in your agent and give it this: {}",
@@ -201,13 +208,6 @@ impl InstallStep<AgentInstall> for CheckKey {
         "Checking your key"
     }
     async fn run(&self, ctx: &mut InstallContext<AgentInstall>) -> Result<(), StepError> {
-        // sudo may keep the user's home folder, and then root would own the key file and settings there.
-        if ctx.platform.elevated && std::env::var_os("SUDO_UID").is_some() {
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                "Run it without sudo. It sets up the AI agent of the user who runs it.",
-            ));
-        }
         let connection = ctx
             .settings
             .args
@@ -296,7 +296,7 @@ impl InstallStep<AgentInstall> for AddToAgent {
         let mut left = install.found.clone();
         let mut chosen = if left.len() > 1 && interactive {
             choose(&left, install.args.set_up)
-                .map_err(|e| step_error(InstallFailure::CommandInvalid, &e))?
+                .map_err(|e| step_error(InstallFailure::AgentNotChosen, &e))?
         } else {
             left.clone()
         };
@@ -327,7 +327,7 @@ impl InstallStep<AgentInstall> for AddToAgent {
                 &left,
                 "Use another agent? Type its number, or press Enter to stop: ",
             )
-            .map_err(|e| step_error(InstallFailure::CommandInvalid, &e))?;
+            .map_err(|e| step_error(InstallFailure::AgentNotChosen, &e))?;
             match another {
                 Some(client) => chosen = vec![client],
                 None => return Err(refused),
@@ -338,8 +338,8 @@ impl InstallStep<AgentInstall> for AddToAgent {
 
 /// Why the server didn't accept the key.
 fn connection_failure(error: &anyhow::Error) -> InstallFailure {
-    if let Some(refused) = error.downcast_ref::<Refused>() {
-        return match refused.status {
+    if let Some(answer) = error.downcast_ref::<ErrorAnswer>() {
+        return match answer.status {
             StatusCode::UNAUTHORIZED | StatusCode::PAYMENT_REQUIRED | StatusCode::FORBIDDEN => {
                 InstallFailure::KeyRejected
             }
@@ -351,6 +351,8 @@ fn connection_failure(error: &anyhow::Error) -> InstallFailure {
         // Something other than Scanopy answered.
         Some(error) if error.is_decode() => NetworkProblem::Proxy,
         Some(error) => NetworkProblem::from_transport(error),
+        None if error.is::<serde_json::Error>() => NetworkProblem::Proxy,
+        // The server answered the call with an MCP error.
         None => NetworkProblem::ServerError,
     })
 }
@@ -360,11 +362,10 @@ fn names(clients: impl Iterator<Item = AiClient>) -> String {
 }
 
 /// The task the agent starts with. `setup::INSTRUCTIONS` tells it how.
-fn prompt(target: InstallTarget) -> &'static str {
+fn prompt(target: SetupTarget) -> &'static str {
     match target {
-        InstallTarget::Daemon => "Use Scanopy to set up a daemon.",
-        InstallTarget::Server => "Use Scanopy to set up a self-hosted Scanopy server.",
-        InstallTarget::Agent => unreachable!("--set-up doesn't take an agent"),
+        SetupTarget::Daemon => "Use Scanopy to set up a daemon.",
+        SetupTarget::Server => "Use Scanopy to set up a self-hosted Scanopy server.",
     }
 }
 
@@ -400,8 +401,9 @@ async fn connect(
         };
         let answer = ask(&format!(
             "{problem}\nIts SHA-256 fingerprint is {fingerprint}.\nType yes to accept this certificate, and no other: "
-        ))?;
-        if answer != "yes" {
+        ));
+        // An answer that can't be read accepts nothing.
+        if !answer.is_ok_and(|answer| answer == "yes") {
             return Err(refused);
         }
         connection = Connection {
@@ -412,16 +414,15 @@ async fn connect(
 }
 
 /// Refuses a setup the key's level is too low for, before the agent starts on it.
-fn check_level(tools: &ListToolsResult, target: InstallTarget) -> anyhow::Result<()> {
+fn check_level(tools: &ListToolsResult, target: SetupTarget) -> anyhow::Result<()> {
     let level = tools
         .meta
         .as_ref()
         .and_then(|meta| meta.get(KEY_LEVEL))
         .and_then(|level| serde_json::from_value::<UserOrgPermissions>(level.clone()).ok());
     let (needed, page) = match target {
-        InstallTarget::Daemon => (UserOrgPermissions::Admin, "Daemons"),
-        InstallTarget::Server => (UserOrgPermissions::Owner, "Servers"),
-        InstallTarget::Agent => unreachable!("--set-up doesn't take an agent"),
+        SetupTarget::Daemon => (UserOrgPermissions::Admin, "Daemons"),
+        SetupTarget::Server => (UserOrgPermissions::Owner, "Servers"),
     };
     // A server that doesn't say leaves it to the setup tools, which are refused by the same rule.
     if let Some(level) = level
@@ -445,7 +446,7 @@ fn ask(question: &str) -> anyhow::Result<String> {
 }
 
 /// A setup starts one agent. Without one, Enter adds Scanopy to all of them.
-fn choose(found: &[AiClient], set_up: Option<InstallTarget>) -> anyhow::Result<Vec<AiClient>> {
+fn choose(found: &[AiClient], set_up: Option<SetupTarget>) -> anyhow::Result<Vec<AiClient>> {
     let question = match set_up {
         Some(_) => "Which one should do the setup? Type its number: ",
         None => "Which one should use Scanopy? Type its number, or press Enter for all: ",
@@ -572,7 +573,7 @@ impl AiClient {
     fn scope(self) -> &'static [&'static str] {
         match self {
             AiClient::ClaudeCode => &["--scope", "user"],
-            _ => &[],
+            AiClient::ClaudeDesktop | AiClient::Codex | AiClient::Cursor | AiClient::VsCode => &[],
         }
     }
 
@@ -782,10 +783,10 @@ mod tests {
             serde_json::from_value(json!({ "tools": [], "_meta": { KEY_LEVEL: level } })).unwrap()
         };
         let admin = tools(UserOrgPermissions::Admin);
-        assert!(check_level(&admin, InstallTarget::Daemon).is_ok());
-        assert!(check_level(&admin, InstallTarget::Server).is_err());
-        assert!(check_level(&tools(UserOrgPermissions::Owner), InstallTarget::Server).is_ok());
-        assert!(check_level(&tools(UserOrgPermissions::Viewer), InstallTarget::Daemon).is_err());
+        assert!(check_level(&admin, SetupTarget::Daemon).is_ok());
+        assert!(check_level(&admin, SetupTarget::Server).is_err());
+        assert!(check_level(&tools(UserOrgPermissions::Owner), SetupTarget::Server).is_ok());
+        assert!(check_level(&tools(UserOrgPermissions::Viewer), SetupTarget::Daemon).is_err());
     }
 
     /// Claude Code and Codex don't read a settings block, and Cursor has no command.
@@ -812,19 +813,19 @@ mod tests {
         assert!(cursor.contains("mcpServers") && !cursor.contains("mcp add"));
 
         // The app offers the manual steps only during a setup.
-        let daemon = by_hand(Vec::new(), Some(InstallTarget::Daemon));
-        assert!(daemon.contains(prompt(InstallTarget::Daemon)));
+        let daemon = by_hand(Vec::new(), Some(SetupTarget::Daemon));
+        assert!(daemon.contains(prompt(SetupTarget::Daemon)));
         assert!(daemon.contains("Set up manually") && !cursor.contains("Set up manually"));
     }
 
     #[test]
     fn a_refused_key_and_an_unusable_server_fail_differently() {
         let failure = |status| {
-            let refused = Refused {
+            let answer = ErrorAnswer {
                 status,
                 message: String::new(),
             };
-            connection_failure(&anyhow::Error::new(refused))
+            connection_failure(&anyhow::Error::new(answer))
         };
         assert_eq!(
             failure(StatusCode::UNAUTHORIZED),

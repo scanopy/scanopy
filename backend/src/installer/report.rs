@@ -39,17 +39,34 @@ pub const DAEMON_CONNECTION_PROBLEM_FILE: &str = "connection-problem.json";
     ToSchema,
     EnumIter,
     IntoStaticStr,
-    clap::ValueEnum,
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallTarget {
     Daemon,
     Server,
-    /// `scanopy mcp install`: Scanopy as a tool of an AI agent. It is no setup an agent carries out,
-    /// so `--set-up` leaves it out.
-    #[value(skip)]
+    /// `scanopy mcp install`: Scanopy as a tool of an AI agent.
     Agent,
+}
+
+/// What an AI agent sets up for its user.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    IntoStaticStr,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum SetupTarget {
+    Daemon,
+    Server,
 }
 
 /// A step of an install, in the order an install passes through them.
@@ -235,6 +252,9 @@ pub enum InstallFailure {
     /// The user has none of the AI agents Scanopy can add itself to.
     #[schema(title = "AgentMissing")]
     AgentMissing,
+    /// The user has several AI agents and picked none of them.
+    #[schema(title = "AgentNotChosen")]
+    AgentNotChosen,
     /// An AI agent's command or settings file didn't take Scanopy.
     #[schema(title = "AgentRefused")]
     AgentRefused,
@@ -275,6 +295,7 @@ impl InstallFailure {
             ConnectTimeout,
             ServerCantReach,
             AgentMissing,
+            AgentNotChosen,
             AgentRefused,
         ];
         for problem in NetworkProblem::iter() {
@@ -313,7 +334,7 @@ impl InstallFailure {
                 InstallStage::Start
             }
             ConnectTimeout | DaemonCantReach(_) | ServerCantReach => InstallStage::Connect,
-            AgentMissing | AgentRefused => InstallStage::AddToAgent,
+            AgentMissing | AgentNotChosen | AgentRefused => InstallStage::AddToAgent,
         }
     }
 
@@ -332,7 +353,7 @@ impl InstallFailure {
             | DatabaseAuth
             | DatabaseUnreachable
             | MigrationFailed => &[Server],
-            AgentMissing | AgentRefused => &[Agent],
+            AgentMissing | AgentNotChosen | AgentRefused => &[Agent],
             CommandInvalid | Unreachable(_) | WriteFailed | KeyRejected => &[Daemon, Server, Agent],
             NotElevated
             | UnsupportedPlatform
@@ -565,7 +586,7 @@ impl EntityMetadataProvider for InstallFailure {
             WriteFailed => Icon::HardDrive,
             Crashed => Icon::Bug,
             VersionTooOld => Icon::CircleArrowUp,
-            AgentMissing | AgentRefused => Icon::Sparkle,
+            AgentMissing | AgentNotChosen | AgentRefused => Icon::Sparkle,
         }
     }
 }
@@ -606,6 +627,7 @@ impl TypeMetadataProvider for InstallFailure {
             DaemonCantReach(_) => "Can't reach the server",
             ServerCantReach => "Server can't reach the daemon",
             AgentMissing => "No AI agent found",
+            AgentNotChosen => "No AI agent chosen",
             AgentRefused => "Agent refused Scanopy",
         }
     }
@@ -704,6 +726,9 @@ impl TypeMetadataProvider for InstallFailure {
             }
             AgentMissing => {
                 "Install an AI agent Scanopy supports and run the command again, or add the settings the command prints to your own agent."
+            }
+            AgentNotChosen => {
+                "Run the command again and type the number of the agent that should do the setup, or add the settings the command prints to your own agent."
             }
             AgentRefused => {
                 "Scanopy couldn't be added to your AI agent. Add it yourself with what the command prints."

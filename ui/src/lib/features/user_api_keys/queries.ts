@@ -42,7 +42,7 @@ export function useUserApiKeyQuery(
 	return createQuery(() => {
 		const { id, refetchInterval } = params();
 		return {
-			queryKey: [...queryKeys.userApiKeys.all, id],
+			queryKey: queryKeys.userApiKeys.detail(id ?? ''),
 			queryFn: async () =>
 				unwrapData(
 					await apiClient.GET('/api/v1/user-api-keys/{id}', { params: { path: { id: id! } } })

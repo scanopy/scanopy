@@ -631,9 +631,10 @@ fn quote_posix(value: &str) -> String {
 }
 
 /// Quote a value for PowerShell. Same intent as [`quote_posix`], but a literal single quote is
-/// escaped by doubling rather than by the POSIX close-escape-reopen dance.
+/// escaped by doubling rather than by the POSIX close-escape-reopen dance. PowerShell drops a bare
+/// `--` before a script such as the ones npm installs, and passes a quoted one on.
 fn quote_powershell(value: &str) -> String {
-    if is_shell_safe(value) {
+    if value != "--" && is_shell_safe(value) {
         return value.to_string();
     }
     format!("'{}'", value.replace('\'', "''"))

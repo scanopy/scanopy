@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::installer::report::InstallTarget;
+use crate::installer::report::SetupTarget;
 use crate::server::daemons::r#impl::install_artifacts::{DownloadSource, WINDOWS_CLI};
 use crate::server::license::install_artifacts::{quote_bash, quote_powershell};
 use crate::server::license::service::CLOUD_BASE_URL;
@@ -26,7 +26,7 @@ impl McpInstallCommands {
         source: DownloadSource,
         server_url: &str,
         key: &str,
-        set_up: Option<InstallTarget>,
+        set_up: Option<SetupTarget>,
     ) -> Self {
         let set_up = set_up.map_or_else(String::new, |target| {
             format!(" --set-up {}", <&str>::from(target))
@@ -68,7 +68,7 @@ mod tests {
     }
 
     /// The arguments a shell passes to `scanopy mcp` for `command`, as the CLI reads them.
-    fn read(command: &str) -> (Option<String>, Option<String>, Option<InstallTarget>) {
+    fn read(command: &str) -> (Option<String>, Option<String>, Option<SetupTarget>) {
         let (_, args) = command.rsplit_once(" mcp ").unwrap();
         let script = format!("printf '%s\\n' {args}");
         let output = std::process::Command::new("sh")
@@ -91,11 +91,11 @@ mod tests {
                 McpInstallCommands::new(DownloadSource::Scarf, url, "scp_m_test", set_up).unix
             };
             assert_eq!(
-                read(&command(url, Some(InstallTarget::Daemon))),
+                read(&command(url, Some(SetupTarget::Daemon))),
                 (
                     key.clone(),
                     Some(url.to_string()),
-                    Some(InstallTarget::Daemon)
+                    Some(SetupTarget::Daemon)
                 )
             );
             assert_eq!(
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn the_windows_command_asks_for_the_same_as_the_unix_one() {
         let url = "https://scanopy.example/a b";
-        let set_up = Some(InstallTarget::Server);
+        let set_up = Some(SetupTarget::Server);
         for source in [DownloadSource::Scarf, DownloadSource::Github] {
             let commands = McpInstallCommands::new(source, url, "scp_m_test", set_up);
             assert_eq!(read(&commands.windows), read(&commands.unix));

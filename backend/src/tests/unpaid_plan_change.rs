@@ -480,7 +480,9 @@ async fn an_agent_hears_that_a_declined_change_left_the_plan() {
     assert_eq!(status, 402, "{answer}");
     let said = answer["error"].as_str().unwrap();
     assert!(said.contains("hasn't changed"), "{said}");
-    assert!(said.contains("Settings > Billing"), "{said}");
+    // The declined change is dropped, so Billing has nothing to pay.
+    assert!(said.contains("updates the payment method"), "{said}");
+    assert!(!said.contains("pays"), "{said}");
 
     let (status, answer) = checkout(&app, json!({ "plan": change["plan"] })).await;
     assert_eq!(status, 402, "{answer}");

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::installer::report::InstallTarget;
+use crate::installer::report::SetupTarget;
 use crate::server::mcp::install_command::McpInstallCommands;
 use crate::server::user_api_keys::r#impl::base::UserApiKey;
 
@@ -12,7 +12,7 @@ pub struct CreateUserApiKeyRequest {
     pub api_key: UserApiKey,
     /// For an MCP key, what `mcp_install` starts the AI agent on. Unset only connects the agent.
     #[serde(default)]
-    pub set_up: Option<InstallTarget>,
+    pub set_up: Option<SetupTarget>,
 }
 
 /// Response for user API key creation/rotation

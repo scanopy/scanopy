@@ -96,3 +96,29 @@ export function newerReport(
 	if (staleAt != null && Date.parse(report.at) <= Date.parse(staleAt)) return null;
 	return report;
 }
+
+/** What a setup waits for. */
+type Connectable = components['schemas']['Daemon'] | components['schemas']['Server'];
+
+/** Whether `item` ever contacted this server. The API leaves out the `last_seen` of a daemon that never did. */
+function hasConnected(item: Connectable): boolean {
+	if ('first_seen_at' in item) return item.first_seen_at != null;
+	return 'last_seen' in item && item.last_seen != null;
+}
+
+/** The ids of the daemons or servers that have already connected, taken when a wait starts. */
+export function connectedIds(items: Connectable[]): Set<string> {
+	return new Set(items.filter(hasConnected).map((item) => item.id));
+}
+
+/**
+ * The first of `items` to connect since `known` was taken. One that was created before the wait
+ * and hadn't connected yet counts.
+ */
+export function newlyConnected<T extends Connectable>(
+	items: T[],
+	known: Set<string> | null
+): T | null {
+	if (known == null) return null;
+	return items.find((item) => hasConnected(item) && !known.has(item.id)) ?? null;
+}
