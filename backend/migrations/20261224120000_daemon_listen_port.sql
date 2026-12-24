@@ -5,7 +5,9 @@
 -- port their install command already uses: the one in the address, or 443. LEAST keeps a row whose
 -- address has an impossible port readable. The mode has two older names, which rows still hold.
 SET lock_timeout = '5s';
+SET statement_timeout = '30s';
 
+-- squawk-ignore prefer-bigint-over-int
 ALTER TABLE daemons ADD COLUMN listen_port integer;
 
 UPDATE daemons
