@@ -603,6 +603,7 @@ pub(crate) mod tests {
                             os: Some(crate::server::daemons::r#impl::base::DaemonOs::Linux),
                         },
                         warning.clone(),
+                        false,
                     ),
                     warning.code(),
                     system(),

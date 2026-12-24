@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::daemon::discovery::types::base::DiscoveryPhase;
 use crate::daemon::discovery::types::warnings::{
-    CredentialAttempt, DiscoveryWarning, ProvisionalSubnet, UnresolvedPort,
+    CredentialAttempt, DiscoveryWarning, ProvisionalSubnet, UnconfirmedHost, UnresolvedPort,
 };
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
@@ -20,6 +20,7 @@ use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
 use crate::server::discovery::r#impl::base::Discovery;
 use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::discovery_warnings::r#impl::base::DiscoveryWarningRecord;
+use crate::server::metrics::dependency::tests::TestRecorder;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::services::factory::ServiceFactory;
 use crate::server::shared::services::traits::CrudService;
@@ -28,6 +29,7 @@ use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::generic::GenericPostgresStorage;
 use crate::server::shared::storage::migration_runner::split_statements;
 use crate::server::shared::storage::traits::Storage;
+use crate::server::shared::types::entities::InferredVia;
 use crate::server::subnets::r#impl::base::{SubnetCidr, SubnetCidrValue};
 
 use super::{daemon, host, organization, site, subnet, test_services, user};
@@ -500,4 +502,57 @@ async fn an_assumed_range_carries_the_evidence_of_the_scan_that_created_it() {
         None,
         "a measured range has no evidence"
     );
+}
+
+fn unconfirmed(host_id: Uuid) -> DiscoveryWarning {
+    DiscoveryWarning::UnconfirmedHostInferred(UnconfirmedHost {
+        host_id: Some(host_id),
+        via: InferredVia::Neighbour,
+        identifier: host_id.to_string(),
+        sys_name: None,
+    })
+}
+
+/// The unconfirmed-host count this thread's recorder reaches, once it is `expected` or 5 s pass.
+async fn unconfirmed_count(recorder: &TestRecorder, expected: u64) -> u64 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let count = recorder
+            .render()
+            .lines()
+            .find(|l| {
+                l.starts_with("scanopy_discovery_warnings_total{")
+                    && l.contains(r#"code="UnconfirmedHostInferred""#)
+            })
+            .and_then(|l| l.rsplit(' ').next()?.parse().ok())
+            .unwrap_or(0);
+        if count >= expected || std::time::Instant::now() > deadline {
+            return count;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// Every run reports a host until a person confirms it. The metric rises only for a host no earlier
+/// run reported, and each run still records the warning a person reads.
+#[tokio::test]
+async fn an_unconfirmed_host_raises_the_metric_the_first_time_a_run_reports_it() {
+    let recorder = TestRecorder::new();
+    let _metrics = recorder.install();
+    let (storage, services, _container) = test_services().await;
+    let f = fixture(&storage, &services).await;
+
+    finish_run(&storage, &services, &f, vec![unconfirmed(f.host_id)]).await;
+    assert_eq!(unconfirmed_count(&recorder, 1).await, 1);
+
+    // The new host is reported last, so its count arriving shows the earlier warning was handled.
+    let second = finish_run(
+        &storage,
+        &services,
+        &f,
+        vec![unconfirmed(f.host_id), unconfirmed(f.remote_host_id)],
+    )
+    .await;
+    assert_eq!(unconfirmed_count(&recorder, 2).await, 2);
+    assert_eq!(warnings_of(&services, second.id).await.len(), 2);
 }

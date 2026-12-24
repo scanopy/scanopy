@@ -98,6 +98,10 @@ pub(crate) fn record_subscriber_error(
 /// different question, answered by the distinct-session count in the analytics events rather than
 /// by collapsing this one.
 ///
+/// An unconfirmed host is the exception: every run reports it until a person confirms it, so only
+/// the first run on its site to report it counts (`DiscoveryWarningScope::previously_reported`).
+/// Otherwise one unanswered host raises the count on every scan and hides a new one.
+///
 /// Both labels are bounded discriminants: ~42 codes against 8 integrations plus `none`. Nothing an
 /// occurrence carries — no address, no host id, no library diagnostic — reaches a label.
 fn record_discovery_warning(
@@ -270,7 +274,7 @@ impl Subscriber<DiscoveryWarningCode> for MetricsService {
     }
 
     async fn handle(&self, events: Vec<Event<DiscoveryWarningCode>>) -> Result<(), Error> {
-        for event in events {
+        for event in events.iter().filter(|e| !e.scope.previously_reported) {
             record_discovery_warning(event.operation, event.scope.integration);
         }
         Ok(())
