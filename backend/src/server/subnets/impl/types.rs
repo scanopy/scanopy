@@ -131,7 +131,9 @@ impl SubnetType {
         }
 
         // WiFi ip_addresses
-        if Self::match_interface_names(&["wlan", "wifi", "wl"], interface_name) {
+        if Self::match_interface_names(&["wlan", "wifi", "wl"], interface_name)
+            || Self::is_windows_adapter_name("wi-fi", interface_name)
+        {
             return SubnetType::WiFi;
         }
 
@@ -165,7 +167,8 @@ impl SubnetType {
         if Self::match_interface_names(
             &["eth", "en", "eno", "enp", "ens", "br", "lan"],
             interface_name,
-        ) {
+        ) || Self::is_windows_adapter_name("ethernet", interface_name)
+        {
             return SubnetType::Lan;
         }
 
@@ -193,6 +196,17 @@ impl SubnetType {
                     })
                     .unwrap_or(false)
         })
+    }
+
+    /// Whether a name is one Windows gives an adapter by default: `Ethernet`, then `Ethernet 2`.
+    /// The space tells it from a switch port such as `Ethernet1/1`.
+    fn is_windows_adapter_name(default_name: &str, interface_name: &str) -> bool {
+        let name_lower = interface_name.to_lowercase();
+        name_lower == default_name
+            || name_lower
+                .strip_prefix(default_name)
+                .and_then(|rest| rest.strip_prefix(' '))
+                .is_some_and(|number| number.parse::<u32>().is_ok())
     }
 
     /// Whether a network scan sweeps a subnet of this type. Public, remote, loopback and
@@ -468,6 +482,19 @@ mod interface_name_tests {
         );
         // A plain Linux bridge is still a LAN.
         assert_eq!(SubnetType::from_interface_name("br0"), SubnetType::Lan);
+    }
+
+    /// SNMP reports a switch port's name through the same function, and a port called `Ethernet1/1`
+    /// says nothing about the subnet behind it.
+    #[test]
+    fn a_name_that_only_starts_like_a_windows_adapter_stays_unknown() {
+        for name in ["Ethernet1/1", "Ethernet 1/1", "vEthernet (Default Switch)"] {
+            assert_eq!(
+                SubnetType::from_interface_name(name),
+                SubnetType::Unknown,
+                "{name}"
+            );
+        }
     }
 }
 
