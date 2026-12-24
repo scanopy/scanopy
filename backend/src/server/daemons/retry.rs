@@ -11,8 +11,7 @@ use crate::server::auth::middleware::permissions::{Authorized, Can, Write};
 use crate::server::config::AppState;
 use crate::server::daemons::r#impl::base::{Daemon, DaemonMode};
 use crate::server::discovery::r#impl::base::Discovery;
-use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
+use crate::server::shared::handlers::traits::{load_accessible, load_all_accessible};
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
@@ -60,11 +59,7 @@ async fn retry_connection(
     auth: Authorized<Can<Discovery, Write>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let mut daemon = state
-        .services
-        .daemon_service
-        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    let mut daemon = load_accessible::<Daemon>(&state, &auth, &id).await?;
     if let Some(refusal) = retry_refusal(&daemon) {
         return Err(refusal);
     }
@@ -103,22 +98,7 @@ async fn bulk_retry_connection(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    let daemons = state
-        .services
-        .daemon_service
-        .get_all(StorableFilter::<Daemon>::new_from_entity_ids(&ids))
-        .await?;
-    let site_ids = auth.site_ids();
-    if let Some(missing) = ids.iter().find(|id| {
-        !daemons
-            .iter()
-            .any(|d| d.id == **id && site_ids.contains(&d.base.site_id))
-    }) {
-        return Err(ApiError::entity_not_found::<Daemon>(missing));
-    }
+    let daemons = load_all_accessible::<Daemon>(&state, &auth, &ids).await?;
     if let Some(refusal) = daemons.iter().find_map(retry_refusal) {
         return Err(refusal);
     }

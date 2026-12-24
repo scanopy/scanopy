@@ -12,7 +12,7 @@ use crate::server::{
     shared::{
         handlers::{
             query::{FilterQueryExtractor, SiteFilterQuery},
-            traits::{CrudHandlers, update_handler},
+            traits::{CrudHandlers, load_accessible, update_handler},
         },
         services::traits::CrudService,
         storage::filter::StorableFilter,
@@ -601,14 +601,8 @@ async fn export_mermaid(
     Path(id): Path<Uuid>,
     query: Query<TopologyExportQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let site_ids = auth.site_ids();
-
     let service = Topology::get_service(&state);
-    let topology = service
-        .get_by_id(&id)
-        .await?
-        .filter(|topology| site_ids.contains(&topology.base.site_id))
-        .ok_or_else(|| ApiError::not_found(format!("Topology {} not found", id)))?;
+    let topology = load_accessible::<Topology>(&state, &auth, &id).await?;
 
     // Build the graph on request and export the requested view's slice.
     let data = service
@@ -663,14 +657,8 @@ async fn export_confluence(
     Path(id): Path<Uuid>,
     query: Query<TopologyExportQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let site_ids = auth.site_ids();
-
     let service = Topology::get_service(&state);
-    let topology = service
-        .get_by_id(&id)
-        .await?
-        .filter(|topology| site_ids.contains(&topology.base.site_id))
-        .ok_or_else(|| ApiError::not_found(format!("Topology {} not found", id)))?;
+    let topology = load_accessible::<Topology>(&state, &auth, &id).await?;
 
     // Build the graph on request and export the requested view's slice.
     let data = service

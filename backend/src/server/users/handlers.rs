@@ -7,7 +7,7 @@ use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::extractors::Query;
 use crate::server::shared::handlers::query::{FilterQueryExtractor, NoFilterQuery};
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, delete_handler, validate_entity_references,
+    BulkDeleteResponse, CrudHandlers, delete_handler, load_accessible, validate_entity_references,
 };
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -69,9 +69,11 @@ pub async fn get_user_by_id(
     if !auth.entity.can(Resource::Member, Action::Read) && auth.user_id() != Some(id) {
         return Err(ApiError::permission_denied());
     }
-    let service = User::get_service(&state);
-
-    let mut user = service.get_accessible(&id, &[], auth_org_id).await?;
+    let mut user = User::get_service(&state)
+        .get_by_id(&id)
+        .await?
+        .filter(|user| user.base.organization_id == auth_org_id)
+        .ok_or_else(|| ApiError::entity_not_found::<User>(id))?;
 
     // Hydrate site_ids from junction table
     state
@@ -182,11 +184,7 @@ pub async fn delete_user(
         .lock_organization_owners(organization_id)
         .await?;
 
-    let user_to_be_deleted = state
-        .services
-        .user_service
-        .get_accessible(&id, &[], organization_id)
-        .await?;
+    let user_to_be_deleted = load_accessible::<User>(&state, &auth, &id).await?;
 
     let target_access = state
         .services
@@ -318,7 +316,7 @@ async fn admin_update_user(
     // service.update directly (bypassing the generic org-scoped handler), so
     // without this check an admin could modify a lower-privileged user in
     // another org by id.
-    let existing = service.get_accessible(&id, &[], organization_id).await?;
+    let existing = load_accessible::<User>(&state, &auth, &id).await?;
 
     // Cannot edit yourself through this endpoint
     if admin_user_id == id {

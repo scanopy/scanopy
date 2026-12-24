@@ -398,9 +398,18 @@ fn operations(spec: &Value) -> Vec<(String, String, &Value)> {
             routes.push((method.clone(), path.clone(), operation));
         }
     }
-    routes.sort_by_key(|(method, _, _)| method == "delete");
+    // Deletes come last, a bulk delete after the single one, so every other route finds its rows.
+    routes.sort_by_key(|(method, path, _)| {
+        let is_bulk = path.ends_with("/bulk-delete");
+        let collection = path.split('/').nth(3).unwrap_or_default();
+        let parent = DELETED_WITH_CHILDREN.iter().position(|c| *c == collection);
+        (method == "delete" || is_bulk).then_some((parent, is_bulk))
+    });
     routes
 }
+
+/// Collections whose delete takes other rows along, each after the ones it removes.
+const DELETED_WITH_CHILDREN: &[&str] = &["services", "subnets", "hosts", "daemons", "sites"];
 
 /// Whether a route names a row of its entity: by id in the path, or in a bulk body.
 fn names_rows(path: &str, operation: &Value) -> bool {
@@ -747,6 +756,12 @@ async fn statuses_on_site_keyed_routes(
     statuses_by_route
 }
 
+/// Routes whose path id isn't the id of a stored row, and what it is.
+const NOT_A_ROW_ID: &[(&str, &str)] = &[(
+    "post /api/v1/discoveries/{session_id}/cancel",
+    "a running session, which the walk has none of",
+)];
+
 /// Routes on a site-keyed entity that the organization role answers for.
 const ORG_ROLE_ROUTES: &[&str] = &["post /api/v1/sites"];
 
@@ -790,16 +805,27 @@ async fn each_action_follows_the_role_on_that_site() {
     .await;
 
     assert_eq!(mixed.len(), viewer.len() + admin.len());
+    // A refusal for one record is a 404, so a route that answers the Admin 404 for every row
+    // compares nothing.
+    let unanswered: Vec<&String> = admin
+        .iter()
+        .filter(|(_, statuses)| statuses.iter().all(|s| *s == 404))
+        .map(|(route, _)| route)
+        // A list that names no row shows none of the site's ids, such as distinct field values.
+        .filter(|route| !route.contains(": get ") || route.contains('{'))
+        .filter(|route| !NOT_A_ROW_ID.iter().any(|(path, _)| route.ends_with(path)))
+        .collect();
+    assert!(unanswered.is_empty(), "{unanswered:#?}");
     let succeeded = |statuses: &[u16]| -> Vec<bool> {
         statuses.iter().map(|s| (200..300).contains(s)).collect()
     };
     let refused = |statuses: &[u16]| -> Vec<bool> {
-        statuses.iter().map(|s| matches!(s, 401..=403)).collect()
+        statuses.iter().map(|s| matches!(s, 401..=404)).collect()
     };
     let mut differs = Vec::new();
     // On the Viewer site a caller past `Can` for its other site is stopped later, as a 400, 403 or
     // 404, so what compares is that nothing more succeeds. On the Admin site a row can fail on its
-    // own content, and what compares is that nothing is refused.
+    // own content, and what compares is that nothing is refused, as a 404 for one record.
     for (route, expected) in &viewer {
         if succeeded(&mixed[route]) != succeeded(expected) {
             differs.push(format!(

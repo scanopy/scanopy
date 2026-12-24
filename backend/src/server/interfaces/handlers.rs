@@ -15,7 +15,9 @@ use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
-use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
+use crate::server::shared::handlers::traits::{
+    CrudHandlers, create_handler, load_accessible, update_handler,
+};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -205,11 +207,7 @@ async fn get_interface_neighbours(
     auth: Authorized<Can<Interface, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<InterfaceNeighbours>>> {
-    let interface = state
-        .services
-        .interface_service
-        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    let interface = load_accessible::<Interface>(&state, &auth, &id).await?;
 
     let neighbour_service = &state.services.interface_neighbor_service;
     let neighbours = neighbour_service.resolved_for_interface(&id).await?;

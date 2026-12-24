@@ -59,16 +59,16 @@ where
     })
 }
 
-/// Combined validation for create operations.
-/// Validates site access, organization access, and entity constraints.
-pub fn validate_create_access(
+/// Refuses a record whose site or organization is outside the caller's: one they save, or name in a
+/// bulk delete.
+pub fn validate_access(
     site_id: Option<Uuid>,
     organization_id: Option<Uuid>,
     user_site_ids: &[Uuid],
     user_organization_id: Uuid,
 ) -> Result<(), ApiError> {
-    validate_site_access(site_id, user_site_ids, "create")?;
-    validate_organization_access(organization_id, user_organization_id, "create")?;
+    validate_site_access(site_id, user_site_ids, "access")?;
+    validate_organization_access(organization_id, user_organization_id, "access")?;
     Ok(())
 }
 
@@ -87,29 +87,6 @@ pub fn validate_csp_domain(domain: &str) -> Result<(), ApiError> {
             "Domain '{}' contains invalid characters. Only alphanumeric, dots, hyphens, colons, and wildcards are allowed.",
             domain
         )));
-    }
-    Ok(())
-}
-
-/// Validation for bulk delete operations.
-/// Validates site access and organization access for deleting multiple entities.
-pub fn validate_bulk_delete_access(
-    site_id: Option<Uuid>,
-    organization_id: Option<Uuid>,
-    user_site_ids: &[Uuid],
-    user_organization_id: Uuid,
-) -> Result<(), ApiError> {
-    if let Some(site_id) = site_id
-        && !user_site_ids.contains(&site_id)
-    {
-        return Err(ApiError::entity_access_denied::<Site>(site_id));
-    }
-    if let Some(organization_id) = organization_id
-        && organization_id != user_organization_id
-    {
-        return Err(ApiError::entity_access_denied::<Organization>(
-            organization_id,
-        ));
     }
     Ok(())
 }

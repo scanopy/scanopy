@@ -20,7 +20,7 @@ use crate::server::{
             },
             traits::ListScope,
             traits::{
-                CrudHandlers, create_handler, load_for_bulk_delete, update_handler,
+                create_handler, load_accessible, load_for_bulk_delete, update_handler,
                 validate_entity_references,
             },
         },
@@ -372,9 +372,7 @@ async fn delete_discovery(
     auth: Authorized<Can<Discovery, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    Discovery::get_service(&state)
-        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    load_accessible::<Discovery>(&state, &auth, &id).await?;
     if state
         .services
         .discovery_service
@@ -571,11 +569,7 @@ pub async fn update_discovery(
     // Ahead of the gates below, which read the daemon and credentials the body names and quote
     // them in their refusals.
     let organization_id = auth.require_organization_id()?;
-    let existing = state
-        .services
-        .discovery_service
-        .get_accessible(&id, &auth.site_ids(), organization_id)
-        .await?;
+    let existing = load_accessible::<Discovery>(&state, &auth, &id).await?;
     validate_entity_references::<Discovery>(
         &state,
         &discovery,
@@ -712,15 +706,8 @@ async fn start_session(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(discovery_id): ApiJson<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DiscoveryUpdatePayload>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth.require_organization_id()?;
+    let discovery = load_accessible::<Discovery>(&state, &auth, &discovery_id).await?;
     let entity = auth.into_entity();
-
-    let discovery = state
-        .services
-        .discovery_service
-        .get_accessible(&discovery_id, &site_ids, organization_id)
-        .await?;
     let running = state
         .services
         .discovery_service

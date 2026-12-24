@@ -22,6 +22,7 @@ use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::{
     ServerInstallArtifacts, ServerInstallSettings, ServerOs, build_server_upgrade_artifacts,
 };
+use crate::server::shared::handlers::traits::load_accessible;
 
 use crate::server::license::licensed_server::LicensedInstall;
 use crate::server::license::online::InstanceUsage;
@@ -449,13 +450,7 @@ pub async fn get_server_upgrade(
 ) -> ApiResult<Json<ApiResponse<ServerUpgrade>>> {
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;
-    let server = state
-        .services
-        .server_service
-        .get_by_id(&id)
-        .await?
-        .filter(|s| s.base.organization_id == organization_id)
-        .ok_or_else(|| ApiError::entity_not_found::<Server>(id))?;
+    let server = load_accessible::<Server>(&state, &auth, &id).await?;
     let settings = server
         .base
         .install_settings

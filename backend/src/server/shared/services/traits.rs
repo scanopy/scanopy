@@ -95,26 +95,6 @@ where
         }
     }
 
-    /// The record `id` names, for a caller on `user_site_ids` in `user_organization_id`. One on
-    /// another site or in another organization answers as a missing one does.
-    async fn get_accessible(
-        &self,
-        id: &Uuid,
-        user_site_ids: &[Uuid],
-        user_organization_id: Uuid,
-    ) -> Result<T, ApiError> {
-        self.get_by_id(id)
-            .await?
-            .filter(|entity| {
-                self.get_site_id(entity)
-                    .is_none_or(|site_id| user_site_ids.contains(&site_id))
-                    && self
-                        .get_organization_id(entity)
-                        .is_none_or(|organization_id| organization_id == user_organization_id)
-            })
-            .ok_or_else(|| ApiError::entity_not_found::<T>(id))
-    }
-
     async fn hydrate_tags(&self, entity: &mut T) -> Result<(), Error> {
         if let Some(entity_tag_service) = self.entity_tag_service() {
             let tags = entity_tag_service

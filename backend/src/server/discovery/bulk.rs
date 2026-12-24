@@ -18,8 +18,7 @@ use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
 use crate::server::discovery::handlers::{session_starting_error, wake_daemon};
 use crate::server::discovery::r#impl::base::Discovery;
 use crate::server::discovery::service::{order_for_cancel, set_enabled_refusal, start_refusal};
-use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
+use crate::server::shared::handlers::traits::load_all_accessible;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
@@ -30,31 +29,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(bulk_start_sessions))
         .routes(routes!(bulk_cancel_sessions))
         .routes(routes!(bulk_set_enabled))
-}
-
-/// Every requested discovery, refusing an empty list, a missing id, or one on a site the caller
-/// can't reach.
-async fn load_all(
-    state: &Arc<AppState>,
-    ids: &[Uuid],
-    site_ids: &[Uuid],
-) -> Result<Vec<Discovery>, ApiError> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    let discoveries = state
-        .services
-        .discovery_service
-        .get_all(StorableFilter::<Discovery>::new_from_entity_ids(ids))
-        .await?;
-    if let Some(missing) = ids.iter().find(|id| {
-        !discoveries
-            .iter()
-            .any(|d| d.id == **id && site_ids.contains(&d.base.site_id))
-    }) {
-        return Err(ApiError::entity_not_found::<Discovery>(missing));
-    }
-    Ok(discoveries)
 }
 
 /// Start discovery sessions
@@ -82,7 +56,7 @@ async fn bulk_start_sessions(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<Vec<DiscoveryUpdatePayload>>>> {
-    let discoveries = load_all(&state, &ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &ids).await?;
     let service = &state.services.discovery_service;
     for discovery in &discoveries {
         let running = service
@@ -135,7 +109,7 @@ async fn bulk_cancel_sessions(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let discoveries = load_all(&state, &ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &ids).await?;
     let service = &state.services.discovery_service;
     let mut sessions = Vec::with_capacity(discoveries.len());
     for discovery in &discoveries {
@@ -193,7 +167,7 @@ async fn bulk_set_enabled(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(request): ApiJson<BulkSetEnabledRequest>,
 ) -> ApiResult<Json<ApiResponse<Vec<Discovery>>>> {
-    let discoveries = load_all(&state, &request.ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &request.ids).await?;
     let service = &state.services.discovery_service;
     for discovery in &discoveries {
         let running = service

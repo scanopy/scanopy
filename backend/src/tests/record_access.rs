@@ -30,22 +30,49 @@ use crate::server::snapshots::types::base::Snapshot;
 use crate::server::tags::r#impl::base::{Tag, TagBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
-const OWN: &str = "own";
-const FOREIGN: &str = "foreign";
 /// Stands for the record's id in a request's path and body.
 const ID: &str = "{id}";
 
-/// A tenant's records by type, with the body that saves each unchanged.
-type Records = HashMap<&'static str, (Uuid, Value)>;
+/// Whose record: the caller's, or another organization's.
+#[derive(Clone, Copy, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "lowercase")]
+enum Side {
+    Own,
+    Foreign,
+}
 
-async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Record {
+    Host,
+    MergedHost,
+    SpareHost,
+    Daemon,
+    Subnet,
+    IpAddress,
+    Binding,
+    Interface,
+    Discovery,
+    Session,
+    DaemonKey,
+    UserKey,
+    Topology,
+    Share,
+    Snapshot,
+    Tag,
+    User,
+}
+
+/// A tenant's records by type, with the body that saves each unchanged.
+type Records = HashMap<Record, (Uuid, Value)>;
+
+async fn records(state: &Arc<AppState>, tenant: &Tenant, side: Side) -> Records {
     let services = &state.services;
     let system = || AuthenticatedEntity::System;
     let site_id = tenant.site.id;
     let mut records = Records::new();
 
     let mut row = host(&site_id);
-    if label == FOREIGN {
+    if side == Side::Foreign {
         // A host whose own state refuses a merge, a rescan and a delete.
         row.base.source = EntitySource::Inferred {
             via: InferredVia::Neighbour,
@@ -53,7 +80,7 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
     }
     let stored_host = services.host_service.create(row, system()).await.unwrap();
     records.insert(
-        "host",
+        Record::Host,
         (
             stored_host.id,
             json!({ "name": "renamed", "tags": [], "id": stored_host.id }),
@@ -64,13 +91,13 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .create(host(&site_id), system())
         .await
         .unwrap();
-    records.insert("merged host", (merged.id, Value::Null));
+    records.insert(Record::MergedHost, (merged.id, Value::Null));
     let spare = services
         .host_service
         .create(host(&site_id), system())
         .await
         .unwrap();
-    records.insert("spare host", (spare.id, Value::Null));
+    records.insert(Record::SpareHost, (spare.id, Value::Null));
 
     let mut daemon = stored_daemon(state, tenant).await;
 
@@ -79,7 +106,7 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .create(subnet(&site_id), system())
         .await
         .unwrap();
-    records.insert("subnet", (stored_subnet.id, json!(stored_subnet)));
+    records.insert(Record::Subnet, (stored_subnet.id, json!(stored_subnet)));
 
     let mut row = ip_address(&site_id, &stored_subnet.id);
     row.base.host_id = merged.id;
@@ -88,7 +115,7 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .create(row, system())
         .await
         .unwrap();
-    records.insert("ip address", (address.id, json!(address)));
+    records.insert(Record::IpAddress, (address.id, json!(address)));
 
     let stored_service = services
         .service_service
@@ -109,7 +136,7 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         )
         .await
         .unwrap();
-    records.insert("binding", (binding.id, json!(binding)));
+    records.insert(Record::Binding, (binding.id, json!(binding)));
 
     let interface = services
         .interface_service
@@ -124,14 +151,14 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         )
         .await
         .unwrap();
-    records.insert("interface", (interface.id, Value::Null));
+    records.insert(Record::Interface, (interface.id, Value::Null));
 
     let discovery = services
         .discovery_service
         .create(scan(&daemon, vec![]), system())
         .await
         .unwrap();
-    records.insert("discovery", (discovery.id, json!(discovery)));
+    records.insert(Record::Discovery, (discovery.id, json!(discovery)));
     services
         .discovery_service
         .start_session(discovery.clone(), system())
@@ -142,13 +169,13 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .start_session(scan(&daemon, vec![]), system())
         .await
         .unwrap();
-    records.insert("session", (session.session_id, Value::Null));
+    records.insert(Record::Session, (session.session_id, Value::Null));
 
     let key = services
         .daemon_api_key_service
         .create(
             DaemonApiKey::new(DaemonApiKeyBase {
-                key: format!("hash of {label}"),
+                key: format!("hash of {side}"),
                 name: "key".to_string(),
                 site_id,
                 is_enabled: true,
@@ -158,17 +185,17 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         )
         .await
         .unwrap();
-    records.insert("daemon key", (key.id, json!(key)));
+    records.insert(Record::DaemonKey, (key.id, json!(key)));
     daemon.base.api_key_id = Some(key.id);
     let daemon = services
         .daemon_service
         .update(&mut daemon, system(), UpdateReason::EntityRequested)
         .await
         .unwrap();
-    records.insert("daemon", (daemon.id, json!(daemon)));
+    records.insert(Record::Daemon, (daemon.id, json!(daemon)));
 
     let topology = stored_topology(state, site_id).await;
-    records.insert("topology", (topology.id, json!(topology)));
+    records.insert(Record::Topology, (topology.id, json!(topology)));
     let share = services
         .share_service
         .create(
@@ -184,19 +211,19 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         )
         .await
         .unwrap();
-    records.insert("share", (share.id, json!({ "share": share })));
+    records.insert(Record::Share, (share.id, json!({ "share": share })));
     let snapshot = services
         .snapshot_service
         .create(Snapshot::new(site_id, clock::now(), None), system())
         .await
         .unwrap();
-    records.insert("snapshot", (snapshot.id, Value::Null));
+    records.insert(Record::Snapshot, (snapshot.id, Value::Null));
 
     let tag = services
         .tag_service
         .create(
             Tag::new(TagBase {
-                name: format!("tag of {label}"),
+                name: format!("tag of {side}"),
                 organization_id: tenant.org.id,
                 ..Default::default()
             }),
@@ -204,10 +231,10 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         )
         .await
         .unwrap();
-    records.insert("tag", (tag.id, json!(tag)));
+    records.insert(Record::Tag, (tag.id, json!(tag)));
 
-    let colleague = stored_user(state, tenant.org.id, &format!("{label}@example.com")).await;
-    records.insert("user", (colleague.id, json!(colleague)));
+    let colleague = stored_user(state, tenant.org.id, &format!("{side}@example.com")).await;
+    records.insert(Record::User, (colleague.id, json!(colleague)));
     records
 }
 
@@ -243,8 +270,8 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
     .await;
     let mine = tenant(&state, "a@example.com").await;
     let theirs = tenant(&state, "b@example.com").await;
-    let mut own = records(&state, &mine, OWN).await;
-    let mut foreign = records(&state, &theirs, FOREIGN).await;
+    let mut own = records(&state, &mine, Side::Own).await;
+    let mut foreign = records(&state, &theirs, Side::Foreign).await;
 
     // A user key belongs to one user, so another user's key in the same organization is foreign.
     let viewer = UserOrgPermissions::Viewer;
@@ -257,16 +284,16 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
         .await
         .unwrap()
         .unwrap();
-    own.insert("user key", (own_key, json!(stored)));
-    foreign.insert("user key", (foreign_key, Value::Null));
+    own.insert(Record::UserKey, (own_key, json!(stored)));
+    foreign.insert(Record::UserKey, (foreign_key, Value::Null));
 
-    let saved = |record: &str| own[record].1.clone();
+    let saved = |record: Record| own[&record].1.clone();
     let site = mine.site.id;
-    let spare = own["spare host"].0;
-    let subnet = own["subnet"].0;
-    let mut long_named_host = saved("host");
+    let spare = own[&Record::SpareHost].0;
+    let subnet = own[&Record::Subnet].0;
+    let mut long_named_host = saved(Record::Host);
     long_named_host["name"] = json!("n".repeat(101));
-    let mut long_named_tag = saved("tag");
+    let mut long_named_tag = saved(Record::Tag);
     long_named_tag["name"] = json!("n".repeat(101));
     let email = json!({ "daemon_id": ID, "os": "linux", "purpose": "reconfigure" });
 
@@ -274,140 +301,205 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
     let none = Value::Null;
     // Deletes come last, so each earlier request finds the caller's own record.
     let requests = [
-        ("tag", &get, "/tags/{id}", none.clone()),
-        ("tag", &put, "/tags/{id}", saved("tag")),
-        ("tag", &put, "/tags/{id}", long_named_tag),
-        ("host", &get, "/hosts/{id}", none.clone()),
-        ("host", &put, "/hosts/{id}", saved("host")),
-        ("host", &put, "/hosts/{id}", long_named_host),
-        ("host", &post, "/hosts/{id}/rescan", none.clone()),
-        ("host", &post, "/hosts/bulk-rescan", json!([ID])),
-        ("daemon", &get, "/daemons/{id}", none.clone()),
-        ("daemon", &put, "/daemons/{id}", saved("daemon")),
+        (Record::Tag, &get, "/tags/{id}", none.clone()),
+        (Record::Tag, &put, "/tags/{id}", saved(Record::Tag)),
+        (Record::Tag, &put, "/tags/{id}", long_named_tag),
+        (Record::Host, &get, "/hosts/{id}", none.clone()),
+        (Record::Host, &put, "/hosts/{id}", saved(Record::Host)),
+        (Record::Host, &put, "/hosts/{id}", long_named_host),
+        (Record::Host, &post, "/hosts/{id}/rescan", none.clone()),
+        (Record::Host, &post, "/hosts/bulk-rescan", json!([ID])),
+        (Record::Daemon, &get, "/daemons/{id}", none.clone()),
+        (Record::Daemon, &put, "/daemons/{id}", saved(Record::Daemon)),
         (
-            "daemon",
+            Record::Daemon,
             &get,
             "/daemons/{id}/install-command?purpose=reconfigure",
             none.clone(),
         ),
         (
-            "daemon",
+            Record::Daemon,
             &get,
             "/daemons/{id}/upgrade-command",
             none.clone(),
         ),
-        ("daemon", &post, "/daemons/email-install-command", email),
         (
-            "daemon",
+            Record::Daemon,
+            &post,
+            "/daemons/email-install-command",
+            email,
+        ),
+        (
+            Record::Daemon,
             &post,
             "/daemons/{id}/retry-connection",
             none.clone(),
         ),
         (
-            "daemon",
+            Record::Daemon,
             &post,
             "/daemons/bulk-retry-connection",
             json!([ID]),
         ),
-        ("subnet", &get, "/subnets/{id}", none.clone()),
-        ("subnet", &put, "/subnets/{id}", saved("subnet")),
+        (Record::Subnet, &get, "/subnets/{id}", none.clone()),
+        (Record::Subnet, &put, "/subnets/{id}", saved(Record::Subnet)),
         (
-            "subnet",
+            Record::Subnet,
             &post,
             "/subnets/{id}/merge",
             json!({ "into": subnet }),
         ),
-        ("binding", &put, "/bindings/{id}", saved("binding")),
         (
-            "interface",
+            Record::Binding,
+            &put,
+            "/bindings/{id}",
+            saved(Record::Binding),
+        ),
+        (
+            Record::Interface,
             &get,
             "/interfaces/{id}/neighbours",
             none.clone(),
         ),
-        ("discovery", &put, "/discoveries/{id}", saved("discovery")),
-        ("discovery", &post, "/discoveries/start-session", json!(ID)),
         (
-            "discovery",
+            Record::Discovery,
+            &put,
+            "/discoveries/{id}",
+            saved(Record::Discovery),
+        ),
+        (
+            Record::Discovery,
+            &post,
+            "/discoveries/start-session",
+            json!(ID),
+        ),
+        (
+            Record::Discovery,
             &post,
             "/discoveries/bulk-start-session",
             json!([ID]),
         ),
-        ("discovery", &post, "/discoveries/bulk-cancel", json!([ID])),
         (
-            "discovery",
+            Record::Discovery,
+            &post,
+            "/discoveries/bulk-cancel",
+            json!([ID]),
+        ),
+        (
+            Record::Discovery,
             &post,
             "/discoveries/bulk-set-enabled",
             json!({ "ids": [ID], "enabled": true }),
         ),
-        ("session", &post, "/discoveries/{id}/cancel", none.clone()),
         (
-            "daemon key",
-            &put,
-            "/daemon-api-keys/{id}",
-            saved("daemon key"),
+            Record::Session,
+            &post,
+            "/discoveries/{id}/cancel",
+            none.clone(),
         ),
         (
-            "daemon key",
+            Record::DaemonKey,
+            &put,
+            "/daemon-api-keys/{id}",
+            saved(Record::DaemonKey),
+        ),
+        (
+            Record::DaemonKey,
             &post,
             "/daemon-api-keys/{id}/rotate",
             none.clone(),
         ),
-        ("user key", &get, "/user-api-keys/{id}", none.clone()),
-        ("user key", &put, "/user-api-keys/{id}", saved("user key")),
+        (Record::UserKey, &get, "/user-api-keys/{id}", none.clone()),
         (
-            "user key",
+            Record::UserKey,
+            &put,
+            "/user-api-keys/{id}",
+            saved(Record::UserKey),
+        ),
+        (
+            Record::UserKey,
             &post,
             "/user-api-keys/{id}/rotate",
             none.clone(),
         ),
-        ("user", &get, "/users/{id}", none.clone()),
-        ("user", &put, "/users/{id}/admin", saved("user")),
-        ("topology", &put, "/topologies/{id}", saved("topology")),
+        (Record::User, &get, "/users/{id}", none.clone()),
+        (Record::User, &put, "/users/{id}/admin", saved(Record::User)),
         (
-            "topology",
+            Record::Topology,
+            &put,
+            "/topologies/{id}",
+            saved(Record::Topology),
+        ),
+        (
+            Record::Topology,
             &get,
             "/topologies/{id}/export/mermaid",
             none.clone(),
         ),
         (
-            "topology",
+            Record::Topology,
             &get,
             "/topologies/{id}/export/confluence",
             none.clone(),
         ),
         (
-            "snapshot",
+            Record::Snapshot,
             &get,
             "/topologies/data?site_id={site}&snapshot_id={id}",
             none.clone(),
         ),
-        ("share", &put, "/shares/{id}", saved("share")),
+        (Record::Share, &put, "/shares/{id}", saved(Record::Share)),
         (
-            "ip address",
+            Record::IpAddress,
             &put,
             "/ip-addresses/{id}",
-            saved("ip address"),
+            saved(Record::IpAddress),
         ),
-        ("ip address", &delete, "/ip-addresses/{id}", none.clone()),
-        ("discovery", &delete, "/discoveries/{id}", none.clone()),
-        ("daemon key", &delete, "/daemon-api-keys/{id}", none.clone()),
-        ("user", &delete, "/users/{id}", none.clone()),
-        ("user key", &delete, "/user-api-keys/{id}", none.clone()),
         (
-            "merged host",
+            Record::IpAddress,
+            &delete,
+            "/ip-addresses/{id}",
+            none.clone(),
+        ),
+        (
+            Record::Discovery,
+            &delete,
+            "/discoveries/{id}",
+            none.clone(),
+        ),
+        (
+            Record::DaemonKey,
+            &delete,
+            "/daemon-api-keys/{id}",
+            none.clone(),
+        ),
+        (Record::User, &delete, "/users/{id}", none.clone()),
+        (
+            Record::UserKey,
+            &delete,
+            "/user-api-keys/{id}",
+            none.clone(),
+        ),
+        (
+            Record::MergedHost,
             &post,
             "/hosts/{host}/merge/{id}",
             none.clone(),
         ),
-        ("host", &post, "/hosts/{id}/merge/{spare}", none.clone()),
-        ("host", &delete, "/hosts/{id}", none.clone()),
-        ("daemon", &delete, "/daemons/{id}", none.clone()),
-        ("tag", &delete, "/tags/{id}", none.clone()),
+        (
+            Record::Host,
+            &post,
+            "/hosts/{id}/merge/{spare}",
+            none.clone(),
+        ),
+        (Record::Host, &delete, "/hosts/{id}", none.clone()),
+        (Record::Daemon, &delete, "/daemons/{id}", none.clone()),
+        (Record::Tag, &delete, "/tags/{id}", none.clone()),
     ]
     .map(|(record, method, path, body)| {
         let path = path
             .replace("{site}", &site.to_string())
-            .replace("{host}", &own["host"].0.to_string())
+            .replace("{host}", &own[&Record::Host].0.to_string())
             .replace("{spare}", &spare.to_string());
         (record, (method.clone(), format!("/api/v1{path}"), body))
     });
@@ -421,7 +513,7 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
             wrong.push(format!("{name}: foreign {refused:?}, missing {missing:?}"));
         }
         let own = answer(&mine, request, own[record].0).await;
-        if own.0 == 404 {
+        if own.0 == 404 || own.0 >= 500 {
             wrong.push(format!("{name}: the caller's own record {own:?}"));
         }
     }
@@ -459,10 +551,13 @@ async fn saving_a_record_to_a_site_the_caller_cannot_access_is_forbidden() {
     let (state, _container) = cloud_test_state().await;
     let mine = tenant(&state, "a@example.com").await;
     let theirs = tenant(&state, "b@example.com").await;
-    let own = records(&state, &mine, OWN).await;
+    let own = records(&state, &mine, Side::Own).await;
 
-    for (record, path) in [("binding", "bindings"), ("daemon key", "daemon-api-keys")] {
-        let (id, mut moved) = own[record].clone();
+    for (record, path) in [
+        (Record::Binding, "bindings"),
+        (Record::DaemonKey, "daemon-api-keys"),
+    ] {
+        let (id, mut moved) = own[&record].clone();
         moved["site_id"] = json!(theirs.site.id);
         let request = (Method::PUT, format!("/api/v1/{path}/{ID}"), moved);
         assert_eq!(answer(&mine, &request, id).await.0, 403, "{path}");
@@ -475,19 +570,19 @@ async fn a_bulk_delete_naming_another_sites_record_is_forbidden() {
     let (state, _container) = cloud_test_state().await;
     let mine = tenant(&state, "a@example.com").await;
     let theirs = tenant(&state, "b@example.com").await;
-    let own = records(&state, &mine, OWN).await;
-    let foreign = records(&state, &theirs, FOREIGN).await;
+    let own = records(&state, &mine, Side::Own).await;
+    let foreign = records(&state, &theirs, Side::Foreign).await;
 
     for (record, path) in [
-        ("daemon key", "daemon-api-keys"),
-        ("discovery", "discoveries"),
+        (Record::DaemonKey, "daemon-api-keys"),
+        (Record::Discovery, "discoveries"),
     ] {
         let path = format!("/api/v1/{path}/bulk-delete");
         let request = (Method::POST, path, json!([ID]));
-        let refused = answer(&mine, &request, foreign[record].0).await;
-        assert_eq!(refused.0, 403, "{record}: {}", refused.1);
-        let in_use = answer(&mine, &request, own[record].0).await;
-        assert_eq!(in_use.0, 409, "{record}: {}", in_use.1);
+        let refused = answer(&mine, &request, foreign[&record].0).await;
+        assert_eq!(refused.0, 403, "{record:?}: {}", refused.1);
+        let in_use = answer(&mine, &request, own[&record].0).await;
+        assert_eq!(in_use.0, 409, "{record:?}: {}", in_use.1);
     }
 }
 

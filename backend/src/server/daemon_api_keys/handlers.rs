@@ -14,7 +14,7 @@ use crate::server::{
             },
             traits::{
                 BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
-                load_for_bulk_delete, update_handler,
+                load_accessible, load_for_bulk_delete, update_handler,
             },
         },
         services::traits::CrudService,
@@ -243,9 +243,7 @@ pub async fn update_daemon_api_key(
     ApiJson(mut request): ApiJson<DaemonApiKey>,
 ) -> ApiResult<Json<ApiResponse<DaemonApiKey>>> {
     // Fetch existing to preserve immutable fields
-    let existing = DaemonApiKey::get_service(&state)
-        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    let existing = load_accessible::<DaemonApiKey>(&state, &auth, &id).await?;
 
     // Preserve the key hash - don't allow it to be changed via update
     request.preserve_immutable_fields(&existing);
@@ -279,13 +277,7 @@ pub async fn rotate_key_handler(
 
     let service = DaemonApiKey::get_service(&state);
 
-    service
-        .get_accessible(
-            &api_key_id,
-            &auth.site_ids(),
-            auth.require_organization_id()?,
-        )
-        .await?;
+    load_accessible::<DaemonApiKey>(&state, &auth, &api_key_id).await?;
 
     let key = service
         .rotate_key(api_key_id, ip, user_agent, auth.into_entity())
@@ -325,9 +317,7 @@ pub async fn delete_daemon_api_key(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    DaemonApiKey::get_service(&state)
-        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    load_accessible::<DaemonApiKey>(&state, &auth, &id).await?;
 
     let filter = StorableFilter::<Daemon>::new_from_uuid_column("api_key_id", &id);
     let daemons = state

@@ -24,6 +24,7 @@ use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::hosts::r#impl::base::Host;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ports::r#impl::base::PortType;
+use crate::server::shared::handlers::traits::{load_accessible, load_all_accessible};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::{Entity, Storable};
@@ -75,11 +76,7 @@ async fn rescan_host(
     auth: Authorized<Can<Discovery, Write>>,
     Path(host_id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DiscoveryUpdatePayload>>> {
-    let host = state
-        .services
-        .host_service
-        .get_accessible(&host_id, &auth.site_ids(), auth.require_organization_id()?)
-        .await?;
+    let host = load_accessible::<Host>(&state, &auth, &host_id).await?;
 
     let mut sessions = rescan(&state, auth, vec![host]).await?;
     let session = sessions
@@ -114,23 +111,7 @@ async fn bulk_rescan_hosts(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<Vec<DiscoveryUpdatePayload>>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    let hosts = state
-        .services
-        .host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?;
-    let site_ids = auth.site_ids();
-    if let Some(missing) = ids.iter().find(|id| {
-        !hosts
-            .iter()
-            .any(|h| h.id == **id && site_ids.contains(&h.base.site_id))
-    }) {
-        return Err(ApiError::entity_not_found::<Host>(missing));
-    }
-
+    let hosts = load_all_accessible::<Host>(&state, &auth, &ids).await?;
     let sessions = rescan(&state, auth, hosts).await?;
     Ok(Json(ApiResponse::success(sessions)))
 }
