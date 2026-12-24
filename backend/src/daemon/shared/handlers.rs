@@ -387,7 +387,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         leave_report(dir.path(), WAITING);
         let state = daemon_in(dir.path(), DaemonMode::ServerPoll, "key").await;
-        get_status(State(state)).await.unwrap();
+        let _ = get_status(State(state)).await.unwrap();
         assert_eq!(
             InstallReportRequest::read_left_in(dir.path()),
             Some(InstallReportRequest {
@@ -403,7 +403,7 @@ mod tests {
     async fn the_process_an_install_replaces_leaves_its_report_alone() {
         let (state, dir) = daemon(DaemonMode::ServerPoll, "old key").await;
         leave_report(dir.path(), WAITING);
-        get_status(State(state)).await.unwrap();
+        let _ = get_status(State(state)).await.unwrap();
         assert_eq!(
             InstallReportRequest::read_left_in(dir.path()),
             Some(WAITING)
@@ -426,7 +426,7 @@ mod tests {
             },
         ] {
             leave_report(dir.path(), report);
-            get_status(State(state.clone())).await.unwrap();
+            let _ = get_status(State(state.clone())).await.unwrap();
             assert_eq!(InstallReportRequest::read_left_in(dir.path()), Some(report));
         }
     }
