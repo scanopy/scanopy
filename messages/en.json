@@ -3423,7 +3423,7 @@
 	"meta_warning_codes_IntegrationWithoutCredential_name": "{integration} found without a credential",
 	"meta_warning_codes_InterfaceDetailsCutShort_description": "{addresses} returned every SNMP interface, but the read of their details stopped partway, so some descriptions or speeds may be blank.",
 	"meta_warning_codes_InterfaceDetailsCutShort_name": "Interface details cut short",
-	"meta_warning_codes_InterfaceFilterMatchedNothing_description": "Interfaces in {daemon}'s configuration is set to {filters}, and its host has {interfaces}, so the daemon found no subnet of its own to scan. Set Interfaces to names from that list, or clear it, and restart the daemon. On Windows, leave out the last parentheses and the text inside them.",
+	"meta_warning_codes_InterfaceFilterMatchedNothing_description": "Interfaces in {daemon}'s configuration is set to {filters}, and its host has {interfaces}, so the daemon found no subnet of its own to scan. Set Interfaces to names from that list, or clear it, and restart the daemon.",
 	"meta_warning_codes_InterfaceFilterMatchedNothing_issueSentence": "The daemon's Interfaces setting matches none of its host's interfaces, so it found no subnet of its own to scan.",
 	"meta_warning_codes_InterfaceFilterMatchedNothing_name": "Interface filter matched no interface",
 	"meta_warning_codes_InterfaceSetCutShort_description": "The SNMP interface list read from {addresses} stopped partway, so some interfaces are missing.",
