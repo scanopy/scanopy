@@ -278,16 +278,17 @@ fn replace_log(path: &Path, person: &Person) -> Result<()> {
     Item { path, file: &file }.check(Place::InTop, person)?;
     let fresh = beside(path);
     let result = File::create_new(&fresh)
-        .and_then(|mut new| {
-            if file.metadata()?.len() > LOG_KEPT {
-                return writeln!(
-                    new,
-                    "This log starts here. The earlier one belonged to another account and was too large to copy."
-                );
-            }
-            std::io::copy(&mut (&mut file).take(LOG_KEPT), &mut new).map(|_| ())
-        })
+        .and_then(|new| Ok((new, open(&fresh, FILE_ACCESS_RIGHTS(0), FILE_SHARE_DELETE)?)))
         .with_context(replacing)
+        .and_then(|(mut new, limited)| {
+            // The account running this owns a new file on some machines.
+            Item {
+                path: &fresh,
+                file: &limited,
+            }
+            .set(false, Place::InTop)?;
+            copy_log(&mut file, &mut new).with_context(replacing)
+        })
         .and_then(|()| Item { path, file: &file }.delete().with_context(replacing));
     if result.is_err() {
         let _ = std::fs::remove_file(&fresh);
@@ -304,6 +305,16 @@ fn replace_log(path: &Path, person: &Person) -> Result<()> {
         };
         format!("{}. Its content is in {}", replacing(), name(&kept))
     })
+}
+
+fn copy_log(file: &mut File, new: &mut File) -> std::io::Result<()> {
+    if file.metadata()?.len() > LOG_KEPT {
+        return writeln!(
+            new,
+            "This log starts here. The earlier one belonged to another account and was too large to copy."
+        );
+    }
+    std::io::copy(&mut file.take(LOG_KEPT), new).map(|_| ())
 }
 
 /// An unused name in the same folder.
