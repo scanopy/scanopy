@@ -34,6 +34,7 @@ pub mod switch_fdb_only_01;
 pub mod switch_flaky_01;
 pub mod switch_generr_01;
 pub mod switch_hikvision_01;
+pub mod switch_mac_port_id_01;
 pub mod switch_macport_01;
 pub mod switch_mcast_rcv_01;
 pub mod switch_mcast_src_01;
@@ -132,5 +133,7 @@ pub fn all() -> Vec<SimDevice> {
         switch_vtp_01::device(),
         // GH #863: Wi-Fi clients behind an access point that answers neither SNMP nor LLDP.
         switch_unmanaged_ap_01::device(),
+        // One far-end port named by MAC over LLDP and learned in the forwarding table.
+        switch_mac_port_id_01::device(),
     ]
 }
