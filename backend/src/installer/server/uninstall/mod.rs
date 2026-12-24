@@ -234,7 +234,7 @@ impl Plan {
         if let Some(daemon) = &self.daemon {
             list.push(format!(
                 "Integrated daemon '{}': its service, config and log, and its program if no other daemon uses it",
-                daemon.label()
+                daemon.service_id()
             ));
         }
         list.extend(self.stacks.iter().flat_map(ComposeServer::purge_list));
@@ -349,7 +349,7 @@ fn install_folders() -> Vec<PathBuf> {
 /// The integrated daemon. A plain uninstall keeps its program and log, and deletes the config that
 /// ties it to the server, so only the daemon's own uninstall finds them later.
 fn remove_daemon(tally: &mut Tally, daemon: &Installed, purge: bool) -> Result<()> {
-    println!("Integrated daemon '{}':", daemon.label());
+    println!("Integrated daemon '{}':", daemon.service_id());
     if remove_matching(&daemon.slot, purge)? {
         tally.found = true;
         tally.removed = true;

@@ -643,6 +643,7 @@ mod commands;
 mod linux;
 mod requirements;
 mod settings_file;
+mod steps;
 mod windows;
 
 /// The Windows server binary's release asset, which the air-gapped download saves under the same name.
@@ -661,6 +662,7 @@ use linux::*;
 pub(crate) use linux::{NEW_SUFFIX, PG_HBA_MARK, postgresql_packages_script};
 pub use requirements::*;
 pub use settings_file::SettingsFile;
+pub(crate) use steps::ScriptStep;
 pub(crate) use windows::{POSTGRES_SETUP_FILE, in_powershell};
 
 #[cfg(test)]

@@ -240,6 +240,8 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
             }
         }
     }
+    // The folder of every daemon's slot, after the last one.
+    let _ = std::fs::remove_dir(AppConfig::default_system_config_dir());
 
     // 3. Log files. The service logs to a known, installer-baked path
     //    (`--log-file`, always `default_system_log_path` == `spec.log_file`);

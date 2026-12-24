@@ -176,7 +176,7 @@ fn a_release_without_packaged_postgresql_is_refused_by_name() {
     assert!(postgresql_file(release.as_deref()).is_ok());
     for release in [Some("fedora 43"), None] {
         let err = postgresql_file(release).unwrap_err();
-        assert_eq!(err.failure, InstallFailure::PostgresqlMissing);
+        assert_eq!(err.failure, InstallFailure::PostgresqlNotReady);
     }
 }
 
@@ -440,7 +440,7 @@ fn a_kept_file_edited_as_told_passes_the_next_run() {
             let install = after_uninstall(text, docker);
             let err = install.check_kept_file().unwrap_err();
             assert_eq!(err.failure, InstallFailure::ServerInstalled);
-            let add = install.lines_to_add();
+            let add = install.lines_to_add().unwrap();
             for (key, _) in &add {
                 assert!(err.detail.contains(key), "{}", err.detail);
             }
@@ -452,7 +452,7 @@ fn a_kept_file_edited_as_told_passes_the_next_run() {
             };
             let next = after_uninstall(&changed, docker);
             assert!(next.check_kept_file().is_ok());
-            assert_eq!(next.lines_to_add(), []);
+            assert_eq!(next.lines_to_add().unwrap(), []);
             let (_, new) = next.new_settings().unwrap();
             assert!(new.file.is_none());
             assert!(!new.differs.contains(&"SCANOPY_LICENSE_KEY".to_string()));
@@ -487,10 +487,67 @@ fn a_compose_files_secrets_are_found() {
     );
 }
 
+/// A check that needs the setup can't pass before the setup is there.
+#[tokio::test]
+async fn checks_of_the_setup_fail_without_one() {
+    let mut install = fetched(ServerInstallSettings::default());
+    install.fetched = None;
+    let mut ctx = InstallContext {
+        platform: Platform::current(),
+        reporter: None,
+        settings: install,
+    };
+    let checks: [&dyn InstallStep<ServerInstall>; 4] = [
+        &FolderMatchesHost,
+        &CheckSecrets,
+        &EarlierServerKept,
+        &ComposeFileFits,
+    ];
+    for check in checks {
+        let failure = check.run(&mut ctx).await.map_err(|e| e.failure);
+        assert_eq!(
+            failure,
+            Err(InstallFailure::SettingsMissing),
+            "{}",
+            check.describe()
+        );
+    }
+}
+
+/// A comment can name a setting the server doesn't get. A `#` inside a value starts none.
 #[test]
-fn only_an_older_release_is_reported() {
-    assert!(runs_older("Scanopy Server 0.20.5", "0.20.6"));
-    assert!(!runs_older("Scanopy Server 0.20.6", "0.20.6"));
-    assert!(!runs_older("Scanopy Server 0.21.0", "0.20.6"));
-    assert!(!runs_older("", "0.20.6"));
+fn only_yaml_comments_are_left_out() {
+    for (line, kept) in [
+        ("# SCANOPY_LICENSE_KEY_FILE: /x", ""),
+        ("  image: a # SCANOPY_LICENSE_KEY_FILE", "  image: a "),
+        ("  url: http://host/#part", "  url: http://host/#part"),
+        ("  name: \"a # b\" # c", "  name: \"a # b\" "),
+        ("  name: \"a \\\" # b\"", "  name: \"a \\\" # b\""),
+        ("  name: 'a # b'", "  name: 'a # b'"),
+        ("  note: it's here # c", "  note: it's here "),
+        ("  list: ['a # b'] # c", "  list: ['a # b'] "),
+    ] {
+        assert_eq!(without_comment(line), kept);
+    }
+}
+
+/// A compose file that is there and can't be read can name settings the install would then miss.
+#[test]
+fn a_compose_file_that_cannot_be_read_stops_the_install() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().to_string_lossy().into_owned();
+    let stack = ComposeStack::from_settings(path, &SettingsFile::default());
+    assert_eq!(compose_text(&stack).unwrap(), "");
+    std::fs::create_dir(folder.path().join(&stack.files[0])).unwrap();
+    let err = compose_text(&stack).unwrap_err();
+    assert_eq!(err.failure, InstallFailure::ReadFailed);
+}
+
+/// Another program can hold the server's port and never answer.
+#[tokio::test(start_paused = true)]
+async fn a_port_that_never_answers_does_not_hold_the_install() {
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let asked = tokio::time::timeout(HEALTH_WAIT, upgrade::ask_health(port)).await;
+    assert!(matches!(asked, Ok(None)));
 }

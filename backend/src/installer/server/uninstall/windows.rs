@@ -9,7 +9,9 @@ use super::own_files::{OwnFiles, delete_files_command, is_settings_file};
 use super::{DATABASE, Tally, created_by_install, kept_database, server_service, settings_text};
 use crate::installer::{data_folder, service_manager};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID, SERVICE_LOG_FILE};
-use crate::server::license::install_artifacts::{POSTGRES_SETUP_FILE, WINDOWS_POSTGRES_SERVICE};
+use crate::server::license::install_artifacts::{
+    POSTGRES_SETUP_FILE, SettingsFile, WINDOWS_POSTGRES_SERVICE, local_database_password,
+};
 
 const DELETE_POSTGRES: &str = "Windows Settings > Apps, by uninstalling PostgreSQL 17";
 
@@ -114,6 +116,10 @@ impl WindowsInstall {
                     "Old program at {}: still in use. Delete it once that process exits.",
                     retired.display()
                 );
+            }
+            // The daemon's program is in this folder too, and keeps it.
+            if let Some(folder) = exe.parent() {
+                let _ = std::fs::remove_dir(folder);
             }
         }
         self.remove_data(tally, purge, remove_database);
@@ -299,11 +305,11 @@ fn other_databases(env: &str) -> Result<Vec<String>> {
 
 /// psql on the local PostgreSQL as the scanopy role, with the password the env file holds.
 fn psql(env: &str, sql: &str) -> Result<Command> {
-    let url = env
-        .lines()
-        .find_map(|l| l.strip_prefix("SCANOPY_DATABASE_URL="))
-        .and_then(|u| url::Url::parse(u.trim()).ok())
-        .context("The settings file has no database URL")?;
+    let file = SettingsFile::parse(env);
+    let password = file
+        .get(&crate::server::config::env_var("database_url"))
+        .and_then(local_database_password)
+        .context("The settings file has no password for the local database")?;
     let mut psql = Command::new(postgres_dir().join(r"bin\psql.exe"));
     psql.args([
         "-X",
@@ -316,7 +322,7 @@ fn psql(env: &str, sql: &str) -> Result<Command> {
         "-c",
         sql,
     ])
-    .env("PGPASSWORD", url.password().unwrap_or_default());
+    .env("PGPASSWORD", password);
     Ok(psql)
 }
 
