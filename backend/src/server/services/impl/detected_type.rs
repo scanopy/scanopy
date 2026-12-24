@@ -5,7 +5,7 @@
 //! the service again and what "Use detected type" returns to.
 use super::{
     base::Service,
-    definitions::{DefaultServiceDefinition, ServiceDefinition, ServiceDefinitionExt},
+    definitions::{ServiceDefinition, ServiceDefinitionExt},
 };
 use uuid::Uuid;
 
@@ -177,17 +177,12 @@ impl Service {
     /// hands the type back to scans, and an unchanged type leaves things as they were.
     ///
     /// Scans never identified Unclaimed Open Ports, so naming one makes it the person's service.
-    /// A type this server has no definition for is refused: as a choice, no scan would replace it.
     pub fn record_type_choice(&mut self, stored: &Service) -> Result<(), ValidationError> {
         self.base.detected_definition = stored.base.detected_definition.clone();
         if self.base.service_definition.id() == stored.base.service_definition.id() {
             return Ok(());
         }
-        if self.base.service_definition.id() == DefaultServiceDefinition.id() {
-            return Err(ValidationError::new(
-                "service_definition is not a known service type",
-            ));
-        }
+        self.base.service_definition.require_known()?;
         if !stored.base.source.is_from_discovery() {
             return Ok(());
         }
