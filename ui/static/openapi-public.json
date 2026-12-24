@@ -3420,7 +3420,7 @@
           {
             "name": "interfaces",
             "in": "query",
-            "description": "Comma-separated interface names.",
+            "description": "Comma-separated interface names. `\\,` is a comma inside a name.",
             "required": false,
             "schema": {
               "type": [
@@ -16815,19 +16815,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T02:18:26.537058Z",
+              "created_at": "2026-12-24T11:14:59.551888Z",
               "first_discovery_id": null,
-              "id": "887f0e80-4c6f-4736-84fd-d81c35bb1833",
+              "id": "48bc5aad-6b6a-443d-b611-f75f43530bdc",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T02:18:26.537058Z",
+              "last_seen_at": "2026-12-24T11:14:59.551888Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T02:18:26.537058Z",
-              "valid_from": "2026-12-24T02:18:26.537058Z",
+              "updated_at": "2026-12-24T11:14:59.551888Z",
+              "valid_from": "2026-12-24T11:14:59.551888Z",
               "valid_to": null
             }
           },
@@ -18612,7 +18612,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "MultifunctionDevice",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18745,19 +18745,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T02:18:26.470978Z",
+                      "created_at": "2026-12-24T11:14:59.516686Z",
                       "first_discovery_id": null,
-                      "id": "869812a9-5302-4d0e-971a-b47a5acda882",
+                      "id": "8963dd34-e7a9-40fc-b9f8-d7b3bbef5e81",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T02:18:26.470978Z",
+                      "last_seen_at": "2026-12-24T11:14:59.516686Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T02:18:26.470978Z",
-                      "valid_from": "2026-12-24T02:18:26.470978Z",
+                      "updated_at": "2026-12-24T11:14:59.516686Z",
+                      "valid_from": "2026-12-24T11:14:59.516686Z",
                       "valid_to": null
                     }
                   ],
@@ -18770,7 +18770,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Brother Printer",
+                  "service_definition": "Redmine",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20846,19 +20846,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T02:18:26.523983Z",
+                  "created_at": "2026-12-24T11:14:59.544923Z",
                   "first_discovery_id": null,
-                  "id": "d831e9a5-a219-42f6-9cbd-9caf84773435",
+                  "id": "f7472456-bf6e-4df8-a4ef-af3a3b8c8257",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T02:18:26.523983Z",
+                  "last_seen_at": "2026-12-24T11:14:59.544923Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T02:18:26.523983Z",
-                  "valid_from": "2026-12-24T02:18:26.523983Z",
+                  "updated_at": "2026-12-24T11:14:59.544923Z",
+                  "valid_from": "2026-12-24T11:14:59.544923Z",
                   "valid_to": null
                 }
               ],
@@ -20871,7 +20871,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24312,7 +24312,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "MultifunctionDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24445,19 +24445,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T02:18:26.465062Z",
+                        "created_at": "2026-12-24T11:14:59.513555Z",
                         "first_discovery_id": null,
-                        "id": "d4fb0a4c-0b8e-43f8-893d-e989bd2286cd",
+                        "id": "3d3e2793-6d95-4b3b-abb0-52b78b1832c1",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T02:18:26.465062Z",
+                        "last_seen_at": "2026-12-24T11:14:59.513555Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T02:18:26.465062Z",
-                        "valid_from": "2026-12-24T02:18:26.465062Z",
+                        "updated_at": "2026-12-24T11:14:59.513555Z",
+                        "valid_from": "2026-12-24T11:14:59.513555Z",
                         "valid_to": null
                       }
                     ],
@@ -24470,7 +24470,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Brother Printer",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25772,19 +25772,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T02:18:26.472316Z",
+          "created_at": "2026-12-24T11:14:59.517402Z",
           "first_discovery_id": null,
-          "id": "4a1a2c71-a097-4d26-9642-c3986b23989c",
+          "id": "8a6a5a4b-b18d-42af-a466-4bcda38c9184",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T02:18:26.472316Z",
+          "last_seen_at": "2026-12-24T11:14:59.517402Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T02:18:26.472316Z",
-          "valid_from": "2026-12-24T02:18:26.472316Z",
+          "updated_at": "2026-12-24T11:14:59.517402Z",
+          "valid_from": "2026-12-24T11:14:59.517402Z",
           "valid_to": null
         }
       },
@@ -26982,7 +26982,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Redmine",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27155,7 +27155,7 @@
               "set_up": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/InstallTarget",
+                    "$ref": "#/components/schemas/SetupTarget",
                     "description": "For an MCP key, what `mcp_install` starts the AI agent on. Unset only connects the agent."
                   },
                   {
@@ -36217,7 +36217,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "MultifunctionDevice",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36350,19 +36350,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T02:18:26.469263Z",
+                  "created_at": "2026-12-24T11:14:59.515824Z",
                   "first_discovery_id": null,
-                  "id": "6c2f73c7-da87-4210-a5ec-8f1827f18aae",
+                  "id": "b9aaba0d-6233-4628-977f-679f28df8aae",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T02:18:26.469263Z",
+                  "last_seen_at": "2026-12-24T11:14:59.515824Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T02:18:26.469263Z",
-                  "valid_from": "2026-12-24T02:18:26.469263Z",
+                  "updated_at": "2026-12-24T11:14:59.515824Z",
+                  "valid_from": "2026-12-24T11:14:59.515824Z",
                   "valid_to": null
                 }
               ],
@@ -36375,7 +36375,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37354,7 +37354,7 @@
               "string",
               "null"
             ],
-            "description": "Comma-separated interface names."
+            "description": "Comma-separated interface names. `\\,` is a comma inside a name."
           },
           "log_file": {
             "type": [
@@ -37914,6 +37914,22 @@
                 "type": "string",
                 "enum": [
                   "agent_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AgentNotChosen",
+            "description": "The user has several AI agents and picked none of them.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "agent_not_chosen"
                 ]
               }
             }
@@ -43971,7 +43987,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "MultifunctionDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44104,19 +44120,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T02:18:26.430725Z",
+                        "created_at": "2026-12-24T11:14:59.494821Z",
                         "first_discovery_id": null,
-                        "id": "5c73159d-96ef-48b9-9bc2-50c4ed267386",
+                        "id": "781c7458-3897-41b5-99dd-7570cff68590",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T02:18:26.430725Z",
+                        "last_seen_at": "2026-12-24T11:14:59.494821Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T02:18:26.430725Z",
-                        "valid_from": "2026-12-24T02:18:26.430725Z",
+                        "updated_at": "2026-12-24T11:14:59.494821Z",
+                        "valid_from": "2026-12-24T11:14:59.494821Z",
                         "valid_to": null
                       }
                     ],
@@ -44129,7 +44145,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Brother Printer",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44466,19 +44482,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T02:18:26.522289Z",
+                    "created_at": "2026-12-24T11:14:59.544032Z",
                     "first_discovery_id": null,
-                    "id": "dec80346-320c-4c42-8e17-e08a2940bbd8",
+                    "id": "6cc66333-900a-4044-9697-48869b14cc3f",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T02:18:26.522289Z",
+                    "last_seen_at": "2026-12-24T11:14:59.544032Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T02:18:26.522289Z",
-                    "valid_from": "2026-12-24T02:18:26.522289Z",
+                    "updated_at": "2026-12-24T11:14:59.544032Z",
+                    "valid_from": "2026-12-24T11:14:59.544032Z",
                     "valid_to": null
                   }
                 ],
@@ -44491,7 +44507,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Brother Printer",
+                "service_definition": "Redmine",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47902,19 +47918,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T02:18:26.471814Z",
+              "created_at": "2026-12-24T11:14:59.517121Z",
               "first_discovery_id": null,
-              "id": "568459b5-7909-4fb9-9011-ac9434905253",
+              "id": "e5acad92-4fa3-45f8-9889-f5101be5a7a8",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T02:18:26.471814Z",
+              "last_seen_at": "2026-12-24T11:14:59.517121Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T02:18:26.471814Z",
-              "valid_from": "2026-12-24T02:18:26.471814Z",
+              "updated_at": "2026-12-24T11:14:59.517121Z",
+              "valid_from": "2026-12-24T11:14:59.517121Z",
               "valid_to": null
             }
           ],
@@ -47927,7 +47943,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Brother Printer",
+          "service_definition": "Redmine",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48620,6 +48636,14 @@
             "description": "Pre-assigned id of the site created at registration, if one was requested."
           }
         }
+      },
+      "SetupTarget": {
+        "type": "string",
+        "description": "What an AI agent sets up for its user.",
+        "enum": [
+          "daemon",
+          "server"
+        ]
       },
       "Share": {
         "allOf": [
@@ -51127,7 +51151,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "80f3add8-142c-423f-a215-970f57ebda2e",
+                  "id": "0f60368c-0bc9-46f7-90b6-c649212fbfcc",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51137,23 +51161,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
+                  "id": "e4eba24d-b211-4359-bcc5-ed3464c648b4",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "e67ddc8a-cf80-4641-a7ac-6111b0d14d00",
+                  "id": "d3df3afe-a5d7-4e0f-992a-4be0323d4778",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b7fe1f99-d627-433e-aa16-048db1e21617",
+                  "id": "e2ae525a-c5bb-4236-b958-0540aed6b7cd",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
+                  "id": "e4eba24d-b211-4359-bcc5-ed3464c648b4",
                   "rule": "ByHost"
                 }
               ]
@@ -51183,19 +51207,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "f77cdfbe-f15f-4453-96b5-bc76abc16c68",
+                "id": "5ae2906f-d47c-4cc3-9f98-6e421995f8f1",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "09cba79b-19c1-4aad-b834-38272e3f1afc",
+                "id": "c5dffb59-c9bc-4a8c-8a27-a1c0025c8cfc",
                 "rule": "ByVLAN"
               },
               {
-                "id": "4cb52041-88a6-4e6c-9dea-b17dbd096f9d",
+                "id": "63bea1b5-de4f-49a1-99a0-215b61b24cc1",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1ed3e7b4-337e-4590-9e86-630e813784b3",
+                "id": "27a63f04-85d4-4f00-aa41-b9da11a4fa7d",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51216,7 +51240,7 @@
                 }
               },
               {
-                "id": "8fd6a567-276a-4950-9a8b-d68ea71bc033",
+                "id": "64605600-1da7-4cf4-a764-a2d08306cef2",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51225,19 +51249,19 @@
                 }
               },
               {
-                "id": "1904b000-44ca-405b-b988-ce367d4e271c",
+                "id": "643e0729-03ca-4c04-b38b-6aaacb415711",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "1b4036be-b439-4a7b-a032-2d8e7591d50a",
+                "id": "81112a6b-ecbb-4a8f-bd82-526093b7908c",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "7a1ef540-4373-4440-98b2-fe6ccee4922b",
+                "id": "1f76804d-403c-41df-9978-d325ae23a76c",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "4e214a53-5d7c-4920-b6e9-edbe349fa5b6",
+                "id": "d0c49243-0d56-4426-b71a-558e477ca6f2",
                 "rule": "ByStack"
               }
             ]
