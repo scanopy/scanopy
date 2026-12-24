@@ -527,6 +527,26 @@ pub fn narrow_by_tags_and_search<T: Entity>(
 }
 
 #[cfg(test)]
+mod host_child_query_tests {
+    use super::*;
+    use crate::server::shared::extractors::Query;
+
+    /// A client from before `host_ids` still gets the rows of its one host, not of every host.
+    #[test]
+    fn the_old_host_id_name_still_filters() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        for (query, hosts) in [
+            (format!("host_id={a}"), vec![a]),
+            (format!("host_ids={a}&host_ids={b}"), vec![a, b]),
+        ] {
+            let uri = format!("/ports?{query}").parse().unwrap();
+            let Query(parsed) = Query::<HostChildQuery>::try_from_uri(&uri).unwrap();
+            assert_eq!(parsed.host_ids, Some(hosts), "{query}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod tag_sets_tests {
     use super::*;
 
