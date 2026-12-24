@@ -105,10 +105,10 @@ impl Connection {
     }
 }
 
-/// The server answered a call with an error of its own.
+/// An answer that is not a success: an error, or a redirect.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
-pub struct Refused {
+pub struct ErrorAnswer {
     pub status: reqwest::StatusCode,
     pub message: String,
 }
@@ -148,7 +148,7 @@ impl Server {
             let message = format!(
                 "{server} redirects to {target}. Open Scanopy at that address and copy a new command from there."
             );
-            bail!(Refused { status, message });
+            bail!(ErrorAnswer { status, message });
         }
         let body: Value = response.json().await.unwrap_or_default();
         let message = match body["error"].as_str() {
@@ -159,7 +159,7 @@ impl Server {
             },
             None => format!("{server} answered {status}"),
         };
-        bail!(Refused { status, message });
+        bail!(ErrorAnswer { status, message });
     }
 
     /// Calls one MCP method on the server. `/mcp` keeps no session, so each call stands alone.

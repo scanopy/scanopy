@@ -79,7 +79,7 @@
 		enabled: false
 	}));
 
-	async function createNewKey(setup: AgentSetup) {
+	async function createNewKey() {
 		const created = await createKey.mutateAsync({
 			...createEmptyUserApiKeyFormData(),
 			name: setupWithAi_keyName(),
@@ -88,62 +88,63 @@
 			site_ids: null,
 			set_up: target
 		});
-		setup.key = { id: created.apiKey.id, commands: created.mcpInstall, usedBefore: null };
+		if (!created.mcpInstall) throw new Error('The new MCP key came without its command');
+		return { type: 'new' as const, id: created.apiKey.id, commands: created.mcpInstall };
 	}
 
-	/** Whether the last try could settle for a key already in use, so "Try again" repeats that try. */
-	let triedConnected = true;
+	/** The key an agent of this user is connected with, if any. */
+	async function findConnectedKey() {
+		const recent = await keysQuery.refetch({ throwOnError: true });
+		const connected = connectedKey(recent.data?.items ?? [], level, Date.now());
+		if (connected?.last_used == null) return null;
+		return { type: 'saved' as const, id: connected.id, usedBefore: connected.last_used };
+	}
 
 	/**
 	 * Finds or creates the key for the command. `setup` is this opening of the modal: an answer that
 	 * arrives after the modal closed doesn't reach the next one.
 	 */
 	async function prepare(setup: AgentSetup, useConnected: boolean) {
-		if (setup.preparing) return;
-		triedConnected = useConnected;
-		setup.preparing = true;
-		setup.failed = false;
-		setup.key = null;
+		if (setup.state.type === 'preparing') return;
+		setup.state = { type: 'preparing' };
 		try {
-			const recent = useConnected ? await keysQuery.refetch({ throwOnError: true }) : null;
-			const connected = connectedKey(recent?.data?.items ?? [], level, Date.now());
-			if (connected) {
-				setup.key = { id: connected.id, commands: null, usedBefore: connected.last_used ?? null };
-			} else {
-				await createNewKey(setup);
-			}
-			setup.command = 'waiting';
+			const key = (useConnected ? await findConnectedKey() : null) ?? (await createNewKey());
+			setup.state = { type: 'ready', key, command: 'waiting' };
 		} catch {
-			setup.failed = true;
-		} finally {
-			setup.preparing = false;
+			setup.state = { type: 'failed', useConnected };
 		}
 	}
 
 	onMount(() => {
 		onWaiting?.();
-		if (progress.key == null) void prepare(progress, true);
+		const { state } = progress;
+		if (state.type === 'idle') void prepare(progress, true);
+		else if (state.type === 'failed') void prepare(progress, state.useConnected);
 	});
 
+	let ready = $derived(progress.state.type === 'ready' ? progress.state : null);
+
 	const keyQuery = useUserApiKeyQuery(() => ({
-		id: progress.command === 'connected' ? undefined : progress.key?.id,
+		id: ready?.command === 'connected' ? undefined : ready?.key.id,
 		refetchInterval: CONNECTION_POLL_MS
 	}));
 	$effect(() => {
 		const key = keyQuery.data;
-		if (progress.key == null || key?.id !== progress.key.id) return;
-		if (key.last_used != null && key.last_used !== progress.key.usedBefore)
-			progress.command = 'connected';
+		if (ready == null || key?.id !== ready.key.id || key.last_used == null) return;
+		if (ready.key.type === 'new' || key.last_used !== ready.key.usedBefore)
+			ready.command = 'connected';
 	});
 
 	// On Windows the CLI is in Program Files, not on PATH.
 	let commands = $derived(
-		progress.key?.commands ?? {
-			unix: `scanopy mcp install --set-up ${target}`,
-			windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
-		}
+		ready?.key.type === 'new'
+			? ready.key.commands
+			: {
+					unix: `scanopy mcp install --set-up ${target}`,
+					windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
+				}
 	);
-	let isNewKey = $derived(progress.key?.commands != null);
+	let isNewKey = $derived(ready?.key.type === 'new');
 </script>
 
 {#snippet manualLink()}
@@ -174,15 +175,16 @@
 {/snippet}
 
 <div class="space-y-6">
-	{#if progress.failed}
+	{#if progress.state.type === 'failed'}
+		{@const { useConnected } = progress.state}
 		<InlineDanger title={setupWithAi_keyFailed()}>
 			<button
 				type="button"
 				class="btn-secondary text-sm"
-				onclick={() => prepare(progress, triedConnected)}>{common_tryAgain()}</button
+				onclick={() => prepare(progress, useConnected)}>{common_tryAgain()}</button
 			>
 		</InlineDanger>
-	{:else if progress.key == null}
+	{:else if ready == null}
 		<div class="flex items-center gap-3 py-8" role="status">
 			<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
 			<span class="text-sm text-secondary">{common_loading()}</span>
@@ -218,9 +220,9 @@
 			{/if}
 		</section>
 		<ConnectionWait
-			status={progress.command}
+			status={ready.command}
 			onTimeout={() => {
-				progress.command = 'trouble';
+				if (ready) ready.command = 'trouble';
 				trackEvent('setup_with_ai_timeout', { target });
 			}}
 		>

@@ -21,6 +21,7 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		agentSetupStatus,
 		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
@@ -655,7 +656,7 @@
 	function switchToManual() {
 		trackEvent('setup_with_ai_switched_to_manual', {
 			target: 'server',
-			command: agentSetup.command
+			command: agentSetupStatus(agentSetup)
 		});
 		setupMethod = 'manual';
 		handleTabChange('deployment');
@@ -858,7 +859,8 @@
 	}
 	// The agent's server is one that hadn't connected when its step opened.
 	$effect(() => {
-		if (activeTab !== 'agent' || knownInstances != null || !serversQuery.isSuccess) return;
+		if (activeTab !== 'agent' || knownInstances != null) return;
+		if (!serversQuery.isSuccess || serversQuery.isFetching) return;
 		knownInstances = connectedIds(servers);
 	});
 

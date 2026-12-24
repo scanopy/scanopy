@@ -1,4 +1,4 @@
-use crate::installer::report::InstallTarget;
+use crate::installer::report::SetupTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::extractors::Query;
@@ -311,12 +311,6 @@ pub async fn create_user_api_key(
         }
     }
 
-    if set_up == Some(InstallTarget::Agent) {
-        return Err(ApiError::bad_request(
-            "set_up takes a daemon or a server. An MCP key connects the agent on its own",
-        ));
-    }
-
     refuse_unreachable_key_sites(&auth, &api_key)?;
     refuse_key_escalation(&state, &auth, organization_id, &api_key).await?;
 
@@ -357,7 +351,7 @@ async fn mcp_install(
     state: &AppState,
     key_type: ApiKeyType,
     key: &str,
-    set_up: Option<InstallTarget>,
+    set_up: Option<SetupTarget>,
 ) -> Option<McpInstallCommands> {
     match key_type {
         ApiKeyType::Mcp => Some(McpInstallCommands::new(
@@ -483,6 +477,10 @@ pub async fn rotate_key_handler(
     if existing.base.key_type == ApiKeyType::Mcp {
         feature.also_requires::<McpServerFeature>(&state).await?;
     }
+    // Everything that can fail comes before the rotation: the new key is shown only in this answer.
+    let mut existing = [existing];
+    service.hydrate_site_ids(&mut existing).await?;
+    let [api_key] = existing;
 
     let key = service
         .rotate_key(api_key_id, ip, user_agent, auth.into_entity())
@@ -497,12 +495,6 @@ pub async fn rotate_key_handler(
             ApiError::internal_error(&e.to_string())
         })?;
 
-    let mut rotated = [service
-        .get_by_id(&api_key_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<UserApiKey>(api_key_id))?];
-    service.hydrate_site_ids(&mut rotated).await?;
-    let [api_key] = rotated;
     let mcp_install = mcp_install(&state, api_key.base.key_type, &key, None).await;
 
     Ok(Json(ApiResponse::success(UserApiKeyResponse {

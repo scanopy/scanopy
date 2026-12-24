@@ -23,28 +23,37 @@ export function offersAiSetup(): boolean {
 }
 
 /** What an AI agent, or the user, can set up. */
-export type SetupTarget = Exclude<components['schemas']['InstallTarget'], 'agent'>;
+export type SetupTarget = components['schemas']['SetupTarget'];
+
+/** The key the command on screen uses. */
+type AgentKey =
+	/** Created for this setup, so the command holds it. */
+	| { type: 'new'; id: string; commands: components['schemas']['McpInstallCommands'] }
+	/** Saved on the agent's computer already. A use after `usedBefore` means the command ran. */
+	| { type: 'saved'; id: string; usedBefore: string };
+
+type AgentSetupState =
+	| { type: 'idle' }
+	/** The key is on its way: its request outlives the step, so a return to it asks for no other. */
+	| { type: 'preparing' }
+	/** `useConnected` is what the failed try was given, for the next one. */
+	| { type: 'failed'; useConnected: boolean }
+	/** `command` is whether the command has run. The setup itself has a status of its own. */
+	| { type: 'ready'; key: AgentKey; command: ConnectionStatus };
 
 /** How far a setup by an agent got. The modal keeps it, so Back doesn't lose the command, which is
  * shown once and holds a key. */
 export interface AgentSetup {
-	/** The key the command on screen uses. */
-	key: {
-		id: string;
-		/** The command for a new key. Null when the key is saved on the agent's computer already. */
-		commands: components['schemas']['McpInstallCommands'] | null;
-		/** The key's last use when the command appeared. A later one means the command ran. */
-		usedBefore: string | null;
-	} | null;
-	/** The key is on its way: its request outlives the step, so a return to it asks for no other. */
-	preparing: boolean;
-	failed: boolean;
-	/** Whether the command has run. The setup itself has a status of its own. */
-	command: ConnectionStatus;
+	state: AgentSetupState;
 }
 
 export function newAgentSetup(): AgentSetup {
-	return { key: null, preparing: false, failed: false, command: 'idle' };
+	return { state: { type: 'idle' } };
+}
+
+/** How far `setup` was when the user left it, for analytics. */
+export function agentSetupStatus({ state }: AgentSetup) {
+	return state.type === 'ready' ? state.command : state.type;
 }
 
 const RECENT_USE_MS = 7 * 24 * 60 * 60_000;

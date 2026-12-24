@@ -12,6 +12,7 @@ import {
 } from '#lib/shared/components/setup/connection-status.ts';
 
 type InstallReport = components['schemas']['InstallReport'];
+type Daemon = components['schemas']['Daemon'];
 
 const START = Date.parse('2026-12-12T10:00:00Z');
 
@@ -94,24 +95,16 @@ describe('newerReport', () => {
 
 describe('newlyConnected', () => {
 	const seen = '2026-12-12T10:00:00Z';
+	const daemon = (id: string, last_seen: string | null) => ({ id, last_seen }) as Daemon;
 
 	it('finds a daemon that was created before the wait and connects during it', () => {
-		const known = connectedIds([
-			{ id: 'running', last_seen: seen },
-			{ id: 'installing', last_seen: null }
-		]);
-		expect(newlyConnected([{ id: 'running', last_seen: seen }], known)).toBeNull();
-		const arrived = newlyConnected(
-			[
-				{ id: 'running', last_seen: seen },
-				{ id: 'installing', last_seen: seen }
-			],
-			known
-		);
+		const known = connectedIds([daemon('running', seen), daemon('installing', null)]);
+		expect(newlyConnected([daemon('running', seen)], known)).toBeNull();
+		const arrived = newlyConnected([daemon('running', seen), daemon('installing', seen)], known);
 		expect(arrived?.id).toBe('installing');
 	});
 
 	it('finds nothing before the wait has started', () => {
-		expect(newlyConnected([{ id: 'server', first_seen_at: seen }], null)).toBeNull();
+		expect(newlyConnected([daemon('running', seen)], null)).toBeNull();
 	});
 });

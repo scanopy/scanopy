@@ -16,6 +16,7 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		agentSetupStatus,
 		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
@@ -503,7 +504,7 @@
 	function switchToManual() {
 		trackEvent('setup_with_ai_switched_to_manual', {
 			target: 'daemon',
-			command: agentSetup.command
+			command: agentSetupStatus(agentSetup)
 		});
 		setupMethod = 'manual';
 		handleTabChange('configure');
@@ -783,7 +784,7 @@
 	});
 	let agentDaemon = $derived.by(() => {
 		if (activeTab !== 'agent' || connectionStatus === 'connected') return null;
-		if (agentSetup.key == null) return null;
+		if (agentSetup.state.type !== 'ready') return null;
 		return newlyConnected(daemonsQuery.data ?? [], knownDaemons);
 	});
 	$effect(() => {

@@ -16815,19 +16815,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T02:18:26.537058Z",
+              "created_at": "2026-12-24T05:28:04.447076Z",
               "first_discovery_id": null,
-              "id": "887f0e80-4c6f-4736-84fd-d81c35bb1833",
+              "id": "9e74fcc4-25f4-4fc8-9abb-7da235643714",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T02:18:26.537058Z",
+              "last_seen_at": "2026-12-24T05:28:04.447076Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T02:18:26.537058Z",
-              "valid_from": "2026-12-24T02:18:26.537058Z",
+              "updated_at": "2026-12-24T05:28:04.447076Z",
+              "valid_from": "2026-12-24T05:28:04.447076Z",
               "valid_to": null
             }
           },
@@ -18612,7 +18612,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "MultifunctionDevice",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18745,19 +18745,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T02:18:26.470978Z",
+                      "created_at": "2026-12-24T05:28:04.395790Z",
                       "first_discovery_id": null,
-                      "id": "869812a9-5302-4d0e-971a-b47a5acda882",
+                      "id": "436758d3-f28f-4fe9-9702-d8a98a84b54d",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T02:18:26.470978Z",
+                      "last_seen_at": "2026-12-24T05:28:04.395790Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T02:18:26.470978Z",
-                      "valid_from": "2026-12-24T02:18:26.470978Z",
+                      "updated_at": "2026-12-24T05:28:04.395790Z",
+                      "valid_from": "2026-12-24T05:28:04.395790Z",
                       "valid_to": null
                     }
                   ],
@@ -18770,7 +18770,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Brother Printer",
+                  "service_definition": "Jamf Pro",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20846,19 +20846,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T02:18:26.523983Z",
+                  "created_at": "2026-12-24T05:28:04.439263Z",
                   "first_discovery_id": null,
-                  "id": "d831e9a5-a219-42f6-9cbd-9caf84773435",
+                  "id": "61f03aea-7bb9-450e-b864-ad9775ed3861",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T02:18:26.523983Z",
+                  "last_seen_at": "2026-12-24T05:28:04.439263Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T02:18:26.523983Z",
-                  "valid_from": "2026-12-24T02:18:26.523983Z",
+                  "updated_at": "2026-12-24T05:28:04.439263Z",
+                  "valid_from": "2026-12-24T05:28:04.439263Z",
                   "valid_to": null
                 }
               ],
@@ -20871,7 +20871,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Jamf Pro",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24312,7 +24312,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "MultifunctionDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24445,19 +24445,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T02:18:26.465062Z",
+                        "created_at": "2026-12-24T05:28:04.388476Z",
                         "first_discovery_id": null,
-                        "id": "d4fb0a4c-0b8e-43f8-893d-e989bd2286cd",
+                        "id": "bf2766ed-ea6a-4eea-b5b7-94e44891c44e",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T02:18:26.465062Z",
+                        "last_seen_at": "2026-12-24T05:28:04.388476Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T02:18:26.465062Z",
-                        "valid_from": "2026-12-24T02:18:26.465062Z",
+                        "updated_at": "2026-12-24T05:28:04.388476Z",
+                        "valid_from": "2026-12-24T05:28:04.388476Z",
                         "valid_to": null
                       }
                     ],
@@ -24470,7 +24470,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Brother Printer",
+                    "service_definition": "Jamf Pro",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25772,19 +25772,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T02:18:26.472316Z",
+          "created_at": "2026-12-24T05:28:04.397484Z",
           "first_discovery_id": null,
-          "id": "4a1a2c71-a097-4d26-9642-c3986b23989c",
+          "id": "02ae796e-ffc4-4a24-a031-e06d38f771b6",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T02:18:26.472316Z",
+          "last_seen_at": "2026-12-24T05:28:04.397484Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T02:18:26.472316Z",
-          "valid_from": "2026-12-24T02:18:26.472316Z",
+          "updated_at": "2026-12-24T05:28:04.397484Z",
+          "valid_from": "2026-12-24T05:28:04.397484Z",
           "valid_to": null
         }
       },
@@ -26982,7 +26982,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Jamf Pro",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27155,7 +27155,7 @@
               "set_up": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/InstallTarget",
+                    "$ref": "#/components/schemas/SetupTarget",
                     "description": "For an MCP key, what `mcp_install` starts the AI agent on. Unset only connects the agent."
                   },
                   {
@@ -36217,7 +36217,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "MultifunctionDevice",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36350,19 +36350,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T02:18:26.469263Z",
+                  "created_at": "2026-12-24T05:28:04.393734Z",
                   "first_discovery_id": null,
-                  "id": "6c2f73c7-da87-4210-a5ec-8f1827f18aae",
+                  "id": "ae3c6cdb-d275-4069-8a22-d3ef6b7817a9",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T02:18:26.469263Z",
+                  "last_seen_at": "2026-12-24T05:28:04.393734Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T02:18:26.469263Z",
-                  "valid_from": "2026-12-24T02:18:26.469263Z",
+                  "updated_at": "2026-12-24T05:28:04.393734Z",
+                  "valid_from": "2026-12-24T05:28:04.393734Z",
                   "valid_to": null
                 }
               ],
@@ -36375,7 +36375,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Brother Printer",
+              "service_definition": "Jamf Pro",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37914,6 +37914,22 @@
                 "type": "string",
                 "enum": [
                   "agent_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AgentNotChosen",
+            "description": "The user has several AI agents and picked none of them.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "agent_not_chosen"
                 ]
               }
             }
@@ -43971,7 +43987,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "MultifunctionDevice",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44104,19 +44120,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T02:18:26.430725Z",
+                        "created_at": "2026-12-24T05:28:04.358033Z",
                         "first_discovery_id": null,
-                        "id": "5c73159d-96ef-48b9-9bc2-50c4ed267386",
+                        "id": "3af9d9a7-6ad6-4c6b-9322-e16123c6d12a",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T02:18:26.430725Z",
+                        "last_seen_at": "2026-12-24T05:28:04.358033Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T02:18:26.430725Z",
-                        "valid_from": "2026-12-24T02:18:26.430725Z",
+                        "updated_at": "2026-12-24T05:28:04.358033Z",
+                        "valid_from": "2026-12-24T05:28:04.358033Z",
                         "valid_to": null
                       }
                     ],
@@ -44129,7 +44145,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Brother Printer",
+                    "service_definition": "Jamf Pro",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44466,19 +44482,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T02:18:26.522289Z",
+                    "created_at": "2026-12-24T05:28:04.438281Z",
                     "first_discovery_id": null,
-                    "id": "dec80346-320c-4c42-8e17-e08a2940bbd8",
+                    "id": "71240b18-6bbf-4c33-9b77-377ee456a9d2",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T02:18:26.522289Z",
+                    "last_seen_at": "2026-12-24T05:28:04.438281Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T02:18:26.522289Z",
-                    "valid_from": "2026-12-24T02:18:26.522289Z",
+                    "updated_at": "2026-12-24T05:28:04.438281Z",
+                    "valid_from": "2026-12-24T05:28:04.438281Z",
                     "valid_to": null
                   }
                 ],
@@ -44491,7 +44507,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Brother Printer",
+                "service_definition": "Jamf Pro",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47902,19 +47918,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T02:18:26.471814Z",
+              "created_at": "2026-12-24T05:28:04.396833Z",
               "first_discovery_id": null,
-              "id": "568459b5-7909-4fb9-9011-ac9434905253",
+              "id": "4e63b25b-963e-4de8-8b89-7d391d10bd4a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T02:18:26.471814Z",
+              "last_seen_at": "2026-12-24T05:28:04.396833Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T02:18:26.471814Z",
-              "valid_from": "2026-12-24T02:18:26.471814Z",
+              "updated_at": "2026-12-24T05:28:04.396833Z",
+              "valid_from": "2026-12-24T05:28:04.396833Z",
               "valid_to": null
             }
           ],
@@ -47927,7 +47943,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Brother Printer",
+          "service_definition": "Jamf Pro",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48620,6 +48636,14 @@
             "description": "Pre-assigned id of the site created at registration, if one was requested."
           }
         }
+      },
+      "SetupTarget": {
+        "type": "string",
+        "description": "What an AI agent sets up for its user.",
+        "enum": [
+          "daemon",
+          "server"
+        ]
       },
       "Share": {
         "allOf": [
@@ -51127,7 +51151,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "80f3add8-142c-423f-a215-970f57ebda2e",
+                  "id": "9eb34b59-c61c-4d3a-8b4e-3bfce7ce86e4",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51137,23 +51161,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
+                  "id": "ccc9ce5b-c878-4505-96b5-ba8091be83b5",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "e67ddc8a-cf80-4641-a7ac-6111b0d14d00",
+                  "id": "fb1e5dc8-62f7-4c2c-ae98-87c805d84466",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b7fe1f99-d627-433e-aa16-048db1e21617",
+                  "id": "6b285309-179d-44f6-a066-38131f41f6b3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
+                  "id": "ccc9ce5b-c878-4505-96b5-ba8091be83b5",
                   "rule": "ByHost"
                 }
               ]
@@ -51183,19 +51207,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "f77cdfbe-f15f-4453-96b5-bc76abc16c68",
+                "id": "a4113f7c-a93f-4110-a655-7b16441a1f3c",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "09cba79b-19c1-4aad-b834-38272e3f1afc",
+                "id": "0077001c-0ac0-49fa-ba2e-43fb0c0641e9",
                 "rule": "ByVLAN"
               },
               {
-                "id": "4cb52041-88a6-4e6c-9dea-b17dbd096f9d",
+                "id": "80da51c3-8463-4020-bd54-ae22f81ddced",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1ed3e7b4-337e-4590-9e86-630e813784b3",
+                "id": "dff0de71-87dc-426a-a371-8a9d627ec2bc",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51216,7 +51240,7 @@
                 }
               },
               {
-                "id": "8fd6a567-276a-4950-9a8b-d68ea71bc033",
+                "id": "d105acd9-4101-4a1e-aecd-e592ad4fa87b",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51225,19 +51249,19 @@
                 }
               },
               {
-                "id": "1904b000-44ca-405b-b988-ce367d4e271c",
+                "id": "63f0d3c7-596c-471b-b914-ed83e9f6e930",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "1b4036be-b439-4a7b-a032-2d8e7591d50a",
+                "id": "10902f18-6b2e-421d-9e24-d588cb460c64",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "7a1ef540-4373-4440-98b2-fe6ccee4922b",
+                "id": "c0001333-8c41-4f89-98aa-a210947d984e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "4e214a53-5d7c-4920-b6e9-edbe349fa5b6",
+                "id": "7ae7ac14-8be3-4ee3-9ba0-db471ef5da39",
                 "rule": "ByStack"
               }
             ]

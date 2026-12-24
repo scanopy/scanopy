@@ -97,15 +97,14 @@ export function newerReport(
 	return report;
 }
 
-/** What a setup waits for, with the time of its first or latest contact. */
-interface Connectable {
-	id: string;
-	first_seen_at?: string | null;
-	last_seen?: string | null;
-}
+/** What a setup waits for. */
+type Connectable = components['schemas']['Daemon'] | components['schemas']['Server'];
 
+/** Whether `item` ever contacted this server. */
 function hasConnected(item: Connectable): boolean {
-	return (item.first_seen_at ?? item.last_seen) != null;
+	return (
+		('last_seen' in item ? item.last_seen : 'first_seen_at' in item && item.first_seen_at) != null
+	);
 }
 
 /** The ids of the daemons or servers that have already connected, taken when a wait starts. */
