@@ -142,8 +142,10 @@ async fn validate_interface_site_consistency(
 async fn create_interface(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Interface, Write>>,
-    ApiJson(interface): ApiJson<Interface>,
+    ApiJson(mut interface): ApiJson<Interface>,
 ) -> ApiResult<Json<ApiResponse<Interface>>> {
+    // A person's row, so the port merge never takes it for a duplicate.
+    interface.base.interface_source = AttributeSource::Manual;
     validate_interface_site_consistency(&state, &interface).await?;
     state
         .services

@@ -6,10 +6,18 @@
 
 use super::*;
 use crate::server::hosts::service::discovery::address_holder;
+use crate::server::interfaces::service::row_known_by_mac;
+
+/// Merges made before the site's host lock is given back. A merge takes about a dozen queries, and
+/// a host submission waits at most [`DEFAULT_LOCK_TIMEOUT`] for the lock.
+///
+/// [`DEFAULT_LOCK_TIMEOUT`]: crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT
+const MERGES_PER_LOCK: usize = 25;
 
 /// One stored row to merge into another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PortMerge {
+    host_id: Uuid,
     pub duplicate: Uuid,
     pub kept: Uuid,
     /// Whether the kept row may take the duplicate's address link. Not when it is one of several
@@ -20,9 +28,8 @@ pub(super) struct PortMerge {
 /// The rows to merge, per host and MAC.
 ///
 /// Only a row known only by its MAC is ever merged away, so ports the device lists itself (bond
-/// members, VLAN interfaces, a switch repeating its chassis MAC) all stay. It goes into the port the
-/// MAC names among the other rows. When it names none, the rows known only by their MAC still
-/// describe one port between them, and the oldest stays.
+/// members, VLAN interfaces, a switch repeating its chassis MAC) all stay. It goes into the row
+/// [`row_known_by_mac`] picks, the one a new reading of the same MAC would update.
 fn plan_port_merges(interfaces: &[Interface]) -> Vec<PortMerge> {
     let mut by_mac: HashMap<(Uuid, MacAddress), Vec<&Interface>> = HashMap::new();
     for interface in interfaces {
@@ -35,23 +42,24 @@ fn plan_port_merges(interfaces: &[Interface]) -> Vec<PortMerge> {
     }
 
     let mut merges = Vec::new();
-    for rows in by_mac.into_values().filter(|rows| rows.len() > 1) {
-        let (mut mac_only, others): (Vec<&Interface>, Vec<&Interface>) =
-            rows.into_iter().partition(|i| i.is_known_only_by_mac());
-        mac_only.sort_by_key(|i| (i.created_at, i.id));
-
-        let (kept, takes_address) = match port_named_by_mac(others.iter().copied()) {
-            IdentityResolution::Resolved(port) => (port, address_holder(&others) == Some(port)),
-            _ => match mac_only.first() {
-                Some(oldest) => (oldest.id, true),
-                None => continue,
-            },
+    for ((host_id, _), rows) in by_mac.into_iter().filter(|(_, rows)| rows.len() > 1) {
+        let Some(kept) = row_known_by_mac(&rows) else {
+            continue;
         };
-        merges.extend(mac_only.iter().filter(|i| i.id != kept).map(|i| PortMerge {
-            duplicate: i.id,
-            kept,
-            takes_address,
-        }));
+        let (mac_only, listed): (Vec<&Interface>, Vec<&Interface>) =
+            rows.into_iter().partition(|i| i.is_known_only_by_mac());
+        let takes_address = kept.is_known_only_by_mac() || address_holder(&listed) == Some(kept.id);
+        merges.extend(
+            mac_only
+                .iter()
+                .filter(|i| i.id != kept.id)
+                .map(|i| PortMerge {
+                    host_id,
+                    duplicate: i.id,
+                    kept: kept.id,
+                    takes_address,
+                }),
+        );
     }
     merges
 }
@@ -62,64 +70,80 @@ impl HostService {
     /// Reads stored rows, not what a scan reported, so a device that is offline is merged too. A
     /// merge that fails is logged and left for the next scan.
     pub(super) async fn merge_duplicate_ports(&self, site_id: Uuid) -> Result<Vec<PortMerge>> {
-        let interfaces = self
-            .interface_service
-            .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
-            .await?;
-        if plan_port_merges(&interfaces).is_empty() {
-            return Ok(Vec::new());
-        }
-
-        // Planned again under the lock, because a discovery write may have changed these rows.
-        let dedup_guard = self.lock_host_dedup(site_id).await?;
-        let current = self
-            .interface_service
-            .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
-            .await?;
-        let planned = plan_port_merges(&current);
-        let mut rows: HashMap<Uuid, Interface> = current.into_iter().map(|i| (i.id, i)).collect();
-
+        let mut tried: HashSet<Uuid> = HashSet::new();
         let mut merged = Vec::new();
-        for merge in planned {
-            match self.merge_duplicate_port(site_id, merge, &mut rows).await {
-                Ok(()) => merged.push(merge),
-                Err(e) => tracing::warn!(
-                    %site_id,
-                    duplicate = %merge.duplicate,
-                    kept = %merge.kept,
-                    error = %e,
-                    "Could not merge a port stored twice"
-                ),
+        loop {
+            let interfaces = self
+                .interface_service
+                .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
+                .await?;
+            let batch: Vec<PortMerge> = plan_port_merges(&interfaces)
+                .into_iter()
+                .filter(|merge| !tried.contains(&merge.duplicate))
+                .take(MERGES_PER_LOCK)
+                .collect();
+            if batch.is_empty() {
+                break;
             }
-        }
-        dedup_guard.release().await?;
 
-        tracing::info!(%site_id, merged = merged.len(), "Merged ports stored twice");
+            let dedup_guard = self.lock_host_dedup(site_id).await?;
+            for merge in batch {
+                tried.insert(merge.duplicate);
+                match self.merge_duplicate_port(site_id, merge).await {
+                    Ok(done) => merged.extend(done),
+                    Err(e) => tracing::warn!(
+                        %site_id,
+                        duplicate = %merge.duplicate,
+                        kept = %merge.kept,
+                        error = %e,
+                        "Could not merge a port stored twice"
+                    ),
+                }
+            }
+            dedup_guard.release().await?;
+        }
+
+        if !merged.is_empty() {
+            tracing::info!(%site_id, merged = merged.len(), "Merged ports stored twice");
+        }
         Ok(merged)
     }
 
+    /// Merge `planned.duplicate`, and return the merge made. `None` when the host's rows no longer
+    /// call for one.
+    ///
+    /// Decided again on the host's current rows: a discovery write may have changed them before the
+    /// lock was taken, and a person's edit doesn't wait for the lock.
+    ///
     /// Everything naming the duplicate moves before it is deleted, so a merge cut short leaves both
     /// rows and the next scan finishes it.
     async fn merge_duplicate_port(
         &self,
         site_id: Uuid,
-        merge: PortMerge,
-        rows: &mut HashMap<Uuid, Interface>,
-    ) -> Result<()> {
+        planned: PortMerge,
+    ) -> Result<Option<PortMerge>> {
+        let rows = self
+            .interface_service
+            .get_for_host(&planned.host_id)
+            .await?;
+        let Some(merge) = plan_port_merges(&rows)
+            .into_iter()
+            .find(|merge| merge.duplicate == planned.duplicate)
+        else {
+            return Ok(None);
+        };
         let PortMerge {
             duplicate, kept, ..
         } = merge;
-        let (Some(duplicate_row), Some(mut kept_row)) =
-            (rows.get(&duplicate), rows.get(&kept).cloned())
-        else {
-            return Ok(());
+        let row = |id: Uuid| rows.iter().find(|row| row.id == id);
+        let (Some(duplicate_row), Some(mut kept_row)) = (row(duplicate), row(kept).cloned()) else {
+            return Ok(None);
         };
         kept_row.take_in(duplicate_row);
         if merge.takes_address && kept_row.base.ip_address_id.is_none() {
             kept_row.base.ip_address_id = duplicate_row.base.ip_address_id;
         }
-        let kept_row = self
-            .interface_service
+        self.interface_service
             .update(
                 &mut kept_row,
                 AuthenticatedEntity::System,
@@ -128,7 +152,6 @@ impl HostService {
                 },
             )
             .await?;
-        rows.insert(kept, kept_row);
 
         self.interface_neighbor_service
             .repoint_interface(site_id, duplicate, kept)
@@ -141,6 +164,7 @@ impl HostService {
                 AuthenticatedEntity::System,
                 DeletionReason::InterfaceMergedInto { interface_id: kept },
             )
-            .await
+            .await?;
+        Ok(Some(merge))
     }
 }

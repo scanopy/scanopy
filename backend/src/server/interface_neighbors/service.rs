@@ -274,8 +274,8 @@ impl InterfaceNeighborService {
     }
 
     /// Reconcile the resolved adjacency sets of several local interfaces, keyed by interface,
-    /// against what one resolution pass concluded. Reads both link tables once, and deletes and
-    /// creates in one statement each. Updates share one transaction, with a statement per changed row.
+    /// against what one resolution pass concluded. Reads both link tables once and writes
+    /// in one transaction, so a write that fails leaves every link as it was.
     ///
     /// Each value is every neighbour this pass resolved for that interface: the reciprocal tier
     /// and the chassis/CDP ladder have already run and already deduped by remote host, so this is
@@ -435,18 +435,36 @@ impl InterfaceNeighborService {
             }
         }
 
-        self.resolved_interfaces
-            .delete_many(&stale_interfaces)
+        type Ports = GenericPostgresStorage<InterfaceNeighborInterface>;
+        type Hosts = GenericPostgresStorage<InterfaceNeighborHost>;
+        if stale_interfaces.is_empty()
+            && stale_hosts.is_empty()
+            && updated_interfaces.is_empty()
+            && updated_hosts.is_empty()
+            && created_interfaces.is_empty()
+            && created_hosts.is_empty()
+        {
+            return Ok(());
+        }
+        // One transaction, so a link that can't be written (its port was deleted meanwhile, or a
+        // person set the same one) never leaves the links it would have replaced deleted.
+        let mut tx = self
+            .resolved_interfaces
+            .begin_multi_table_transaction()
             .await?;
-        self.resolved_hosts.delete_many(&stale_hosts).await?;
-        self.resolved_interfaces
-            .update_many(&updated_interfaces)
-            .await?;
-        self.resolved_hosts.update_many(&updated_hosts).await?;
-        self.resolved_interfaces
-            .create_many(&created_interfaces)
-            .await?;
-        self.resolved_hosts.create_many(&created_hosts).await?;
+        if !stale_interfaces.is_empty() {
+            let stale = StorableFilter::new_from_entity_ids(&stale_interfaces);
+            Ports::delete_by_filter_in_tx(stale, &mut tx).await?;
+        }
+        if !stale_hosts.is_empty() {
+            let stale = StorableFilter::new_from_entity_ids(&stale_hosts);
+            Hosts::delete_by_filter_in_tx(stale, &mut tx).await?;
+        }
+        Ports::update_many_in_tx(&updated_interfaces, &mut tx).await?;
+        Hosts::update_many_in_tx(&updated_hosts, &mut tx).await?;
+        Ports::create_many_in_tx(&created_interfaces, &mut tx).await?;
+        Hosts::create_many_in_tx(&created_hosts, &mut tx).await?;
+        tx.commit().await?;
 
         Ok(())
     }

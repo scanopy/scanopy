@@ -594,14 +594,31 @@ impl HostService {
                     // Evidence freshness for this adjacency = when this candidate's evidence was
                     // last confirmed by a scan (its `created_at` — see
                     // `InterfaceNeighborService::replace_candidates_from_discovery`).
-                    desired.insert(
-                        host_id,
-                        DesiredNeighbor {
+                    let seen_at = Some(candidate.created_at);
+                    // The neighbour names the device and none of its ports, and the forwarding table
+                    // still places the device on the stored one. Replaced with the device, the link
+                    // was written back to the port by the forwarding-table pass on every scan.
+                    let placed_by_table = desired.get(&host_id).filter(|stored| {
+                        !neighbor.is_full_resolution()
+                            && stored.source == AttributeSource::ForwardingTable
+                            && stored
+                                .neighbor
+                                .interface_id()
+                                .and_then(|id| bound_ports.get(&id))
+                                .is_some_and(|port| interface.has_learned(port))
+                    });
+                    let link = match placed_by_table {
+                        Some(stored) => DesiredNeighbor {
+                            seen_at: stored.seen_at.max(seen_at),
+                            ..*stored
+                        },
+                        None => DesiredNeighbor {
                             neighbor,
-                            seen_at: Some(candidate.created_at),
+                            seen_at,
                             source: evidence.evidence_source,
                         },
-                    );
+                    };
+                    desired.insert(host_id, link);
 
                     if let Some(sys_desc) = &evidence.lldp_sys_desc {
                         advertised_os.push((host_id, sys_desc.clone()));

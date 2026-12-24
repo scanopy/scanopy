@@ -2,7 +2,7 @@
 use super::state;
 use super::*;
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::discovery::r#impl::warning_events::{DiscoveryWarningScope, WarningDaemon};
@@ -309,24 +309,23 @@ impl DiscoveryService {
             os: daemon.as_ref().and_then(|d| d.base.os),
         };
         // Read before this run's own warnings are recorded, so only earlier runs' are found.
-        let unconfirmed_hosts: Vec<(Uuid, Uuid)> = warnings
+        let unconfirmed_hosts: Vec<Uuid> = warnings
             .iter()
             .filter_map(DiscoveryWarning::unconfirmed_host_id)
-            .map(|host_id| (host_id, site_id))
             .collect();
         let reported_before = self
             .warning_service
-            .unconfirmed_host_discoveries(&unconfirmed_hosts)
+            .unconfirmed_hosts_reported(site_id, &unconfirmed_hosts)
             .await
             .unwrap_or_else(|e| {
                 // Counted as new, so a failed read can't hide one.
                 tracing::warn!(%site_id, error = %e, "Could not read which unconfirmed hosts earlier runs reported");
-                HashMap::new()
+                HashSet::new()
             });
         for warning in warnings {
             let unconfirmed_host_reported_before = warning
                 .unconfirmed_host_id()
-                .is_some_and(|host_id| reported_before.contains_key(&host_id));
+                .is_some_and(|host_id| reported_before.contains(&host_id));
             let scope = DiscoveryWarningScope::new(
                 site_id,
                 session_id,
