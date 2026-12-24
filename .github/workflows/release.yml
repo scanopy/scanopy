@@ -327,6 +327,8 @@ jobs:
         run: |
           mkdir -p target/debug
           tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C target/debug
+          UBUNTU_VERSION=$(. /etc/os-release && echo "$VERSION_ID")
+          export UBUNTU_VERSION
           target/debug/integration-tests --nocapture --test-threads=1
 
       # The containers record this release's daemon and server exchanges, which later releases are

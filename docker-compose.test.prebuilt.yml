@@ -1,10 +1,11 @@
 # Applied over docker-compose.test.yml when SCANOPY_TEST_COMPOSE_OVERRIDE names it (release.yml).
 # The server and daemons run the debug binaries already in backend/target instead of compiling in
-# the container. Only on a Linux host with the glibc of the image below.
+# the container. Only on Ubuntu: UBUNTU_VERSION is the host's version, so the image has the glibc the
+# binaries were linked against.
 
 x-prebuilt-build: &prebuilt-build
   dockerfile_inline: |
-    FROM ubuntu:24.04
+    FROM ubuntu:${UBUNTU_VERSION:?}
     RUN apt-get update && apt-get install -y \
         ca-certificates curl iproute2 iputils-ping net-tools procps tcpdump \
         && rm -rf /var/lib/apt/lists/*
