@@ -205,6 +205,15 @@ async fn admin_connection(port: u16) -> PgConnection {
     panic!("could not connect to the test server: {last:?}");
 }
 
+/// Marks every container the tests start, so a cleanup job can find the ones a killed run left behind.
+const TEST_DB_LABEL: &str = "net.scanopy.test-db";
+
+/// The label's value names the run when `SCANOPY_TEST_RUN` is set. A runner that stops its tests
+/// midway removes the containers of that run and leaves those of other test runs alone.
+fn test_run_label() -> String {
+    std::env::var("SCANOPY_TEST_RUN").unwrap_or_else(|_| "true".to_string())
+}
+
 /// Durability is off because nothing outlives the process. Data stays on the container's disk: a
 /// full run's databases take about 5 GB, more than a tmpfs should take from the Docker VM's memory.
 async fn start_test_server() -> u16 {
@@ -213,7 +222,7 @@ async fn start_test_server() -> u16 {
             "database system is ready to accept connections",
         ))
         .with_env_var("POSTGRES_PASSWORD", "password")
-        .with_label("net.scanopy.test-db", "true")
+        .with_label(TEST_DB_LABEL, test_run_label())
         .with_cmd([
             "postgres",
             "-c",
@@ -293,7 +302,7 @@ async fn start_test_pooler() -> u16 {
         // trying the next address; at the 15 s default every new server connection stalled, and
         // tests timed out on the pool or on a lock held across one.
         .with_env_var("SERVER_LOGIN_RETRY", "0.1")
-        .with_label("net.scanopy.test-db", "true")
+        .with_label(TEST_DB_LABEL, test_run_label())
         .start()
         .await
         .unwrap();
