@@ -1159,7 +1159,7 @@ impl AuthService {
         tracing::debug!("Cleaned up old login attempts");
     }
 
-    /// Cleanup old verification resend cooldowns
+    /// Cleanup old verification and password reset cooldowns
     pub async fn cleanup_old_email_cooldowns(&self) {
         let is_recent = |sent: &Instant| sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS * 2;
         let mut verifications = self.verification_resend_cooldown.write().await;

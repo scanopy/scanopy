@@ -1,5 +1,5 @@
 //! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
-use super::checkout::{latest_charge, open_payment, unfinished_payment};
+use super::checkout::{latest_charge, open_payment, read_with_payment, unfinished_payment};
 use super::pending_changes::{is_owed, replaced_invoices};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
@@ -662,8 +662,11 @@ impl BillingService {
         let Some(id) = invoice.id else {
             return Ok(None);
         };
-        let read = self.invoice_with_payment(id.clone());
-        let invoice = tokio::time::timeout(std::time::Duration::from_secs(10), read).await??;
+        let invoice = read_with_payment(id.clone())
+            .customize()
+            .timeout(std::time::Duration::from_secs(10))
+            .send(&self.stripe)
+            .await?;
         if invoice.status != Some(InvoiceStatus::Open) {
             ignored("the invoice is no longer open");
             return Ok(None);

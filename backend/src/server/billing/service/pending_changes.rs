@@ -238,7 +238,8 @@ pub(super) fn is_for_plan_change(invoice: &Invoice) -> bool {
 
 /// Whether `invoice`, the newest of `sub`, bills the difference after a plan change, with a credit
 /// for the time left on the old plan. A renewal bills a whole term. Any other billing reason
-/// counts, since a revision made in Stripe has the reason `manual`.
+/// counts, since a revision made in Stripe has the reason `manual`. A renewal revised there counts
+/// too, so the next change is refused until it is paid.
 fn credits_old_plan(invoice: &Invoice, sub: &Subscription) -> bool {
     let metadata = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
     metadata.scanopy_credited_old_plan == Some(true)

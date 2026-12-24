@@ -409,10 +409,7 @@ impl BillingService {
         &self,
         id: stripe_shared::InvoiceId,
     ) -> Result<Invoice, Error> {
-        Ok(RetrieveInvoice::new(id)
-            .expand(vec!["payments.data.payment.payment_intent".to_string()])
-            .send(&self.stripe)
-            .await?)
+        Ok(read_with_payment(id).send(&self.stripe).await?)
     }
 
     /// Creates a subscription under `idempotency_key`, so a repeated or concurrent request gets the
@@ -846,8 +843,12 @@ fn was_declined(invoice: &Invoice) -> bool {
     )
 }
 
-/// The charge of the newest attempt to pay an invoice read by
-/// [`BillingService::invoice_with_payment`]. `None` when the payment failed before Stripe charged
+/// The request for an invoice with its payments.
+pub(super) fn read_with_payment(id: stripe_shared::InvoiceId) -> RetrieveInvoice {
+    RetrieveInvoice::new(id).expand(vec!["payments.data.payment.payment_intent".to_string()])
+}
+
+/// The charge of the newest attempt to pay an invoice read by [`read_with_payment`]. `None` when the payment failed before Stripe charged
 /// anything.
 pub(super) fn latest_charge(invoice: &Invoice) -> Option<String> {
     let payments = &invoice.payments.as_ref()?.data;
