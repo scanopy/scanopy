@@ -44,17 +44,14 @@ pub fn setup_steps(
         .collect()
 }
 
-/// Whether the Setup digest is due at `now` for an org created at `created_at`, listing `steps`:
-/// the org is two days old, a step qualifies, and none has gone out or the last went out a week
-/// ago or longer.
+/// Whether the Setup digest is due at `now` for an org created at `created_at` that has a step to
+/// list: the org is two days old, and none has gone out or the last went out a week ago or longer.
 pub fn setup_digest_due(
     created_at: DateTime<Utc>,
     sent_at: Option<DateTime<Utc>>,
-    steps: usize,
     now: DateTime<Utc>,
 ) -> bool {
-    steps > 0
-        && now - created_at >= SETUP_DIGEST_AFTER
+    now - created_at >= SETUP_DIGEST_AFTER
         && sent_at.is_none_or(|at| now - at >= SETUP_DIGEST_EVERY)
 }
 
@@ -172,17 +169,15 @@ mod tests {
         assert_eq!(listed(&entries, rank), [T::InstallServer]);
     }
 
-    /// Day one isn't due, day two is, the next waits a week, and nothing goes with no step
-    /// listed.
+    /// Day one isn't due, day two is, and the next waits a week.
     #[test]
     fn the_setup_digest_is_weekly_from_day_two() {
         let created = crate::server::shared::clock::now() - Duration::days(30);
         let day = |n: i64| created + Duration::days(n);
-        assert!(!setup_digest_due(created, None, 1, day(1)));
-        assert!(setup_digest_due(created, None, 1, day(2)));
-        assert!(!setup_digest_due(created, Some(day(2)), 1, day(8)));
-        assert!(setup_digest_due(created, Some(day(2)), 1, day(9)));
-        assert!(!setup_digest_due(created, Some(day(2)), 0, day(20)));
+        assert!(!setup_digest_due(created, None, day(1)));
+        assert!(setup_digest_due(created, None, day(2)));
+        assert!(!setup_digest_due(created, Some(day(2)), day(8)));
+        assert!(setup_digest_due(created, Some(day(2)), day(9)));
     }
 
     #[test]

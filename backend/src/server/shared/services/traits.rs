@@ -217,6 +217,22 @@ where
             .collect())
     }
 
+    /// Rows matching `filter`, counted per `id_sql`, a column holding an entity's id. An id with
+    /// none is absent.
+    async fn count_by_id(
+        &self,
+        filter: StorableFilter<T>,
+        id_sql: &str,
+    ) -> Result<Vec<(Uuid, u64)>, anyhow::Error> {
+        Ok(self
+            .storage()
+            .count_by_group(filter, id_sql)
+            .await?
+            .into_iter()
+            .filter_map(|(id, count)| Some((id?.parse().ok()?, count)))
+            .collect())
+    }
+
     /// [`Self::count_by_group`], with the groups in the order `order_sql` gives.
     async fn count_by_group_ordered(
         &self,

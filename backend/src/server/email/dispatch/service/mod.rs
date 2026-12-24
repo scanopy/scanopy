@@ -1,5 +1,8 @@
-//! The dispatch pass: reads each org's state, lists the emails due, and claims and sends them in
-//! priority order.
+//! The dispatch pass: reads the state of each org that can have an email due (`snapshot`), lists
+//! the emails due (`candidates`), and claims and sends them in priority order.
+
+mod candidates;
+mod snapshot;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -9,6 +12,7 @@ use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 use strum::IntoEnumIterator;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::due::{limit_level, setup_digest_due, setup_steps, terms_due};
@@ -18,7 +22,7 @@ use crate::server::{
     auth::{access_service::AccessService, middleware::auth::AuthenticatedEntity},
     billing::{service::BillingService, types::base::PlanStatus},
     config::DeploymentType,
-    daemons::service::DaemonService,
+    daemons::{r#impl::base::Daemon, service::DaemonService},
     email::{
         messages::{
             AnnualRenewalReminder, ComingCharge, ConvertingLicense, InlineImage, SetupLine,
@@ -27,12 +31,12 @@ use crate::server::{
         rate_limit,
         service::{EmailService, format_timestamp, self_hosted_plan_locked},
     },
-    hosts::service::HostService,
+    hosts::{r#impl::base::Host, service::HostService},
     issues::{
         email::{digest_due, issue_line, recipients},
         items::IssueSite,
         service::IssueService,
-        sweep::{Account, deadlines, listed, record_stuck, stuck},
+        sweep::{Account, deadlines, listed, may_be_stuck, record_stuck, stuck},
         types::{IssueEntry, IssueKey, IssuePriority},
     },
     license::types::LicenseKeyType,
@@ -40,7 +44,7 @@ use crate::server::{
         r#impl::base::{LimitNotificationLevel, Organization},
         service::OrganizationService,
     },
-    release_notes::terms::TermsCatalog,
+    release_notes::terms::{TermsCatalog, TermsUpdate},
     setup::{
         service::SetupService,
         types::{SetupItemDiscriminants, SetupItemState},
@@ -63,6 +67,7 @@ use crate::server::{
         service::UserService,
     },
 };
+use snapshot::{LimitCount, OrgSnapshot, PlanUsage};
 
 /// How long a notice waits for Stripe before it names the plan's price instead.
 const PREVIEW_TIMEOUT: StdDuration = StdDuration::from_secs(10);
@@ -116,54 +121,6 @@ enum ChargeAhead {
     Unknown,
 }
 
-/// A count a plan limits, read for the plan-limit emails.
-struct LimitCount {
-    resource: LimitResource,
-    count: u64,
-    limit: Option<u64>,
-    has_overage: bool,
-}
-
-/// What a pass reads of one org.
-struct OrgSnapshot {
-    org: Organization,
-    users: Vec<User>,
-    /// The first owner.
-    owner: Option<Uuid>,
-    issues: Vec<IssueEntry>,
-    listed: BTreeMap<IssueKey, IssuePriority>,
-    /// Each listed Issue's date, which sets a Deadline Issue's alert window.
-    deadlines: BTreeMap<IssueKey, DateTime<Utc>>,
-    sites: Vec<IssueSite>,
-    /// The user who installed each daemon an Issue names, when still in the org.
-    installers: HashMap<Uuid, Uuid>,
-    /// The Setup steps the digest lists ([`setup_steps`]).
-    setup_steps: Vec<SetupLine>,
-    /// The Open steps on the list, which the digest's subject counts.
-    setup_steps_left: usize,
-    /// A license-plan org on Scanopy Cloud, whose one step is its server.
-    license_server: bool,
-    /// Empty for an org locked to its license on Scanopy Cloud, whose limits govern its own
-    /// server.
-    limits: Vec<LimitCount>,
-}
-
-impl OrgSnapshot {
-    fn user(&self, id: &Uuid) -> Option<&User> {
-        self.users.iter().find(|user| user.id == *id)
-    }
-
-    /// The owner, then the installer of each daemon `entries` names.
-    fn issue_recipients<'a>(&self, entries: impl Iterator<Item = &'a IssueEntry>) -> Vec<Uuid> {
-        recipients(
-            self.owner,
-            entries
-                .filter_map(|entry| entry.item.daemon_id())
-                .filter_map(|daemon_id| self.installers.get(&daemon_id).copied()),
-        )
-    }
-}
-
 impl EmailDispatchService {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -205,9 +162,10 @@ impl EmailDispatchService {
     }
 
     /// One pass at `now`. Returns how many emails went out. A container that finds another
-    /// container's pass running skips this one.
+    /// container's pass running skips this one. A pass whose lock ends early stops, since another
+    /// container can start one from then on, and the next pass sends what is still due.
     pub async fn run_pass(&self, now: DateTime<Utc>) -> Result<usize> {
-        let guard = match self
+        let mut guard = match self
             .user_service
             .storage()
             .session_lock(LockKey::EmailDispatch, StdDuration::ZERO)
@@ -220,21 +178,35 @@ impl EmailDispatchService {
             }
             Err(e) => return Err(e.into()),
         };
-        let result = self.run_locked(now).await;
-        guard.release().await?;
+        let result = guard
+            .keep_alive_while(|lost| self.run_locked(now, lost))
+            .await;
+        // The emails are sent by now, so the pass's own result is the one to report.
+        if let Err(e) = guard.release().await {
+            tracing::warn!(error = %e, "Could not release the email dispatch lock");
+        }
         result
     }
 
-    async fn run_locked(&self, now: DateTime<Utc>) -> Result<usize> {
+    /// The pass itself, which stops before the next organization once `lost` is cancelled.
+    async fn run_locked(&self, now: DateTime<Utc>, lost: CancellationToken) -> Result<usize> {
         let organizations = self
             .organization_service
             .get_all(StorableFilter::<Organization>::new())
             .await?;
+        let usage = self.plan_usage().await?;
         let mut pass = DispatchPass::new();
         let mut sent = 0;
         for org in organizations {
+            if lost.is_cancelled() {
+                tracing::warn!(
+                    sent,
+                    "The email dispatch pass lost its lock; the next pass sends the rest"
+                );
+                break;
+            }
             let organization_id = org.id;
-            match self.dispatch_org(org, &mut pass, now).await {
+            match self.dispatch_org(org, &usage, &mut pass, now).await {
                 Ok(count) => sent += count,
                 // A relay that keeps refusing (a daily quota, an outage) stops the pass, and the
                 // next one sends what is still due. The email in flight
@@ -256,11 +228,15 @@ impl EmailDispatchService {
     async fn dispatch_org(
         &self,
         org: Organization,
+        usage: &PlanUsage,
         pass: &mut DispatchPass,
         now: DateTime<Utc>,
     ) -> Result<usize> {
-        let snapshot = self.snapshot(org).await?;
-        self.lower_limit_markers(&snapshot).await?;
+        let limits = self.limit_counts(&org, usage);
+        self.lower_limit_markers(&org, &limits).await?;
+        let Some(snapshot) = self.snapshot(org, limits, now).await? else {
+            return Ok(0);
+        };
         let mut sent = 0;
         for candidate in queue(self.due(&snapshot, now)) {
             if self.email_service.is_some() && deferred(&candidate, &pass.served) {
@@ -497,115 +473,12 @@ impl EmailDispatchService {
         Ok(rendered.issue_lists(|issue| issue.readable_by(&reader)))
     }
 
-    async fn snapshot(&self, org: Organization) -> Result<OrgSnapshot> {
-        let issue_ctx = self.issue_service.gather(&org, None).await?;
-        let issues = IssueService::list(&issue_ctx);
-        // The sweep's view: the owner can act on every step, and a sweep passes every write check.
-        let setup_ctx = self.setup_service.gather(&org, None).await?;
-        let setup_entries = SetupService::list(&setup_ctx);
-        let setup_steps_left = setup_entries
-            .iter()
-            .filter(|entry| entry.state == SetupItemState::Open)
-            .count();
-        let setup_lines = setup_steps(&setup_entries, |item_type| setup_ctx.list_rank(item_type))
-            .into_iter()
-            .map(|entry| {
-                let item_type = SetupItemDiscriminants::from(&entry.item);
-                SetupLine {
-                    name: item_type.name(),
-                    description: item_type.description(),
-                    action: item_type.action_label(),
-                    link: links::app_path(&entry.fix_path),
-                    tile: InlineImage::tile(item_type.icon(), item_type.color()),
-                }
-            })
-            .collect();
-
-        let users = self
-            .user_service
-            .get_all(StorableFilter::<User>::new_from_org_id(&org.id))
-            .await?;
-        let owner = users
-            .iter()
-            .filter(|user| user.base.permissions == UserOrgPermissions::Owner)
-            .min_by_key(|user| user.created_at)
-            .map(|user| user.id);
-
-        let mut installers = HashMap::new();
-        for daemon_id in issues.iter().filter_map(|entry| entry.item.daemon_id()) {
-            if installers.contains_key(&daemon_id) {
-                continue;
-            }
-            if let Some(daemon) = self.daemon_service.get_by_id(&daemon_id).await?
-                && users.iter().any(|user| user.id == daemon.base.user_id)
-            {
-                installers.insert(daemon_id, daemon.base.user_id);
-            }
-        }
-
-        let limits = if self_hosted_plan_locked(self.deployment_type, org.base.plan) {
-            Vec::new()
-        } else {
-            self.limit_counts(&org).await?
-        };
-
-        Ok(OrgSnapshot {
-            listed: listed(&issues),
-            deadlines: deadlines(&issues),
-            sites: issue_ctx.sites,
-            license_server: setup_ctx.license_server.is_some(),
-            org,
-            users,
-            owner,
-            issues,
-            installers,
-            setup_steps: setup_lines,
-            setup_steps_left,
-            limits,
-        })
-    }
-
-    async fn limit_counts(&self, org: &Organization) -> Result<Vec<LimitCount>> {
-        let plan = org.base.plan;
-        let config = plan.config();
-        let sites = self
-            .site_service
-            .get_all(StorableFilter::<Site>::new_from_org_id(&org.id))
-            .await?;
-        let site_ids: Vec<Uuid> = sites.iter().map(|site| site.id).collect();
-        // Live rows only, so snapshot copies don't count against the limit.
-        let hosts = self.host_service.count_for_sites(&site_ids).await?;
-        let seats = self.user_service.count_for_org(&org.id).await?;
-        Ok(LimitResource::iter()
-            .map(|resource| match resource {
-                LimitResource::Hosts => LimitCount {
-                    resource,
-                    count: hosts,
-                    limit: plan.host_limit(),
-                    has_overage: config.host_cents.is_some(),
-                },
-                LimitResource::Sites => LimitCount {
-                    resource,
-                    count: sites.len() as u64,
-                    limit: plan.site_limit(),
-                    has_overage: config.site_cents.is_some(),
-                },
-                LimitResource::Seats => LimitCount {
-                    resource,
-                    count: seats,
-                    limit: plan.seat_limit(),
-                    has_overage: config.seat_cents.is_some(),
-                },
-            })
-            .collect())
-    }
-
     /// Lower the plan-limit marker of each count back under its level, so crossing it again
     /// sends its email again.
-    async fn lower_limit_markers(&self, snapshot: &OrgSnapshot) -> Result<()> {
+    async fn lower_limit_markers(&self, org: &Organization, limits: &[LimitCount]) -> Result<()> {
         let lower = |notifications: &mut _| {
             let mut changed = false;
-            for limit in &snapshot.limits {
+            for limit in limits {
                 let level = limit_level(limit.count, limit.limit);
                 let marker = limit.resource.marker(notifications);
                 if level < *marker {
@@ -615,14 +488,10 @@ impl EmailDispatchService {
             }
             changed
         };
-        if !lower(&mut snapshot.org.base.notifications.clone()) {
+        if !lower(&mut org.base.notifications.clone()) {
             return Ok(());
         }
-        let Some(mut locked) = self
-            .organization_service
-            .lock_for_update(snapshot.org.id)
-            .await?
-        else {
+        let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
             return Ok(());
         };
         if lower(&mut locked.org.base.notifications) {
@@ -636,164 +505,6 @@ impl EmailDispatchService {
             locked.release().await?;
         }
         Ok(())
-    }
-
-    /// Every email due for the org at `now`, from the snapshot and the markers it holds.
-    fn due(&self, snapshot: &OrgSnapshot, now: DateTime<Utc>) -> Vec<Candidate> {
-        let org = &snapshot.org;
-        let notifications = &org.base.notifications;
-        let alert = stuck(notifications, &snapshot.listed, &snapshot.deadlines, now);
-        let mut due = Vec::new();
-        for email in ScheduledEmail::iter() {
-            match email {
-                ScheduledEmail::UrgentIssueAlert | ScheduledEmail::IssueAlert => {
-                    if alert.is_empty()
-                        || ScheduledEmail::for_alert(
-                            alert.iter().map(|issue| (issue.priority, issue.window)),
-                        ) != email
-                    {
-                        continue;
-                    }
-                    let keys: Vec<IssueKey> = alert.iter().map(|issue| issue.key.clone()).collect();
-                    let recipients = snapshot.issue_recipients(
-                        snapshot
-                            .issues
-                            .iter()
-                            .filter(|entry| keys.contains(&entry.key)),
-                    );
-                    due.push(Candidate {
-                        email,
-                        organization_id: org.id,
-                        recipients,
-                        covers: Covers::Issues {
-                            alert: keys,
-                            digest: false,
-                        },
-                    });
-                }
-                ScheduledEmail::IssueDigest => {
-                    if snapshot.issues.is_empty()
-                        || !digest_due(notifications.issue_digest_sent_at, now)
-                    {
-                        continue;
-                    }
-                    due.push(Candidate {
-                        email,
-                        organization_id: org.id,
-                        recipients: snapshot.issue_recipients(snapshot.issues.iter()),
-                        covers: Covers::Issues {
-                            alert: Vec::new(),
-                            digest: true,
-                        },
-                    });
-                }
-                // Scanopy Cloud only: a self-hosted server's users have no agreement with Scanopy.
-                ScheduledEmail::TermsUpdate => {
-                    if self.deployment_type.is_self_hosted() {
-                        continue;
-                    }
-                    for update in self.terms.sending_on(now.date_naive()) {
-                        for user in &snapshot.users {
-                            if terms_due(user, update) {
-                                due.push(Candidate {
-                                    email,
-                                    organization_id: org.id,
-                                    recipients: vec![user.id],
-                                    covers: Covers::TermsVersion(update.effective),
-                                });
-                            }
-                        }
-                    }
-                }
-                ScheduledEmail::AirGapKeyExpiring => {
-                    if let Some(paid_through) = org.airgap_key_expiring(now)
-                        && notifications.airgap_expiry_notified_through != Some(paid_through)
-                        && let Some(owner) = snapshot.owner
-                    {
-                        due.push(Candidate {
-                            email,
-                            organization_id: org.id,
-                            recipients: vec![owner],
-                            covers: Covers::PaidThrough(paid_through),
-                        });
-                    }
-                }
-                // Scanopy Cloud only: a self-hosted server has no Stripe subscription of its own.
-                ScheduledEmail::AnnualRenewalReminder => {
-                    if self.deployment_type.is_self_hosted() {
-                        continue;
-                    }
-                    if let Some(renews_at) = org.annual_renewal_due(now)
-                        && notifications.renewal_reminder_sent_for != Some(renews_at)
-                        && let Some(owner) = snapshot.owner
-                    {
-                        due.push(Candidate {
-                            email,
-                            organization_id: org.id,
-                            recipients: vec![owner],
-                            covers: Covers::RenewalDate(renews_at),
-                        });
-                    }
-                }
-                // Scanopy Cloud only, as the renewal reminder.
-                ScheduledEmail::TrialConverting => {
-                    if self.deployment_type.is_self_hosted() {
-                        continue;
-                    }
-                    if let Some(converts_at) = org.trial_converting(now)
-                        && notifications.trial_notice_sent_for != Some(converts_at)
-                        && let Some(owner) = snapshot.owner
-                    {
-                        due.push(Candidate {
-                            email,
-                            organization_id: org.id,
-                            recipients: vec![owner],
-                            covers: Covers::TrialEnd(converts_at),
-                        });
-                    }
-                }
-                ScheduledEmail::PlanLimitReached | ScheduledEmail::PlanLimitApproaching => {
-                    let target = if email == ScheduledEmail::PlanLimitReached {
-                        LimitNotificationLevel::Reached
-                    } else {
-                        LimitNotificationLevel::Approaching
-                    };
-                    let Some(owner) = snapshot.owner else {
-                        continue;
-                    };
-                    for limit in &snapshot.limits {
-                        let level = limit_level(limit.count, limit.limit);
-                        let mut stored = notifications.clone();
-                        if level == target && level > *limit.resource.marker(&mut stored) {
-                            due.push(Candidate {
-                                email,
-                                organization_id: org.id,
-                                recipients: vec![owner],
-                                covers: Covers::PlanLimit(limit.resource, level),
-                            });
-                        }
-                    }
-                }
-                ScheduledEmail::SetupDigest => {
-                    if let Some(owner) = snapshot.owner
-                        && setup_digest_due(
-                            org.created_at,
-                            notifications.setup_digest_sent_at,
-                            snapshot.setup_steps.len(),
-                            now,
-                        )
-                    {
-                        due.push(Candidate {
-                            email,
-                            organization_id: org.id,
-                            recipients: vec![owner],
-                            covers: Covers::SetupDigest,
-                        });
-                    }
-                }
-            }
-        }
-        due
     }
 
     /// Record `candidate` as sent, after checking under the lock that it is still due: another
@@ -845,12 +556,10 @@ impl EmailDispatchService {
                 })
             }
             Covers::SetupDigest => {
-                setup_digest_due(created_at, notifications.setup_digest_sent_at, 1, now).then(
-                    || {
-                        notifications.setup_digest_sent_at = Some(now);
-                        Covers::SetupDigest
-                    },
-                )
+                setup_digest_due(created_at, notifications.setup_digest_sent_at, now).then(|| {
+                    notifications.setup_digest_sent_at = Some(now);
+                    Covers::SetupDigest
+                })
             }
             covers @ (Covers::PaidThrough(_) | Covers::RenewalDate(_) | Covers::TrialEnd(_)) => {
                 covers.date_marker(notifications).and_then(|(marker, at)| {
@@ -976,11 +685,17 @@ impl EmailDispatchService {
                     has_overage: limit.has_overage,
                 }
             }
-            (ScheduledEmail::SetupDigest, Covers::SetupDigest, _) => Rendered::Setup {
-                steps: &snapshot.setup_steps,
-                steps_left: snapshot.setup_steps_left,
-                license_server: snapshot.license_server,
-            },
+            (ScheduledEmail::SetupDigest, Covers::SetupDigest, _) => {
+                let setup = snapshot
+                    .setup
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No Setup steps read"))?;
+                Rendered::Setup {
+                    steps: &setup.steps,
+                    steps_left: setup.steps_left,
+                    license_server: setup.license_server,
+                }
+            }
             (email, covers, _) => anyhow::bail!("{email:?} can't record {covers:?}"),
         })
     }

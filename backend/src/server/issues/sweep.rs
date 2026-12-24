@@ -153,6 +153,11 @@ impl StuckIssue {
     }
 }
 
+/// What was last reported of `key`, if anything was.
+fn reported<'a>(notifications: &'a OrgNotifications, key: &IssueKey) -> Option<&'a ReportedIssue> {
+    notifications.issues_reported.iter().find(|r| r.key == *key)
+}
+
 /// The open keys due an alert at `now`: each open key past its priority's `stuck_after` and not
 /// reported. A reported key whose priority is now more urgent than the one it was reported at is
 /// due again once its new priority's `stuck_after` has passed since it opened; at the same or a
@@ -175,13 +180,7 @@ pub(crate) fn stuck(
         let Some(&priority) = listed.get(&open.key) else {
             continue;
         };
-        if !open.key.issue_type().alerts() {
-            continue;
-        }
-        let Some(stuck_after) = priority.stuck_after() else {
-            continue;
-        };
-        if now - open.open_since < stuck_after {
+        if !open.past_threshold(priority, now) {
             continue;
         }
         let window = (priority == IssuePriority::Deadline).then(|| {
@@ -194,10 +193,6 @@ pub(crate) fn stuck(
         if window == Some(DeadlineWindow::Distant) {
             continue;
         }
-        let reported = notifications
-            .issues_reported
-            .iter()
-            .find(|r| r.key == open.key);
         let due_again = |reported: &ReportedIssue| {
             // More urgent than when it was reported: a daemon on standby that went unreachable.
             priority < reported.priority
@@ -205,7 +200,7 @@ pub(crate) fn stuck(
                 || (priority == reported.priority
                     && window.is_some_and(|window| window < reported.deadline_window()))
         };
-        if reported.is_none_or(due_again) {
+        if reported(notifications, &open.key).is_none_or(due_again) {
             due.push(StuckIssue {
                 key: open.key.clone(),
                 priority,
@@ -215,6 +210,19 @@ pub(crate) fn stuck(
         }
     }
     due
+}
+
+/// Whether an open Issue can be due an alert at `now`, by the stored keys alone. `false` means
+/// [`stuck`] finds none whatever priority each Issue has now, so its Issues needn't be read.
+pub(crate) fn may_be_stuck(notifications: &OrgNotifications, now: DateTime<Utc>) -> bool {
+    notifications.issues_open.iter().any(|open| {
+        // The most urgent an Issue of the type gets.
+        let priority = open.key.issue_type().priority();
+        open.past_threshold(priority, now)
+            && reported(notifications, &open.key).is_none_or(|reported| {
+                reported.priority > priority || reported.priority == IssuePriority::Deadline
+            })
+    })
 }
 
 /// Record `stuck` as reported, each at its priority.
@@ -400,6 +408,7 @@ mod tests {
             let listed = listed.iter().cloned().collect();
             let mut operations = sweep(&mut self.notifications, &listed, now);
             let due = stuck(&self.notifications, &listed, &BTreeMap::new(), now);
+            assert!(due.is_empty() || may_be_stuck(&self.notifications, now));
             record_stuck(&mut self.notifications, &due);
             operations.extend(due.iter().map(|issue| issue.operation(&account, None)));
             operations

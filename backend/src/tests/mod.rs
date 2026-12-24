@@ -75,6 +75,7 @@ pub mod discovery_subnet_targets;
 pub mod discovery_unknown_subnet;
 pub mod discovery_warnings;
 pub mod email_dispatch;
+pub mod email_dispatch_at_scale;
 pub mod email_unsubscribe;
 pub mod email_verification;
 pub mod far_end_advertised_ports;
