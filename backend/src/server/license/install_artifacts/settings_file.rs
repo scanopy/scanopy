@@ -3,9 +3,28 @@
 
 use sha2::{Digest, Sha256};
 
+use super::PREVIOUS_INSTANCE_IDS;
+
 /// Starts the comment line with the hash of the file's other lines.
 const HASH_NOTE: &str =
     "## Written by `scanopy server install`, which leaves this file alone once it's edited: ";
+
+/// A server setting the installer looks up in a settings file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumIter, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub(crate) enum InstallerSetting {
+    DatabaseUrl,
+    InstanceId,
+    LicenseKey,
+    SmtpPassword,
+}
+
+impl InstallerSetting {
+    /// The variable that gives the server this setting.
+    pub(crate) fn env_var(self) -> String {
+        crate::server::config::env_var(self.into())
+    }
+}
 
 /// A settings file as the server reads it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -210,5 +229,16 @@ impl SettingsFile {
     /// The text after `prefix` on the comment line that starts with it.
     pub fn note(&self, prefix: &str) -> Option<&str> {
         self.text.lines().find_map(|line| line.strip_prefix(prefix))
+    }
+
+    /// The ids the server was installed with, the latest first.
+    pub fn instance_ids(&self) -> Vec<uuid::Uuid> {
+        let current = self.all(&InstallerSetting::InstanceId.env_var());
+        let previous = self.note(PREVIOUS_INSTANCE_IDS).unwrap_or_default();
+        current
+            .into_iter()
+            .chain(previous.split_whitespace())
+            .filter_map(|id| id.trim().parse().ok())
+            .collect()
     }
 }

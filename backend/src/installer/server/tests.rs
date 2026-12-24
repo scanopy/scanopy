@@ -78,11 +78,14 @@ fn the_cli_renders_the_real_values_into_the_server_s_flags() {
         ..Default::default()
     });
     let file = written(&install.script().unwrap());
-    let get = |id: &str| file.get(&env_var(id)).unwrap();
-    assert_eq!(get("license_key"), "key");
-    assert_eq!(get("instance_id"), uuid::Uuid::from_u128(7).to_string());
-    assert_eq!(get("smtp_password"), "it's $mtp");
-    let url = url::Url::parse(get("database_url")).unwrap();
+    let get = |setting: InstallerSetting| file.get(&setting.env_var()).unwrap();
+    assert_eq!(get(InstallerSetting::LicenseKey), "key");
+    assert_eq!(
+        get(InstallerSetting::InstanceId),
+        uuid::Uuid::from_u128(7).to_string()
+    );
+    assert_eq!(get(InstallerSetting::SmtpPassword), "it's $mtp");
+    let url = url::Url::parse(get(InstallerSetting::DatabaseUrl)).unwrap();
     assert_eq!(
         urlencoding::decode(url.password().unwrap()).unwrap(),
         "p@ss word"
@@ -230,10 +233,30 @@ fn a_copied_folder_supplies_the_key_its_install_command_leaves_out() {
 }
 
 fn compose_server(folder: &std::path::Path) -> InstalledServer {
-    InstalledServer::Compose {
-        project: "scanopy".to_string(),
-        files: vec![folder.join(COMPOSE_FILE)],
+    InstalledServer::Compose(ComposeStack::from_docker(
+        "scanopy",
+        &[folder.join(COMPOSE_FILE)],
+    ))
+}
+
+/// An earlier install whose settings file is `text`.
+fn earlier(text: &str) -> EarlierInstall {
+    EarlierInstall {
+        settings: SettingsFile::parse(text),
+        ..Default::default()
     }
+}
+
+/// An earlier install with `ids`, the latest first.
+fn earlier_with_ids(ids: &[u128]) -> EarlierInstall {
+    let line = |id: &u128| format!("SCANOPY_INSTANCE_ID={}\n", uuid::Uuid::from_u128(*id));
+    let lines: Vec<String> = ids.iter().map(line).collect();
+    // The server gets the last of two lines, and on Windows the first.
+    earlier(&if cfg!(windows) {
+        lines.concat()
+    } else {
+        lines.into_iter().rev().collect()
+    })
 }
 
 fn setup_of(id: Option<u128>) -> FetchedInstall {
@@ -251,7 +274,7 @@ fn setup_of(id: Option<u128>) -> FetchedInstall {
 #[test]
 fn the_settings_file_keeps_the_ids_of_earlier_installs() {
     let id = uuid::Uuid::from_u128;
-    let mut ids = Vec::new();
+    let mut file: Option<SettingsFile> = None;
     for (latest, expected) in [
         (1, vec![id(1)]),
         (2, vec![id(2), id(1)]),
@@ -262,10 +285,13 @@ fn the_settings_file_keeps_the_ids_of_earlier_installs() {
         let mut install = fetched(ServerInstallSettings::default());
         install.args.docker = HOST_USES_DOCKER;
         install.fetched = Some(setup_of(Some(latest)));
-        install.existing.instance_ids = ids;
-        install.existing.settings = Some(SettingsFile::default());
-        ids = instance_ids(&written(&install.script().unwrap()));
-        assert_eq!(ids, expected);
+        install.existing.earlier = file.map(|settings| EarlierInstall {
+            settings,
+            ..Default::default()
+        });
+        let new = written(&install.script().unwrap());
+        assert_eq!(new.instance_ids(), expected);
+        file = Some(new);
     }
 }
 
@@ -275,8 +301,7 @@ fn the_settings_file_keeps_the_ids_of_earlier_installs() {
 fn an_installed_server_takes_only_its_own_setup() {
     let mut existing = ExistingServer {
         installed: Some(compose_server(std::path::Path::new("/srv/scanopy"))),
-        instance_ids: vec![uuid::Uuid::from_u128(2), uuid::Uuid::from_u128(1)],
-        ..Default::default()
+        earlier: Some(earlier_with_ids(&[2, 1])),
     };
     assert!(existing.accepts(&setup_of(Some(2))));
     assert!(existing.accepts(&setup_of(Some(1))));
@@ -319,8 +344,10 @@ fn a_repeat_compose_install_goes_to_the_installed_folder() {
         install.args.docker = true;
         assert!(!install.script().unwrap().contains("/srv/its folder"));
         let files = [std::path::Path::new("/srv/its folder").join(COMPOSE_FILE)];
-        install.existing.settings = Some(SettingsFile::default());
-        install.existing.stack = Some(compose_stack("scanopy", &files));
+        install.existing.earlier = Some(EarlierInstall {
+            stack: Some(ComposeStack::from_docker("scanopy", &files)),
+            ..Default::default()
+        });
         let script = install.script().unwrap();
         let enters = script.find("cd '/srv/its folder'").unwrap();
         assert!(enters < script.find("readlink -f .env").unwrap());
@@ -331,9 +358,8 @@ fn a_repeat_compose_install_goes_to_the_installed_folder() {
 #[tokio::test]
 async fn a_copied_folder_for_another_server_is_refused() {
     let folder = tempfile::tempdir().unwrap();
-    let id = uuid::Uuid::from_u128;
     let setup = CopiedSetup {
-        instance_id: Some(id(5)),
+        instance_id: Some(uuid::Uuid::from_u128(5)),
         settings: ServerInstallSettings {
             air_gapped: true,
             os: HOST_OS,
@@ -346,18 +372,17 @@ async fn a_copied_folder_for_another_server_is_refused() {
     )
     .unwrap();
     for (installed, ids, allowed) in [
-        (true, vec![id(5)], true),
-        (true, vec![id(6)], false),
+        (true, vec![5], true),
+        (true, vec![6], false),
         // Installed by a release that recorded no id.
         (true, vec![], false),
-        (false, vec![id(6)], true),
+        (false, vec![6], true),
     ] {
         let mut install = fetched(Default::default());
         install.args.release_dir = Some(folder.path().to_path_buf());
         install.existing = ExistingServer {
             installed: installed.then(|| compose_server(folder.path())),
-            instance_ids: ids,
-            ..Default::default()
+            earlier: Some(earlier_with_ids(&ids)),
         };
         let mut ctx = InstallContext {
             platform: Platform::current(),
@@ -418,13 +443,14 @@ fn an_older_compose_file_stops_only_what_it_cannot_run() {
 fn after_uninstall(text: &str, docker: bool) -> ServerInstall {
     let mut install = fetched(ServerInstallSettings::default());
     install.args.docker = docker;
-    let file = SettingsFile::parse(text);
-    install.existing.instance_ids = instance_ids(&file);
-    install.existing.file = "/srv/scanopy/.env".into();
+    let mut earlier = earlier(text);
     if docker {
-        install.existing.stack = Some(ComposeStack::from_settings("/srv/scanopy".into(), &file));
+        earlier.stack = Some(ComposeStack::from_settings(
+            "/srv/scanopy".into(),
+            &earlier.settings,
+        ));
     }
-    install.existing.settings = Some(file);
+    install.existing.earlier = Some(earlier);
     install
 }
 
@@ -444,7 +470,7 @@ fn a_kept_file_edited_as_told_passes_the_next_run() {
             for (key, _) in &add {
                 assert!(err.detail.contains(key), "{}", err.detail);
             }
-            let file = install.existing.settings.unwrap();
+            let file = install.existing.earlier.unwrap().settings;
             let changed = if cfg!(windows) {
                 format!("{}{text}", SettingsFile::default().with(&add).text())
             } else {
@@ -454,8 +480,10 @@ fn a_kept_file_edited_as_told_passes_the_next_run() {
             assert!(next.check_kept_file().is_ok());
             assert_eq!(next.lines_to_add().unwrap(), []);
             let (_, new) = next.new_settings().unwrap();
-            assert!(new.file.is_none());
-            assert!(!new.differs.contains(&"SCANOPY_LICENSE_KEY".to_string()));
+            let SettingsChange::Keep { differs } = new.change else {
+                panic!("the install rewrites an edited file");
+            };
+            assert!(!differs.contains(&InstallerSetting::LicenseKey.env_var()));
         }
     }
 }
@@ -537,9 +565,9 @@ fn a_compose_file_that_cannot_be_read_stops_the_install() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().to_string_lossy().into_owned();
     let stack = ComposeStack::from_settings(path, &SettingsFile::default());
-    assert_eq!(compose_text(&stack).unwrap(), "");
+    assert_eq!(stack.text().unwrap(), "");
     std::fs::create_dir(folder.path().join(&stack.files[0])).unwrap();
-    let err = compose_text(&stack).unwrap_err();
+    let err = stack.text().unwrap_err();
     assert_eq!(err.failure, InstallFailure::ReadFailed);
 }
 
@@ -550,4 +578,21 @@ async fn a_port_that_never_answers_does_not_hold_the_install() {
     let port = silent.local_addr().unwrap().port();
     let asked = tokio::time::timeout(HEALTH_WAIT, upgrade::ask_health(port)).await;
     assert!(matches!(asked, Ok(None)));
+}
+
+/// A refused install names the file its next run asks to change, also when that file is empty.
+#[test]
+fn a_refused_install_names_the_settings_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let env = folder.path().join(".env");
+    std::fs::write(&env, "\n").unwrap();
+    let mut install = fetched(ServerInstallSettings::default());
+    install.args.docker = true;
+    install.existing.installed = Some(compose_server(folder.path()));
+    install
+        .existing
+        .read_settings(&env, InstallMethod::Compose)
+        .unwrap();
+    let detail = install.refuse("the folder").detail;
+    assert!(detail.contains(&env.display().to_string()), "{detail}");
 }

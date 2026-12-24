@@ -126,19 +126,6 @@ if (Test-Path $Options) {{
     )
 }
 
-/// [`local_database`], or nothing on a database the install doesn't manage.
-fn database_step(settings: &NewSettings, files: Files) -> String {
-    settings
-        .local_password
-        .as_deref()
-        .map_or_else(String::new, |password| {
-            format!(
-                "\n{}",
-                local_database(files, password, settings.kept_password)
-            )
-        })
-}
-
 /// Makes an empty file at `path` that only administrators can read.
 fn private_file(path: &str) -> String {
     format!(
@@ -152,28 +139,34 @@ if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" 
 /// Writes the env file unless the host's stays, then installs the database. In that order, a run that
 /// stops during the database leaves a file with its password, and can be repeated.
 fn settings_and_database(settings: &NewSettings, files: Files) -> String {
-    let write = settings.file.as_ref().map_or_else(String::new, |file| {
-        format!("\n{}", write_settings(settings, file).trim_end())
+    let SettingsChange::Write {
+        file,
+        backup_suffix,
+        local_password,
+    } = &settings.change
+    else {
+        return String::new();
+    };
+    let write = write_settings(file, backup_suffix.as_deref());
+    let database = local_password.as_ref().map_or_else(String::new, |local| {
+        format!("\n{}", local_database(files, &local.password, local.kept))
     });
-    format!("{write}{}", database_step(settings, files))
+    format!("\n{}{database}", write.trim_end())
 }
 
 /// Writes `file`, saving a copy of the file it replaces. It goes to a new file only
 /// administrators can read, which then takes the env file's place, so an interrupted write leaves the
 /// old one whole.
-fn write_settings(settings: &NewSettings, file: &SettingsFile) -> String {
+fn write_settings(file: &SettingsFile, backup_suffix: Option<&str>) -> String {
     use base64ct::Encoding;
-    let backup = settings
-        .backup_suffix
-        .as_ref()
-        .map_or_else(String::new, |suffix| {
-            let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
-            format!(
-                "# {} {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
-                ScriptStep::SaveEarlierSettings,
-                private_file(&copy)
-            )
-        });
+    let backup = backup_suffix.map_or_else(String::new, |suffix| {
+        let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
+        format!(
+            "# {} {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+            ScriptStep::SaveEarlierSettings,
+            private_file(&copy)
+        )
+    });
     let new = format!("{WINDOWS_ENV_FILE}.new");
     format!(
         r#"{backup}# {} {WINDOWS_ENV_FILE}, readable by administrators only
@@ -193,16 +186,19 @@ if (Test-Path "{WINDOWS_ENV_FILE}") {{ [IO.File]::Replace("{new}", "{WINDOWS_ENV
 /// its port, waits for the server, and then installs the integrated daemon when chosen, so the daemon
 /// finds the server running.
 fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
-    let (find_postgres, depends_on) = match (&settings.local_password, &settings.file) {
-        (Some(_), _) => (String::new(), format!(" --depends-on {POSTGRES_SERVICE}")),
+    let (find_postgres, depends_on) = match &settings.change {
+        SettingsChange::Write {
+            local_password: Some(_),
+            ..
+        } => (String::new(), format!(" --depends-on {POSTGRES_SERVICE}")),
         // The host's own file stays, and can name the database an earlier install put here.
-        (None, None) => (
+        SettingsChange::Keep { .. } => (
             format!(
                 "$Depends = @()\nif (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue) {{ $Depends = '--depends-on', '{POSTGRES_SERVICE}' }}\n"
             ),
             " @Depends".to_string(),
         ),
-        (None, Some(_)) => Default::default(),
+        SettingsChange::Write { .. } => Default::default(),
     };
     let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
     let daemon_step = match (daemon, files) {

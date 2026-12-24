@@ -103,7 +103,7 @@ impl InstallStep<ServerInstall> for PostgresqlReady {
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let (_, new) = ctx.settings.new_settings()?;
         // Without PostgreSQL here, the install adds it.
-        if cfg!(windows) || new.local_password.is_none() || !postgresql_runs()? {
+        if cfg!(windows) || new.local_password().is_none() || !postgresql_runs()? {
             return Ok(());
         }
         let answer = ask_running_postgresql("postgres", "SHOW server_version_num")?;

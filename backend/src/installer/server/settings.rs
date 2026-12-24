@@ -92,17 +92,23 @@ pub(super) async fn fetch_setup(
             format!("Scanopy Cloud answered {status}"),
         ));
     }
+    let unusable = |why: String| {
+        StepError::new(
+            InstallFailure::Unreachable(NetworkProblem::ServerError),
+            why,
+        )
+    };
     response
         .json::<Envelope<FetchedInstall>>()
         .await
-        .ok()
-        .and_then(|envelope| envelope.data)
-        .ok_or_else(|| {
-            StepError::new(
-                InstallFailure::Unreachable(NetworkProblem::ServerError),
-                "Scanopy Cloud's answer carried no setup",
-            )
-        })
+        .map_err(|e| {
+            unusable(format!(
+                "couldn't read Scanopy Cloud's answer: {}",
+                error_chain(&e)
+            ))
+        })?
+        .data
+        .ok_or_else(|| unusable("Scanopy Cloud's answer carried no setup".to_string()))
 }
 
 /// The setup `scanopy server download` wrote into the copied folder of an air-gapped server.
@@ -124,15 +130,20 @@ impl InstallStep<ServerInstall> for LoadSettings {
             .ok_or_else(|| {
                 StepError::new(InstallFailure::SettingsMissing, "the folder holds no setup")
             })?;
-        let setup = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<CopiedSetup>(&bytes).ok())
-            .filter(|setup| setup.settings.air_gapped)
-            .ok_or_else(|| {
+        let setup = read_if_there(&path)?
+            .ok_or_else(|| "it is gone".to_string())
+            .and_then(|text| serde_json::from_str::<CopiedSetup>(&text).map_err(|e| e.to_string()))
+            .and_then(|setup| {
+                let air_gapped = setup.settings.air_gapped;
+                air_gapped
+                    .then_some(setup)
+                    .ok_or_else(|| "it is an online server's".to_string())
+            })
+            .map_err(|why| {
                 StepError::new(
                     InstallFailure::SettingsMissing,
                     format!(
-                        "{} isn't an air-gapped setup. Run the download command again and copy its folder over.",
+                        "{} isn't an air-gapped setup ({why}). Run the download command again and copy its folder over.",
                         path.display()
                     ),
                 )
@@ -145,9 +156,9 @@ impl InstallStep<ServerInstall> for LoadSettings {
         }
         // An online server's id is first in the list too, so a folder can't replace that server.
         if settings.existing.installed.is_some()
-            && settings.existing.instance_ids.first() != setup.instance_id.as_ref()
+            && settings.existing.instance_ids().first() != setup.instance_id.as_ref()
         {
-            return Err(settings.existing.refuse("the folder"));
+            return Err(settings.refuse("the folder"));
         }
         settings.fetched = Some(FetchedInstall {
             instance_id: setup.instance_id,
@@ -188,7 +199,7 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
                 &format!("{DAEMON_BUNDLE_FOLDER}/{}", daemon_asset()?),
             )?;
         }
-        if new.local_password.is_none() || postgresql_unit().is_some() {
+        if new.local_password().is_none() || postgresql_unit().is_some() {
             return Ok(());
         }
         let release = std::fs::read_to_string("/etc/os-release")

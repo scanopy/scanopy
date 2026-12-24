@@ -8,25 +8,33 @@ use super::*;
 pub(super) struct ExistingServer {
     /// None after an uninstall, and when an install stopped before it wrote the settings.
     pub(super) installed: Option<InstalledServer>,
-    /// The ids in the settings file, the latest first. Reinstalled on its own data, a server is
-    /// listed in Scanopy Cloud by the id it was first installed with, not the latest.
-    pub(super) instance_ids: Vec<uuid::Uuid>,
-    /// The settings file. None when there is none.
-    pub(super) settings: Option<SettingsFile>,
-    /// The Compose stack in the folder that holds the settings file.
-    pub(super) stack: Option<ComposeStack>,
-    /// The settings its compose files read from a file, such as a Docker secret.
-    pub(super) read_from_files: Vec<String>,
-    /// Where the settings file is.
-    pub(super) file: std::path::PathBuf,
+    /// None when there is no settings file.
+    pub(super) earlier: Option<EarlierInstall>,
 }
 
 impl ExistingServer {
+    /// The settings file, when there is one.
+    pub(super) fn settings(&self) -> Option<&SettingsFile> {
+        self.earlier.as_ref().map(|earlier| &earlier.settings)
+    }
+
+    /// The Compose stack in the folder that holds the settings file.
+    pub(super) fn stack(&self) -> Option<&ComposeStack> {
+        self.earlier.as_ref()?.stack.as_ref()
+    }
+
+    /// The ids in the settings file, the latest first. Reinstalled on its own data, a server is
+    /// listed in Scanopy Cloud by the id it was first installed with, not the latest.
+    pub(super) fn instance_ids(&self) -> Vec<uuid::Uuid> {
+        self.settings()
+            .map_or_else(Vec::new, SettingsFile::instance_ids)
+    }
+
     /// The folder the installed Compose stack runs from.
     pub(super) fn compose_folder(&self) -> Option<std::path::PathBuf> {
         match &self.installed {
-            Some(InstalledServer::Compose { files, .. }) => {
-                files.first()?.parent().map(std::path::Path::to_path_buf)
+            Some(InstalledServer::Compose(stack)) => {
+                stack.settings_path()?.parent().map(Into::into)
             }
             _ => None,
         }
@@ -39,35 +47,28 @@ impl ExistingServer {
         file: &std::path::Path,
         method: InstallMethod,
     ) -> Result<(), StepError> {
-        let text = match std::fs::read_to_string(file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => {
-                return Err(StepError::new(
-                    InstallFailure::ReadFailed,
-                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
-                ));
-            }
+        let Some(text) = read_if_there(file)? else {
+            return Ok(());
         };
         // An empty file is no settings file.
         if text.trim().is_empty() {
             return Ok(());
         }
         let settings = SettingsFile::parse(&text);
-        self.instance_ids = instance_ids(&settings);
-        if method == InstallMethod::Compose {
-            let stack = match &self.installed {
-                Some(InstalledServer::Compose { project, files }) => compose_stack(project, files),
-                _ => ComposeStack::from_settings(
-                    file.parent().unwrap_or(file).to_string_lossy().into_owned(),
-                    &settings,
-                ),
-            };
-            self.read_from_files = read_from_files(&compose_text(&stack)?);
-            self.stack = Some(stack);
-        }
-        self.file = file.to_path_buf();
-        self.settings = Some(settings);
+        let stack = (method == InstallMethod::Compose).then(|| match &self.installed {
+            Some(InstalledServer::Compose(stack)) => stack.clone(),
+            _ => ComposeStack::from_settings(
+                file.parent().unwrap_or(file).to_string_lossy().into_owned(),
+                &settings,
+            ),
+        });
+        let compose = stack.as_ref().map(ComposeStack::text).transpose()?;
+        self.earlier = Some(EarlierInstall {
+            settings,
+            stack,
+            read_from_files: compose.map_or_else(Vec::new, |text| read_from_files(&text)),
+            backup_suffix: chrono::Local::now().format(BACKUP_SUFFIX).to_string(),
+        });
         Ok(())
     }
 
@@ -77,9 +78,8 @@ impl ExistingServer {
     /// first one.
     pub(super) fn latest_key(&self, key: &str, from_command: bool) -> String {
         let own = self
-            .settings
-            .as_ref()
-            .and_then(|file| file.get(&env_var("license_key")))
+            .settings()
+            .and_then(|file| file.get(&InstallerSetting::LicenseKey.env_var()))
             .filter(|_| !from_command);
         let keep = match (own.and_then(license_claims), license_claims(key)) {
             (Some(own), Some(new)) => own.org_id == new.org_id && own.exp > new.exp,
@@ -91,9 +91,8 @@ impl ExistingServer {
     /// Whether the settings file's license key is for another organization than `key`.
     pub(super) fn other_organization(&self, key: &str) -> bool {
         let own = self
-            .settings
-            .as_ref()
-            .and_then(|file| file.get(&env_var("license_key")));
+            .settings()
+            .and_then(|file| file.get(&InstallerSetting::LicenseKey.env_var()));
         own.and_then(organization)
             .zip(organization(key))
             .is_some_and(|(own, new)| own != new)
@@ -120,6 +119,18 @@ impl ExistingServer {
     }
 }
 
+/// The text of `file`, or None when there is no such file. One that can't be read stops the install.
+pub(super) fn read_if_there(file: &std::path::Path) -> Result<Option<String>, StepError> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(StepError::new(
+            InstallFailure::ReadFailed,
+            format!("couldn't read {}: {e}. Nothing was changed", file.display()),
+        )),
+    }
+}
+
 /// What a license key says, whether or not it has expired. None for a damaged key.
 pub(super) fn license_claims(key: &str) -> Option<LicenseClaims> {
     match crate::server::license::key::LicenseKey::normalized(key)?.validate() {
@@ -133,34 +144,28 @@ pub(super) fn organization(key: &str) -> Option<String> {
     license_claims(key)?.org_id
 }
 
-/// The stack's compose files, without their comments. A file that is gone adds nothing. One that
-/// can't be read stops the install, since it can name settings the server reads from a file.
-///
-/// A text search on purpose: `docker compose config --no-interpolate` prints the values of `.env` on
-/// Compose 2.0.1, 2.6.1, 2.17.3 and 2.24.0, and fails there without that file. 2.30.3 and 2.40.3 don't.
-pub(super) fn compose_text(stack: &ComposeStack) -> Result<String, StepError> {
-    let folder = std::path::Path::new(&stack.folder);
-    let mut compose = String::new();
-    for file in &stack.files {
-        let file = folder.join(file);
-        let text = match std::fs::read_to_string(&file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => {
-                return Err(StepError::new(
-                    InstallFailure::ReadFailed,
-                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
-                ));
-            }
-        };
-        for line in text.lines().map(without_comment) {
-            if !line.trim().is_empty() {
-                compose.push_str(line);
-                compose.push('\n');
+impl ComposeStack {
+    /// Its compose files, without their comments. A file that is gone adds nothing. One that can't be
+    /// read stops the install, since it can name settings the server reads from a file.
+    ///
+    /// A text search on purpose: `docker compose config --no-interpolate` prints the values of `.env`
+    /// on Compose 2.0.1, 2.6.1, 2.17.3 and 2.24.0, and fails there without that file. 2.30.3 and 2.40.3
+    /// don't.
+    pub(super) fn text(&self) -> Result<String, StepError> {
+        let mut compose = String::new();
+        for file in self.paths() {
+            let Some(text) = read_if_there(&file)? else {
+                continue;
+            };
+            for line in text.lines().map(without_comment) {
+                if !line.trim().is_empty() {
+                    compose.push_str(line);
+                    compose.push('\n');
+                }
             }
         }
+        Ok(compose)
     }
-    Ok(compose)
 }
 
 /// A line of YAML without its comment. A `#` starts one only after a space, outside quotes. A quote
@@ -195,36 +200,6 @@ pub(super) fn read_from_files(compose: &str) -> Vec<String> {
         .collect()
 }
 
-/// The instance ids in a settings file, the latest first.
-pub(super) fn instance_ids(settings: &SettingsFile) -> Vec<uuid::Uuid> {
-    let current = settings.all(&env_var("instance_id"));
-    let previous = settings.note(PREVIOUS_INSTANCE_IDS).unwrap_or_default();
-    current
-        .into_iter()
-        .chain(previous.split_whitespace())
-        .filter_map(|id| id.trim().parse().ok())
-        .collect()
-}
-
-/// The stack Docker lists as `project`, its files named from its folder where they are in it.
-pub(super) fn compose_stack(project: &str, files: &[std::path::PathBuf]) -> ComposeStack {
-    let folder = files.first().and_then(|f| f.parent());
-    ComposeStack {
-        folder: folder.map_or_else(String::new, |f| f.to_string_lossy().into_owned()),
-        project: project.to_string(),
-        files: files
-            .iter()
-            .map(|file| {
-                folder
-                    .and_then(|folder| file.strip_prefix(folder).ok())
-                    .unwrap_or(file)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect(),
-    }
-}
-
 impl ServerInstall {
     /// The folder this install's Compose files go in: the installed server's, else the copied
     /// folder, else a new `scanopy` folder. Absolute, since the script runs from the copied folder.
@@ -242,10 +217,11 @@ impl ServerInstall {
     /// the setup waiting to be installed, else the one of the server whose data it kept.
     pub(super) async fn fetch_for_host(&self) -> Result<FetchedInstall, StepError> {
         let installed = self.existing.installed.is_some();
-        if installed && self.existing.instance_ids.is_empty() {
-            return Err(self.existing.refuse("the setup saved in Scanopy Cloud"));
+        let ids = self.existing.instance_ids();
+        if installed && ids.is_empty() {
+            return Err(self.refuse("the setup saved in Scanopy Cloud"));
         }
-        let ids = self.existing.instance_ids.iter().copied().map(Some);
+        let ids = ids.into_iter().map(Some);
         let ask: Vec<_> = if installed {
             ids.collect()
         } else {
@@ -262,7 +238,7 @@ impl ServerInstall {
             .await;
             match fetched {
                 Ok(fetched) if self.existing.accepts(&fetched) => return Ok(fetched),
-                Ok(_) => missing = Some(self.existing.refuse("the setup saved in Scanopy Cloud")),
+                Ok(_) => missing = Some(self.refuse("the setup saved in Scanopy Cloud")),
                 // Scanopy Cloud lists a server by the id in its database. A file from v0.20.6 or
                 // earlier, once it names a later setup, doesn't have that one.
                 Err(e) if installed && e.failure == InstallFailure::SettingsMissing => {
@@ -284,12 +260,10 @@ impl ServerInstall {
             StepError::new(InstallFailure::SettingsMissing, "no setup was fetched")
         }))
     }
-}
 
-impl ExistingServer {
     /// Stops an install whose `setup` isn't known to be the installed server's.
     pub(super) fn refuse(&self, setup: &str) -> StepError {
-        let why = if self.instance_ids.is_empty() {
+        let why = if self.existing.instance_ids().is_empty() {
             // Installed by hand, or air-gapped by v0.20.6 or earlier.
             format!(
                 "a Scanopy server is installed here whose settings don't say which one it is, so \
@@ -302,13 +276,13 @@ impl ExistingServer {
                  changed. Install that one on its own host"
             )
         };
-        let writable = self.settings.as_ref().is_some_and(SettingsFile::unedited);
+        let writable = self.existing.settings().is_some_and(SettingsFile::unedited);
         let edited = if writable {
             String::new()
         } else {
             format!(
                 ". That run stops once, to say which lines to add to {}",
-                self.file.display()
+                self.settings_path().display()
             )
         };
         StepError::new(
@@ -319,13 +293,15 @@ impl ExistingServer {
             ),
         )
     }
+}
 
+impl ExistingServer {
     /// Whether `fetched` can be installed here: on an installed server, only its own setup.
     pub(super) fn accepts(&self, fetched: &FetchedInstall) -> bool {
         self.installed.is_none()
             || fetched
                 .instance_id
-                .is_some_and(|id| self.instance_ids.contains(&id))
+                .is_some_and(|id| self.instance_ids().contains(&id))
     }
 }
 
@@ -374,15 +350,8 @@ impl InstallStep<ServerInstall> for FindExistingServer {
         .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
         settings.existing.check_method(settings.method())?;
 
-        let env_file = match &settings.existing.installed {
-            Some(server) => server.env_file(),
-            None if settings.args.docker => Some(settings.compose_folder().join(".env")),
-            None => server_env_file(),
-        };
-        let method = settings.method();
-        env_file.map_or(Ok(()), |file| {
-            settings.existing.read_settings(&file, method)
-        })
+        let (file, method) = (settings.settings_path(), settings.method());
+        settings.existing.read_settings(&file, method)
     }
 }
 
@@ -404,7 +373,7 @@ impl InstallStep<ServerInstall> for EarlierServerKept {
         let fetched = settings.fetched()?;
         settings.check_database_stays(fetched)?;
         settings.check_kept_file()?;
-        if settings.existing.settings.is_some() || fetched.settings.external_database.is_some() {
+        if settings.existing.earlier.is_some() || fetched.settings.external_database.is_some() {
             return Ok(());
         }
         let left = if settings.args.docker {
@@ -437,7 +406,8 @@ impl ServerInstall {
             Some(_) => ("its own PostgreSQL database", "an existing one"),
             None => ("an existing PostgreSQL database", "its own"),
         };
-        let file = self.existing.file.display();
+        let file = self.settings_path();
+        let file = file.display();
         Err(StepError::new(
             InstallFailure::ServerInstalled,
             format!(
@@ -447,7 +417,7 @@ impl ServerInstall {
                  To move the server, copy its data over, set {} in {file} to the new database, then run \
                  this again.\n    \
                  To start with an empty database, {}",
-                env_var("database_url"),
+                InstallerSetting::DatabaseUrl.env_var(),
                 self.fresh_start()
             ),
         ))
@@ -530,7 +500,7 @@ impl InstallStep<ServerInstall> for ComposeFileFits {
         let file = settings.compose_folder().join(COMPOSE_FILE);
         if settings.args.docker
             && settings.offline_folder().is_none()
-            && settings.existing.settings.is_none()
+            && settings.existing.earlier.is_none()
             && file.is_file()
         {
             return stop(format!(

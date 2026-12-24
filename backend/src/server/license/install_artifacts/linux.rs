@@ -13,18 +13,20 @@ pub(crate) const NEW_SUFFIX: &str = ".scanopy-new";
 /// empty.
 fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -> String {
     use base64ct::Encoding;
-    let Some(new) = &settings.file else {
+    let SettingsChange::Write {
+        file: new,
+        backup_suffix,
+        ..
+    } = &settings.change
+    else {
         return String::new();
     };
-    let backup = settings
-        .backup_suffix
-        .as_ref()
-        .map_or_else(String::new, |suffix| {
-            format!(
-                "# {} {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n",
-                ScriptStep::SaveEarlierSettings
-            )
-        });
+    let backup = backup_suffix.as_ref().map_or_else(String::new, |suffix| {
+        format!(
+            "# {} {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n",
+            ScriptStep::SaveEarlierSettings
+        )
+    });
     format!(
         r#"{backup}# {} {file}
 ## Where a link points, so the link stays
@@ -144,9 +146,8 @@ docker load -i "scanopy-compose-images-$ARCH.tar"
 /// env file and the unit.
 fn binary_configure(settings: &NewSettings) -> String {
     let database = settings
-        .local_password
-        .as_deref()
-        .map_or_else(String::new, local_database);
+        .local_password()
+        .map_or_else(String::new, |local| local_database(&local.password));
     let owner = "sudo chown scanopy:scanopy \"$NEW_SETTINGS\"\n";
     let write = write_settings(settings, NATIVE_ENV_FILE, owner, "sudo ");
     format!(
@@ -243,7 +244,7 @@ pub(super) fn binary_install(
     } else {
         String::new()
     };
-    let (platform, postgres) = if settings.local_password.is_some() {
+    let (platform, postgres) = if settings.local_password().is_some() {
         (
             format!("## Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
             format!(
@@ -309,7 +310,7 @@ pub(super) fn binary_offline_install(settings: &NewSettings, daemon: bool) -> St
     } else {
         String::new()
     };
-    let postgresql = if settings.local_password.is_some() {
+    let postgresql = if settings.local_password().is_some() {
         format!("{}\n", install_copied_postgresql())
     } else {
         String::new()
