@@ -207,9 +207,8 @@ async fn update_share(
 
     // Fetch existing to handle password preservation
     let existing = Share::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Share>(id))?;
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
 
     // Password handling — `share.base.password` round-trips as the redaction
     // sentinel, so:

@@ -14,7 +14,7 @@ use crate::server::{
             },
             traits::{
                 BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
-                update_handler,
+                load_for_bulk_delete, update_handler,
             },
         },
         services::traits::CrudService,
@@ -325,6 +325,10 @@ pub async fn delete_daemon_api_key(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    DaemonApiKey::get_service(&state)
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
+
     let filter = StorableFilter::<Daemon>::new_from_uuid_column("api_key_id", &id);
     let daemons = state
         .services
@@ -365,6 +369,8 @@ pub async fn bulk_delete_daemon_api_keys(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
+    load_for_bulk_delete::<DaemonApiKey>(&state, &auth, &ids).await?;
+
     let filter = StorableFilter::<Daemon>::new_from_uuids_column("api_key_id", &ids);
     let daemons = state
         .services

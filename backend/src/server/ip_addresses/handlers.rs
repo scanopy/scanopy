@@ -161,6 +161,9 @@ async fn update_ip_address(
     path: Path<Uuid>,
     ApiJson(ip_address): ApiJson<IPAddress>,
 ) -> ApiResult<Json<ApiResponse<IPAddress>>> {
+    IPAddress::get_service(&state)
+        .get_accessible(&path, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
     validate_ip_address_consistency(&state, &ip_address).await?;
 
     // Validate position is within range and doesn't conflict

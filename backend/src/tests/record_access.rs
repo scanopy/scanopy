@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::Utc;
 use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -21,9 +20,12 @@ use crate::server::bindings::r#impl::base::{Binding, BindingBase, BindingType};
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
+use crate::server::shared::clock;
+use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::entities::{EntitySource, InferredVia};
+use crate::server::shares::r#impl::base::{Share, ShareBase};
 use crate::server::snapshots::types::base::Snapshot;
 use crate::server::tags::r#impl::base::{Tag, TagBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -70,8 +72,7 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .unwrap();
     records.insert("spare host", (spare.id, Value::Null));
 
-    let daemon = stored_daemon(state, tenant).await;
-    records.insert("daemon", (daemon.id, json!(daemon)));
+    let mut daemon = stored_daemon(state, tenant).await;
 
     let stored_subnet = services
         .subnet_service
@@ -131,6 +132,11 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .await
         .unwrap();
     records.insert("discovery", (discovery.id, json!(discovery)));
+    services
+        .discovery_service
+        .start_session(discovery.clone(), system())
+        .await
+        .unwrap();
     let session = services
         .discovery_service
         .start_session(scan(&daemon, vec![]), system())
@@ -153,12 +159,35 @@ async fn records(state: &Arc<AppState>, tenant: &Tenant, label: &str) -> Records
         .await
         .unwrap();
     records.insert("daemon key", (key.id, json!(key)));
+    daemon.base.api_key_id = Some(key.id);
+    let daemon = services
+        .daemon_service
+        .update(&mut daemon, system(), UpdateReason::EntityRequested)
+        .await
+        .unwrap();
+    records.insert("daemon", (daemon.id, json!(daemon)));
 
     let topology = stored_topology(state, site_id).await;
     records.insert("topology", (topology.id, json!(topology)));
+    let share = services
+        .share_service
+        .create(
+            Share::new(ShareBase {
+                site_id,
+                topology_id: topology.id,
+                name: "shared".to_string(),
+                created_by: tenant.owner.id,
+                is_enabled: true,
+                ..Default::default()
+            }),
+            system(),
+        )
+        .await
+        .unwrap();
+    records.insert("share", (share.id, json!({ "share": share })));
     let snapshot = services
         .snapshot_service
-        .create(Snapshot::new(site_id, Utc::now(), None), system())
+        .create(Snapshot::new(site_id, clock::now(), None), system())
         .await
         .unwrap();
     records.insert("snapshot", (snapshot.id, Value::Null));
@@ -352,7 +381,16 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
             "/topologies/data?site_id={site}&snapshot_id={id}",
             none.clone(),
         ),
+        ("share", &put, "/shares/{id}", saved("share")),
+        (
+            "ip address",
+            &put,
+            "/ip-addresses/{id}",
+            saved("ip address"),
+        ),
         ("ip address", &delete, "/ip-addresses/{id}", none.clone()),
+        ("discovery", &delete, "/discoveries/{id}", none.clone()),
+        ("daemon key", &delete, "/daemon-api-keys/{id}", none.clone()),
         ("user", &delete, "/users/{id}", none.clone()),
         ("user key", &delete, "/user-api-keys/{id}", none.clone()),
         (
@@ -423,10 +461,50 @@ async fn saving_a_record_to_a_site_the_caller_cannot_access_is_forbidden() {
     let theirs = tenant(&state, "b@example.com").await;
     let own = records(&state, &mine, OWN).await;
 
-    let (id, mut moved) = own["binding"].clone();
-    moved["site_id"] = json!(theirs.site.id);
-    let request = (Method::PUT, format!("/api/v1/bindings/{ID}"), moved);
-    assert_eq!(answer(&mine, &request, id).await.0, 403);
+    for (record, path) in [("binding", "bindings"), ("daemon key", "daemon-api-keys")] {
+        let (id, mut moved) = own[record].clone();
+        moved["site_id"] = json!(theirs.site.id);
+        let request = (Method::PUT, format!("/api/v1/{path}/{ID}"), moved);
+        assert_eq!(answer(&mine, &request, id).await.0, 403, "{path}");
+    }
+}
+
+/// A key in use and a running scan refuse a delete with 409, which only their own site sees.
+#[tokio::test]
+async fn a_bulk_delete_naming_another_sites_record_is_forbidden() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let own = records(&state, &mine, OWN).await;
+    let foreign = records(&state, &theirs, FOREIGN).await;
+
+    for (record, path) in [
+        ("daemon key", "daemon-api-keys"),
+        ("discovery", "discoveries"),
+    ] {
+        let path = format!("/api/v1/{path}/bulk-delete");
+        let request = (Method::POST, path, json!([ID]));
+        let refused = answer(&mine, &request, foreign[record].0).await;
+        assert_eq!(refused.0, 403, "{record}: {}", refused.1);
+        let in_use = answer(&mine, &request, own[record].0).await;
+        assert_eq!(in_use.0, 409, "{record}: {}", in_use.1);
+    }
+}
+
+/// Deleting an organization needs a browser session, which this router has none of.
+#[tokio::test]
+async fn an_organization_route_answers_alike_for_every_other_organization() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+
+    for path in ["reset", "populate-demo"] {
+        let path = format!("/api/v1/organizations/{ID}/{path}");
+        let request = (Method::POST, path, Value::Null);
+        let missing = answer(&mine, &request, Uuid::new_v4()).await;
+        assert_eq!(missing.0, 403, "{request:?}: {}", missing.1);
+        assert_eq!(answer(&mine, &request, theirs.org.id).await, missing);
+    }
 }
 
 /// A daemon registers again when its startup answers that it doesn't exist.

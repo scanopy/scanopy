@@ -529,6 +529,33 @@ where
     Ok(Json(ApiResponse::success(())))
 }
 
+/// The records among `ids` that exist. Refused when the caller can't access one of them.
+pub(crate) async fn load_for_bulk_delete<T>(
+    state: &AppState,
+    auth: &Authorized<impl Proves<T, Delete>>,
+    ids: &[Uuid],
+) -> ApiResult<Vec<T>>
+where
+    T: CrudHandlers + 'static,
+    EntityEnum: From<T>,
+{
+    let site_ids = auth.site_ids();
+    let organization_id = auth.require_organization_id()?;
+    let service = T::get_service(state);
+    let entities = service
+        .get_all(StorableFilter::<T>::new_from_entity_ids(ids))
+        .await?;
+    for entity in &entities {
+        validate_bulk_delete_access(
+            service.get_site_id(entity),
+            service.get_organization_id(entity),
+            &site_ids,
+            organization_id,
+        )?;
+    }
+    Ok(entities)
+}
+
 pub async fn bulk_delete_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Delete>>,
@@ -542,17 +569,11 @@ where
         return Err(ApiError::bulk_empty());
     }
 
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
-
     let service = T::get_service(&state);
 
-    // Fetch all entities by the requested IDs
-    let entity_filter = StorableFilter::<T>::new_from_entity_ids(&ids);
-    let entities = service.get_all(entity_filter).await?;
+    // Access to every record is checked before any is deleted.
+    let entities = load_for_bulk_delete::<T>(&state, &auth, &ids).await?;
 
     // Verify we found all requested entities
     if entities.len() != ids.len() {
@@ -564,16 +585,6 @@ where
             missing_ids = ?missing,
             "Bulk delete requested non-existent entities"
         );
-    }
-
-    // Verify ownership of ALL entities before deleting any
-    for entity in &entities {
-        validate_bulk_delete_access(
-            service.get_site_id(entity),
-            service.get_organization_id(entity),
-            &site_ids,
-            organization_id,
-        )?;
     }
 
     // Only delete entities that actually exist and user has access to

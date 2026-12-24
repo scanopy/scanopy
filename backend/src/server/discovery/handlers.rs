@@ -19,7 +19,10 @@ use crate::server::{
                 FilterQueryExtractor, OrderDirection, PaginationParams, deserialize_bool_values,
             },
             traits::ListScope,
-            traits::{create_handler, update_handler, validate_entity_references},
+            traits::{
+                CrudHandlers, create_handler, load_for_bulk_delete, update_handler,
+                validate_entity_references,
+            },
         },
         services::traits::CrudService,
         storage::{
@@ -369,6 +372,9 @@ async fn delete_discovery(
     auth: Authorized<Can<Discovery, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    Discovery::get_service(&state)
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
     if state
         .services
         .discovery_service
@@ -399,6 +405,7 @@ async fn bulk_delete_discoveries(
     auth: Authorized<Can<Discovery, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
+    load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await?;
     for id in &ids {
         if state
             .services

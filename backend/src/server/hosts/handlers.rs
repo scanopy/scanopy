@@ -627,14 +627,13 @@ async fn get_host_by_id(
     auth: Authorized<Can<Host, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
-
-    let mut host = state
-        .services
-        .host_service
+    let host_service = &state.services.host_service;
+    host_service
+        .get_accessible(&id, &auth.site_ids(), auth.require_organization_id()?)
+        .await?;
+    let mut host = host_service
         .get_host_response(&id)
         .await?
-        .filter(|host| site_ids.contains(&host.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
 
     // Hydrate tags from junction table
