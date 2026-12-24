@@ -4,7 +4,7 @@ use crate::daemon::discovery::service::ops::DiscoveryOps;
 use crate::daemon::discovery::service::phase::{HEARTBEAT_INTERVAL, ScanPhase};
 use crate::daemon::utils::base::{
     DaemonUtils, PlatformDaemonUtils, filtered_own_nics, interface_filter_warning,
-    interfaces_fingerprint, own_addresses_from_nics, own_nic_labels, session_subnets,
+    interfaces_fingerprint, own_addresses_from_nics, own_nic_names, session_subnets,
 };
 use crate::server::daemons::r#impl::api::DaemonDiscoveryRequest;
 use crate::server::discovery::r#impl::types::DiscoveryType;
@@ -151,7 +151,7 @@ impl DiscoveryRunner {
 
         let interface_filter = self.service.config_store.get_interfaces().await?;
         let nics = filtered_own_nics(&interface_filter);
-        if let Some(warning) = interface_filter_warning(&interface_filter, &nics, own_nic_labels)
+        if let Some(warning) = interface_filter_warning(&interface_filter, &nics, own_nic_names)
             && let Ok(session) = ops.get_session().await
         {
             session.push_warning(warning);

@@ -91,21 +91,21 @@ pub(crate) fn filtered_own_nics(
     )
 }
 
-/// The host's NICs, each as the label a warning lists it under.
-pub(crate) fn own_nic_labels() -> Vec<String> {
+/// The names of the host's NICs, each of which selects its NIC in `interface_filter`.
+pub(crate) fn own_nic_names() -> Vec<String> {
     let aliases = PlatformDaemonUtils::interface_aliases();
     pnet::datalink::interfaces()
         .iter()
-        .map(|nic| nic_label(nic, &aliases))
+        .map(|nic| nic_name(nic, &aliases).clone())
         .collect()
 }
 
-/// A NIC's alias with its name in parentheses, or its name alone when it has no alias.
-fn nic_label(nic: &pnet::datalink::NetworkInterface, aliases: &HashMap<String, String>) -> String {
-    match aliases.get(&nic.name) {
-        Some(alias) => format!("{alias} ({})", nic.name),
-        None => nic.name.clone(),
-    }
+/// A NIC's alias, or its own name when it has no alias.
+fn nic_name<'a>(
+    nic: &'a pnet::datalink::NetworkInterface,
+    aliases: &'a HashMap<String, String>,
+) -> &'a String {
+    aliases.get(&nic.name).unwrap_or(&nic.name)
 }
 
 /// The warning for an `--interfaces` filter that left the daemon with no interface, or `None`
@@ -124,9 +124,9 @@ pub(crate) fn interface_filter_warning(
     })
 }
 
-/// The NICs that `interface_filter` names, by name, by alias, or by the label a warning lists them
-/// under. Windows ignores case in adapter names, so an alias matches in any case. Spaces around a
-/// value in `config.json` are ignored for an alias too. Every other name has to match exactly.
+/// The NICs that `interface_filter` names, by name or by alias. Windows ignores case in adapter
+/// names, so an alias matches in any case. Spaces around a value in `config.json` are ignored for an
+/// alias too. Every other name has to match exactly.
 fn select_own_nics(
     all_interfaces: Vec<pnet::datalink::NetworkInterface>,
     aliases: &HashMap<String, String>,
@@ -136,11 +136,8 @@ fn select_own_nics(
         .into_iter()
         .filter(|nic| {
             let alias = aliases.get(&nic.name).map(|alias| alias.to_lowercase());
-            let label = nic_label(nic, aliases);
             interface_filter.iter().any(|value| {
-                value == &nic.name
-                    || value == &label
-                    || alias.as_ref() == Some(&value.trim().to_lowercase())
+                value == &nic.name || alias.as_ref() == Some(&value.trim().to_lowercase())
             })
         })
         .collect();
@@ -211,7 +208,7 @@ pub(crate) fn own_addresses_from_nics(
     let mut interface_data: Vec<(String, IpAddr, Option<MacEvidence>)> = Vec::new();
 
     for nic in nics.into_iter() {
-        let name = aliases.get(&nic.name).unwrap_or(&nic.name).clone();
+        let name = nic_name(&nic, aliases).clone();
         // The daemon reading its own NIC.
         let mac_address = nic_mac(&nic)
             .map(|m| MacEvidence::new(MacEvidenceValue(m), AttributeSource::DaemonSelfReport));
@@ -1407,18 +1404,13 @@ mod tests {
         assert!(selected(&nics, &aliases, "Ethernet 5").is_empty());
     }
 
-    /// The warning tells the user to set Interfaces to names from its list, and on Windows to leave
-    /// out the last parentheses, which a name such as "vEthernet (Default Switch)" has of its own.
+    /// The warning tells the user to set Interfaces to names from its list.
     #[test]
-    fn every_label_a_warning_lists_selects_its_nic() {
+    fn every_name_a_warning_lists_selects_its_nic() {
         let (mut nics, aliases) = windows_nics();
         nics.push(nic_with_ip("eth0", "10.0.0.5/24"));
         for nic in &nics {
-            let label = nic_label(nic, &aliases);
-            assert_eq!(selected(&nics, &aliases, &label), [nic.name.as_str()]);
-            let name = label
-                .rsplit_once(" (")
-                .map_or(label.as_str(), |(name, _)| name);
+            let name = nic_name(nic, &aliases);
             assert_eq!(selected(&nics, &aliases, name), [nic.name.as_str()]);
         }
     }
