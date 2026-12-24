@@ -543,11 +543,13 @@ impl InterfaceNeighborService {
     // Host merge — carrying adjacencies onto the surviving records
     // ========================================================================
 
-    /// Move every resolved adjacency of interface `from` onto interface `to`, on either end.
+    /// Move every resolved adjacency of interface `from` onto interface `to`, on either end, with
+    /// the neighbour evidence `from` heard.
     ///
-    /// For a host merge that maps one host's interface onto the other's matching one. A row the
-    /// move would duplicate (the survivor already has that adjacency) or turn into a self-loop is
-    /// deleted instead, since the natural keys are unique among live rows.
+    /// For a merge that maps one interface onto another: two hosts' matching interfaces, or two
+    /// rows for one port. A row the move would duplicate (the survivor already has that adjacency)
+    /// or turn into a self-loop is deleted instead, since the natural keys are unique among live
+    /// rows. A person's statement on a deleted duplicate moves to the row that stays.
     pub async fn repoint_interface(&self, site_id: Uuid, from: Uuid, to: Uuid) -> Result<()> {
         let to_interfaces = self
             .resolved_interfaces
@@ -597,7 +599,16 @@ impl InterfaceNeighborService {
             .await?;
         for mut row in pointing_at_from {
             let local = row.base.interface_id;
-            if local == to || pointing_at_to.iter().any(|r| r.base.interface_id == local) {
+            let survivor = pointing_at_to.iter().find(|r| r.base.interface_id == local);
+            if local == to || survivor.is_some() {
+                if let Some(survivor) = survivor
+                    && row.base.source == AttributeSource::Manual
+                    && survivor.base.source != AttributeSource::Manual
+                {
+                    let mut survivor = survivor.clone();
+                    survivor.base.source = AttributeSource::Manual;
+                    self.resolved_interfaces.update(&mut survivor).await?;
+                }
                 self.resolved_interfaces.delete(&row.id).await?;
             } else {
                 row.base.neighbor_interface_id = to;
@@ -631,6 +642,28 @@ impl InterfaceNeighborService {
                 row.base.interface_id = to;
                 self.resolved_hosts.update(&mut row).await?;
             }
+        }
+
+        let heard = self.candidates_for_interface(&from).await?;
+        if !heard.is_empty() {
+            let mut rows = self.candidates_for_interface(&to).await?;
+            for mut candidate in heard {
+                match rows
+                    .iter_mut()
+                    .find(|r| r.base.evidence == candidate.base.evidence)
+                {
+                    Some(same) => same.created_at = same.created_at.max(candidate.created_at),
+                    None => {
+                        // A new id: the original row stays until `from` is deleted.
+                        candidate.id = Uuid::new_v4();
+                        candidate.base.interface_id = to;
+                        rows.push(candidate);
+                    }
+                }
+            }
+            self.candidates
+                .replace_for(&R::NEIGHBOR_CANDIDATE_INTERFACE.at(to), &rows)
+                .await?;
         }
         Ok(())
     }

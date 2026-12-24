@@ -8,9 +8,11 @@
 use mac_address::MacAddress;
 
 use super::*;
+use crate::server::hosts::service::discovery::address_holder;
 use crate::server::hosts::service::mac_identity::{self, MacQuality};
 use crate::server::interfaces::r#impl::base::InterfaceBase;
 use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
+use crate::server::shared::storage::lock::SessionLockGuard;
 
 /// One switch port's forwarding table, as far as minting is concerned.
 pub(super) struct LearnedPort<'a> {
@@ -191,18 +193,20 @@ impl HostService {
         Ok(minted)
     }
 
-    /// An inferred port on each known device a switch's forwarding table reaches without one: its
-    /// MAC is on an address, and none of its interfaces carries the MAC or holds that address.
+    /// A port on each known device a switch's forwarding table reaches without one: its MAC is on an
+    /// address, and none of its interfaces holds that address.
     ///
-    /// A MAC learned behind a switch port is a NIC on the device, so the port is recorded where
-    /// the link ends: the MAC, the address it carries, and `ForwardingTable` as the source. This is
+    /// A MAC learned behind a switch port is a NIC on the device. When one of the device's
+    /// interfaces already is that NIC ([`Self::port_for_learned_mac`]), the link ends there.
+    /// Otherwise the port is recorded: the MAC, the address it carries, and `ForwardingTable` as the
+    /// source. This is
     /// the recoverable case GH #668 allows (evidence attached to a host that exists), not a host
     /// conjured from a third party's report. Uses the port `fdb::learned_hosts` places each MAC
-    /// on, which is the port L2 draws the link from. Idempotent: the new port holds the address,
-    /// so the next pass reaches the device through it.
+    /// on, which is the port L2 draws the link from. Idempotent: a recorded port carries the MAC, so
+    /// the next pass finds it.
     ///
     /// A port that already names the device with a host-level row (an earlier pass placed it there
-    /// with no port to point at) is moved to the new port, so the link is drawn port to port.
+    /// with no port to point at) is moved to that port, so the link is drawn port to port.
     pub(super) async fn mint_forwarding_table_ports(
         &self,
         site_id: Uuid,
@@ -242,6 +246,7 @@ impl HostService {
 
         let mut ports: Vec<_> = learned.iter().collect();
         ports.sort_by_key(|(port_id, _)| **port_id);
+        let mut dedup_guard = None;
         let mut minted = 0;
         for (port_id, devices) in ports {
             for device in devices.iter().filter(|d| d.interface_ids.is_empty()) {
@@ -250,26 +255,20 @@ impl HostService {
                         ip.base.host_id == device.host_id
                             && ip.base.mac_address.as_ref().map(|m| m.value().0) == Some(*mac)
                     });
-                    let mut interface = Interface::new(InterfaceBase {
-                        site_id,
-                        host_id: device.host_id,
-                        if_descr: Some(mac.to_string()),
-                        mac_address: Some(MacEvidence::new(
-                            MacEvidenceValue(*mac),
-                            AttributeSource::ForwardingTable,
-                        )),
-                        interface_source: AttributeSource::ForwardingTable,
-                        ip_address_id: address.map(|a| a.id),
-                        ..Default::default()
-                    });
-                    interface.refresh_scan_timestamps(scan_time);
-                    interface.originate_scan_timestamps(scan_time);
-                    let created = match self
-                        .interface_service
-                        .create(interface, AuthenticatedEntity::System)
+                    let port = match self
+                        .port_for_learned_mac(
+                            &mut dedup_guard,
+                            &interfaces,
+                            site_id,
+                            device.host_id,
+                            *mac,
+                            address.map(|a| a.id),
+                            scan_time,
+                        )
                         .await
                     {
-                        Ok(created) => created,
+                        Ok(Some(port)) => port,
+                        Ok(None) => continue,
                         Err(e) => {
                             tracing::warn!(
                                 site_id = %site_id,
@@ -281,7 +280,7 @@ impl HostService {
                             continue;
                         }
                     };
-                    minted += 1;
+                    minted += u32::from(!interfaces.iter().any(|i| i.id == port));
 
                     if let Some([(Neighbor::Host(host_id), source)]) =
                         host_rows.get(port_id).map(Vec::as_slice)
@@ -294,7 +293,7 @@ impl HostService {
                                 *port_id,
                                 &[
                                     crate::server::interface_neighbors::service::DesiredNeighbor {
-                                        neighbor: Neighbor::Interface(created.id),
+                                        neighbor: Neighbor::Interface(port),
                                         seen_at: Some(scan_time),
                                         source: AttributeSource::ForwardingTable,
                                     },
@@ -307,11 +306,104 @@ impl HostService {
                 }
             }
         }
+        if let Some(guard) = dedup_guard {
+            guard.release().await?;
+        }
 
         if minted > 0 {
             tracing::debug!(site_id = %site_id, minted, "Recorded forwarding-table ports");
         }
         Ok(minted)
+    }
+
+    /// The port of `host_id` that `mac` belongs to, recorded when none of the host's interfaces is
+    /// it. `None` when several ports share the MAC and nothing says which one the switch learned:
+    /// the link then ends on the device.
+    ///
+    /// An interface another source reported takes the learned address when it has none and is the
+    /// one that holds it ([`address_holder`]).
+    ///
+    /// `known` is the site's interfaces as the pass loaded them. A write is decided again on the
+    /// host's current rows under the site's `HostDedup` lock, which the first write of the pass
+    /// takes for the rest of it: a discovery write could otherwise add the same port in between.
+    #[allow(clippy::too_many_arguments)]
+    async fn port_for_learned_mac(
+        &self,
+        dedup_guard: &mut Option<SessionLockGuard>,
+        known: &[Interface],
+        site_id: Uuid,
+        host_id: Uuid,
+        mac: MacAddress,
+        ip_address_id: Option<Uuid>,
+        scan_time: DateTime<Utc>,
+    ) -> Result<Option<Uuid>> {
+        let takes_address = |port: &Interface, carrying: &[&Interface]| {
+            ip_address_id.is_some()
+                && port.base.ip_address_id.is_none()
+                && address_holder(carrying) == Some(port.id)
+        };
+        let carries =
+            |i: &&Interface| i.base.host_id == host_id && mac_of(&i.base.mac_address) == Some(mac);
+
+        let carrying: Vec<&Interface> = known.iter().filter(carries).collect();
+        match port_named_by_mac(carrying.iter().copied()) {
+            IdentityResolution::Resolved(id)
+                if !carrying
+                    .iter()
+                    .any(|i| i.id == id && takes_address(i, &carrying)) =>
+            {
+                return Ok(Some(id));
+            }
+            IdentityResolution::Ambiguous(_) => return Ok(None),
+            _ => {}
+        }
+
+        if dedup_guard.is_none() {
+            *dedup_guard = Some(self.lock_host_dedup(site_id).await?);
+        }
+        let current = self.interface_service.get_for_host(&host_id).await?;
+        let carrying: Vec<&Interface> = current.iter().filter(carries).collect();
+        match port_named_by_mac(carrying.iter().copied()) {
+            IdentityResolution::Resolved(id) => {
+                if let Some(port) = carrying.iter().find(|i| i.id == id)
+                    && takes_address(port, &carrying)
+                {
+                    let mut port = (*port).clone();
+                    port.base.ip_address_id = ip_address_id;
+                    port.refresh_scan_timestamps(scan_time);
+                    self.interface_service
+                        .update(
+                            &mut port,
+                            AuthenticatedEntity::System,
+                            UpdateReason::InterfaceLinkedByMac,
+                        )
+                        .await?;
+                }
+                Ok(Some(id))
+            }
+            IdentityResolution::Ambiguous(_) => Ok(None),
+            IdentityResolution::NotFound | IdentityResolution::NoStrategy => {
+                let mut interface = Interface::new(InterfaceBase {
+                    site_id,
+                    host_id,
+                    if_descr: Some(mac.to_string()),
+                    mac_address: Some(MacEvidence::new(
+                        MacEvidenceValue(mac),
+                        AttributeSource::ForwardingTable,
+                    )),
+                    interface_source: AttributeSource::ForwardingTable,
+                    ip_address_id,
+                    ..Default::default()
+                });
+                interface.refresh_scan_timestamps(scan_time);
+                interface.originate_scan_timestamps(scan_time);
+                let created = self
+                    .interface_service
+                    .create(interface, AuthenticatedEntity::System)
+                    .await?;
+                Ok(Some(created.id))
+            }
+        }
     }
 }
 

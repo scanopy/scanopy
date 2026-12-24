@@ -324,6 +324,8 @@ pub enum DeletionReason {
     },
     /// An assumed range found inside another range, and merged into it.
     SubnetMergedInto { subnet_id: Uuid },
+    /// A second row for one port, merged into the row that stays.
+    InterfaceMergedInto { interface_id: Uuid },
     /// A complete reading of what it belonged to no longer has it: an interface a full ifTable
     /// walk didn't return, a binding a broader one replaced.
     EntityNoLongerReported,
@@ -384,6 +386,9 @@ impl DeletionReason {
                 join(proven_by)
             ),
             Self::SubnetMergedInto { subnet_id } => format!("merged into subnet {subnet_id}"),
+            Self::InterfaceMergedInto { interface_id } => {
+                format!("merged into interface {interface_id}")
+            }
             Self::EntityNoLongerReported => "no longer reported".to_string(),
             Self::EntitySuperseded => "superseded by a newer record".to_string(),
             Self::InviteConsumed => "it was used".to_string(),
@@ -461,6 +466,8 @@ pub enum UpdateReason {
     HostOsAdvertisedOverLldp,
     /// A MAC address tied it to its IP address.
     InterfaceLinkedByMac,
+    /// Interface `interface_id`, a second row for the same port, was merged into it.
+    InterfaceMergedFrom { interface_id: Uuid },
     /// Its interface moved to a new address in the same range.
     IpAddressRehomed,
     /// Its subnet was merged into a range that contains it.
@@ -607,6 +614,9 @@ impl UpdateReason {
             }
             Self::HostOsAdvertisedOverLldp => "a neighbour advertised its OS".to_string(),
             Self::InterfaceLinkedByMac => "linked to its address by MAC".to_string(),
+            Self::InterfaceMergedFrom { interface_id } => {
+                format!("interface {interface_id}, a second row for the same port, was merged in")
+            }
             Self::IpAddressRehomed => "its interface changed address".to_string(),
             Self::IpAddressSubnetMerged => "its subnet was merged into another".to_string(),
             Self::IpAddressSubnetNarrowed => {

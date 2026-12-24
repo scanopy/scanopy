@@ -217,6 +217,7 @@ struct NeighbourPass {
 }
 
 mod connected_devices;
+mod duplicate_ports;
 mod forwarding_table;
 mod inference;
 mod reciprocal;
@@ -698,7 +699,24 @@ impl HostService {
         /// bounds the request should one not; a port it leaves unbound binds on the next scan.
         const MAX_RERUNS: usize = 2;
 
-        let run_interface_ids: HashSet<Uuid> = run.interface_ids.iter().copied().collect();
+        let mut run_interface_ids: HashSet<Uuid> = run.interface_ids.iter().copied().collect();
+
+        // First, so a port stored twice is one row when the passes below resolve links onto it.
+        let mut merged_ports: Vec<Uuid> = Vec::new();
+        match self.merge_duplicate_ports(site_id).await {
+            Ok(merges) => {
+                for merge in merges {
+                    if run_interface_ids.contains(&merge.duplicate) {
+                        run_interface_ids.insert(merge.kept);
+                        merged_ports.push(merge.kept);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!(%site_id, error = %e, "Could not merge ports stored twice")
+            }
+        }
+
         let mut first = self
             .resolve_neighbours_once(site_id, scan_time, &run_interface_ids)
             .await?;
@@ -715,6 +733,10 @@ impl HostService {
             .await?;
 
         let mut observed = inferred.observed;
+        observed.merge(ScannedEntityIds {
+            interface_ids: merged_ports,
+            ..Default::default()
+        });
         // A pass that created nothing has nothing new to resolve against, whatever the standing
         // report says about ranges awaiting confirmation.
         let mut rerun = !observed.host_ids.is_empty() || !first.recorded_port_ids.is_empty();

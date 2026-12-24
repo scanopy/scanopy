@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use super::{IdentityResolution, LldpResolver};
 use crate::server::hosts::r#impl::base::Host;
-use crate::server::interfaces::r#impl::base::{Interface, if_type::EXCLUDED_IF_TYPES};
+use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::ip_addresses::r#impl::base::{IPAddress, mac_of};
 use crate::server::shared::attribution::text_of;
 use crate::server::shared::storage::traits::Unique;
@@ -185,11 +185,7 @@ impl LldpInventorySnapshot {
                 // the far end of a cable, and letting it contest the MAC turned lookups ambiguous
                 // that no physical port would have contested. An unread `if_type` counts as
                 // physical, matching `physical_if_types()`.
-                if interface
-                    .base
-                    .if_type
-                    .is_none_or(|if_type| !EXCLUDED_IF_TYPES.contains(&if_type))
-                {
+                if interface.is_physical() {
                     claim(
                         &mut snapshot.interface_by_host_mac,
                         (host_id, mac),
