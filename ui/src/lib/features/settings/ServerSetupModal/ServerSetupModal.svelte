@@ -19,7 +19,7 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
-		NO_AGENT_SETUP,
+		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
 		type AgentSetup,
@@ -283,7 +283,7 @@
 	type Step = 'method' | 'agent' | 'deployment' | 'features' | 'configure' | 'install';
 	// Until AI setup ships there is one method, so the steps start at the server type.
 	let setupMethod = $state<SetupMethod | null>(null);
-	let agentSetup = $state<AgentSetup>({ ...NO_AGENT_SETUP });
+	let agentSetup = $state<AgentSetup>(newAgentSetup());
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
@@ -650,6 +650,15 @@
 		activeTab = setupMethod === 'ai' ? 'agent' : 'deployment';
 	}
 
+	function switchToManual() {
+		trackEvent('setup_with_ai_switched_to_manual', {
+			target: 'server',
+			command: agentSetup.command
+		});
+		setupMethod = 'manual';
+		handleTabChange('deployment');
+	}
+
 	function resetProgress() {
 		status = 'idle';
 		verifyResult = null;
@@ -843,17 +852,23 @@
 
 	/** Back on the agent step, a server that connected in the meantime still counts. */
 	function waitForAgent() {
-		if (agentSetup.waiting) status = 'waiting';
-		else startWaiting();
+		status = 'waiting';
 	}
+	// The agent's server is one that hadn't connected when its step opened.
+	$effect(() => {
+		if (activeTab !== 'agent' || knownInstances != null || !serversQuery.isSuccess) return;
+		knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
+	});
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
 	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
 	// counts too. The live-update stream refreshes the list, so nothing polls.
-	let knownInstances = $state<Set<string>>(new Set());
-	let newServer = $derived(
-		servers.find((s) => s.first_seen_at != null && !knownInstances.has(s.id)) ?? null
-	);
+	let knownInstances = $state<Set<string> | null>(null);
+	let newServer = $derived.by(() => {
+		const known = knownInstances;
+		if (known == null) return null;
+		return servers.find((s) => s.first_seen_at != null && !known.has(s.id)) ?? null;
+	});
 	let arrived = $derived(setupServer?.first_seen_at != null || newServer != null);
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
@@ -881,7 +896,8 @@
 		// A server's own setup and a link to the server type have settled how it is set up.
 		const isManual = !offersAiSetup() || $modalState.id != null || $modalState.tab === 'deployment';
 		setupMethod = isManual ? 'manual' : null;
-		agentSetup = { ...NO_AGENT_SETUP };
+		agentSetup = newAgentSetup();
+		knownInstances = null;
 		activeTab = isManual ? 'deployment' : 'method';
 		generateError = null;
 		os = 'linux';
@@ -1082,7 +1098,12 @@
 			{#if activeTab === 'method'}
 				<SetupMethodStep bind:method={setupMethod} target="server" />
 			{:else if activeTab === 'agent' && status !== 'connected'}
-				<SetupWithAi target="server" bind:progress={agentSetup} onWaiting={waitForAgent} />
+				<SetupWithAi
+					target="server"
+					bind:progress={agentSetup}
+					onWaiting={waitForAgent}
+					onManual={switchToManual}
+				/>
 			{:else if activeTab === 'deployment'}
 				<ServerTypeStep
 					bind:deployment

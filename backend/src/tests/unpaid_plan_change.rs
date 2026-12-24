@@ -11,24 +11,29 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::TestDb;
+use super::api_key_site_access::{send, serve, user_key_of};
 use super::billing_period::{MONTHLY, YEARLY, pro};
+use super::mcp_keys::{mcp_key, owner_of};
 use super::paid_subscription::{logged, save};
 use super::self_hosted_licensing::{
-    reload, request_entitlement, test_state_with_email_dir, whole_seconds_from_now,
+    reload, request_entitlement, test_state_from, test_state_with_email_dir, whole_seconds_from_now,
 };
 use super::site;
 use super::stripe_webhooks::{billing_with, checked_out_org, subscription_for};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_standard_plan};
+use crate::server::billing::plans::{
+    get_purchasable_plans, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
+};
 use crate::server::billing::service::BillingService;
 use crate::server::billing::types::base::{BillingInvoice, BillingPlan, PlanStatus};
-use crate::server::config::AppState;
+use crate::server::config::{AppState, ServerConfig};
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::test_decoding_key;
 use crate::server::license::types::{LicensePlan, LicenseStatus};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 use crate::server::shared::types::error_codes::ErrorCode;
+use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 const INVOICE: &str = include_str!("../server/billing/service/fixtures/invoice.dahlia.json");
 const INVOICE_PAYMENT: &str =
@@ -229,6 +234,10 @@ impl Stripe {
                 intent["customer"] = self.subscription["customer"].clone();
                 intent
             }
+            (Method::GET, ["customers", _, "payment_methods"]) => {
+                let attached: Value = serde_json::from_str(PAYMENT_METHOD).unwrap();
+                list(vec![attached["data"]["object"].clone()])
+            }
             (_, ["customers", id]) => {
                 json!({ "id": id, "object": "customer", "created": 1_790_000_000, "livemode": false })
             }
@@ -264,7 +273,14 @@ struct Setup {
 
 /// An org on monthly Pro, with `prepare` applied to its Stripe side.
 async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup {
-    let (state, db) = test_state_with_email_dir(None).await;
+    org_on_pro_in(test_state_with_email_dir(None).await, status, prepare).await
+}
+
+async fn org_on_pro_in(
+    (state, db): (Arc<AppState>, TestDb),
+    status: PlanStatus,
+    prepare: impl Fn(&mut Stripe),
+) -> Setup {
     let org_id = Uuid::new_v4();
     let mut org = checked_out_org(&state, org_id).await;
     org.base.plan = pro(MONTHLY);
@@ -415,6 +431,65 @@ async fn a_declined_plan_change_leaves_the_org_as_it_was() {
     org.pay(CHANGE).await;
     org.report_subscription().await;
     assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
+}
+
+/// The app shows the decline beside its own payment form. An agent has only the answer to go on.
+#[tokio::test]
+async fn an_agent_hears_that_a_declined_change_left_the_plan() {
+    let cloud = test_state_from(ServerConfig {
+        stripe_secret: Some("sk_test_unused".to_string()),
+        ..ServerConfig::default()
+    })
+    .await;
+    let Setup {
+        state,
+        billing,
+        org_id,
+        _db,
+        ..
+    } = org_on_pro_in(cloud, PlanStatus::Active, |_| {}).await;
+    billing.plans.set(get_purchasable_plans()).unwrap();
+    let mut state = Arc::try_unwrap(state).ok().unwrap();
+    state.services.billing_service = Some(Arc::new(billing));
+    let state = Arc::new(state);
+    let owner = owner_of(&state, org_id).await;
+    let level = UserOrgPermissions::Owner;
+    let agent = mcp_key(&state, owner, org_id, level).await;
+    let (_, app) = user_key_of(&state, owner, org_id, level, None).await;
+    let addr = serve(&state).await;
+
+    let setup = json!({ "key_type": "Online" });
+    let preview = "/api/v1/servers/setup/preview";
+    let (status, answer) = send(addr, Method::POST, preview, &agent, Some(&setup)).await;
+    assert_eq!(status, 200, "{answer}");
+    let change = &answer["data"];
+    let agreed = json!({ "setup": setup, "change": change["name"] });
+    let checkout = async |key: &str, body: Value| {
+        send(
+            addr,
+            Method::POST,
+            "/api/billing/checkout",
+            key,
+            Some(&body),
+        )
+        .await
+    };
+
+    let (status, answer) =
+        checkout(&agent, json!({ "plan": change["plan"], "agreed": agreed })).await;
+    assert_eq!(status, 402, "{answer}");
+    let said = answer["error"].as_str().unwrap();
+    assert!(said.contains("hasn't changed"), "{said}");
+    assert!(said.contains("Settings > Billing"), "{said}");
+
+    let (status, answer) = checkout(&app, json!({ "plan": change["plan"] })).await;
+    assert_eq!(status, 402, "{answer}");
+    let declined = ApiError::card_declined();
+    assert_eq!(answer["error"], declined.message);
+    assert_eq!(answer["code"], json!(declined.error_code.unwrap().code()));
+
+    let org = reload(&state, org_id).await;
+    assert_eq!(org.base.plan, pro(MONTHLY));
 }
 
 #[tokio::test]
