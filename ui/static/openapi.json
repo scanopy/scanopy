@@ -9980,7 +9980,7 @@
           "Hosts"
         ],
         "summary": "Export hosts with children to ZIP",
-        "description": "Exports all hosts matching the filter criteria along with their children\n(ip_addresses, ports, services, interfaces) as a ZIP archive containing\nseparate CSV files for each entity type.",
+        "description": "Exports all hosts matching the filter criteria along with their children\n(ip_addresses, ports, services, interfaces) as a ZIP archive containing\nseparate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a\ncarriage return gets a leading single quote.",
         "operationId": "export_hosts_zip",
         "parameters": [
           {

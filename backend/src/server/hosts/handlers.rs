@@ -1474,7 +1474,8 @@ pub async fn bulk_delete_hosts(
 ///
 /// Exports all hosts matching the filter criteria along with their children
 /// (ip_addresses, ports, services, interfaces) as a ZIP archive containing
-/// separate CSV files for each entity type.
+/// separate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+/// carriage return gets a leading single quote.
 #[utoipa::path(
     get,
     path = "/export/zip",

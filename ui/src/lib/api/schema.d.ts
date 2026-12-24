@@ -2111,7 +2111,8 @@ export interface paths {
          * Export hosts with children to ZIP
          * @description Exports all hosts matching the filter criteria along with their children
          *     (ip_addresses, ports, services, interfaces) as a ZIP archive containing
-         *     separate CSV files for each entity type.
+         *     separate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+         *     carriage return gets a leading single quote.
          */
         get: operations["export_hosts_zip"];
         put?: never;
