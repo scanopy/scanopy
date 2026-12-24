@@ -16,6 +16,8 @@ use anyhow::Result;
 
 #[cfg(target_family = "windows")]
 use super::types::IcmpScanResult;
+#[cfg(target_family = "windows")]
+use crate::daemon::utils::windows_ip_helper::IcmpEcho;
 
 /// Concurrent echoes in flight, matching the SendARP path's chunking.
 #[cfg(target_family = "windows")]
@@ -26,34 +28,16 @@ pub(crate) const ECHO_CONCURRENCY: usize = 50;
 #[cfg(target_family = "windows")]
 pub(crate) const ECHO_TIMEOUT_MS: u32 = 1000;
 
-/// `IP_SUCCESS`. `IcmpSendEcho` reports unreachables as *replies* carrying a failure status, so a
-/// non-zero return is not on its own evidence that anything is alive.
-#[cfg(target_family = "windows")]
-const IP_SUCCESS: u32 = 0;
-
-/// Payload sent with each echo, kept identical to the raw path's for symmetry.
-#[cfg(target_family = "windows")]
-const PAYLOAD_TOKEN: &[u8; 8] = b"scanopy\0";
-
 /// Whether ICMP echo is usable. On Windows the API is always present and needs no privileges;
 /// this only confirms a handle can be opened.
 #[cfg(target_family = "windows")]
 pub fn is_available() -> bool {
-    use windows::Win32::NetworkManagement::IpHelper::{IcmpCloseHandle, IcmpCreateFile};
-
-    // SAFETY: both are well-defined Windows APIs taking no pointers of ours; the handle is closed
-    // immediately and never escapes.
-    unsafe {
-        match IcmpCreateFile() {
-            Ok(handle) => {
-                let _ = IcmpCloseHandle(handle);
-                true
-            }
-            Err(e) => {
-                // Reported on the run as `IcmpSweepUnavailable`. This keeps the OS error.
-                tracing::debug!(error = %e, "IcmpCreateFile failed");
-                false
-            }
+    match IcmpEcho::open() {
+        Ok(_) => true,
+        Err(e) => {
+            // Reported on the run as `IcmpSweepUnavailable`. This keeps the OS error.
+            tracing::debug!(error = %e, "IcmpCreateFile failed");
+            false
         }
     }
 }
@@ -125,64 +109,10 @@ pub fn sweep(
     Ok(rx)
 }
 
-/// Reply buffer, aligned for the struct the API writes into it.
-///
-/// `ICMP_ECHO_REPLY` contains a pointer, so it wants pointer alignment; a bare `[u8; N]` is only
-/// byte-aligned, and both the API's write and our read back would be misaligned. The size is what
-/// the API documents: the struct, plus the request data echoed back, plus eight bytes for an
-/// error message.
-#[cfg(target_family = "windows")]
-#[repr(C, align(8))]
-struct ReplyBuffer(
-    [u8; std::mem::size_of::<windows::Win32::NetworkManagement::IpHelper::ICMP_ECHO_REPLY>()
-        + PAYLOAD_TOKEN.len()
-        + 8],
-);
-
-/// One echo request. `true` only when the target itself answered successfully — a router's
-/// "destination unreachable" comes back as a *reply* carrying a failure status, so a non-zero
-/// return is not on its own evidence that anything is alive at the address we asked about.
+/// One echo request. `true` only when the target itself answered.
 #[cfg(target_family = "windows")]
 fn echo_single(target_ip: Ipv4Addr) -> bool {
-    use windows::Win32::NetworkManagement::IpHelper::{
-        ICMP_ECHO_REPLY, IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho,
-    };
-
-    // SAFETY: IcmpCreateFile/IcmpSendEcho/IcmpCloseHandle are well-defined Windows APIs. The
-    // request and reply buffers are stack-allocated, live for the whole call, and are sized and
-    // aligned as the API documents. The handle is closed on every path. The reply is read back
-    // with `read_unaligned` so the read stays sound even if the layout assumption above is ever
-    // wrong.
-    unsafe {
-        let Ok(handle) = IcmpCreateFile() else {
-            return false;
-        };
-
-        let dest_ip = u32::from_ne_bytes(target_ip.octets());
-        let request = *PAYLOAD_TOKEN;
-        let mut reply_buffer =
-            ReplyBuffer([0u8; std::mem::size_of::<ICMP_ECHO_REPLY>() + PAYLOAD_TOKEN.len() + 8]);
-
-        let replies = IcmpSendEcho(
-            handle,
-            dest_ip,
-            request.as_ptr() as *const _,
-            request.len() as u16,
-            None,
-            reply_buffer.0.as_mut_ptr() as *mut _,
-            reply_buffer.0.len() as u32,
-            ECHO_TIMEOUT_MS,
-        );
-
-        let _ = IcmpCloseHandle(handle);
-
-        if replies == 0 {
-            return false;
-        }
-        let reply: ICMP_ECHO_REPLY =
-            std::ptr::read_unaligned(reply_buffer.0.as_ptr() as *const ICMP_ECHO_REPLY);
-        reply.Status == IP_SUCCESS
-    }
+    IcmpEcho::open().is_ok_and(|icmp| icmp.answers(target_ip, ECHO_TIMEOUT_MS))
 }
 
 // Stubs for non-Windows platforms, which use the raw-socket path instead.

@@ -268,7 +268,13 @@ async fn start_test_server() -> u16 {
         }
     }
     // SAFETY: registers a function that takes no arguments and touches only set-once statics.
-    unsafe { libc::atexit(remove_test_containers) };
+    #[expect(
+        unsafe_code,
+        reason = "A static is never dropped, so only an exit handler can remove the containers"
+    )]
+    unsafe {
+        libc::atexit(remove_test_containers)
+    };
 
     port
 }

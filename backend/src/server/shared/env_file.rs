@@ -23,7 +23,13 @@ pub fn apply_file_env_vars<T: Serialize + Default>() -> Result<()> {
         tracing::debug!("{key} read from {key}{SUFFIX}");
         // SAFETY: runs during startup while config loads, before any task that reads the env is
         // spawned. `dotenvy::dotenv()` mutates the env at the same point.
-        unsafe { std::env::set_var(&key, value) };
+        #[expect(
+            unsafe_code,
+            reason = "Settings are read from the environment in several places, so a secret from a file has to be put there"
+        )]
+        unsafe {
+            std::env::set_var(&key, value)
+        };
     }
     Ok(())
 }

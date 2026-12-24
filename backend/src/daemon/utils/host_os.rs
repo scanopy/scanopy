@@ -105,13 +105,8 @@ pub fn desktop_vm(
 /// This machine's kernel release, as `uname -r` prints it.
 #[cfg(unix)]
 pub fn kernel_release() -> Option<String> {
-    // SAFETY: `uname` fills the struct it is handed and the fields are NUL-terminated C strings.
-    let mut name: libc::utsname = unsafe { std::mem::zeroed() };
-    if unsafe { libc::uname(&mut name) } != 0 {
-        return None;
-    }
-    let release = unsafe { std::ffi::CStr::from_ptr(name.release.as_ptr()) };
-    let release = release.to_string_lossy().trim().to_string();
+    let name = rustix::system::uname();
+    let release = name.release().to_string_lossy().trim().to_string();
     (!release.is_empty()).then_some(release)
 }
 

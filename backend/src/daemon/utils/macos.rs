@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-use crate::daemon::utils::base::DaemonUtils;
+use crate::daemon::utils::base::{DaemonUtils, soft_fd_limit};
 
 #[cfg(target_os = "macos")]
 #[derive(Clone)]
@@ -41,20 +41,7 @@ impl DaemonUtils for MacOsDaemonUtils {
     }
 
     fn get_fd_limit() -> Result<usize, Error> {
-        use libc::{RLIMIT_NOFILE, getrlimit, rlimit};
-
-        let mut rlim = rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-
-        let result = unsafe { getrlimit(RLIMIT_NOFILE, &mut rlim as *mut rlimit) };
-
-        if result == 0 {
-            Ok(rlim.rlim_cur as usize)
-        } else {
-            Err(anyhow!("Failed to get file descriptor limit"))
-        }
+        Ok(soft_fd_limit())
     }
 
     fn get_optimal_arp_concurrency(&self) -> Result<usize, Error> {

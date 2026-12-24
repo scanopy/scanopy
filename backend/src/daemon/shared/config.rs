@@ -1664,29 +1664,22 @@ mod tests {
     fn pre_rename_env_var_and_flag_set_the_site() {
         let from_env = Uuid::new_v4();
         let from_flag = Uuid::new_v4();
-        let original = std::env::var("SCANOPY_NETWORK_ID").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe { std::env::set_var("SCANOPY_NETWORK_ID", from_env.to_string()) };
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("SCANOPY_NETWORK_ID", from_env);
 
-        let env_only = AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args);
-        let flag = from_flag.to_string();
-        let with_flag = AppConfig::load(
-            DaemonCli::parse_from(["scanopy-daemon", "--network-id", &flag]).run_args,
-        );
+            let env_only = AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args);
+            let flag = from_flag.to_string();
+            let with_flag = AppConfig::load(
+                DaemonCli::parse_from(["scanopy-daemon", "--network-id", &flag]).run_args,
+            );
 
-        // SAFETY: This test runs serially
-        unsafe {
-            match original {
-                Some(val) => std::env::set_var("SCANOPY_NETWORK_ID", val),
-                None => std::env::remove_var("SCANOPY_NETWORK_ID"),
-            }
-        }
-
-        assert_eq!(env_only.expect("env config loads").site_id, Some(from_env));
-        assert_eq!(
-            with_flag.expect("flag config loads").site_id,
-            Some(from_flag)
-        );
+            assert_eq!(env_only.expect("env config loads").site_id, Some(from_env));
+            assert_eq!(
+                with_flag.expect("flag config loads").site_id,
+                Some(from_flag)
+            );
+            Ok(())
+        });
     }
 
     /// The `install` subcommand doubles as reconfigure: it is re-run against an already-installed
@@ -2030,30 +2023,20 @@ mod tests {
     #[test]
     #[serial]
     fn test_scanopy_interfaces_env_var() {
-        // Save and clear any existing value
-        let original = std::env::var("SCANOPY_INTERFACES").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe { std::env::set_var("SCANOPY_INTERFACES", "eth0,enp6s18") };
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("SCANOPY_INTERFACES", "eth0,enp6s18");
 
-        // Load config with empty CLI args (env var should take effect)
-        let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
-        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+            // Load config with empty CLI args (env var should take effect)
+            let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
+            let config = AppConfig::load(cli.run_args).expect("Failed to load config");
 
-        // Restore original value
-        // SAFETY: This test runs serially
-        unsafe {
-            if let Some(val) = original {
-                std::env::set_var("SCANOPY_INTERFACES", val);
-            } else {
-                std::env::remove_var("SCANOPY_INTERFACES");
-            }
-        }
-
-        assert_eq!(
-            config.interfaces,
-            vec!["eth0", "enp6s18"],
-            "SCANOPY_INTERFACES env var should populate interfaces field"
-        );
+            assert_eq!(
+                config.interfaces,
+                vec!["eth0", "enp6s18"],
+                "SCANOPY_INTERFACES env var should populate interfaces field"
+            );
+            Ok(())
+        });
     }
 
     /// Verifies that SCANOPY_CREDENTIAL_IDS accepts a comma-separated list of integration-target
@@ -2066,42 +2049,30 @@ mod tests {
         let id1 = Uuid::parse_str("d0f384e1-3ac0-47ab-b9b9-3fc806353b76").unwrap();
         let id2 = Uuid::parse_str("36045aa7-c38c-45f6-928d-eccfbfabdede").unwrap();
 
-        // Save and clear any existing value
-        let original = std::env::var("SCANOPY_CREDENTIAL_IDS").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe {
-            std::env::set_var(
+        figment::Jail::expect_with(|jail| {
+            jail.set_env(
                 "SCANOPY_CREDENTIAL_IDS",
                 format!("{id1}@127.0.0.1,{id1},{id2}@10.0.0.5+10.0.0.6"),
-            )
-        };
+            );
 
-        // Load config with empty CLI args (env var should take effect)
-        let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
-        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+            // Load config with empty CLI args (env var should take effect)
+            let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
+            let config = AppConfig::load(cli.run_args).expect("Failed to load config");
 
-        // Restore original value
-        // SAFETY: This test runs serially
-        unsafe {
-            if let Some(val) = original {
-                std::env::set_var("SCANOPY_CREDENTIAL_IDS", val);
-            } else {
-                std::env::remove_var("SCANOPY_CREDENTIAL_IDS");
-            }
-        }
-
-        assert_eq!(
-            config.integration_targets,
-            vec![
-                IntegrationTarget::DaemonHost { credential_id: id1 },
-                IntegrationTarget::Site { credential_id: id1 },
-                IntegrationTarget::Hosts {
-                    credential_id: id2,
-                    ips: vec!["10.0.0.5".parse().unwrap(), "10.0.0.6".parse().unwrap()],
-                },
-            ],
-            "SCANOPY_CREDENTIAL_IDS env var should populate integration_targets field"
-        );
+            assert_eq!(
+                config.integration_targets,
+                vec![
+                    IntegrationTarget::DaemonHost { credential_id: id1 },
+                    IntegrationTarget::Site { credential_id: id1 },
+                    IntegrationTarget::Hosts {
+                        credential_id: id2,
+                        ips: vec!["10.0.0.5".parse().unwrap(), "10.0.0.6".parse().unwrap()],
+                    },
+                ],
+                "SCANOPY_CREDENTIAL_IDS env var should populate integration_targets field"
+            );
+            Ok(())
+        });
     }
 
     #[test]

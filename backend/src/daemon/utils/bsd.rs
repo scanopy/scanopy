@@ -1,7 +1,7 @@
 //! FreeBSD (and, via the shared cfg, a future OpenBSD) platform utilities.
 //!
 //! Templated on `macos.rs`: BSD and macOS both parse `arp` command output for MAC lookups, share
-//! the portable `libc::getrlimit` FD-limit path, and both use BPF (`/dev/bpf*`) datalink channels
+//! the portable FD-limit path, and both use BPF (`/dev/bpf*`) datalink channels
 //! so the conservative ARP-concurrency cap applies verbatim. The Linux `procfs` / `/proc/net/arp`
 //! path does not exist on BSD, so the `arp`-command approach is the right template.
 //!
@@ -9,7 +9,7 @@
 //! widening the cfg to `any(target_os = "freebsd", target_os = "openbsd")`.
 
 #[cfg(target_os = "freebsd")]
-use crate::daemon::utils::base::DaemonUtils;
+use crate::daemon::utils::base::{DaemonUtils, soft_fd_limit};
 
 #[cfg(target_os = "freebsd")]
 #[derive(Clone)]
@@ -51,20 +51,7 @@ impl DaemonUtils for BsdDaemonUtils {
     }
 
     fn get_fd_limit() -> Result<usize, Error> {
-        use libc::{RLIMIT_NOFILE, getrlimit, rlimit};
-
-        let mut rlim = rlimit {
-            rlim_cur: 0,
-            rlim_max: 0,
-        };
-
-        let result = unsafe { getrlimit(RLIMIT_NOFILE, &mut rlim as *mut rlimit) };
-
-        if result == 0 {
-            Ok(rlim.rlim_cur as usize)
-        } else {
-            Err(anyhow!("Failed to get file descriptor limit"))
-        }
+        Ok(soft_fd_limit())
     }
 
     fn get_optimal_arp_concurrency(&self) -> Result<usize, Error> {

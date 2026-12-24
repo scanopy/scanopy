@@ -765,6 +765,16 @@ pub trait DaemonUtils {
 /// limit allows it.
 pub const TARGET_FD_LIMIT: usize = 10_240;
 
+/// This process's soft limit on open file descriptors. No limit reads as `usize::MAX`.
+#[cfg(unix)]
+pub fn soft_fd_limit() -> usize {
+    rustix::process::getrlimit(rustix::process::Resource::Nofile)
+        .current
+        .map_or(usize::MAX, |limit| {
+            usize::try_from(limit).unwrap_or(usize::MAX)
+        })
+}
+
 /// Hosts a daemon deep-scans at once under `fd_limit`.
 ///
 /// `base_reserved` is what the platform sets aside before any host is scanned: the standard

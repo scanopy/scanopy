@@ -69,41 +69,38 @@ fn main() -> anyhow::Result<()> {
 /// No-op on Windows (handle-based, no RLIMIT_NOFILE).
 #[cfg(unix)]
 fn raise_fd_limit() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+
     // Generous cap. macOS clamps setrlimit at kern.maxfilesperproc and rejects
     // RLIM_INFINITY, so request min(hard, TARGET) rather than "unlimited".
-    const TARGET: libc::rlim_t = scanopy::daemon::utils::base::TARGET_FD_LIMIT as libc::rlim_t;
-    let mut lim = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
+    const TARGET: u64 = scanopy::daemon::utils::base::TARGET_FD_LIMIT as u64;
+    // `None` is no limit.
+    let Rlimit {
+        current: soft,
+        maximum: hard,
+    } = getrlimit(Resource::Nofile);
+    let desired = hard.map_or(TARGET, |hard| TARGET.min(hard));
+    if soft.is_none_or(|soft| soft >= desired) {
+        tracing::debug!(?soft, ?hard, "FD limit already sufficient");
+        return;
+    }
+    let raised = Rlimit {
+        current: Some(desired),
+        maximum: hard,
     };
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
-        tracing::warn!("Could not read RLIMIT_NOFILE; leaving FD limit unchanged");
-        return;
-    }
-    let old_soft = lim.rlim_cur;
-    let desired = TARGET.min(lim.rlim_max);
-    if old_soft >= desired {
-        tracing::debug!(
-            soft = old_soft,
-            hard = lim.rlim_max,
-            "FD limit already sufficient"
-        );
-        return;
-    }
-    lim.rlim_cur = desired;
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) } == 0 {
-        tracing::info!(
-            old_soft,
+    match setrlimit(Resource::Nofile, raised) {
+        Ok(()) => tracing::info!(
+            old_soft = ?soft,
             new_soft = desired,
-            hard = lim.rlim_max,
+            ?hard,
             "Raised open-file-descriptor limit for scan concurrency"
-        );
-    } else {
-        tracing::warn!(
+        ),
+        Err(error) => tracing::warn!(
             attempted = desired,
-            hard = lim.rlim_max,
+            ?hard,
+            %error,
             "Failed to raise FD soft limit; deep-scan concurrency may stay low"
-        );
+        ),
     }
 }
 
