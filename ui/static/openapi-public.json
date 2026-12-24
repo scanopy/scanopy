@@ -16847,19 +16847,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T22:45:28.025080Z",
+              "created_at": "2026-12-24T23:32:27.388416Z",
               "first_discovery_id": null,
-              "id": "d4c4fdcf-c626-4dbe-837f-300eb6beca3a",
+              "id": "c3c7fe70-0323-47ca-a299-0e8ee14a9f3a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T22:45:28.025080Z",
+              "last_seen_at": "2026-12-24T23:32:27.388416Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T22:45:28.025080Z",
-              "valid_from": "2026-12-24T22:45:28.025080Z",
+              "updated_at": "2026-12-24T23:32:27.388416Z",
+              "valid_from": "2026-12-24T23:32:27.388416Z",
               "valid_to": null
             }
           },
@@ -18777,19 +18777,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T22:45:27.982262Z",
+                      "created_at": "2026-12-24T23:32:27.342267Z",
                       "first_discovery_id": null,
-                      "id": "b648c29b-3dcf-4976-8d7d-f3447e732abc",
+                      "id": "999fd7ed-2a25-4b2c-8b97-eb5f59ca3730",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T22:45:27.982262Z",
+                      "last_seen_at": "2026-12-24T23:32:27.342267Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T22:45:27.982262Z",
-                      "valid_from": "2026-12-24T22:45:27.982262Z",
+                      "updated_at": "2026-12-24T23:32:27.342267Z",
+                      "valid_from": "2026-12-24T23:32:27.342267Z",
                       "valid_to": null
                     }
                   ],
@@ -18803,7 +18803,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Kiwi Syslog Server",
+                  "service_definition": "Docmost",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20879,19 +20879,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T22:45:28.017390Z",
+                  "created_at": "2026-12-24T23:32:27.375559Z",
                   "first_discovery_id": null,
-                  "id": "c9d3a984-3363-48d0-90a7-209c7532273e",
+                  "id": "528e0f72-aa36-4b8e-be34-31dbe8810541",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T22:45:28.017390Z",
+                  "last_seen_at": "2026-12-24T23:32:27.375559Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T22:45:28.017390Z",
-                  "valid_from": "2026-12-24T22:45:28.017390Z",
+                  "updated_at": "2026-12-24T23:32:27.375559Z",
+                  "valid_from": "2026-12-24T23:32:27.375559Z",
                   "valid_to": null
                 }
               ],
@@ -20905,7 +20905,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Docmost",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24479,19 +24479,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T22:45:27.979003Z",
+                        "created_at": "2026-12-24T23:32:27.338873Z",
                         "first_discovery_id": null,
-                        "id": "83c5836f-2d43-42af-b366-9baa4d824614",
+                        "id": "25136d49-08fd-4dd5-925a-2cb72f9638c4",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T22:45:27.979003Z",
+                        "last_seen_at": "2026-12-24T23:32:27.338873Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T22:45:27.979003Z",
-                        "valid_from": "2026-12-24T22:45:27.979003Z",
+                        "updated_at": "2026-12-24T23:32:27.338873Z",
+                        "valid_from": "2026-12-24T23:32:27.338873Z",
                         "valid_to": null
                       }
                     ],
@@ -24505,7 +24505,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Kiwi Syslog Server",
+                    "service_definition": "Docmost",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25807,19 +25807,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T22:45:27.983017Z",
+          "created_at": "2026-12-24T23:32:27.343123Z",
           "first_discovery_id": null,
-          "id": "35e487c8-a58d-4fd5-b726-37556f79ef32",
+          "id": "95489d1a-7eb7-491d-a19e-9ae447751b6f",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T22:45:27.983017Z",
+          "last_seen_at": "2026-12-24T23:32:27.343123Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T22:45:27.983017Z",
-          "valid_from": "2026-12-24T22:45:27.983017Z",
+          "updated_at": "2026-12-24T23:32:27.343123Z",
+          "valid_from": "2026-12-24T23:32:27.343123Z",
           "valid_to": null
         }
       },
@@ -27017,7 +27017,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Docmost",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28509,7 +28509,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Timestamp of the most recent standby → active transition. Set by\n`process_startup` when a restarted daemon is un-standby'd, and by\nthe discovery auto-wake path. The nightly inactivity check skips\ndaemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)\nto prevent the \"restart → cleared → re-standby'd before discovery\nruns\" race.",
+            "description": "Timestamp of the most recent standby → active transition. Set by\n`process_startup` when a restarted daemon is un-standby'd, and by\nthe discovery auto-wake path. The nightly inactivity check skips\ndaemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)\nto prevent the \"restart → cleared → re-standby'd before discovery\nruns\" race. `is_parked` compares it with `last_seen`.",
             "readOnly": true
           },
           "tags": {
@@ -28613,7 +28613,7 @@
       },
       "DaemonHealth": {
         "type": "string",
-        "description": "A daemon's status, the most severe that applies, in that order.\n\nUnsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a\nsymptom and the version is the actionable cause. The daemons list sorts and groups by it, and\nfilters on its value, which reads the same in every language.",
+        "description": "A daemon's status, the most severe that applies, in that order.\n\nUnsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a\nsymptom and the version is the actionable cause. Restart needed ranks above Not checking in for the\nsame reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and\nfilters on its value, which reads the same in every language.",
         "enum": [
           "unsupported",
           "unreachable",
@@ -36386,19 +36386,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T22:45:27.981362Z",
+                  "created_at": "2026-12-24T23:32:27.341338Z",
                   "first_discovery_id": null,
-                  "id": "ff156a92-0185-4791-9240-05d0ae06a820",
+                  "id": "8fd684a9-d6f7-470b-9198-5af3084b1d22",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T22:45:27.981362Z",
+                  "last_seen_at": "2026-12-24T23:32:27.341338Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T22:45:27.981362Z",
-                  "valid_from": "2026-12-24T22:45:27.981362Z",
+                  "updated_at": "2026-12-24T23:32:27.341338Z",
+                  "valid_from": "2026-12-24T23:32:27.341338Z",
                   "valid_to": null
                 }
               ],
@@ -36412,7 +36412,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Docmost",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44189,19 +44189,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T22:45:27.952406Z",
+                        "created_at": "2026-12-24T23:32:27.314974Z",
                         "first_discovery_id": null,
-                        "id": "fbce956c-04c0-482f-af09-c95403d86908",
+                        "id": "83341a09-e6c9-45d7-a572-2c8e24eff848",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T22:45:27.952406Z",
+                        "last_seen_at": "2026-12-24T23:32:27.314974Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T22:45:27.952406Z",
-                        "valid_from": "2026-12-24T22:45:27.952406Z",
+                        "updated_at": "2026-12-24T23:32:27.314974Z",
+                        "valid_from": "2026-12-24T23:32:27.314974Z",
                         "valid_to": null
                       }
                     ],
@@ -44215,7 +44215,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Kiwi Syslog Server",
+                    "service_definition": "Docmost",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44552,19 +44552,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T22:45:28.016397Z",
+                    "created_at": "2026-12-24T23:32:27.374315Z",
                     "first_discovery_id": null,
-                    "id": "2b7cdbd7-49bf-4a43-8dcc-af4016e802ab",
+                    "id": "28631258-c0e0-45a4-b58b-be77238fdd7e",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T22:45:28.016397Z",
+                    "last_seen_at": "2026-12-24T23:32:27.374315Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T22:45:28.016397Z",
-                    "valid_from": "2026-12-24T22:45:28.016397Z",
+                    "updated_at": "2026-12-24T23:32:27.374315Z",
+                    "valid_from": "2026-12-24T23:32:27.374315Z",
                     "valid_to": null
                   }
                 ],
@@ -44578,7 +44578,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Kiwi Syslog Server",
+                "service_definition": "Docmost",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47989,19 +47989,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T22:45:27.982730Z",
+              "created_at": "2026-12-24T23:32:27.342824Z",
               "first_discovery_id": null,
-              "id": "04c3763f-a816-4e1a-858c-ff0afded88d5",
+              "id": "1b75cc53-74b3-434a-89aa-efcb6d49bdc4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T22:45:27.982730Z",
+              "last_seen_at": "2026-12-24T23:32:27.342824Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T22:45:27.982730Z",
-              "valid_from": "2026-12-24T22:45:27.982730Z",
+              "updated_at": "2026-12-24T23:32:27.342824Z",
+              "valid_from": "2026-12-24T23:32:27.342824Z",
               "valid_to": null
             }
           ],
@@ -48015,7 +48015,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Kiwi Syslog Server",
+          "service_definition": "Docmost",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51234,7 +51234,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b38a2447-521a-4c24-817a-282b1b9bed79",
+                  "id": "a7c475dd-cf6a-458c-ac2a-cccee2303af9",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51244,23 +51244,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "6fbbd86b-c72c-4e29-88fc-b7cea00404fc",
+                  "id": "bebda3fe-5902-496e-8a2c-72164e833632",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "1458a1c2-aedc-4993-9a3d-4f81aa98962d",
+                  "id": "c07a7de0-62c2-47aa-808f-45822e5d0396",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "bfe68fbd-171b-4e53-a549-421bd533942e",
+                  "id": "e85831cc-2cf6-4c75-9fd9-fc56c6eb0b97",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "6fbbd86b-c72c-4e29-88fc-b7cea00404fc",
+                  "id": "bebda3fe-5902-496e-8a2c-72164e833632",
                   "rule": "ByHost"
                 }
               ]
@@ -51290,19 +51290,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "6ff9d8b3-a949-4722-b83f-0555108ec8a6",
+                "id": "1d32aa6f-8b18-4271-9b9a-40dbc78c9600",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "288284d4-4080-4d54-94b2-3836a08945f8",
+                "id": "8b44828c-b74b-4c17-8a5d-f08be7bd9918",
                 "rule": "ByVLAN"
               },
               {
-                "id": "4821a657-354c-406d-9972-f07f721b8415",
+                "id": "a073cbd6-fddc-4ad9-a63a-7057a462ae73",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "e18a5bc3-0caf-4641-a2d2-8d2993be4bc4",
+                "id": "f4888d2b-24b2-415e-a86a-d337d3ea0625",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51323,7 +51323,7 @@
                 }
               },
               {
-                "id": "060f261b-875f-4c85-bd41-aecadf183344",
+                "id": "ef3f6f56-f376-441c-a543-1e98039ba02a",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51332,19 +51332,19 @@
                 }
               },
               {
-                "id": "e6b20323-4940-4459-ac4e-21693e70f398",
+                "id": "44fa112c-4d86-4664-ade7-c59780dcf113",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "eaaddacf-ecbf-4f0b-975e-560c889070cb",
+                "id": "ddd23984-1618-4ce2-bee7-6433da157dc9",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "fc36bd15-95e7-48fa-aeba-abd0dc47306e",
+                "id": "b25eb412-0759-42a0-86e6-0dbc8356d272",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "1903bc56-a2c5-4427-9843-96a63e79ec33",
+                "id": "23823b01-c897-44ec-a68a-d639f7133a46",
                 "rule": "ByStack"
               }
             ]
