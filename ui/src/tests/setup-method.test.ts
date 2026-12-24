@@ -18,7 +18,7 @@ const manual = [
 	{ id: 'install', label: 'Install' }
 ];
 const ids = (method: 'ai' | 'manual' | null) =>
-	setupTabs(method, manual, newAgentSetup()).map((tab) => tab.id);
+	setupTabs(method, manual, newAgentSetup(), 'idle').map((tab) => tab.id);
 
 function shown(command: ConnectionStatus, type: 'new' | 'saved' = 'new'): AgentSetup {
 	const key =
@@ -27,8 +27,8 @@ function shown(command: ConnectionStatus, type: 'new' | 'saved' = 'new'): AgentS
 			: { type, id: 'k', usedBefore: '2026-12-24T10:00:00Z' };
 	return { os: 'linux', state: { type: 'ready', key, command, copied: false } };
 }
-const footer = (setup: AgentSetup) =>
-	agentActions(setup, 'daemon', { onBack: () => {}, onNext: () => {}, onClose: () => {} });
+const footer = (setup: AgentSetup, install: ConnectionStatus = 'idle') =>
+	agentActions(setup, 'daemon', install, { onBack: () => {}, onNext: () => {}, onClose: () => {} });
 const primary = (setup: AgentSetup) => footer(setup).find((action) => action.role === 'primary');
 
 describe('setup steps', () => {
@@ -53,7 +53,7 @@ describe('connecting an agent', () => {
 
 	it('opens the install step once the command reached Scanopy', () => {
 		const isOpen = (command: ConnectionStatus) =>
-			!setupTabs('ai', manual, shown(command)).at(-1)?.disabled;
+			!setupTabs('ai', manual, shown(command), 'idle').at(-1)?.disabled;
 		expect(isOpen('waiting')).toBe(false);
 		expect(isOpen('trouble')).toBe(false);
 		expect(isOpen('connected')).toBe(true);
@@ -104,6 +104,12 @@ describe('connecting an agent', () => {
 		run();
 		noteKeyUse(setup, '2026-12-24T10:06:00Z');
 		expect(setup.state).toMatchObject({ command: 'waiting' });
+	});
+
+	it('keeps the connected install within reach', () => {
+		expect(footer(shown('connected', 'saved'), 'connected')).toHaveLength(1);
+		const install = setupTabs('ai', manual, shown('idle'), 'connected').at(-1);
+		expect(install?.disabled).toBe(false);
 	});
 
 	it('takes any use of a new key for the command', () => {

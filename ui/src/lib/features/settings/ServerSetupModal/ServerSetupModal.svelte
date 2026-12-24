@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createForm } from '@tanstack/svelte-form';
+	import type { ComponentProps } from 'svelte';
 	import { Copy, Check, Mail, Server } from '@lucide/svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
@@ -649,7 +650,7 @@
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
-	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup));
+	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup, status));
 
 	function handleMethodNext() {
 		if (setupMethod == null) return;
@@ -665,6 +666,12 @@
 		setupMethod = 'manual';
 		handleTabChange('deployment');
 	}
+
+	// Who runs the install that the last step shows. The user has picked a method by then.
+	let installer = $derived.by<ComponentProps<typeof InstallOutcome>['installer'] | null>(() => {
+		if (activeTab === 'agent-install') return { type: 'agent', onManual: switchToManual };
+		return method && { type: 'user', method };
+	});
 
 	function resetProgress() {
 		status = 'idle';
@@ -892,7 +899,7 @@
 		status = 'trouble';
 		trackEvent(
 			reason === 'troubleshoot' ? 'server_setup_troubleshoot_opened' : 'server_setup_timeout',
-			{ method, setup_method: setupMethod ?? 'manual' }
+			{ method: installer?.type === 'user' ? installer.method : null, setup_method: setupMethod }
 		);
 	}
 
@@ -940,7 +947,7 @@
 			];
 		}
 		if (activeTab === 'agent') {
-			return agentActions(agentSetup, 'server', {
+			return agentActions(agentSetup, 'server', status, {
 				onBack: () => handleTabChange('method'),
 				onNext: () => handleTabChange('agent-install'),
 				onClose: handleClose
@@ -1140,12 +1147,11 @@
 					{publicUrlUses}
 					adminContactShown={values.admin_contact && !hiddenFeatures.has('admin_contact')}
 				/>
-			{:else if activeTab === 'agent-install' || verifyResult != null || status !== 'idle'}
+			{:else if installer && (installer.type === 'agent' || verifyResult != null || status !== 'idle')}
 				<InstallOutcome
-					onManual={activeTab === 'agent-install' ? switchToManual : undefined}
+					{installer}
 					{verifyResult}
 					{status}
-					{method}
 					{os}
 					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}

@@ -3,11 +3,9 @@
 	import type { Snippet } from 'svelte';
 
 	/** A title with a caret that shows and hides what follows it, without a card. */
-	let {
-		title,
-		expanded = $bindable(false),
-		children
-	}: { title: string; expanded?: boolean; children: Snippet } = $props();
+	let { title, children }: { title: string; children: Snippet } = $props();
+
+	let expanded = $state(false);
 </script>
 
 <div>

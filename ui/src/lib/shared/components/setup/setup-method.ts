@@ -156,22 +156,31 @@ export function connectedKey(
 }
 
 /** The steps of a setup by an agent: connecting it, then waiting for what it installs. */
-export type AgentStep = 'agent' | 'agent-install';
+const AGENT_STEPS = ['agent', 'agent-install'] as const;
+export type AgentStep = (typeof AGENT_STEPS)[number];
 
 export function isAgentStep(step: string): step is AgentStep {
-	return step === 'agent' || step === 'agent-install';
+	return AGENT_STEPS.some((agentStep) => agentStep === step);
 }
 
-/** A setup's steps: the method, then those of the method picked. */
+/** The user's agent runs an install. `onManual` leaves the agent for the manual steps. */
+export interface AgentInstaller {
+	type: 'agent';
+	onManual: () => void;
+}
+
+/** A setup's steps: the method, then those of the method picked. `install` is how far the agent's install got. */
 export function setupTabs(
 	method: SetupMethod | null,
 	manualTabs: ModalTab[],
-	{ state }: AgentSetup
+	{ state }: AgentSetup,
+	install: ConnectionStatus
 ): ModalTab[] {
 	if (!offersAiSetup()) return manualTabs;
 	const first = { id: 'method', label: setupWithAi_methodStep() };
 	if (method === 'ai') {
-		const reached = state.type === 'ready' && state.command === 'connected';
+		const reached =
+			install === 'connected' || (state.type === 'ready' && state.command === 'connected');
 		return [
 			first,
 			{ id: 'agent', label: setupWithAi_installTitle() },
@@ -186,10 +195,14 @@ export function backToMethod(onBack: () => void): ModalAction[] {
 	return offersAiSetup() ? [{ role: 'secondary', label: common_back(), onClick: onBack }] : [];
 }
 
-/** The footer of the step that connects the agent, which moves on as a manual install's does. */
+/**
+ * The footer of the step that connects the agent, which moves on as a manual install's does.
+ * `install` is how far the agent's install got.
+ */
 export function agentActions(
 	setup: AgentSetup,
 	target: SetupTarget,
+	install: ConnectionStatus,
 	{ onBack, onNext, onClose }: { onBack: () => void; onNext: () => void; onClose: () => void }
 ): ModalAction[] {
 	const { state } = setup;
@@ -228,7 +241,7 @@ export function agentActions(
 			return [
 				// A saved key's use can be the agent's own work, so the command stays within reach. It is
 				// copied again, so that only a use after that counts.
-				...(state.key.type === 'saved'
+				...(state.key.type === 'saved' && install !== 'connected'
 					? [
 							{
 								...returnToCommand,
