@@ -56,13 +56,6 @@ export default [
 		}
 	},
 	{
-		files: ['**/UseCaseStep.svelte'],
-		rules: {
-			// i18n message contains safe HTML for commercial notice link
-			'svelte/no-at-html-tags': 'off'
-		}
-	},
-	{
 		// Prism plugins and languages must evaluate after Prism core, which only
 		// src/lib/shared/utils/prism/ arranges in the production bundle.
 		files: ['src/**/*.ts', 'src/**/*.svelte'],
