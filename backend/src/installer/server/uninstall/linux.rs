@@ -244,10 +244,16 @@ fn drop_database() -> Result<()> {
         .current_dir("/")
         .output()
         .context("Failed to run psql")?;
+    if !hba.status.success() {
+        anyhow::bail!(
+            "PostgreSQL didn't answer: {}",
+            String::from_utf8_lossy(&hba.stderr).trim()
+        );
+    }
     let hba = PathBuf::from(String::from_utf8_lossy(&hba.stdout).trim());
-    if let Ok(text) = std::fs::read_to_string(&hba)
-        && text.lines().any(|line| line.ends_with(PG_HBA_MARK))
-    {
+    let text = std::fs::read_to_string(&hba)
+        .with_context(|| format!("Failed to read {}", hba.display()))?;
+    if text.lines().any(|line| line.ends_with(PG_HBA_MARK)) {
         let kept: String = text
             .split_inclusive('\n')
             .filter(|line| !line.trim_end().ends_with(PG_HBA_MARK))

@@ -14052,7 +14052,10 @@ export interface components {
             type: "folder_mismatch";
         } | {
             /** @enum {string} */
-            type: "postgresql_missing";
+            type: "postgresql_not_ready";
+        } | {
+            /** @enum {string} */
+            type: "read_failed";
         } | {
             /** @enum {string} */
             type: "database_install_failed";
@@ -14077,6 +14080,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "crashed";
+        } | {
+            /** @enum {string} */
+            type: "release_unconfirmed";
         } | {
             /** @enum {string} */
             type: "key_rejected";

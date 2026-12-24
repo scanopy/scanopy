@@ -172,13 +172,11 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let install = &ctx.settings;
-        let (Some(fetched), Some(folder), Some((_, new))) = (
-            &install.fetched,
-            install.offline_folder(),
-            install.new_settings(),
-        ) else {
-            return Ok(());
-        };
+        let fetched = install.fetched()?;
+        let (_, new) = install.new_settings()?;
+        let folder = install.offline_folder().ok_or_else(|| {
+            StepError::new(InstallFailure::SettingsMissing, "the folder holds no setup")
+        })?;
         let method = install.method();
         require_file(&folder, &server_file(method)?)?;
         if cfg!(windows) || method == InstallMethod::Compose {
@@ -226,7 +224,7 @@ pub(super) fn postgresql_file(release: Option<&str>) -> Result<String, StepError
         .ok_or_else(|| {
             let packaged: Vec<_> = ServerDistro::iter().map(|d| d.name()).collect();
             StepError::new(
-                InstallFailure::PostgresqlMissing,
+                InstallFailure::PostgresqlNotReady,
                 format!(
                     "the folder has PostgreSQL for {}, and this server runs {}",
                     packaged.join(", "),
@@ -274,9 +272,7 @@ impl InstallStep<ServerInstall> for CheckSecrets {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &ctx.settings;
-        let Some(fetched) = &settings.fetched else {
-            return Ok(());
-        };
+        let fetched = settings.fetched()?;
         missing_secret(&fetched.settings, &settings.args).map_or(Ok(()), |flag| {
             Err(StepError::new(
                 InstallFailure::CommandInvalid,

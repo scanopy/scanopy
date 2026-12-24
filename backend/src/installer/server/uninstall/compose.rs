@@ -300,8 +300,10 @@ fn is_installs_own(env: &SettingsFile) -> bool {
 /// Keeps a project name and compose files that aren't the default in `env_file`, so a reinstall
 /// starts the same stack on the same volumes.
 fn save_stack(project: &str, config_files: &[PathBuf], env_file: &Path) -> Result<()> {
-    let Ok(text) = std::fs::read_to_string(env_file) else {
-        return Ok(());
+    let text = match std::fs::read_to_string(env_file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).with_context(|| format!("Failed to read {}", env_file.display())),
     };
     let file = SettingsFile::parse(&text);
     let own = compose_stack(project, config_files).to_settings(&file);

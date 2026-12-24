@@ -37643,8 +37643,8 @@
           },
           {
             "type": "object",
-            "title": "PostgresqlMissing",
-            "description": "An air-gapped server's OS release has no packaged PostgreSQL, and none is installed.",
+            "title": "PostgresqlNotReady",
+            "description": "The host's PostgreSQL can't hold the server's database: it isn't installed, doesn't answer,\nis too old or lacks an extension.",
             "required": [
               "type"
             ],
@@ -37652,7 +37652,23 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "postgresql_missing"
+                  "postgresql_not_ready"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReadFailed",
+            "description": "A file the install needs is there and couldn't be read.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "read_failed"
                 ]
               }
             }
@@ -37781,6 +37797,22 @@
                 "type": "string",
                 "enum": [
                   "crashed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReleaseUnconfirmed",
+            "description": "The server answers, and runs an older release than the install's or doesn't name one. Only\nwarns.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "release_unconfirmed"
                 ]
               }
             }

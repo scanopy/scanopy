@@ -272,7 +272,11 @@ impl InstallStep<ServerUpgrade> for Replace {
                 if upgrade.folder.is_some() {
                     up.args(["--pull", "never"]);
                 }
-                run(up, InstallFailure::Crashed, "docker compose up")
+                run(
+                    up,
+                    InstallFailure::ServiceRegisterFailed,
+                    "docker compose up",
+                )
             }
             InstalledServer::Binary { binary } => {
                 let staged = upgrade.staged.as_deref().ok_or_else(|| {
@@ -374,9 +378,9 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server, &[])))?;
     // The Scanopy setup asks an air-gapped server's owner which release this line names.
-    match running_release().await {
+    match running_release(super::SERVER_PORT).await {
         Some(release) => println!(
-            "Scanopy server upgraded. It runs {release} and answers at http://localhost:{}.",
+            "Scanopy server upgraded. It runs Scanopy Server {release} and answers at http://localhost:{}.",
             super::SERVER_PORT
         ),
         None => println!(
@@ -387,18 +391,28 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
     Ok(())
 }
 
-/// The release the server names on its health check (`Scanopy Server 0.20.6`).
-pub(super) async fn running_release() -> Option<String> {
+/// The answer to the health check on this host's `port`. None when nothing answers in time: another
+/// program can hold the port and never answer.
+pub(super) async fn ask_health(port: u16) -> Option<reqwest::Response> {
+    crate::server::shared::outbound::local_client()
+        .timeout(super::HEALTH_POLL)
+        .build()
+        .ok()?
+        .get(format!("http://127.0.0.1:{port}/api/health"))
+        .send()
+        .await
+        .ok()
+}
+
+/// The release the server on this host's `port` names on its health check, as `Scanopy Server
+/// 0.20.6`. None when nothing there does.
+pub(super) async fn running_release(port: u16) -> Option<semver::Version> {
     #[derive(serde::Deserialize)]
     struct Health {
         data: String,
     }
-    let client = crate::server::shared::outbound::local_client()
-        .build()
-        .ok()?;
-    let url = format!("http://127.0.0.1:{}/api/health", super::SERVER_PORT);
-    let health: Health = client.get(url).send().await.ok()?.json().await.ok()?;
-    Some(health.data)
+    let health: Health = ask_health(port).await?.json().await.ok()?;
+    semver::Version::parse(health.data.strip_prefix("Scanopy Server ")?).ok()
 }
 
 #[cfg(test)]

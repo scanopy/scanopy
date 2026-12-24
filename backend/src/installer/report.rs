@@ -199,9 +199,13 @@ pub enum InstallFailure {
     /// The copied folder was downloaded for another architecture or OS release than this server.
     #[schema(title = "FolderMismatch")]
     FolderMismatch,
-    /// An air-gapped server's OS release has no packaged PostgreSQL, and none is installed.
-    #[schema(title = "PostgresqlMissing")]
-    PostgresqlMissing,
+    /// The host's PostgreSQL can't hold the server's database: it isn't installed, doesn't answer,
+    /// is too old or lacks an extension.
+    #[schema(title = "PostgresqlNotReady")]
+    PostgresqlNotReady,
+    /// A file the install needs is there and couldn't be read.
+    #[schema(title = "ReadFailed")]
+    ReadFailed,
     /// The local database step failed: PostgreSQL couldn't be installed, or the scanopy database
     /// couldn't be created in it.
     #[schema(title = "DatabaseInstallFailed")]
@@ -218,7 +222,8 @@ pub enum InstallFailure {
     /// A file couldn't be written: no space, or no permission on its folder.
     #[schema(title = "WriteFailed")]
     WriteFailed,
-    /// The service manager refused to register or start the service.
+    /// The service manager refused to register or start the service, or Docker to start the
+    /// containers.
     #[schema(title = "ServiceRegisterFailed")]
     ServiceRegisterFailed,
     /// The configuration didn't load.
@@ -227,6 +232,10 @@ pub enum InstallFailure {
     /// The process exited or crashed after it started.
     #[schema(title = "Crashed")]
     Crashed,
+    /// The server answers, and runs an older release than the install's or doesn't name one. Only
+    /// warns.
+    #[schema(title = "ReleaseUnconfirmed")]
+    ReleaseUnconfirmed,
     /// The server refused the daemon's key, or Scanopy Cloud refused the license key.
     #[schema(title = "KeyRejected")]
     KeyRejected,
@@ -279,7 +288,8 @@ impl InstallFailure {
             SettingsMissing,
             ServerInstalled,
             FolderMismatch,
-            PostgresqlMissing,
+            PostgresqlNotReady,
+            ReadFailed,
             DatabaseInstallFailed,
             DatabaseAuth,
             DatabaseUnreachable,
@@ -288,6 +298,7 @@ impl InstallFailure {
             ServiceRegisterFailed,
             ConfigInvalid,
             Crashed,
+            ReleaseUnconfirmed,
             KeyRejected,
             VersionTooOld,
             OsMismatch,
@@ -325,14 +336,15 @@ impl InstallFailure {
             | VersionTooOld
             | OsMismatch
             | OsBelowMinimum => InstallStage::Preflight,
-            SettingsMissing | FolderMismatch | PostgresqlMissing => InstallStage::Settings,
+            SettingsMissing | FolderMismatch | PostgresqlNotReady | ReadFailed => {
+                InstallStage::Settings
+            }
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
             WriteFailed => InstallStage::WriteConfig,
             ServiceRegisterFailed => InstallStage::Service,
-            ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed => {
-                InstallStage::Start
-            }
+            ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed
+            | ReleaseUnconfirmed => InstallStage::Start,
             ConnectTimeout | DaemonCantReach(_) | ServerCantReach => InstallStage::Connect,
             AgentMissing | AgentNotChosen | AgentRefused => InstallStage::AddToAgent,
         }
@@ -348,11 +360,13 @@ impl InstallFailure {
             | CurlMissing
             | SettingsMissing
             | FolderMismatch
-            | PostgresqlMissing
+            | PostgresqlNotReady
+            | ReadFailed
             | DatabaseInstallFailed
             | DatabaseAuth
             | DatabaseUnreachable
-            | MigrationFailed => &[Server],
+            | MigrationFailed
+            | ReleaseUnconfirmed => &[Server],
             AgentMissing | AgentNotChosen | AgentRefused => &[Agent],
             CommandInvalid | Unreachable(_) | WriteFailed | KeyRejected => &[Daemon, Server, Agent],
             NotElevated
@@ -578,14 +592,14 @@ impl EntityMetadataProvider for InstallFailure {
             Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
             CurlMissing | DownloadFailed(_) | ChecksumMismatch => Icon::Download,
             SettingsMissing | FolderMismatch | ConfigInvalid => Icon::FileX,
-            PostgresqlMissing
+            PostgresqlNotReady
             | DatabaseInstallFailed
             | DatabaseAuth
             | DatabaseUnreachable
             | MigrationFailed => Icon::Database,
-            WriteFailed => Icon::HardDrive,
+            WriteFailed | ReadFailed => Icon::HardDrive,
             Crashed => Icon::Bug,
-            VersionTooOld => Icon::CircleArrowUp,
+            VersionTooOld | ReleaseUnconfirmed => Icon::CircleArrowUp,
             AgentMissing | AgentNotChosen | AgentRefused => Icon::Sparkle,
         }
     }
@@ -610,7 +624,8 @@ impl TypeMetadataProvider for InstallFailure {
             SettingsMissing => "No setup settings",
             ServerInstalled => "Server already installed",
             FolderMismatch => "Folder is missing files",
-            PostgresqlMissing => "PostgreSQL not installed",
+            PostgresqlNotReady => "PostgreSQL not ready",
+            ReadFailed => "Couldn't read a file",
             DatabaseInstallFailed => "PostgreSQL install failed",
             DatabaseAuth => "Database password rejected",
             DatabaseUnreachable => "Database not answering",
@@ -619,6 +634,7 @@ impl TypeMetadataProvider for InstallFailure {
             ServiceRegisterFailed => "Service didn't start",
             ConfigInvalid => "Configuration invalid",
             Crashed => "Crashed after starting",
+            ReleaseUnconfirmed => "Release not confirmed",
             KeyRejected => "Key rejected",
             VersionTooOld => "Version too old",
             OsMismatch => "Wrong operating system",
@@ -676,8 +692,11 @@ impl TypeMetadataProvider for InstallFailure {
             FolderMismatch => {
                 "The copied folder lacks a file this server installs from. Run the download again and copy the whole folder over."
             }
-            PostgresqlMissing => {
-                "The download has no PostgreSQL for this OS release. Install PostgreSQL from your distribution's packages, then run the install command again."
+            PostgresqlNotReady => {
+                "The server needs PostgreSQL 13 or later, running on this host with the pgcrypto extension. Follow the install's message, then run the install command again."
+            }
+            ReadFailed => {
+                "The installer couldn't read a file it needs. Check the file's permissions and text encoding."
             }
             DatabaseInstallFailed => {
                 "PostgreSQL couldn't be set up on this server. Fix the error the install printed, or run the setup again with an existing database chosen."
@@ -695,13 +714,16 @@ impl TypeMetadataProvider for InstallFailure {
                 "The installer couldn't write its files. Check free disk space and folder permissions."
             }
             ServiceRegisterFailed => {
-                "The service manager didn't start the service. Check its logs."
+                "The service manager or Docker didn't start the service. Check the install's output and the service's logs."
             }
             ConfigInvalid => {
                 "The configuration didn't load. Run the install command again to rewrite it."
             }
             Crashed => {
                 "The process stopped after it started. Check its logs, and report a bug with them."
+            }
+            ReleaseUnconfirmed => {
+                "The server answers, but not with the release this install is for. Check the image your compose file names, then run `scanopy server upgrade`."
             }
             KeyRejected => {
                 "The key was refused. Copy the install command again from the setup page."

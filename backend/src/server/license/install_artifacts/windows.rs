@@ -54,14 +54,12 @@ pub(crate) fn in_powershell(script: &str) -> String {
 /// Polls the local server every 5 seconds for up to 3 minutes, then prints the edition and
 /// license fields of `/api/config`. 127.0.0.1, because the server listens on IPv4 and `localhost`
 /// resolves to IPv6 first on Windows.
-const WAIT_AND_VERIFY: &str = r#"# Wait up to 3 minutes for the server to start, then check it runs as "commercial"
-foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }
+const WAIT_AND_VERIFY: &str = r#"foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }
 [regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
 
 /// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
 /// and the service registration all fail partway, so stop before anything runs and say why.
-const REQUIRE_ADMIN: &str = r#"# Check this PowerShell was opened with Run as administrator
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
+const REQUIRE_ADMIN: &str = r#"if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
 
 /// A 48-character hex secret from the system's cryptographic random source.
 const NEW_SECRET: &str = r#"function New-Secret { $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') }) }"#;
@@ -88,7 +86,7 @@ fn local_database(files: Files, password: &str, kept: bool) -> String {
         Files::Copied => String::new(),
     };
     format!(
-        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user
+        r#"# {}
 {NEW_SECRET}
 ## An earlier run's password, or a new one
 $DbPassword = {password}
@@ -123,6 +121,7 @@ if (Test-Path $Options) {{
   Remove-Item Env:PGPASSWORD
   Remove-Item -Force $Options
 }}"#,
+        ScriptStep::InstallWindowsPostgresql,
         private_file(&format!(r"{WINDOWS_DATA_DIR}\{POSTGRES_SETUP_FILE}"))
     )
 }
@@ -170,19 +169,21 @@ fn write_settings(settings: &NewSettings, file: &SettingsFile) -> String {
         .map_or_else(String::new, |suffix| {
             let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
             format!(
-                "# Save a copy of the earlier settings as {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+                "# {} {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+                ScriptStep::SaveEarlierSettings,
                 private_file(&copy)
             )
         });
     let new = format!("{WINDOWS_ENV_FILE}.new");
     format!(
-        r#"{backup}# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
+        r#"{backup}# {} {WINDOWS_ENV_FILE}, readable by administrators only
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 {}
 [IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
 ## In one step, which moving over an existing file is not
 if (Test-Path "{WINDOWS_ENV_FILE}") {{ [IO.File]::Replace("{new}", "{WINDOWS_ENV_FILE}", [NullString]::Value) }} else {{ Move-Item "{new}" "{WINDOWS_ENV_FILE}" }}
 "#,
+        ScriptStep::WriteSettings,
         private_file(&new),
         base64ct::Base64::encode_string(file.text().as_bytes())
     )
@@ -207,22 +208,29 @@ fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
     let daemon_step = match (daemon, files) {
         (false, _) => String::new(),
         (true, Files::Online(source)) => format!(
-            "\n# Install the daemon that scans this host's networks, as a Windows service\n{}\n{}",
+            "\n# {}\n{}\n# {}\n{}",
+            ScriptStep::DownloadWindowsDaemon,
             source.windows_exe_download(&daemon_exe),
+            ScriptStep::InstallWindowsDaemon,
             daemon_install(&daemon_exe)
         ),
         (true, Files::Copied) => format!(
-            "\n# Install the copied daemon, which scans this host's networks, as a Windows service\n{}",
+            "\n# {}\n{}",
+            ScriptStep::InstallCopiedWindowsDaemon,
             daemon_install(&daemon_exe)
         ),
     };
     format!(
-        r#"# Install the server as a Windows service that starts at boot
+        r#"# {}
 {find_postgres}.\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
-# Let other machines reach the server on port {SERVER_PORT}
+# {} {SERVER_PORT}
 if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
-{WAIT_AND_VERIFY}{daemon_step}"#
+# {}
+{WAIT_AND_VERIFY}{daemon_step}"#,
+        ScriptStep::RegisterWindowsService,
+        ScriptStep::OpenPort,
+        ScriptStep::WaitForServer
     )
 }
 
@@ -243,13 +251,16 @@ pub(super) fn windows_install(
 ) -> String {
     let database = settings_and_database(settings, Files::Online(source));
     format!(
-        r#"{REQUIRE_ADMIN}
-# Download the server into a scanopy folder under TEMP
+        r#"# {}
+{REQUIRE_ADMIN}
+# {}
 ## An administrator PowerShell starts in System32, so the download goes to its own folder.
 New-Item -ItemType Directory -Force "$env:TEMP\scanopy" | Out-Null
 Set-Location "$env:TEMP\scanopy"
 {}{database}
 {}"#,
+        ScriptStep::CheckAdministrator,
+        ScriptStep::DownloadWindowsServer,
         source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
         configure(settings, Files::Online(source), daemon)
     )
@@ -291,14 +302,18 @@ Set-Location scanopy
 pub(super) fn windows_offline_install(settings: &NewSettings, daemon: bool) -> String {
     let database = settings_and_database(settings, Files::Copied);
     format!(
-        r#"{REQUIRE_ADMIN}
-# Check this runs inside the scanopy folder you copied over
+        r#"# {}
+{REQUIRE_ADMIN}
+# {}
 if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
-# Copy the daemon files the server gives daemon hosts, when the download fetched them
+# {}
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
+        ScriptStep::CheckAdministrator,
+        ScriptStep::CheckCopiedFolder,
+        ScriptStep::CopyDaemonFiles,
         configure(settings, Files::Copied, daemon)
     )
 }

@@ -38,13 +38,15 @@ use crate::installer::preflight::{
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
-use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
+use crate::installer::runner::{
+    Install, InstallContext, InstallStep, Platform, StepError, StepResultExt,
+};
 use crate::installer::server::upgrade::InstalledServer;
 use crate::server::config::env_var;
 use crate::server::daemons::r#impl::install_artifacts::{DAEMON_BUNDLE_FOLDER, DownloadSource};
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, COMPOSE_PROJECT, ComposeStack, DAEMON_PROFILE, EarlierInstall, InstallMethod,
-    NewSettings, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ServerArch,
+    NewSettings, POSTGRES_PASSWORD_VAR, PREVIOUS_INSTANCE_IDS, STEP_PREFIX, ScriptStep, ServerArch,
     ServerDistro, ServerInstallSettings, ServerInstallValues, ServerOs, SettingsFile,
     WINDOWS_POSTGRES_SERVICE, WINDOWS_SERVER_ASSET, quote_bash, render_server_install,
 };
@@ -227,6 +229,13 @@ impl ServerInstall {
         offline_folder(&self.args)
     }
 
+    /// The setup. An error before it is fetched, so a check that needs it can't pass without it.
+    fn fetched(&self) -> Result<&FetchedInstall, StepError> {
+        self.fetched
+            .as_ref()
+            .ok_or_else(|| StepError::new(InstallFailure::SettingsMissing, "no setup was fetched"))
+    }
+
     fn method(&self) -> InstallMethod {
         InstallMethod::from_docker(self.args.docker)
     }
@@ -260,15 +269,15 @@ impl ServerInstall {
     }
 
     /// The values for the fetched setup, and what the install does with the host's settings file.
-    fn new_settings(&self) -> Option<(ServerInstallValues, NewSettings)> {
-        let fetched = self.fetched.as_ref()?;
+    fn new_settings(&self) -> Result<(ServerInstallValues, NewSettings), StepError> {
+        let fetched = self.fetched()?;
         let values = self.values(fetched);
         let new = values.new_settings(
             &fetched.settings,
             self.args.license_server_url.as_deref(),
             self.method(),
         );
-        Some((values, new))
+        Ok((values, new))
     }
 
     /// Whether a Compose server gets its database password from the compose file's default, because
@@ -301,10 +310,8 @@ impl ServerInstall {
 
     /// The lines that make a settings file someone else wrote this setup's: its id, and the
     /// command's license key unless the file has it.
-    fn lines_to_add(&self) -> Vec<(String, String)> {
-        let Some((values, new)) = self.new_settings() else {
-            return Vec::new();
-        };
+    fn lines_to_add(&self) -> Result<Vec<(String, String)>, StepError> {
+        let (values, new) = self.new_settings()?;
         let key = env_var("license_key");
         let has_key = self
             .existing
@@ -317,21 +324,18 @@ impl ServerInstall {
             .map(|id| (env_var("instance_id"), id.to_string()));
         let license =
             (!has_key && !new.from_files.contains(&key)).then(|| (key, values.license_key.clone()));
-        id.into_iter().chain(license).collect()
+        Ok(id.into_iter().chain(license).collect())
     }
 
     /// Stops when a settings file an uninstall left isn't the install's to write and doesn't name
     /// this setup. The server would run, and Scanopy Cloud would never see the setup installed.
     /// Everything to change is in one message, so the next run works.
     fn check_kept_file(&self) -> Result<(), StepError> {
-        let Some(new) = self
-            .new_settings()
-            .map(|(_, new)| new)
-            .filter(|new| new.file.is_none() && self.existing.installed.is_none())
-        else {
+        let (_, new) = self.new_settings()?;
+        if new.file.is_some() || self.existing.installed.is_some() {
             return Ok(());
-        };
-        let add = self.lines_to_add();
+        }
+        let add = self.lines_to_add()?;
         if !add.iter().any(|(key, _)| *key == env_var("instance_id")) {
             return Ok(());
         }
@@ -344,7 +348,7 @@ impl ServerInstall {
                  command's key in that file."
             ));
         }
-        if let Some(lacks) = self.compose_problem() {
+        if let Some(lacks) = self.compose_problem()? {
             keep.push_str(&format!("\n      {lacks}"));
         }
         let others: Vec<_> = new
@@ -421,10 +425,8 @@ impl ServerInstall {
 
     /// Says what happens to a settings file the host already has. It names settings, never their
     /// values.
-    fn print_settings_change(&self) {
-        let Some((_, new)) = self.new_settings() else {
-            return;
-        };
+    fn print_settings_change(&self) -> Result<(), StepError> {
+        let (_, new) = self.new_settings()?;
         let file = self.existing.file.display();
         if let Some(suffix) = &new.backup_suffix {
             println!("    The earlier settings are saved as {file}.{suffix}.");
@@ -447,11 +449,15 @@ impl ServerInstall {
                 new.from_files.join(", ")
             );
         }
+        Ok(())
     }
 
     /// Why the compose file an earlier install left can't start this server, and what to do.
-    fn compose_problem(&self) -> Option<String> {
-        let (fetched, stack) = (self.fetched.as_ref()?, self.existing.stack.as_ref()?);
+    fn compose_problem(&self) -> Result<Option<String>, StepError> {
+        let fetched = self.fetched()?;
+        let Some(stack) = &self.existing.stack else {
+            return Ok(None);
+        };
         let folder = std::path::Path::new(&stack.folder);
         let own = stack
             .files
@@ -460,17 +466,17 @@ impl ServerInstall {
             .find(|file| file.file_name().is_some_and(|name| name == COMPOSE_FILE));
         // The install brings back a file that is gone, whatever overrides are still there.
         if own.is_some_and(|file| !file.is_file()) {
-            return None;
+            return Ok(None);
         }
-        let writes = self
-            .new_settings()
-            .is_some_and(|(_, new)| new.file.is_some());
-        let lacks = compose_lacks(&compose_text(stack), &fetched.settings, writes)?;
-        Some(format!(
-            "The compose file in {} is from an older release and {lacks}. Rename it, and the install \
-             gets the current one. Then copy your changes over.",
-            stack.folder
-        ))
+        let writes = self.new_settings()?.1.file.is_some();
+        let lacks = compose_lacks(&compose_text(stack)?, &fetched.settings, writes);
+        Ok(lacks.map(|lacks| {
+            format!(
+                "The compose file in {} is from an older release and {lacks}. Rename it, and the \
+                 install gets the current one. Then copy your changes over.",
+                stack.folder
+            )
+        }))
     }
 
     /// The install script for the fetched setup and the chosen method, with the real values.
@@ -784,7 +790,9 @@ impl InstallStep<ServerInstall> for ServerPortFree {
         if !port_in_use(SERVER_PORT) {
             return Ok(());
         }
-        if ctx.settings.existing.installed.is_some() && upgrade::running_release().await.is_some() {
+        if ctx.settings.existing.installed.is_some()
+            && upgrade::running_release(SERVER_PORT).await.is_some()
+        {
             println!("    A Scanopy server already runs here.");
             return Ok(());
         }

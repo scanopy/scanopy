@@ -26,7 +26,7 @@ impl InstallStep<ServerInstall> for RunInstall {
         if let Some(folder) = ctx.settings.offline_folder() {
             command.current_dir(folder);
         }
-        ctx.settings.print_settings_change();
+        ctx.settings.print_settings_change()?;
         let script_runner =
             move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
                 use std::io::{BufRead, BufReader};
@@ -40,12 +40,17 @@ impl InstallStep<ServerInstall> for RunInstall {
                 // that stopped it, which the failure names.
                 let mut last_step = None;
                 if let Some(stdout) = child.stdout.take() {
-                    for line in BufReader::new(stdout).lines() {
-                        let line = line?;
+                    let mut stdout = BufReader::new(stdout);
+                    let mut bytes = Vec::new();
+                    // Windows PowerShell can write its output in the system's code page, not UTF-8.
+                    while stdout.read_until(b'\n', &mut bytes)? > 0 {
+                        let text = String::from_utf8_lossy(&bytes);
+                        let line = text.trim_end_matches(['\r', '\n']);
                         println!("{line}");
                         if let Some(step) = line.strip_prefix(STEP_PREFIX) {
                             last_step = Some(step.to_string());
                         }
+                        bytes.clear();
                     }
                 }
                 Ok((child.wait()?, last_step))
@@ -57,7 +62,7 @@ impl InstallStep<ServerInstall> for RunInstall {
         if status.success() {
             return Ok(());
         }
-        let failure = script_failure(last_step.as_deref(), ctx.settings.args.docker);
+        let failure = script_failure(last_step.as_deref());
         let details = match last_step {
             Some(step) => {
                 format!("the install script stopped at \"{step}\" ({status}); its output is above")
@@ -138,19 +143,11 @@ pub(super) fn send_script(child: &mut std::process::Child, script: &str) -> std:
     }
 }
 
-/// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
-/// database, and a settings step writing a file. Otherwise the compose script's work after its downloads is starting the containers,
-/// and the binary script's is placing and registering services.
-pub(super) fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
-    if last_step.is_some_and(|step| step.contains("PostgreSQL")) {
-        InstallFailure::DatabaseInstallFailed
-    } else if last_step.is_some_and(|step| step.contains("settings")) {
-        InstallFailure::WriteFailed
-    } else if docker {
-        InstallFailure::Crashed
-    } else {
-        InstallFailure::ServiceRegisterFailed
-    }
+/// What a script that stopped at `last_step` failed at.
+pub(super) fn script_failure(last_step: Option<&str>) -> InstallFailure {
+    last_step
+        .and_then(ScriptStep::announced)
+        .map_or(InstallFailure::ServiceRegisterFailed, ScriptStep::failure)
 }
 
 /// The server that answers is this CLI's release or a later one. Docker starts an old image it
@@ -166,34 +163,27 @@ impl<S: Send> InstallStep<S> for RunsThisRelease {
         "Checking the server's release"
     }
     async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
-        let expected = env!("CARGO_PKG_VERSION");
-        let Some(running) = upgrade::running_release().await else {
+        let expected = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .or_fail(InstallFailure::ReleaseUnconfirmed)?;
+        let Some(running) = upgrade::running_release(SERVER_PORT).await else {
             return Err(StepError::warning(
-                InstallFailure::Crashed,
+                InstallFailure::ReleaseUnconfirmed,
                 format!(
                     "the server didn't say which release it runs. This install is for {expected}"
                 ),
             ));
         };
-        if !runs_older(&running, expected) {
+        if running >= expected {
             return Ok(());
         }
         Err(StepError::warning(
-            InstallFailure::Crashed,
+            InstallFailure::ReleaseUnconfirmed,
             format!(
                 "it still runs {running}, and this install is for {expected}. Check the image \
                  your compose file names, then run `scanopy server upgrade`"
             ),
         ))
     }
-}
-
-/// Whether the release at the end of `running` (`Scanopy Server 0.20.6`) is older than `expected`.
-pub(super) fn runs_older(running: &str, expected: &str) -> bool {
-    let version = |text: &str| semver::Version::parse(text.rsplit(' ').next()?).ok();
-    version(running)
-        .zip(version(expected))
-        .is_some_and(|(running, expected)| running < expected)
 }
 
 /// The server answers its health check.
@@ -208,15 +198,11 @@ impl<S: Send> InstallStep<S> for WaitHealthy {
         "Waiting for the server to start"
     }
     async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
-        let client = outbound::local_client()
-            .timeout(HEALTH_POLL)
-            .build()
-            .map_err(|e| StepError::new(InstallFailure::Crashed, e))?;
-        let url = format!("http://127.0.0.1:{SERVER_PORT}/api/health");
         let deadline = tokio::time::Instant::now() + HEALTH_WAIT;
         loop {
-            if let Ok(response) = client.get(&url).send().await
-                && response.status().is_success()
+            if upgrade::ask_health(SERVER_PORT)
+                .await
+                .is_some_and(|response| response.status().is_success())
             {
                 return Ok(());
             }

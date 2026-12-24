@@ -44,7 +44,7 @@ impl ExistingServer {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => {
                 return Err(StepError::new(
-                    InstallFailure::WriteFailed,
+                    InstallFailure::ReadFailed,
                     format!("couldn't read {}: {e}. Nothing was changed", file.display()),
                 ));
             }
@@ -63,7 +63,7 @@ impl ExistingServer {
                     &settings,
                 ),
             };
-            self.read_from_files = read_from_files(&compose_text(&stack));
+            self.read_from_files = read_from_files(&compose_text(&stack)?);
             self.stack = Some(stack);
         }
         self.file = file.to_path_buf();
@@ -133,20 +133,56 @@ pub(super) fn organization(key: &str) -> Option<String> {
     license_claims(key)?.org_id
 }
 
-/// The stack's compose files, without their comments. A file that is gone adds nothing.
-pub(super) fn compose_text(stack: &ComposeStack) -> String {
+/// The stack's compose files, without their comments. A file that is gone adds nothing. One that
+/// can't be read stops the install, since it can name settings the server reads from a file.
+///
+/// A text search on purpose: `docker compose config --no-interpolate` prints the values of `.env` on
+/// Compose 2.0.1, 2.6.1, 2.17.3 and 2.24.0, and fails there without that file. 2.30.3 and 2.40.3 don't.
+pub(super) fn compose_text(stack: &ComposeStack) -> Result<String, StepError> {
     let folder = std::path::Path::new(&stack.folder);
-    stack
-        .files
-        .iter()
-        .filter_map(|file| std::fs::read_to_string(folder.join(file)).ok())
-        .flat_map(|text| {
-            text.lines()
-                .filter(|line| !line.trim_start().starts_with('#'))
-                .map(|line| format!("{line}\n"))
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    let mut compose = String::new();
+    for file in &stack.files {
+        let file = folder.join(file);
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(StepError::new(
+                    InstallFailure::ReadFailed,
+                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
+                ));
+            }
+        };
+        for line in text.lines().map(without_comment) {
+            if !line.trim().is_empty() {
+                compose.push_str(line);
+                compose.push('\n');
+            }
+        }
+    }
+    Ok(compose)
+}
+
+/// A line of YAML without its comment. A `#` starts one only after a space, outside quotes. A quote
+/// opens only at the start of a value, so an apostrophe inside a word is text.
+pub(super) fn without_comment(line: &str) -> &str {
+    let mut quote = None;
+    let mut escaped = false;
+    let mut before = ' ';
+    for (at, c) in line.char_indices() {
+        let starts_value = before.is_whitespace() || matches!(before, '[' | '{' | ',');
+        match quote {
+            Some('"') if escaped => escaped = false,
+            Some('"') if c == '\\' => escaped = true,
+            Some(open) if c == open => quote = None,
+            Some(_) => {}
+            None if c == '#' && before.is_whitespace() => return &line[..at],
+            None if matches!(c, '"' | '\'') && starts_value => quote = Some(c),
+            None => {}
+        }
+        before = c;
+    }
+    line
 }
 
 /// The server settings a compose file gives as `SCANOPY_<NAME>_FILE`.
@@ -365,9 +401,7 @@ impl InstallStep<ServerInstall> for EarlierServerKept {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &ctx.settings;
-        let Some(fetched) = &settings.fetched else {
-            return Ok(());
-        };
+        let fetched = settings.fetched()?;
         settings.check_database_stays(fetched)?;
         settings.check_kept_file()?;
         if settings.existing.settings.is_some() || fetched.settings.external_database.is_some() {
@@ -383,10 +417,10 @@ impl InstallStep<ServerInstall> for EarlierServerKept {
         } else if cfg!(windows) {
             return windows_postgresql_free(&settings.settings_path());
         } else {
-            postgresql_has_scanopy_data()
+            postgresql_has_scanopy_data()?
                 .then(|| "PostgreSQL here has a scanopy database with data in it".to_string())
         };
-        left.map_or(Ok(()), |left| Err(settings.lost_settings(&left)))
+        left.map_or(Ok(()), |left| settings.lost_settings(&left))
     }
 }
 
@@ -419,11 +453,11 @@ impl ServerInstall {
         ))
     }
 
-    /// The settings file is gone and `left` still holds the server's data.
-    pub(super) fn lost_settings(&self, left: &str) -> StepError {
+    /// Stops the install: the settings file is gone and `left` still holds the server's data.
+    pub(super) fn lost_settings(&self, left: &str) -> Result<(), StepError> {
         let file = self.settings_path();
         let file = file.display().to_string();
-        let mut lines = self.lines_to_add();
+        let mut lines = self.lines_to_add()?;
         if self.args.docker {
             lines.push((
                 POSTGRES_PASSWORD_VAR.to_string(),
@@ -439,7 +473,7 @@ impl ServerInstall {
         } else {
             "delete it with `cd / && sudo -u postgres dropdb scanopy`".to_string()
         };
-        StepError::new(
+        Err(StepError::new(
             InstallFailure::ServerInstalled,
             format!(
                 "{left}, and {file}, which has its password, is gone. Nothing was changed.\n    \
@@ -449,7 +483,7 @@ impl ServerInstall {
                  host, scan and user the earlier server recorded",
                 self.how_to_add(&lines, &file)
             ),
-        )
+        ))
     }
 }
 
@@ -489,7 +523,7 @@ impl InstallStep<ServerInstall> for ComposeFileFits {
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &ctx.settings;
         let stop = |detail: String| Err(StepError::new(InstallFailure::ServerInstalled, detail));
-        if let Some(problem) = settings.compose_problem() {
+        if let Some(problem) = settings.compose_problem()? {
             return stop(format!("{problem} Nothing was changed"));
         }
         // A copied folder holds the compose file its download fetched.

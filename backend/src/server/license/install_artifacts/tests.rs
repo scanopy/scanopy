@@ -1237,6 +1237,52 @@ fn platform_notes_are_not_announced_as_steps() {
     }
 }
 
+/// `scanopy server install` names the failure by the step a script stopped in, so it has to know
+/// every step a script announces.
+#[test]
+fn every_announced_step_is_known() {
+    let marks = [
+        (format!("echo '{STEP_PREFIX}"), r"'\''"),
+        (format!("Write-Host '{STEP_PREFIX}"), "''"),
+    ];
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            for external_database in [None, Some(existing_database())] {
+                let settings = ServerInstallSettings {
+                    os,
+                    air_gapped,
+                    external_database,
+                    integrated_daemon: true,
+                    ..settings()
+                };
+                for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                    let earlier = first_file(&settings, method);
+                    for values in [ServerInstallValues::placeholders(), repeat(&earlier)] {
+                        let rendered =
+                            render_server_install(&settings, DownloadSource::Scarf, None, &values);
+                        let Some(command) = rendered.command(method) else {
+                            continue;
+                        };
+                        let mut announced = 0;
+                        for line in command.install.lines() {
+                            for (mark, quote) in &marks {
+                                let Some(step) = line.trim_start().strip_prefix(mark.as_str())
+                                else {
+                                    continue;
+                                };
+                                let step = step.trim_end_matches('\'').replace(quote, "'");
+                                assert!(ScriptStep::announced(&step).is_some(), "{step}");
+                                announced += 1;
+                            }
+                        }
+                        assert!(announced > 0, "{os:?} {method:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A server install lists Docker Compose exactly where it runs Docker, so the setup shows it as a
 /// step before a command that needs it. No download needs Docker: every file it saves comes from
 /// the release.
