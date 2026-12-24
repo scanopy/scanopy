@@ -31,7 +31,7 @@ use crate::server::{
         rate_limit,
         service::{EmailService, format_timestamp, self_hosted_plan_locked},
     },
-    hosts::{r#impl::base::Host, service::HostService},
+    hosts::service::HostService,
     issues::{
         email::{digest_due, issue_line, recipients},
         items::IssueSite,
@@ -67,7 +67,7 @@ use crate::server::{
         service::UserService,
     },
 };
-use snapshot::{LimitCount, OrgSnapshot, PlanUsage};
+use snapshot::{LimitCount, OrgSnapshot, UsageByOrganization};
 
 /// How long a notice waits for Stripe before it names the plan's price instead.
 const PREVIEW_TIMEOUT: StdDuration = StdDuration::from_secs(10);
@@ -228,7 +228,7 @@ impl EmailDispatchService {
     async fn dispatch_org(
         &self,
         org: Organization,
-        usage: &PlanUsage,
+        usage: &UsageByOrganization,
         pass: &mut DispatchPass,
         now: DateTime<Utc>,
     ) -> Result<usize> {

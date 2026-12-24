@@ -1,27 +1,35 @@
 use super::{Body, Content, Email, EmailCategory, links};
+use crate::server::email::service::format_timestamp;
+use chrono::{DateTime, Utc};
 
 /// Sent instead of the cloud payment-failed email when the organization is on
 /// a self-hosted plan, for every failed attempt. The last ones can come after
 /// the key stopped. What breaks for these customers is their own server, not
 /// their access to Scanopy Cloud, so the copy says when the key stops working
 /// rather than talking about account access.
-pub struct SelfHostedPaymentFailed<'a> {
-    /// The date the key stops working and the server turns read-only.
-    pub key_stops: &'a str,
-    /// That date has passed.
-    pub stopped: bool,
+pub struct SelfHostedPaymentFailed {
+    /// When the key stops working and the server turns read-only. The email names no day without it.
+    pub key_stops_at: Option<DateTime<Utc>>,
+    /// When the email is sent, which can be after the key stopped.
+    pub now: DateTime<Utc>,
     /// Air-gapped keys need a fresh copy by hand once payment is fixed; online
     /// keys pick the renewal up on their own.
     pub air_gapped: bool,
 }
 
-impl Email for SelfHostedPaymentFailed<'_> {
+impl SelfHostedPaymentFailed {
+    fn has_stopped(&self) -> bool {
+        self.key_stops_at.is_some_and(|at| at <= self.now)
+    }
+}
+
+impl Email for SelfHostedPaymentFailed {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
 
     fn subject(&self) -> String {
-        if self.stopped {
+        if self.has_stopped() {
             "Your Scanopy license key has stopped working".to_string()
         } else {
             "Your Scanopy license key will stop working".to_string()
@@ -29,16 +37,13 @@ impl Email for SelfHostedPaymentFailed<'_> {
     }
 
     fn preview(&self) -> String {
-        if self.stopped {
-            format!(
-                "Your payment didn't go through. Your key stopped working on {}.",
-                self.key_stops
-            )
-        } else {
-            format!(
-                "Your payment didn't go through. Your key works until {}.",
-                self.key_stops
-            )
+        let failed = "Your payment didn't go through.";
+        match self.key_stops_at.map(format_timestamp) {
+            Some(day) if self.has_stopped() => {
+                format!("{failed} Your key stopped working on {day}.")
+            }
+            Some(day) => format!("{failed} Your key works until {day}."),
+            None => failed.to_string(),
         }
     }
 
@@ -55,23 +60,20 @@ impl Email for SelfHostedPaymentFailed<'_> {
     }
 
     fn body_html(&self) -> String {
-        let key = if self.stopped {
-            format!(
-                "Your key stopped working on <strong>{}</strong>, so your server is read-only.",
-                self.key_stops
-            )
-        } else {
-            format!(
-                "Your key works until <strong>{}</strong>. After that, your server stops accepting it and goes read-only.",
-                self.key_stops
-            )
+        let failed = "The payment for your Scanopy license did not go through.";
+        let opening = match self.key_stops_at.map(format_timestamp) {
+            Some(day) if self.has_stopped() => format!(
+                "{failed} Your key stopped working on <strong>{day}</strong>, so your server is read-only."
+            ),
+            Some(day) => format!(
+                "{failed} Your key works until <strong>{day}</strong>. After that, your server stops accepting it and goes read-only."
+            ),
+            None => failed.to_string(),
         };
         let mut content = Content::new()
             .heading("We could not take your payment")
             .paragraph("Hi there,")
-            .paragraph(&format!(
-                "The payment for your Scanopy license did not go through. {key}"
-            ))
+            .paragraph(&opening)
             .paragraph("Update your payment method in Settings and we will retry the charge.");
 
         content = if self.air_gapped {

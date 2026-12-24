@@ -525,10 +525,8 @@ impl BillingService {
             return Ok(());
         }
 
-        // The subscription names its plan as soon as it changes, and the org a webhook later.
-        let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
-            .plan
-            .unwrap_or(organization.base.plan);
+        let plan =
+            StripeSubscriptionMetadata::plan_or(&subscription.metadata, organization.base.plan);
         let items_to_update = self
             .addon_items(subscription, plan, site_count, seat_count)
             .await?;
@@ -846,6 +844,16 @@ fn was_declined(invoice: &Invoice) -> bool {
             PaymentIntentStatus::Canceled,
         ],
     )
+}
+
+/// The charge of the newest attempt to pay an invoice read by
+/// [`BillingService::invoice_with_payment`]. `None` when the payment failed before Stripe charged
+/// anything.
+pub(super) fn latest_charge(invoice: &Invoice) -> Option<String> {
+    let payments = &invoice.payments.as_ref()?.data;
+    let payment = payments.iter().find(|payment| payment.is_default)?;
+    let intent = payment.payment.payment_intent.as_ref()?.as_object()?;
+    Some(intent.latest_charge.as_ref()?.id().to_string())
 }
 
 /// Whether nothing happens to the invoice's payment until the customer acts: it was declined, or

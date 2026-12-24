@@ -142,9 +142,7 @@ impl BillingService {
                         update.send(&self.stripe).await?
                     }
                 };
-                let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
-                    .plan
-                    .unwrap_or(plan);
+                let plan = StripeSubscriptionMetadata::plan_or(&subscription.metadata, plan);
 
                 self.finalize_latest_invoice(subscription.id.as_str())
                     .await?;
@@ -752,11 +750,12 @@ impl BillingService {
         Ok(())
     }
 
-    /// Void every open invoice carrying a self-hosted license line. Called before a plan change on
-    /// an invoice-billed subscription: an unpaid invoice for the old plan would otherwise stand
-    /// beside the new one, and neither would match the buyer's purchase order.
-    /// The `invoice.voided` webhook gives back the license period each granted.
-    pub(crate) async fn void_open_license_invoices(
+    /// Void every open license invoice of the customer. A plan change calls it after
+    /// [`Self::drop_unpaid_term`] has dealt with the subscription's own, so these are from an ended
+    /// subscription: its end writes off only the invoices past due. Left open, one would stand
+    /// beside the invoice for the new plan. The `invoice.voided` webhook gives back the license
+    /// period each granted.
+    pub(super) async fn void_open_license_invoices(
         &self,
         organization: &Organization,
     ) -> Result<(), Error> {
@@ -779,7 +778,7 @@ impl BillingService {
             tracing::info!(
                 organization_id = %organization.id,
                 invoice_id = %id,
-                "Voided the unpaid invoice for the plan being replaced"
+                "Voided an unpaid license invoice before a plan change"
             );
         }
         Ok(())

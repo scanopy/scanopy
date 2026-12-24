@@ -778,6 +778,13 @@ impl HostService {
             .await
     }
 
+    /// Every live host, counted per site. A site with none is absent.
+    pub async fn live_count_by_site(&self) -> Result<HashMap<Uuid, u64>> {
+        let live = StorableFilter::<Host>::new_for_server_wide_job().live();
+        let counts = self.count_by_id(live, "hosts.site_id").await?;
+        Ok(counts.into_iter().collect())
+    }
+
     /// Live hosts waiting for a person to confirm, merge or dismiss them, counted per site of
     /// these. A site with none is absent.
     pub async fn unconfirmed_count_by_site(&self, site_ids: &[Uuid]) -> Result<Vec<(Uuid, u64)>> {

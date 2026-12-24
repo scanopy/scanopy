@@ -669,14 +669,11 @@ impl EmailService {
         key_stops_at: Option<DateTime<Utc>>,
         air_gapped: bool,
     ) -> Result<()> {
-        let now = crate::server::shared::clock::now();
         self.send(
             to,
             &SelfHostedPaymentFailed {
-                key_stops: &key_stops_at
-                    .map(format_timestamp)
-                    .unwrap_or_else(|| "your renewal date".to_string()),
-                stopped: key_stops_at.is_some_and(|at| at <= now),
+                key_stops_at,
+                now: crate::server::shared::clock::now(),
                 air_gapped,
             },
         )

@@ -289,7 +289,7 @@ async fn run(
             interval.tick().await;
             let auth_service = &auth_cleanup_state.services.auth_service;
             auth_service.cleanup_old_login_attempts().await;
-            auth_service.cleanup_old_verification_cooldowns().await;
+            auth_service.cleanup_old_email_cooldowns().await;
         }
     });
 

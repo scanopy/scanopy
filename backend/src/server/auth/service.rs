@@ -1160,13 +1160,14 @@ impl AuthService {
     }
 
     /// Cleanup old verification resend cooldowns
-    pub async fn cleanup_old_verification_cooldowns(&self) {
-        let mut cooldowns = self.verification_resend_cooldown.write().await;
+    pub async fn cleanup_old_email_cooldowns(&self) {
+        let is_recent = |sent: &Instant| sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS * 2;
+        let mut verifications = self.verification_resend_cooldown.write().await;
+        verifications.retain(|_, last_sent| is_recent(last_sent));
+        let mut resets = self.password_reset_cooldown.write().await;
+        resets.retain(|_, last_sent| is_recent(last_sent));
 
-        cooldowns
-            .retain(|_, last_sent| last_sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS * 2);
-
-        tracing::debug!("Cleaned up old verification cooldowns");
+        tracing::debug!("Cleaned up old email cooldowns");
     }
 }
 

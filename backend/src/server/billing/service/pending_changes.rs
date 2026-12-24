@@ -69,7 +69,8 @@ impl BillingService {
 
     /// Whether nothing was paid for the current term of `sub`, which is billed by invoice, so that
     /// a plan change starts a fresh term. An open invoice for that term is voided, which leaves
-    /// the buyer's finance team one invoice at the new price.
+    /// the buyer's finance team one invoice at the new price. The `invoice.voided` webhook gives
+    /// back the license period it granted.
     ///
     /// The answer comes from the newest invoice alone, so a retry gets it again after a failed
     /// change has voided that invoice. A change that worked bills a newer one.
@@ -86,12 +87,17 @@ impl BillingService {
         // Stripe keeps a new invoice as a draft for an hour, and voids no draft.
         self.finalize_latest_invoice(sub.id.as_str()).await?;
         let invoice = self.latest_invoice(sub).await?;
-        let is_whole_term = !credits_paid_time(&invoice);
+        let is_whole_term = !credits_old_plan(&invoice, sub);
         match invoice.status {
             Some(InvoiceStatus::Open) => {
                 if !is_whole_term || payment_is_on_its_way(&invoice) {
                     return Err(open_payment(&invoice));
                 }
+                tracing::info!(
+                    organization_id = %organization.id,
+                    invoice_id = ?invoice.id,
+                    "Voiding the unpaid invoice for the plan being replaced"
+                );
                 self.void_unpaid_invoice(invoice).await?;
                 Ok(true)
             }
@@ -107,7 +113,12 @@ impl BillingService {
                     "The invoice for the last plan change was voided with its credit"
                 ))
             }
-            _ => Ok(false),
+            Some(InvoiceStatus::Paid) => Ok(false),
+            // Prorating would credit a term that may never have been paid.
+            status => Err(anyhow!(
+                "The newest invoice of subscription {} is {status:?}",
+                sub.id
+            )),
         }
     }
 
@@ -225,12 +236,13 @@ pub(super) fn is_for_plan_change(invoice: &Invoice) -> bool {
     invoice.billing_reason == Some(InvoiceBillingReason::SubscriptionUpdate)
 }
 
-/// Whether `invoice` bills the difference after a plan change, with a credit for the time left on
-/// the old plan. A renewal's credit is for add-ons removed during the last term. Any other invoice
-/// counts, since a revision made in Stripe has the billing reason `manual`.
-fn credits_paid_time(invoice: &Invoice) -> bool {
-    invoice.billing_reason != Some(InvoiceBillingReason::SubscriptionCycle)
-        && invoice.lines.data.iter().any(|line| line.amount < 0)
+/// Whether `invoice`, the newest of `sub`, bills the difference after a plan change, with a credit
+/// for the time left on the old plan. A renewal bills a whole term. Any other billing reason
+/// counts, since a revision made in Stripe has the reason `manual`.
+fn credits_old_plan(invoice: &Invoice, sub: &Subscription) -> bool {
+    let metadata = StripeSubscriptionMetadata::from_stripe(&sub.metadata);
+    metadata.scanopy_credited_old_plan == Some(true)
+        && invoice.billing_reason != Some(InvoiceBillingReason::SubscriptionCycle)
 }
 
 /// Whether `invoice` is for a plan change of `sub` that Stripe applies once it is paid. Leaving it

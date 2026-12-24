@@ -106,3 +106,70 @@ async fn a_change_after_a_voided_difference_is_left_to_a_person() {
     assert!(log.contains(&org.org_id.to_string()), "{log}");
     assert_eq!(org.stripe.lock().unwrap().updates.len(), 1);
 }
+
+/// Stripe puts the credit for a removed seat on the next invoice, whatever that one bills.
+#[tokio::test]
+async fn a_seat_credit_leaves_a_whole_term_replaceable() {
+    let org = org_with_air_gapped_key(PlanStatus::Active, Stripe::sends_invoices).await;
+    org.go_yearly().await.unwrap();
+    {
+        let mut stripe = org.stripe.lock().unwrap();
+        let lines = stripe.invoice(CHANGE)["lines"]["data"]
+            .as_array_mut()
+            .unwrap();
+        let mut credit = lines[0].clone();
+        credit["amount"] = (-1_000).into();
+        lines.push(credit);
+    }
+
+    org.change_to(pro(MONTHLY)).await.unwrap();
+    assert_eq!(org.status(CHANGE), "void");
+}
+
+/// The subscription still says that its last change was prorated, but a renewal bills a whole term.
+#[tokio::test]
+async fn an_unpaid_renewal_after_a_prorated_change_is_replaced() {
+    let org = org_on_pro(PlanStatus::Active, Stripe::sends_invoices).await;
+    org.go_yearly().await.unwrap();
+    {
+        let mut stripe = org.stripe.lock().unwrap();
+        assert_eq!(
+            stripe.last_update("proration_behavior"),
+            Some("always_invoice")
+        );
+        stripe.pay(CHANGE);
+        stripe.add_invoice(RENEWAL, "subscription_cycle", "open");
+    }
+
+    org.change_to(pro(MONTHLY)).await.unwrap();
+    assert_eq!(org.status(RENEWAL), "void");
+    assert_eq!(org.status(NEXT_CHANGE), "open");
+    // That change billed a whole term too, so the next one replaces its invoice.
+    let stripe = org.stripe.lock().unwrap();
+    assert_eq!(stripe.last_update("proration_behavior"), Some("none"));
+    let metadata = &stripe.subscription["metadata"];
+    assert_eq!(metadata["scanopy_credited_old_plan"], "false");
+}
+
+/// A subscription that ends before its invoice is due leaves the invoice open.
+#[tokio::test]
+async fn a_change_voids_the_license_invoice_of_an_ended_subscription() {
+    const ENDED: &str = "in_ended";
+    let org = org_on_pro(PlanStatus::Active, |stripe| {
+        stripe.sells(get_self_hosted_plus_plan());
+        stripe.sends_invoices();
+        stripe.add_invoice(ENDED, "subscription_create", "open");
+        stripe.sell_plus(ENDED);
+        stripe.invoice(ENDED)["parent"]["subscription_details"]["subscription"] =
+            "sub_ended".into();
+        stripe.subscription["latest_invoice"] = "in_paid".into();
+    })
+    .await;
+    org.go_yearly().await.unwrap();
+    assert_eq!(org.status(ENDED), "void");
+    let stripe = org.stripe.lock().unwrap();
+    assert_eq!(
+        stripe.last_update("proration_behavior"),
+        Some("always_invoice")
+    );
+}

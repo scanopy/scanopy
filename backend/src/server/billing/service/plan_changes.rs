@@ -1,5 +1,5 @@
 //! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
-use super::checkout::{open_payment, unfinished_payment};
+use super::checkout::{latest_charge, open_payment, unfinished_payment};
 use super::pending_changes::{is_owed, replaced_invoices};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
@@ -7,7 +7,7 @@ use crate::server::billing::types::base::{FailedPayment, ts_to_chrono};
 use crate::server::organizations::service::LockedOrganization;
 use crate::server::shared::types::api::ValidationError;
 use stripe_billing::Invoice;
-use stripe_billing::invoice::{PayInvoice, RetrieveInvoice};
+use stripe_billing::invoice::PayInvoice;
 use stripe_shared::InvoiceStatus;
 use strum::IntoDiscriminant;
 
@@ -473,12 +473,11 @@ impl BillingService {
         }
 
         // The air-gapped key keeps the license term on the customer's server, so the move
-        // credits none of it and the cloud plan bills from now on a fresh term. The subscription
-        // names its plan as soon as it changes, and the org a webhook later: once it is on a cloud
-        // plan, a repeat of the move or a later change has no license term to leave behind.
-        let subscribed_plan = StripeSubscriptionMetadata::from_stripe(&sub.metadata)
-            .plan
-            .unwrap_or(organization.base.plan);
+        // credits none of it and the cloud plan bills from now on a fresh term. Once the
+        // subscription is on a cloud plan, a repeat of the move or a later change has no license
+        // term to leave behind.
+        let subscribed_plan =
+            StripeSubscriptionMetadata::plan_or(&sub.metadata, organization.base.plan);
         let keeps_air_gapped_term = subscribed_plan.license_plan().is_some()
             && organization.keeps_air_gapped_term_on_move(target_plan);
 
@@ -488,10 +487,11 @@ impl BillingService {
         let starts_fresh_term = !is_trialing
             && (is_term_unpaid || keeps_air_gapped_term || !overdue_renewals.is_empty());
 
-        let proration = if is_trialing || starts_fresh_term {
-            UpdateSubscriptionProrationBehavior::None
-        } else {
+        let credits_old_plan = !is_trialing && !starts_fresh_term;
+        let proration = if credits_old_plan {
             UpdateSubscriptionProrationBehavior::AlwaysInvoice
+        } else {
+            UpdateSubscriptionProrationBehavior::None
         };
 
         let mut metadata = StripeSubscriptionMetadata::identity(organization_id, target_plan);
@@ -504,6 +504,7 @@ impl BillingService {
         );
         // Sent empty too, so it takes the place of an older list.
         metadata.scanopy_replaced_invoices = Some(replaced);
+        metadata.scanopy_credited_old_plan = Some(credits_old_plan);
         let mut update = UpdateSubscription::new(&sub.id);
 
         // A switch mid-trial never shortens the trial, and runs it to the
@@ -621,7 +622,7 @@ impl BillingService {
         &self,
         invoice: Invoice,
         event: &'static str,
-    ) -> Result<Option<(LockedOrganization<'_>, Invoice)>, Error> {
+    ) -> Result<Option<Debt<'_>>, Error> {
         let Some(organization) = self.get_org_from_invoice(&invoice).await? else {
             tracing::debug!(event, "No organization has this customer, ignoring");
             return Ok(None);
@@ -661,12 +662,8 @@ impl BillingService {
         let Some(id) = invoice.id else {
             return Ok(None);
         };
-        let invoice = RetrieveInvoice::new(id)
-            .expand(vec!["payments.data.payment.payment_intent".to_string()])
-            .customize()
-            .timeout(std::time::Duration::from_secs(10))
-            .send(&self.stripe)
-            .await?;
+        let read = self.invoice_with_payment(id.clone());
+        let invoice = tokio::time::timeout(std::time::Duration::from_secs(10), read).await??;
         if invoice.status != Some(InvoiceStatus::Open) {
             ignored("the invoice is no longer open");
             return Ok(None);
@@ -678,25 +675,36 @@ impl BillingService {
             ignored("the invoice is for a waiting plan change, or a paid change replaced it");
             return Ok(None);
         }
-        Ok(Some((locked, invoice)))
+        Ok(Some(Debt {
+            locked,
+            invoice_id: id.to_string(),
+            invoice,
+        }))
     }
 
     pub(crate) async fn handle_invoice_payment_failed(
         &self,
         invoice: Invoice,
     ) -> Result<(), Error> {
-        let Some((mut locked, invoice)) =
-            self.lock_debtor(invoice, "invoice.payment_failed").await?
+        let Some(Debt {
+            mut locked,
+            invoice_id,
+            invoice,
+        }) = self.lock_debtor(invoice, "invoice.payment_failed").await?
         else {
             return Ok(());
         };
         // Stripe sends an event again when our answer was lost or slow.
-        let attempt = FailedPayment::from(&invoice);
+        let attempt = FailedPayment {
+            invoice_id: invoice_id.clone(),
+            attempt_count: invoice.attempt_count,
+            charge_id: latest_charge(&invoice),
+        };
         let reported = &mut locked.org.base.notifications.failed_payment_reported;
         if reported.as_ref() == Some(&attempt) {
             tracing::info!(
                 organization_id = %locked.org.id,
-                invoice_id = %attempt.invoice_id,
+                %invoice_id,
                 "Payment event ignored, this attempt is already reported"
             );
             return Ok(());
@@ -707,12 +715,7 @@ impl BillingService {
                 organization_id: locked.org.id,
             },
             BillingOperation::PaymentFailed {
-                invoice_id: invoice
-                    .id
-                    .as_ref()
-                    .map(|i| i.to_string())
-                    .unwrap_or_default()
-                    .into(),
+                invoice_id: invoice_id.into(),
                 amount_cents: invoice.amount_due,
                 plan: locked.org.base.plan,
                 attempt_count: invoice.attempt_count as u32,
@@ -728,7 +731,11 @@ impl BillingService {
         &self,
         invoice: Invoice,
     ) -> Result<(), Error> {
-        let Some((locked, invoice)) = self
+        let Some(Debt {
+            locked,
+            invoice_id,
+            invoice,
+        }) = self
             .lock_debtor(invoice, "invoice.payment_action_required")
             .await?
         else {
@@ -739,12 +746,7 @@ impl BillingService {
                 organization_id: locked.org.id,
             },
             BillingOperation::PaymentActionRequired {
-                invoice_id: invoice
-                    .id
-                    .as_ref()
-                    .map(|i| i.to_string())
-                    .unwrap_or_default()
-                    .into(),
+                invoice_id: invoice_id.into(),
                 hosted_invoice_url: invoice.hosted_invoice_url.clone().into(),
             },
             AuthenticatedEntity::System,
@@ -797,6 +799,14 @@ impl BillingService {
                 )
         }))
     }
+}
+
+/// An invoice whose payment failed or waits, and the org that owes it.
+struct Debt<'a> {
+    locked: LockedOrganization<'a>,
+    invoice_id: String,
+    /// Read with its payments.
+    invoice: Invoice,
 }
 
 /// A plan change as Stripe took it.
