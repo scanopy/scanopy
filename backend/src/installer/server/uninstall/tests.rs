@@ -1,5 +1,5 @@
 use super::own_files::delete_files_command;
-use super::stacks::{ComposeStackHere, Container, servers_among};
+use super::stacks::{ComposeStackHere, Container, inspected, servers_among};
 use super::*;
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, InstallMethod, ServerInstallSettings,
@@ -218,7 +218,8 @@ fn a_purge_deletes_a_copied_download_and_keeps_the_users_files() {
     let now: Vec<&str> = now.iter().map(String::as_str).collect();
     for ours in [EARLIER_BINARY, &now, WINDOWS_DOWNLOAD] {
         deletes_only(ours, THEIRS, |folder| {
-            let searched = Searched::find(&[folder.to_path_buf()], &[], |_| Vec::new()).unwrap();
+            let searched =
+                Searched::find(&[folder.to_path_buf()], &[], |_| Ok(Vec::new())).unwrap();
             assert!(searched.stacks.is_empty());
             delete(&searched.downloads[0]).finish().unwrap();
         });
@@ -309,7 +310,7 @@ fn a_purge_lists_every_file_it_deletes() {
         ["server.env", "server.env.20261223-101500", "key"],
     );
     let folders = [folder("compose"), folder("copied")];
-    let searched = Searched::find(&folders, &[], |_| Vec::new()).unwrap();
+    let searched = Searched::find(&folders, &[], |_| Ok(Vec::new())).unwrap();
     assert_eq!((searched.stacks.len(), searched.downloads.len()), (1, 1));
     let plan = Plan {
         daemon: None,
@@ -367,7 +368,7 @@ fn settings_shared_with_another_project_stay() {
     assert!(folder.join(".env").exists());
     // Without its containers it isn't taken for a server either.
     assert!(
-        ComposeServer::left_in(&folder, |_| Vec::new())
+        ComposeServer::left_in(&folder, |_| Ok(Vec::new()))
             .unwrap()
             .is_none()
     );
@@ -465,7 +466,7 @@ fn a_purge_that_stops_partway_can_be_finished() {
     assert!(purge(&[stack_in(&folder, "scanopy")]).is_err());
     lock(&folder, 0o755);
     assert!(folder.join(".env").exists());
-    let left = ComposeServer::left_in(&folder, |_| Vec::new())
+    let left = ComposeServer::left_in(&folder, |_| Ok(Vec::new()))
         .unwrap()
         .unwrap();
     purge(&[left]).unwrap();
@@ -590,6 +591,38 @@ fn only_the_servers_own_containers_make_its_stack() {
         used_by: Vec::new(),
     };
     assert_eq!(servers_among(&containers, &volumes), [expected]);
+}
+
+/// A container of any other program can end while Docker is asked about all of them.
+#[test]
+fn a_container_that_ended_meanwhile_hides_no_server() {
+    let file = format!("/opt/scanopy/{COMPOSE_FILE}");
+    let server = serde_json::json!([{
+        "Name": "/scanopy-server-1",
+        "Config": { "Env": null, "Labels": {
+            "com.docker.compose.project": "scanopy",
+            "com.docker.compose.project.config_files": file,
+        } },
+        "Mounts": [{ "Type": "bind", "Source": "/opt/scanopy/data" }],
+    }]);
+    let gone = "Error response from daemon: No such container: 0a1b2c\n";
+    let containers = inspected(false, &server.to_string(), gone).unwrap();
+    assert_eq!(servers_among(&containers, &[]).len(), 1);
+}
+
+/// "Nothing found" is only said when Docker answered.
+#[test]
+fn a_docker_that_cannot_answer_is_an_error() {
+    let unreachable = "failed to connect to the docker API at unix:///var/run/docker.sock";
+    let gone = "Error response from daemon: No such container: 0a1b2c";
+    for (success, stdout, stderr) in [
+        (false, "[]", unreachable.to_string()),
+        (false, "[]", format!("{gone}\n{unreachable}")),
+        (false, "[]", String::new()),
+        (true, "not JSON", String::new()),
+    ] {
+        assert!(inspected(success, stdout, &stderr).is_err(), "{stderr}");
+    }
 }
 
 /// A second stack's database can be the volume of the server's.
@@ -732,7 +765,7 @@ fn files_found_only_by_searching_need_a_yes() {
         daemon: None,
         stacks: Vec::new(),
         host: HostInstall::Linux(LinuxInstall::find(&none, &none, &[]).unwrap()),
-        searched: Searched::find(&folders, &[], |_| Vec::new()).unwrap(),
+        searched: Searched::find(&folders, &[], |_| Ok(Vec::new())).unwrap(),
     };
     let list = plan.searched.purge_list();
     assert!(

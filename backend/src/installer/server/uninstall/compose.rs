@@ -44,7 +44,7 @@ impl ComposeServer {
     /// settings file says that a server was there, and `volumes_left` which of its volumes still are.
     pub(super) fn left_in(
         folder: &Path,
-        volumes_left: impl Fn(&str) -> Vec<String>,
+        volumes_left: impl Fn(&str) -> Result<Vec<String>>,
     ) -> Result<Option<Self>> {
         let Some(env) = read_env(&folder.join(".env"))? else {
             return Ok(None);
@@ -61,7 +61,7 @@ impl ComposeServer {
             project: project.to_string(),
             config_files: files,
             folder: Some(folder.to_path_buf()),
-            volumes: volumes_left(project),
+            volumes: volumes_left(project)?,
             ..Default::default()
         };
         Self::in_folder(stack).map(Some)

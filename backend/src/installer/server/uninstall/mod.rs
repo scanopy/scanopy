@@ -144,7 +144,7 @@ impl Searched {
     fn find(
         folders: &[PathBuf],
         running: &[ComposeServer],
-        volumes_left: impl Fn(&str) -> Vec<String>,
+        volumes_left: impl Fn(&str) -> Result<Vec<String>>,
     ) -> Result<Self> {
         let mut searched = Self::default();
         for folder in folders {
@@ -188,7 +188,11 @@ impl Searched {
 
 impl Plan {
     fn find(purge: bool) -> Result<Self> {
-        let stacks = compose_projects()
+        let (stacks, unlisted) = match compose_projects() {
+            Ok(stacks) => (stacks, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let stacks = stacks
             .into_iter()
             .map(ComposeServer::find)
             .collect::<Result<Vec<_>>>()?;
@@ -200,6 +204,16 @@ impl Plan {
                 &stacks,
             )?),
         };
+        if let Some(e) = unlisted {
+            let here = match &host {
+                HostInstall::Linux(install) => install.is_here(),
+                HostInstall::Windows(install) => install.is_here(),
+            };
+            if !here {
+                return Err(e.context("A server can run in Docker here. Nothing was changed"));
+            }
+            println!("{e:#}. A server that runs in Docker stays.");
+        }
         let searched = if purge {
             Searched::find(&install_folders(), &stacks, stacks::volumes_left)?
         } else {

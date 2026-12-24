@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+
+use anyhow::{Context, Result};
 
 use super::super::existing::database_volume;
 use crate::server::license::install_artifacts::COMPOSE_FILE;
@@ -11,6 +13,7 @@ const PROJECT: &str = "com.docker.compose.project";
 const SERVICE: &str = "com.docker.compose.service";
 const CONFIG_FILES: &str = "com.docker.compose.project.config_files";
 const WORKING_DIR: &str = "com.docker.compose.project.working_dir";
+const FAILED: &str = "Docker couldn't list its containers and volumes";
 /// The services of the server's compose file.
 const SERVICES: [&str; 3] = ["server", "postgres", "daemon"];
 
@@ -82,15 +85,13 @@ fn declared_volumes(project: &str) -> [String; 2] {
     [database_volume(project), format!("{project}_daemon-config")]
 }
 
-/// The server's Compose stacks on this host. None when Docker isn't here.
+/// The server's Compose stacks on this host. None when Docker isn't installed, and an error when it
+/// can't say.
 ///
 /// They come from the containers, not from `docker compose ls`: two stacks can have one project
 /// name, and `ls` then gives the files of both as if they were one stack's.
-pub(in crate::installer::server) fn compose_projects() -> Vec<ComposeStackHere> {
-    containers()
-        .zip(volumes(None))
-        .map(|(containers, volumes)| servers_among(&containers, &volumes))
-        .unwrap_or_default()
+pub(in crate::installer::server) fn compose_projects() -> Result<Vec<ComposeStackHere>> {
+    Ok(servers_among(&containers()?, &volumes(None)?))
 }
 
 /// The server's stacks among `containers`. `volumes` are the names of all volumes, each with the
@@ -172,39 +173,54 @@ fn config_files(own: &[&Container]) -> Vec<PathBuf> {
 
 /// The server's volumes under the name `project`, when no container is left that uses them or has
 /// that project name.
-pub(super) fn volumes_left(project: &str) -> Vec<String> {
-    let Some((containers, volumes)) = containers().zip(volumes(None)) else {
-        return Vec::new();
-    };
+pub(super) fn volumes_left(project: &str) -> Result<Vec<String>> {
     let declared = declared_volumes(project);
-    let used = containers.iter().any(|container| {
+    let used = containers()?.iter().any(|container| {
         container.label(PROJECT) == project
             || container.volumes.iter().any(|v| declared.contains(v))
     });
     if used {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let names = volumes.into_iter().map(|(name, _)| name);
-    names.filter(|name| declared.contains(name)).collect()
+    let names = volumes(None)?.into_iter().map(|(name, _)| name);
+    Ok(names.filter(|name| declared.contains(name)).collect())
 }
 
 /// Every volume Docker has, or those Compose made for `project`, each with its project.
-pub(super) fn volumes(project: Option<&str>) -> Option<Vec<(String, String)>> {
+pub(super) fn volumes(project: Option<&str>) -> Result<Vec<(String, String)>> {
     let format = format!("{{{{.Name}}}}\t{{{{.Label \"{PROJECT}\"}}}}");
     let listed = docker(&["volume", "ls", "--format", &format])?;
     let volumes = listed.lines().map(|line| {
         let (name, of) = line.split_once('\t').unwrap_or((line, ""));
         (name.to_string(), of.to_string())
     });
-    Some(
-        volumes
-            .filter(|(_, of)| project.is_none_or(|project| of == project))
-            .collect(),
-    )
+    Ok(volumes
+        .filter(|(_, of)| project.is_none_or(|project| of == project))
+        .collect())
 }
 
 /// Every container Docker has, stopped ones too.
-fn containers() -> Option<Vec<Container>> {
+fn containers() -> Result<Vec<Container>> {
+    let ids = docker(&["ps", "--all", "--quiet"])?;
+    let ids: Vec<&str> = ids.lines().collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let out = Command::new("docker")
+        .args(["container", "inspect"])
+        .args(ids)
+        .output()
+        .context(FAILED)?;
+    inspected(
+        out.status.success(),
+        &String::from_utf8_lossy(&out.stdout),
+        &String::from_utf8_lossy(&out.stderr),
+    )
+}
+
+/// The containers `docker container inspect` printed. One that ended since it was listed makes the
+/// command fail, and Docker still prints the others.
+pub(super) fn inspected(success: bool, stdout: &str, stderr: &str) -> Result<Vec<Container>> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "PascalCase")]
     struct Inspected {
@@ -226,13 +242,12 @@ fn containers() -> Option<Vec<Container>> {
         mount_type: String,
         name: Option<String>,
     }
-    let ids = docker(&["ps", "--all", "--quiet"])?;
-    let ids: Vec<&str> = ids.lines().collect();
-    if ids.is_empty() {
-        return Some(Vec::new());
+    let mut problems = stderr.lines().filter(|line| !line.trim().is_empty());
+    let only_gone = problems.all(|line| line.to_lowercase().contains("no such container"));
+    if !success && (stderr.trim().is_empty() || !only_gone) {
+        anyhow::bail!("{FAILED}: {}", stderr.trim());
     }
-    let found = docker(&[&["container", "inspect"], &ids[..]].concat())?;
-    let found: Vec<Inspected> = serde_json::from_str(&found).ok()?;
+    let found: Vec<Inspected> = serde_json::from_str(stdout).context(FAILED)?;
     let containers = found.into_iter().map(|container| Container {
         name: container.name.trim_start_matches('/').to_string(),
         labels: container.config.labels.unwrap_or_default(),
@@ -248,17 +263,19 @@ fn containers() -> Option<Vec<Container>> {
             .filter_map(|mount| mount.name)
             .collect(),
     });
-    Some(containers.collect())
+    Ok(containers.collect())
 }
 
-/// What `docker` printed, or None when it isn't here or failed.
-fn docker(args: &[&str]) -> Option<String> {
-    let out = Command::new("docker")
-        .args(args)
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+/// What `docker` printed. Nothing when it isn't installed.
+fn docker(args: &[&str]) -> Result<String> {
+    let out = match Command::new("docker").args(args).output() {
+        Ok(out) => out,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => return Err(e).context(FAILED),
+    };
+    if !out.status.success() {
+        let problem = String::from_utf8_lossy(&out.stderr);
+        anyhow::bail!("{FAILED}: {}", problem.trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

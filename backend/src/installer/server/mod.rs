@@ -33,7 +33,7 @@ use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{
-    DockerReady, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
+    DockerReady, DockerState, Elevated, OsVersionSupported, ServiceManagerPresent, port_in_use,
 };
 // Install reports paused: `InstallReportRequest` and `Reporter` come back with `install_reporter`.
 use crate::installer::daemon::install::daemon_asset;
