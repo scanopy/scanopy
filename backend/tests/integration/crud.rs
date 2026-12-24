@@ -764,10 +764,16 @@ async fn test_user_api_key_rotation(ctx: &TestContext) -> Result<(), String> {
     println!("  ✓ Created API key for rotation test");
 
     // Rotate the key
-    let rotated: String = ctx
+    let response: UserApiKeyResponse = ctx
         .client
         .post(&format!("/api/v1/user-api-keys/{}/rotate", key_id), &())
         .await?;
+    let rotated = response.key;
+
+    assert_eq!(
+        response.api_key.id, key_id,
+        "Rotation should answer with the same key's record"
+    );
 
     assert_ne!(
         rotated, original_key,
