@@ -1,3 +1,4 @@
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory, links};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::email::dispatch::LimitResource;
@@ -71,7 +72,7 @@ impl Email for PlanLimitReached<'_> {
             .content(
                 Content::new()
                     .heading("Plan Limit Reached")
-                    .paragraph(&format!("Hi {},", self.first_name.unwrap_or("there")))
+                    .paragraph(&format!("Hi {},", html_escape(self.first_name.unwrap_or("there"))))
                     .paragraph(&format!(
                         "You've reached <strong>{}</strong> of your <strong>{}</strong> included {} on the {} plan.",
                         self.current_count, self.limit, self.resource.as_str(), self.plan.name()

@@ -126,6 +126,17 @@ fn assert_fully_rendered(name: &str, email: &dyn Email) {
     }
 }
 
+/// What the samples below hold wherever an email shows text a person or another service supplied.
+const UNTRUSTED: &str = "<img src=x onerror=alert(1)>";
+
+#[test]
+fn no_email_renders_supplied_text_as_markup() {
+    for_each_email(|name, email| {
+        let html = email.render_html("https://app.example.test", false);
+        assert!(!html.contains(UNTRUSTED), "{name}");
+    });
+}
+
 #[test]
 fn every_email_fully_renders() {
     for_each_email(assert_fully_rendered);
@@ -210,26 +221,26 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "oidc_linked",
         &OidcLinked {
-            provider_name: "Google",
+            provider_name: UNTRUSTED,
         },
     );
     f(
         "oidc_unlinked",
         &OidcUnlinked {
-            provider_name: "Google",
+            provider_name: UNTRUSTED,
         },
     );
     f(
         "email_changed_old",
         &EmailChangedOld {
-            new_email: "new@example.test",
+            new_email: UNTRUSTED,
         },
     );
     f(
         "invite",
         &Invite {
             url: "https://app.example.test/invite/abc",
-            inviter: "owner@example.test",
+            inviter: UNTRUSTED,
         },
     );
     f(
@@ -497,7 +508,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            po_number: Some("PO-4471"),
+            po_number: Some(UNTRUSTED),
             cta_href: "https://billing.example.test/invoice/abc",
         },
     );
@@ -517,7 +528,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "invoice_finalization_failed",
         &InvoiceFinalizationFailed {
             plan: get_self_hosted_standard_plan(),
-            reason: "We could not determine the customer's tax location.",
+            reason: UNTRUSTED,
         },
     );
     f(
@@ -538,7 +549,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
             key_expires: "November 17, 2026",
-            po_number: Some("PO-4471"),
+            po_number: Some(UNTRUSTED),
             cta_href: "https://billing.example.test/invoice/abc",
         },
     );
@@ -821,7 +832,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_approaching_overage",
         &PlanLimitApproaching {
-            first_name: None,
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 8,
             limit: 10,
@@ -843,7 +854,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_reached_overage",
         &PlanLimitReached {
-            first_name: Some("Ada"),
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,
@@ -854,7 +865,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_reached_no_overage",
         &PlanLimitReached {
-            first_name: Some("Ada"),
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,

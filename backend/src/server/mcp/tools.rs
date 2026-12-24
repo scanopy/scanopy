@@ -671,16 +671,21 @@ async fn links_of(api: &Api, host_id: Uuid) -> Result<Vec<Link>, String> {
     let rows = api
         .csv(&interfaces.list_path, &[param("host_id", host_id)])
         .await?;
-    Ok(rows
+    let rows: Vec<(Uuid, Value)> = rows
         .into_iter()
-        .filter_map(|row| {
-            let host_ids = cell_ids(&row, "neighbor_host_ids");
-            let interface = port(&row);
-            (!host_ids.is_empty()).then(|| Link {
+        .filter(|row| !cell_ids(row, "neighbor_host_ids").is_empty())
+        .filter_map(|row| Some((id_of(&row["id"])?, row)))
+        .collect();
+    // The export quotes a name that a spreadsheet would run, so names come from the list.
+    let ports = records(api, E::Interface, rows.iter().map(|(id, _)| *id).collect()).await?;
+    Ok(rows
+        .iter()
+        .filter_map(|(id, row)| {
+            Some(Link {
                 host_id,
-                interface,
-                interface_ids: cell_ids(&row, "neighbor_interface_ids"),
-                host_ids,
+                interface: port(ports.get(id)?),
+                interface_ids: cell_ids(row, "neighbor_interface_ids"),
+                host_ids: cell_ids(row, "neighbor_host_ids"),
             })
         })
         .collect())

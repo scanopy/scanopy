@@ -5,8 +5,8 @@ use std::{num::NonZeroU32, sync::Arc};
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
-    http::{HeaderValue, header},
-    response::{Html, IntoResponse, Response},
+    http::header,
+    response::{IntoResponse, Response},
 };
 use governor::{Quota, RateLimiter, clock::DefaultClock, state::keyed::DashMapStateStore};
 use secrecy::ExposeSecret;
@@ -27,7 +27,7 @@ use crate::server::{
     billing::types::base::BillingPlan,
     config::AppState,
     credentials::r#impl::types::REDACTED_SECRET_SENTINEL,
-    shared::validation::validate_csp_domain,
+    shared::{csp, validation::validate_csp_domain, web_assets::WebUi},
     shared::{
         events::{
             traits::{Event, OrgScope},
@@ -625,12 +625,6 @@ async fn get_share_topology(
     Ok(response)
 }
 
-/// Bytes of the SPA `index.html`, loaded once at startup and shared across
-/// all share-HTML requests. Wrapped in `Arc` so the axum Extension layer
-/// can clone cheaply.
-#[derive(Clone)]
-pub struct ShareIndexHtml(pub Arc<String>);
-
 /// Serve the SPA `index.html` for `/share/{id}` and `/share/{id}/embed`
 /// with a tight, per-share CSP.
 ///
@@ -640,7 +634,7 @@ pub struct ShareIndexHtml(pub Arc<String>);
 /// `frame-ancestors 'none'` — safest default.
 pub async fn share_html_handler(
     State(state): State<Arc<AppState>>,
-    Extension(index): Extension<ShareIndexHtml>,
+    Extension(web_ui): Extension<Arc<WebUi>>,
     Path(id): Path<Uuid>,
 ) -> Response {
     use crate::server::shares::service::build_frame_ancestors;
@@ -656,29 +650,7 @@ pub async fn share_html_handler(
         _ => "frame-ancestors 'none'".to_string(),
     };
 
-    // Tight CSP for share HTML routes. `connect-src 'self'` is the core
-    // defense — even if an XSS vector is found, stolen access tokens or
-    // topology data cannot be POSTed to a foreign origin. PostHog is
-    // deliberately omitted; share pages do not phone home.
-    let csp = format!(
-        "default-src 'self'; \
-         script-src 'self' 'unsafe-inline'; \
-         style-src 'self' 'unsafe-inline'; \
-         img-src 'self' data: blob:; \
-         font-src 'self'; \
-         connect-src 'self'; \
-         object-src 'none'; \
-         base-uri 'none'; \
-         form-action 'none'; \
-         {frame_ancestors}"
-    );
-
-    let csp_header = HeaderValue::try_from(csp)
-        .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'"));
-
-    let mut response = Html((*index.0).clone()).into_response();
-    response
-        .headers_mut()
-        .insert(header::CONTENT_SECURITY_POLICY, csp_header);
-    response
+    web_ui
+        .page(|scripts| csp::share_policy(scripts, &frame_ancestors))
+        .await
 }

@@ -54,6 +54,10 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use quick_xml::XmlVersion;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::reader::Reader;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
 /// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
@@ -158,7 +162,7 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
             continue;
         };
         assert!(
-            svg.contains("currentColor") && !svg.contains("<script"),
+            svg.contains("currentColor") && !can_run_script(&svg),
             "{} is drawn in the text color, so it must use currentColor and carry no script",
             file.display()
         );
@@ -1047,9 +1051,57 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> b
     failed.is_empty()
 }
 
+/// Whether an SVG drawn inline in the page could run a script. One that doesn't parse counts,
+/// because a browser draws what it can of it.
+fn can_run_script(svg: &str) -> bool {
+    let mut reader = Reader::from_str(svg);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) if element_can_run_script(&e) => return true,
+            Ok(Event::Eof) => return false,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+    }
+}
+
+fn element_can_run_script(element: &BytesStart<'_>) -> bool {
+    let name = element.local_name().as_ref().to_lowercase();
+    ["script", "foreignobject"].contains(&name.as_str())
+        || element.attributes().any(|attribute| {
+            let Ok(attribute) = attribute else {
+                return true;
+            };
+            let Ok(value) = attribute.normalized_value(XmlVersion::Implicit1_0) else {
+                return true;
+            };
+            // A browser ignores white space inside a URL's scheme.
+            let value: String = value.split_whitespace().collect();
+            attribute.key.as_ref().to_lowercase().starts_with("on")
+                || value.to_lowercase().contains("javascript:")
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_svg_that_could_run_a_script_is_found() {
+        for svg in [
+            r#"<svg><SCRIPT>x()</SCRIPT></svg>"#,
+            r#"<svg onload="x()"></svg>"#,
+            "<svg><path\nonclick = 'x()'/></svg>",
+            r#"<svg><a href="javascript:x()"/></svg>"#,
+            r#"<svg><a href="java&#115;cript:x()"/></svg>"#,
+            "<svg><foreignObject><p>x</p></foreignObject></svg>",
+        ] {
+            assert!(can_run_script(svg), "{svg}");
+        }
+        assert!(!can_run_script(
+            r#"<svg fill="currentColor"><path d="M0 0" transform="rotate(1)"/></svg>"#
+        ));
+    }
 
     #[test]
     fn readme_generated_spans_are_current() {

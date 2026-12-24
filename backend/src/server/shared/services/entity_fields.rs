@@ -374,6 +374,17 @@ pub async fn validate_references(
     Ok(())
 }
 
+/// `text` as a CSV cell. A spreadsheet reads a cell that starts with one of these characters as a
+/// formula, and a leading quote makes it text. A number keeps its sign.
+fn csv_cell(text: String) -> String {
+    let is_number = text.parse::<f64>().is_ok_and(f64::is_finite);
+    if text.starts_with(['=', '+', '-', '@', '\t', '\r']) && !is_number {
+        format!("'{text}")
+    } else {
+        text
+    }
+}
+
 /// Columns every CSV leads with, ahead of the entity's registry fields.
 pub const CSV_SYSTEM_COLUMNS: &[&str] = &["id", "created_at", "updated_at"];
 
@@ -426,7 +437,7 @@ pub async fn build_csv<S: RelatedSource>(
             .iter()
             .map(|c| root.get(*c).map(scalar_text).unwrap_or_default());
         let values = columns.iter().map(|column| column[row].clone());
-        writer.write_record(leading.chain(values))?;
+        writer.write_record(leading.chain(values).map(csv_cell))?;
     }
     writer
         .into_inner()

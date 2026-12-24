@@ -1,3 +1,4 @@
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
@@ -53,7 +54,7 @@ impl Email for InvoiceFinalizationFailed<'_> {
                 "Your invoice for {} could not be issued, so nothing has been sent and nothing has been charged.",
                 self.plan.name()
             ))
-            .paragraph(&format!("Stripe reported: {}", self.reason))
+            .paragraph(&format!("Stripe reported: {}", html_escape(self.reason)))
             .paragraph(
                 "Check your billing details in Settings, then request the invoice again. Reply to this email if the reason above does not point at something you can correct.",
             );

@@ -18,6 +18,7 @@ use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
+use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
@@ -25,7 +26,7 @@ use crate::server::shared::api_key_common::{
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::handlers::factory::create_router;
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::traits::Storage;
+use crate::server::shared::storage::{filter::StorableFilter, traits::Storage};
 use crate::server::shared::types::metadata::HasId;
 use crate::server::user_api_keys::r#impl::base::UserApiKey;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -444,6 +445,46 @@ async fn mcp_lookups_say_when_they_stop_and_leave_out_dismissed_hosts() {
 
         let (ok, text) = call(addr, &key, tool, json!({ "host": dismissed.id })).await;
         assert!(ok && text.contains("dismissed_at"), "{tool}: {text}");
+    }
+}
+
+/// A port is named as the device names it, whatever the interface export writes in its cell.
+#[tokio::test]
+async fn an_mcp_answer_names_a_port_as_the_device_does() {
+    let (state, _container) = cloud_test_state().await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    let services = &state.services;
+    let site = services
+        .site_service
+        .create(site(&org.id), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let hosts = services.host_service.storage();
+    let mut switch = host(&site.id);
+    switch.base.name = HostName::manual("edge-switch".to_string());
+    let nas = host(&site.id);
+    for host in [&switch, &nas] {
+        hosts.create(host).await.unwrap();
+    }
+    link(services, site.id, switch.id, nas.id).await;
+    let interfaces = services.interface_service.storage();
+    let filter = StorableFilter::<Interface>::new_from_host_ids(&[switch.id]);
+    let mut port = interfaces.get_all(filter).await.unwrap().remove(0);
+    port.base.if_name = Some("-uplink".to_string());
+    interfaces.update(&mut port).await.unwrap();
+
+    let owner = owner_of(&state, org.id).await;
+    let key = mcp_key(&state, owner, org.id, UserOrgPermissions::Owner).await;
+    let addr = serve(&state).await;
+
+    for (tool, list) in [
+        ("scanopy_neighbors", "links"),
+        ("scanopy_host_profile", "connected"),
+    ] {
+        let (ok, text) = call(addr, &key, tool, json!({ "host": "edge-switch" })).await;
+        assert!(ok, "{tool}: {text}");
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(answer[list][0]["port"]["name"], "-uplink", "{tool}: {text}");
     }
 }
 
