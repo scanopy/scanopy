@@ -9,6 +9,12 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+$User = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not $User.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    # `exit` would close the window of a user who pipes this script into iex.
+    throw 'Installing the Scanopy CLI needs administrator rights. Open PowerShell with "Run as administrator" and run the command again.'
+}
+
 $Asset = 'scanopy-windows-amd64.exe'
 $Sources = @('https://get.scanopy.net/latest', 'https://github.com/scanopy/scanopy/releases/latest/download')
 if ($env:SCANOPY_NO_DOWNLOAD_GATEWAY) { $Sources = @($Sources[1]) }
