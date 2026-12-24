@@ -137,6 +137,30 @@ fn no_email_renders_supplied_text_as_markup() {
     });
 }
 
+/// The tests that visit every email are only as good as the list they visit.
+#[test]
+fn every_email_is_in_the_list() {
+    let messages = concat!(env!("CARGO_MANIFEST_DIR"), "/src/server/email/messages");
+    let samples = include_str!("tests.rs");
+    for file in std::fs::read_dir(messages).unwrap() {
+        let path = file.unwrap().path();
+        if !path.is_file() || path.ends_with("tests.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (_, implementor) in source
+            .lines()
+            .filter(|line| line.starts_with("impl"))
+            .filter_map(|line| line.split_once(" Email for "))
+        {
+            let email = implementor.split(['<', ' ']).next().unwrap();
+            let sampled = samples.contains(&format!("&{email} {{"))
+                || samples.contains(&format!("&{email})"));
+            assert!(sampled, "for_each_email has no {email}");
+        }
+    }
+}
+
 #[test]
 fn every_email_fully_renders() {
     for_each_email(assert_fully_rendered);
@@ -297,7 +321,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             priority: crate::server::issues::types::IssuePriority::Critical,
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
-                chip("Office LAN", EntityDiscriminants::Discovery),
+                chip(UNTRUSTED, EntityDiscriminants::Discovery),
                 chip("daemon-1", EntityDiscriminants::Daemon),
             ],
             action: "Run scan again".to_string(),
@@ -315,7 +339,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
                 chip("daemon-2", EntityDiscriminants::Daemon),
-                chip("Home", EntityDiscriminants::Site),
+                chip(UNTRUSTED, EntityDiscriminants::Site),
             ],
             action: "Upgrade daemon".to_string(),
             link: links::APP_ISSUES.to_string(),
@@ -385,7 +409,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         f(
             "inactive_organization_notice",
             &InactiveOrganizationNotice {
-                organization_name: "Acme <Labs>",
+                organization_name: UNTRUSTED,
                 deletion_date: "March 1, 2029",
                 final_notice,
             },
@@ -394,7 +418,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "inactive_organization_deleted",
         &InactiveOrganizationDeleted {
-            organization_name: "Acme",
+            organization_name: UNTRUSTED,
         },
     );
     f(
@@ -886,7 +910,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     let payload = DiscoveryDigestPayload {
         session_id: Uuid::nil(),
         site_id: Uuid::nil(),
-        site_name: "Home <Lab>".to_string(),
+        site_name: UNTRUSTED.to_string(),
         started_at: crate::server::shared::clock::now(),
         finished_at: crate::server::shared::clock::now(),
         stale_after_hours: DEFAULT_STALE_AFTER_HOURS,
@@ -894,8 +918,8 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         hosts_added: vec![],
         hosts_stale: vec![],
         hosts_changed: vec![],
-        vlans_added: vec![vlan(10, "Cameras")],
-        vlans_stale: vec![vlan(20, "Guests"), vlan(30, "Lab")],
+        vlans_added: vec![vlan(10, UNTRUSTED)],
+        vlans_stale: vec![vlan(20, UNTRUSTED), vlan(30, "Lab")],
         recipients: vec![],
         discovery_id: Some(Uuid::nil()),
     };
