@@ -1024,6 +1024,11 @@ pub struct ProvisionDaemonRequest {
     /// ServerPoll, unused for DaemonPoll (the daemon dials out instead).
     #[serde(default)]
     pub url: Option<String>,
+    /// The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+    /// itself answers at `url` and listens on that port. ServerPoll only.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    pub listen_port: Option<u16>,
     /// Credential/integration references to seed onto the daemon's first
     /// discovery run. References only — never secret material. Empty by default.
     #[serde(default)]
@@ -1066,8 +1071,14 @@ pub struct ProvisionDaemonResponse {
 /// Request to test reachability of a daemon URL.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TestReachabilityRequest {
-    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073")
+    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Ignored when `daemon_id`
+    /// is set.
+    #[serde(default)]
     pub url: String,
+    /// Test this daemon at its stored address. Over `https://` that the daemon itself serves, the
+    /// health check then also verifies that its certificate matches its API key.
+    #[serde(default)]
+    pub daemon_id: Option<Uuid>,
     /// If true, also perform an HTTP GET to {url}/health after the TCP check
     #[serde(default)]
     pub check_health: bool,
@@ -1148,8 +1159,24 @@ pub enum DaemonReachProblem {
     AddressUnavailable,
     /// The port answers, but not with a Scanopy daemon's health check.
     NotScanopy,
+    /// The port answers over HTTPS with a certificate that doesn't match the daemon's API key.
+    OtherCertificate,
+    /// The address is `https://`, and the port answers without HTTPS.
+    NoHttps,
     /// Any other connection failure.
     Other,
+}
+
+/// Why a TLS connection to a daemon that serves its own HTTPS failed.
+impl From<&rustls::Error> for DaemonReachProblem {
+    fn from(error: &rustls::Error) -> Self {
+        match error {
+            // The answer wasn't TLS.
+            rustls::Error::InvalidMessage(_) => Self::NoHttps,
+            // Another certificate, or a service without the key exchange every such daemon has.
+            _ => Self::OtherCertificate,
+        }
+    }
 }
 
 impl HasId for DaemonReachProblem {
@@ -1176,6 +1203,8 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::TimedOut => "The daemon's port didn't answer",
             Self::AddressUnavailable => "The daemon's address isn't reachable",
             Self::NotScanopy => "Something else answers on the daemon's port",
+            Self::OtherCertificate => "The certificate doesn't match the daemon's key",
+            Self::NoHttps => "The daemon's port doesn't answer over HTTPS",
             Self::Other => "The server couldn't connect to the daemon",
         }
     }
@@ -1196,6 +1225,12 @@ impl TypeMetadataProvider for DaemonReachProblem {
             }
             Self::NotScanopy => {
                 "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
+            }
+            Self::OtherCertificate => {
+                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, say so in the daemon's settings. Otherwise another service uses that port."
+            }
+            Self::NoHttps => {
+                "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."
             }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }

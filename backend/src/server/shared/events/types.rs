@@ -453,6 +453,10 @@ pub enum UpdateReason {
     },
     /// A person asked the server to try an unreachable daemon again.
     DaemonRetryRequested,
+    /// The server gave up on the daemon and then reached it again on its own.
+    DaemonReachedAgain,
+    /// The daemon now serves HTTPS, so the server moved its address from `http://`.
+    DaemonMovedToHttps,
     /// The daemon went quiet and was put on standby, or came back from it.
     DaemonStandbyChanged,
     /// Discovery matched this host to an existing one, by `matched_by`.
@@ -665,6 +669,8 @@ impl UpdateReason {
             ),
             Self::DaemonPollFailed { error, .. } => format!("polling failed: {error}"),
             Self::DaemonRetryRequested => "a retry was requested".to_string(),
+            Self::DaemonReachedAgain => "the server reached it again".to_string(),
+            Self::DaemonMovedToHttps => "it now serves HTTPS".to_string(),
             Self::DaemonStandbyChanged => "its standby state changed".to_string(),
             Self::HostRediscovered { matched_by } => match matched_by {
                 HostMatchedBy::Mac => "rediscovered, matched by MAC address".to_string(),

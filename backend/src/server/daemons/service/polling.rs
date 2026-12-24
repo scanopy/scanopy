@@ -22,7 +22,9 @@ impl DaemonService {
         loop {
             interval.tick().await;
 
-            if let Err(e) = self.poll_all_daemons().await {
+            let (polled, resumed) =
+                tokio::join!(self.poll_all_daemons(), self.resume_reachable_daemons());
+            if let Err(e) = polled.and(resumed) {
                 tracing::warn!("Daemon poller cycle failed: {}", e);
             }
         }
@@ -133,6 +135,52 @@ impl DaemonService {
         // Execute all polls in parallel
         join_all(poll_futures).await;
 
+        Ok(())
+    }
+
+    /// Poll the unreachable daemons again that answer as themselves over their own HTTPS. After a key
+    /// change the server refuses the daemon's old certificate, and this picks the daemon up once the
+    /// new key is on its host. An `http://` daemon waits for a retry instead, because each check
+    /// would send its key unencrypted.
+    pub(crate) async fn resume_reachable_daemons(&self) -> Result<()> {
+        let filter = StorableFilter::<Daemon>::new_for_unreachable_daemon_check();
+        let checks = self
+            .get_all(filter)
+            .await?
+            .into_iter()
+            .filter(Daemon::serves_own_https)
+            .map(|daemon| async move {
+                let _permit = self.poll_semaphore.acquire().await.expect("Semaphore closed");
+                let Ok(api_key) = self.get_daemon_api_key(&daemon).await else {
+                    return;
+                };
+                // The same request the poll starts with, so a daemon that would fail it stays
+                // unreachable.
+                if self
+                    .get_from_daemon_once::<DaemonStatus>(&daemon, &api_key, "/api/status")
+                    .await
+                    .is_ok()
+                    && let Err(e) = self.mark_daemon_reachable(daemon.id).await
+                {
+                    tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't resume polling a daemon");
+                }
+            });
+        join_all(checks).await;
+        Ok(())
+    }
+
+    async fn mark_daemon_reachable(&self, daemon_id: Uuid) -> Result<()> {
+        if let Some(mut daemon) = self.get_by_id(&daemon_id).await?
+            && daemon.base.is_unreachable
+        {
+            daemon.base.is_unreachable = false;
+            self.update(
+                &mut daemon,
+                AuthenticatedEntity::System,
+                UpdateReason::DaemonReachedAgain,
+            )
+            .await?;
+        }
         Ok(())
     }
 
@@ -329,6 +377,7 @@ impl DaemonService {
                 return Err(e);
             }
         };
+        let daemon = &self.moved_to_https(daemon, &api_key).await;
         self.warn_if_insecure_daemon_url(daemon).await;
 
         // Check if this is first contact (last_seen was None)

@@ -1,4 +1,5 @@
-//! Trust in one certificate: the one the user accepted, whatever this computer thinks of it.
+//! Trust in one server, by the certificate or the key it was accepted with, whatever this computer
+//! thinks of its certificate.
 
 use std::sync::{Arc, Mutex};
 
@@ -6,22 +7,50 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::crypto::{
     CryptoProvider, ring::default_provider, verify_tls12_signature, verify_tls13_signature,
 };
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{CertificateError, ClientConfig, DigitallySignedStruct, Error, SignatureScheme};
+use rustls::pki_types::{CertificateDer, ServerName, SubjectPublicKeyInfoDer, UnixTime};
+use rustls::server::ParsedCertificate;
+use rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, Error, SignatureScheme,
+    SupportedProtocolVersion,
+};
 use sha2::{Digest, Sha256};
 
 use crate::server::shared::outbound::local_client;
+use crate::server::shared::tls_provider::{preferring_hybrid, requiring_hybrid};
 
-/// Accepts the certificate with this SHA-256 fingerprint and refuses any other.
+/// What a server's certificate has to match.
 #[derive(Debug)]
-struct OnlyCertificate {
+enum Accepted {
+    /// The certificate with this SHA-256 fingerprint.
+    Certificate(String),
+    /// Any certificate for this public key.
+    PublicKey(SubjectPublicKeyInfoDer<'static>),
+    /// Any certificate at all, readable or not.
+    Anything,
+}
+
+impl Accepted {
+    fn matches(&self, certificate: &CertificateDer<'_>) -> Result<bool, Error> {
+        Ok(match self {
+            Self::Certificate(accepted) => *accepted == fingerprint(certificate),
+            Self::PublicKey(accepted) => {
+                *accepted == ParsedCertificate::try_from(certificate)?.subject_public_key_info()
+            }
+            Self::Anything => true,
+        })
+    }
+}
+
+/// Accepts a server that matches and refuses any other.
+#[derive(Debug)]
+struct OnlyAccepted {
     /// None refuses every certificate, to read the one a server shows.
-    accepted: Option<String>,
+    accepted: Option<Accepted>,
     shown: Arc<Mutex<Option<String>>>,
     provider: Arc<CryptoProvider>,
 }
 
-impl ServerCertVerifier for OnlyCertificate {
+impl ServerCertVerifier for OnlyAccepted {
     fn verify_server_cert(
         &self,
         certificate: &CertificateDer<'_>,
@@ -30,15 +59,12 @@ impl ServerCertVerifier for OnlyCertificate {
         _: &[u8],
         _: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
-        let fingerprint = fingerprint(certificate);
-        let is_accepted = self.accepted.as_ref() == Some(&fingerprint);
         if let Ok(mut shown) = self.shown.lock() {
-            *shown = Some(fingerprint);
+            *shown = Some(fingerprint(certificate));
         }
-        if is_accepted {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(CertificateError::ApplicationVerificationFailure.into())
+        match &self.accepted {
+            Some(accepted) if accepted.matches(certificate)? => Ok(ServerCertVerified::assertion()),
+            _ => Err(CertificateError::ApplicationVerificationFailure.into()),
         }
     }
 
@@ -49,6 +75,9 @@ impl ServerCertVerifier for OnlyCertificate {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
+        if matches!(self.accepted, Some(Accepted::Anything)) {
+            return Ok(HandshakeSignatureValid::assertion());
+        }
         let algorithms = &self.provider.signature_verification_algorithms;
         verify_tls12_signature(message, certificate, signature, algorithms)
     }
@@ -59,6 +88,9 @@ impl ServerCertVerifier for OnlyCertificate {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
+        if matches!(self.accepted, Some(Accepted::Anything)) {
+            return Ok(HandshakeSignatureValid::assertion());
+        }
         let algorithms = &self.provider.signature_verification_algorithms;
         verify_tls13_signature(message, certificate, signature, algorithms)
     }
@@ -78,14 +110,15 @@ fn fingerprint(certificate: &CertificateDer<'_>) -> String {
 }
 
 fn config(
-    accepted: Option<String>,
+    accepted: Option<Accepted>,
     shown: Arc<Mutex<Option<String>>>,
+    provider: Arc<CryptoProvider>,
+    versions: &[&'static SupportedProtocolVersion],
 ) -> Result<ClientConfig, Error> {
-    let provider = Arc::new(default_provider());
     Ok(ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()?
+        .with_protocol_versions(versions)?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(OnlyCertificate {
+        .with_custom_certificate_verifier(Arc::new(OnlyAccepted {
             accepted,
             shown,
             provider,
@@ -95,16 +128,47 @@ fn config(
 
 /// Connects only to a server that shows the certificate with this fingerprint.
 pub fn accepting_only(fingerprint: &str) -> Result<ClientConfig, Error> {
-    config(Some(fingerprint.to_string()), Arc::default())
+    config(
+        Some(Accepted::Certificate(fingerprint.to_string())),
+        Arc::default(),
+        Arc::new(default_provider()),
+        rustls::DEFAULT_VERSIONS,
+    )
+}
+
+/// Connects only to a server that holds the private half of `public_key`, and only with the hybrid
+/// key exchange, which TLS 1.2 doesn't have.
+pub fn accepting_key(public_key: SubjectPublicKeyInfoDer<'static>) -> Result<ClientConfig, Error> {
+    config(
+        Some(Accepted::PublicKey(public_key)),
+        Arc::default(),
+        requiring_hybrid(),
+        &[&rustls::version::TLS13],
+    )
+}
+
+/// Connects to any server, for a daemon whose user turned certificate checks off
+/// (`allow_self_signed_certs`). Uses the hybrid key exchange when the server has it.
+pub fn accepting_anything() -> Result<ClientConfig, Error> {
+    config(
+        Some(Accepted::Anything),
+        Arc::default(),
+        preferring_hybrid(),
+        rustls::DEFAULT_VERSIONS,
+    )
 }
 
 /// The fingerprint of the certificate `url` shows. The connection ends there, before a request is
 /// sent.
 pub async fn shown_by(url: &str) -> anyhow::Result<Option<String>> {
     let shown = Arc::default();
-    let client = local_client()
-        .use_preconfigured_tls(config(None, Arc::clone(&shown))?)
-        .build()?;
+    let tls = config(
+        None,
+        Arc::clone(&shown),
+        Arc::new(default_provider()),
+        rustls::DEFAULT_VERSIONS,
+    )?;
+    let client = local_client().use_preconfigured_tls(tls).build()?;
     let _ = client.get(url).send().await;
     Ok(shown.lock().ok().and_then(|shown| shown.clone()))
 }
@@ -116,6 +180,7 @@ mod tests {
     use crate::server::shared::trusted_ca::test_support::{
         LEAF_CERT, LEAF_KEY, SELF_SIGNED_CERT, SELF_SIGNED_KEY, serve_tls,
     };
+    use rustls::pki_types::pem::PemObject;
 
     async fn open(port: u16, fingerprint: &str) -> reqwest::Result<reqwest::Response> {
         let tls = accepting_only(fingerprint).unwrap();
@@ -146,6 +211,35 @@ mod tests {
             certificate_error(&open(changed, &fingerprint).await.unwrap_err()),
             Some(&CertificateError::ApplicationVerificationFailure)
         );
+    }
+
+    /// The two ways to accept a server don't stand in for each other: the installer's takes only the
+    /// certificate the user confirmed, and a daemon's only the daemon's key.
+    #[tokio::test]
+    async fn a_fingerprint_and_a_public_key_are_not_interchangeable() {
+        let certificate = CertificateDer::from_pem_slice(SELF_SIGNED_CERT.as_bytes()).unwrap();
+        let public_key = ParsedCertificate::try_from(&certificate)
+            .unwrap()
+            .subject_public_key_info()
+            .into_owned();
+        let port = serve_tls(SELF_SIGNED_CERT, SELF_SIGNED_KEY).await;
+        let get = |tls: ClientConfig| {
+            let client = local_client().use_preconfigured_tls(tls).build().unwrap();
+            client.get(format!("https://localhost:{port}/")).send()
+        };
+
+        let key_as_certificate = CertificateDer::from(public_key.to_vec());
+        let by_key_hash = accepting_only(&fingerprint(&key_as_certificate)).unwrap();
+        assert!(get(by_key_hash).await.is_err());
+        let by_certificate = SubjectPublicKeyInfoDer::from(certificate.to_vec());
+        assert!(get(accepting_key(by_certificate).unwrap()).await.is_err());
+
+        assert!(
+            get(accepting_only(&fingerprint(&certificate)).unwrap())
+                .await
+                .is_ok()
+        );
+        assert!(get(accepting_key(public_key).unwrap()).await.is_ok());
     }
 
     /// A certificate is public: another server can show it, and can't sign with its key.

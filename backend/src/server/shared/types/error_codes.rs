@@ -529,7 +529,7 @@ impl ErrorCode {
                 "This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for."
             }
             Self::DaemonUrlRequiresHttps => {
-                "Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address."
+                "Scanopy Cloud connects to daemons over HTTPS only. Enter an https:// address. The daemon serves HTTPS itself."
             }
 
             // User

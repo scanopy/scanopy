@@ -40,6 +40,13 @@ pub struct DaemonBase {
     /// Base URL the server reaches this daemon on.
     #[schema(format = "uri", example = "https://daemon.example.com:60073")]
     pub url: String,
+    /// The port the daemon listens on, when a reverse proxy answers at `url`. The server then
+    /// checks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens
+    /// on that port, and over `https://` the server accepts only the certificate derived from the
+    /// daemon's API key.
+    #[serde(default)]
+    #[schema(required, minimum = 1)]
+    pub listen_port: Option<u16>,
     /// Timestamp of last successful contact with daemon.
     /// NULL for provisioned ServerPoll daemons that haven't been contacted yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,6 +182,21 @@ impl DaemonBase {
                 daemon: self.name.clone(),
             },
         ))
+    }
+
+    /// Refuse a listen port that isn't one, or one for a daemon the server never connects to.
+    pub fn check_listen_port(
+        mode: DaemonMode,
+        listen_port: Option<u16>,
+    ) -> Result<(), ApiError> {
+        match (mode, listen_port) {
+            (_, None) => Ok(()),
+            (_, Some(0)) => Err(ApiError::bad_request("listen_port must be 1 or higher")),
+            (DaemonMode::ServerPoll, Some(_)) => Ok(()),
+            (DaemonMode::DaemonPoll, Some(_)) => Err(ApiError::bad_request(
+                "listen_port only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
+            )),
+        }
     }
 
     /// Check the OS a handshake reported against the recorded one, recording it where there is
@@ -521,6 +543,32 @@ impl Daemon {
         crate::server::daemons::r#impl::version::supports_full_server_poll(
             self.base.version.as_ref(),
         )
+    }
+
+    /// Whether the server reaches this daemon over HTTPS that the daemon itself serves, so only the
+    /// certificate derived from its API key is accepted.
+    pub fn serves_own_https(&self) -> bool {
+        self.base.mode == DaemonMode::ServerPoll
+            && self.base.listen_port.is_none()
+            && url::Url::parse(&self.base.url).is_ok_and(|url| url.scheme() == "https")
+    }
+
+    /// Where this daemon would serve its own HTTPS, when the server reaches it over `http://` with no
+    /// proxy and its version may serve it: the same address and port.
+    pub fn own_https_url(&self) -> Option<String> {
+        let is_direct = self.base.mode == DaemonMode::ServerPoll && self.base.listen_port.is_none();
+        if !is_direct
+            || !crate::server::daemons::r#impl::version::may_serve_https(self.base.version.as_ref())
+        {
+            return None;
+        }
+        let mut url = url::Url::parse(&self.base.url)
+            .ok()
+            .filter(|url| url.scheme() == "http")?;
+        let port = url.port_or_known_default();
+        url.set_scheme("https").ok()?;
+        url.set_port(port).ok()?;
+        Some(url.as_str().trim_end_matches('/').to_string())
     }
 
     /// Whether this daemon's `ready_for_work` means it is idle; see

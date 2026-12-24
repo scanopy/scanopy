@@ -25,14 +25,11 @@ impl DaemonService {
         Self {
             daemon_storage,
             interfaced_subnet_storage,
-            client: TrustedCaBundle::apply(
-                trusted_ca,
-                crate::server::daemons::ssrf::daemon_client_builder(
-                    crate::server::shared::outbound::local_client()
-                        .timeout(Duration::from_secs(10)),
-                    daemon_urls,
-                ),
+            client: crate::server::daemons::ssrf::daemon_client_builder(
+                crate::server::shared::outbound::local_client().timeout(DAEMON_TIMEOUT),
+                daemon_urls,
             )
+            .use_preconfigured_tls(TrustedCaBundle::daemon_client_config(trusted_ca))
             .build()
             .expect("Failed to create HTTP client"),
             event_bus,

@@ -4,6 +4,7 @@ use crate::installer::network::NetworkProblem;
 use crate::installer::report::DAEMON_CONNECTION_PROBLEM_FILE;
 use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::shared::legacy::rewrite_from_server_wire;
+use crate::server::shared::pinned_certificate::accepting_anything;
 use crate::server::shared::trusted_ca::{TrustedCaBundle, is_untrusted_certificate};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse};
 use anyhow::{Error, bail};
@@ -266,17 +267,19 @@ impl DaemonApiClient {
                 let allow_self_signed_certs =
                     self.config_store.get_allow_self_signed_certs().await?;
 
-                let trusted_ca = self.config_store.get_trusted_ca().await;
+                let tls = if allow_self_signed_certs {
+                    accepting_anything()?
+                } else {
+                    let trusted_ca = self.config_store.get_trusted_ca().await;
+                    TrustedCaBundle::daemon_client_config(trusted_ca.as_deref())
+                };
 
-                TrustedCaBundle::apply(
-                    trusted_ca.as_deref(),
-                    crate::server::shared::outbound::local_client()
-                        .danger_accept_invalid_certs(allow_self_signed_certs)
-                        .connect_timeout(Duration::from_secs(10))
-                        .timeout(Duration::from_secs(30)),
-                )
-                .build()
-                .map_err(|e| anyhow::anyhow!("Failed to build HTTP client: {}", e))
+                crate::server::shared::outbound::local_client()
+                    .use_preconfigured_tls(tls)
+                    .connect_timeout(Duration::from_secs(10))
+                    .timeout(Duration::from_secs(30))
+                    .build()
+                    .map_err(|e| anyhow::anyhow!("Failed to build HTTP client: {}", e))
             })
             .await
     }

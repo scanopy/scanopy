@@ -17,7 +17,6 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 
-use super::certificate;
 use super::connection::{Connection, ErrorAnswer, Server, cloud};
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget, SetupTarget};
@@ -25,6 +24,7 @@ use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, S
 use crate::installer::server::download::replace_private;
 use crate::server::daemons::r#impl::install_artifacts::quote_for_shell;
 use crate::server::mcp::tools::KEY_LEVEL;
+use crate::server::shared::pinned_certificate;
 use crate::server::shared::trusted_ca::certificate_error;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -398,7 +398,7 @@ async fn connect(
         else {
             return Err(refused);
         };
-        let Some(fingerprint) = certificate::shown_by(&url).await? else {
+        let Some(fingerprint) = pinned_certificate::shown_by(&url).await? else {
             return Err(refused);
         };
         let answer = ask(&format!(

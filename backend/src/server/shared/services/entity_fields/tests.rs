@@ -514,6 +514,7 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
     ),
     ("SetTagsRequest", "entity_id", "validate_entities_in_tenant"),
     ("SetTagsRequest", "tag_ids", "validate_tag_full"),
+    ("TestReachabilityRequest", "daemon_id", "check_reachability"),
     (
         "TagOrderRequest",
         "tag_ids",

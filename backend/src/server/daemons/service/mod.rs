@@ -84,6 +84,9 @@ const INSTALL_WATCH_POLL_SECS: u64 = 5;
 /// How long a setup's request to watch an install keeps the short interval.
 const INSTALL_WATCH_WINDOW: Duration = Duration::from_secs(10 * 60);
 
+/// How long one request to a daemon may take.
+const DAEMON_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Number of consecutive failures before marking daemon as unreachable
 const UNREACHABLE_THRESHOLD: usize = 5;
 

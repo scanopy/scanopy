@@ -548,6 +548,7 @@ pub fn daemon(site_id: &Uuid, host_id: &Uuid) -> Daemon {
         standby_cleared_at: None,
         os: None,
         install_report: None,
+        listen_port: None,
     })
 }
 

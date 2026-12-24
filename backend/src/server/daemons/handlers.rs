@@ -13,7 +13,8 @@ use crate::server::daemons::r#impl::api::{
     DaemonWorkResponse, ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility,
     TestReachabilityRequest, TestReachabilityResponse,
 };
-use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::daemons::r#impl::base::{DaemonBase, DaemonOs};
+use crate::server::daemons::r#impl::tls::DaemonTlsKey;
 use crate::server::daemons::ssrf::{DaemonUrlPolicy, may_connect, resolve_daemon_url};
 use crate::server::license::install_artifacts::InstallMethod;
 use crate::server::metrics::dependency::{Dependency, observe_http};
@@ -40,10 +41,11 @@ use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
-use crate::server::shared::trusted_ca::TrustedCaBundle;
+use crate::server::shared::trusted_ca::{TrustedCaBundle, tls_error};
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 use crate::server::shared::validation::validate_site_access;
 use crate::server::{
     config::{AppState, DeploymentType, get_deployment_type},
@@ -313,7 +315,7 @@ async fn end_sessions_of_deleted_daemons(state: &AppState, daemons: &[Daemon]) -
 /// Update a Daemon
 ///
 /// Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
-/// the url the server dials. Identity and server-managed fields (site, mode, host, key
+/// the url the server dials and the port the daemon listens on behind a reverse proxy. Identity and server-managed fields (site, mode, host, key
 /// binding, version, liveness) are restored from the existing record by
 /// `preserve_immutable_fields`.
 #[utoipa::path(
@@ -348,6 +350,7 @@ async fn update_daemon(
             "url only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
         ));
     }
+    DaemonBase::check_listen_port(existing.base.mode, request.base.listen_port)?;
     if !DaemonUrlPolicy::from_config(&state.config)
         .accepts_address(&request.base.url, Some(&existing.base.url))
     {
@@ -1617,7 +1620,8 @@ async fn provision_daemon(
 /// Test reachability of a daemon URL
 ///
 /// Performs a TCP connection test and optionally an HTTP health check
-/// to verify that a daemon URL is reachable from the server.
+/// to verify that a daemon URL is reachable from the server. With `daemon_id` it tests that daemon's
+/// stored address, and checks its certificate the way the server's polls do.
 #[utoipa::path(
     post,
     path = "/test-reachability",
@@ -1633,12 +1637,14 @@ async fn provision_daemon(
 )]
 async fn test_reachability(
     State(state): State<Arc<AppState>>,
-    _auth: Authorized<Can<Daemon, Write>>,
+    auth: Authorized<Can<Daemon, Write>>,
     ApiJson(request): ApiJson<TestReachabilityRequest>,
 ) -> axum::response::Response {
     // Resolving, connecting to and health-checking a user-chosen address takes up to its
     // timeouts by design, so it stays out of the server's latency histogram.
-    let mut response = check_reachability(&state, request).await.into_response();
+    let mut response = check_reachability(&state, &auth.site_ids(), request)
+        .await
+        .into_response();
     response
         .extensions_mut()
         .insert(crate::server::shared::types::api::LatencyExempt);
@@ -1647,11 +1653,26 @@ async fn test_reachability(
 
 async fn check_reachability(
     state: &AppState,
+    site_ids: &[Uuid],
     request: TestReachabilityRequest,
 ) -> ApiResult<Json<ApiResponse<TestReachabilityResponse>>> {
+    let service = &state.services.daemon_service;
+    let daemon = match request.daemon_id {
+        Some(id) => Some(
+            service
+                .get_by_id(&id)
+                .await?
+                .filter(|daemon| site_ids.contains(&daemon.base.site_id))
+                .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?,
+        ),
+        None => None,
+    };
+    let url = daemon
+        .as_ref()
+        .map_or(&request.url, |daemon| &daemon.base.url);
+
     // Parse the URL
-    let parsed =
-        url::Url::parse(&request.url).map_err(|_| ApiError::bad_request("Invalid URL format"))?;
+    let parsed = url::Url::parse(url).map_err(|_| ApiError::bad_request("Invalid URL format"))?;
 
     let host = parsed
         .host_str()
@@ -1684,22 +1705,28 @@ async fn check_reachability(
 
     // Optional health check
     let health = if request.check_health {
-        let health_url = format!("{}/api/health", request.url.trim_end_matches('/'));
+        let health_url = format!("{}/api/health", url.trim_end_matches('/'));
+        let tls = match &daemon {
+            Some(daemon) if daemon.serves_own_https() => {
+                let api_key = service.get_daemon_api_key(daemon).await?;
+                DaemonTlsKey::from_api_key(&api_key).client_config()?
+            }
+            _ => TrustedCaBundle::daemon_client_config(state.services.trusted_ca.as_deref()),
+        };
         // Pin the request to the already-validated resolved address so reqwest
         // does not independently re-resolve the hostname — this closes the
         // DNS-rebinding TOCTOU where a name resolves to a public IP during the
         // SSRF check above and to an internal IP for this request.
-        let client = TrustedCaBundle::apply(
-            state.services.trusted_ca.as_deref(),
-            outbound::local_client()
-                .timeout(std::time::Duration::from_secs(5))
-                .redirect(reqwest::redirect::Policy::none())
-                .resolve(host, addrs[0]),
-        )
-        .build()
-        .unwrap_or_default();
+        let client = outbound::local_client()
+            .timeout(std::time::Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .resolve(host, addrs[0])
+            .use_preconfigured_tls(tls)
+            .build()
+            .map_err(|e| ApiError::internal_error(&e.to_string()))?;
 
-        match check_health(&client, &health_url, port).await {
+        let is_own_https = daemon.as_ref().is_some_and(Daemon::serves_own_https);
+        match check_health(&client, &health_url, port, is_own_https).await {
             Ok(healthy) => Some(healthy),
             Err((problem, message)) => {
                 return Ok(Json(ApiResponse::success(unreachable(problem, message))));
@@ -1729,10 +1756,13 @@ fn unreachable(problem: DaemonReachProblem, message: String) -> TestReachability
 /// Asks the daemon's health endpoint whether a Scanopy daemon answers. A connection that opens and
 /// then gets no answer is a port forward or proxy in front of a host that drops the traffic (Docker's
 /// published ports accept every connection), so it counts as no answer, not as another service.
+/// `is_own_https` when the daemon itself serves HTTPS at `url`, which makes a failed handshake a
+/// problem with a name of its own.
 async fn check_health(
     client: &reqwest::Client,
     url: &str,
     port: u16,
+    is_own_https: bool,
 ) -> Result<bool, (DaemonReachProblem, String)> {
     match client.get(url).send().await {
         Ok(response) => Ok(response.status().is_success()),
@@ -1742,8 +1772,11 @@ async fn check_health(
                 "The connection to port {port} opened, but nothing answered. A firewall behind a port forward or proxy drops the traffic."
             ),
         )),
-        // A failed handshake (TLS against a plain HTTP port, say) is something else answering.
-        Err(e) if e.is_connect() => Ok(false),
+        Err(e) if e.is_connect() => match tls_error(&e).map(DaemonReachProblem::from) {
+            Some(problem) if is_own_https => Err((problem, problem.name().to_string())),
+            // A failed handshake (TLS against a plain HTTP port, say) is something else answering.
+            _ => Ok(false),
+        },
         // The connection opened and closed with no reply: a port forward or proxy accepted it,
         // and nothing listens behind it (Docker Desktop's published ports do this).
         Err(_) => Err((
@@ -1841,7 +1874,7 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        let answer = check_health(&client, &url, port).await;
+        let answer = check_health(&client, &url, port, false).await;
         assert_eq!(answer.unwrap_err().0, DaemonReachProblem::TimedOut);
     }
 
@@ -1861,7 +1894,7 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        let answer = check_health(&client, &url, port).await;
+        let answer = check_health(&client, &url, port, false).await;
         assert_eq!(answer.unwrap_err().0, DaemonReachProblem::Refused);
     }
 
@@ -1886,6 +1919,6 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        assert_eq!(check_health(&client, &url, port).await, Ok(false));
+        assert_eq!(check_health(&client, &url, port, false).await, Ok(false));
     }
 }
