@@ -44,8 +44,8 @@ use uuid::Uuid;
 const HEALTH_LOG_INTERVAL: u64 = 10;
 
 /// How often a daemon on standby asks for work. The server fails a session no daemon has picked up
-/// after 5 minutes, so this leaves room for a request that is lost.
-const STANDBY_POLL_INTERVAL: Duration = Duration::from_secs(2 * 60);
+/// within `STALL_THRESHOLD`, and two of these have to fit in it.
+pub(crate) const STANDBY_POLL_INTERVAL: Duration = Duration::from_secs(2 * 60);
 
 /// Log target for consistent daemon logging output
 pub const LOG_TARGET: &str = "daemon";
@@ -889,7 +889,7 @@ mod tests {
             advance(STANDBY_POLL_INTERVAL).await;
             server.wait_for(&format!("/{session_id}/update"), 1).await;
         };
-        let ((), log) = crate::tests::paid_subscription::logged(tracing::Level::INFO, async {
+        let ((), log) = crate::tests::logged(tracing::Level::INFO, async {
             tokio::select! {
                 result = services.runtime_service.request_work() => panic!("stopped asking: {result:?}"),
                 () = checks => {}

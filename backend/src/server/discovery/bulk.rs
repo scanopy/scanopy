@@ -67,8 +67,8 @@ async fn bulk_start_sessions(
         }
     }
 
-    let daemon_ids = discoveries.iter().map(|d| d.base.daemon_id).collect();
-    wake_daemons(&state, daemon_ids).await?;
+    let daemon_ids: Vec<Uuid> = discoveries.iter().map(|d| d.base.daemon_id).collect();
+    wake_daemons(&state, &daemon_ids).await?;
 
     // One at a time: concurrent starts on an idle daemon can each see an empty queue and all
     // become Pending, and the extras are then reaped as stalled.

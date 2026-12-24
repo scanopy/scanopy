@@ -791,7 +791,7 @@ async fn license_key_gate_is_lifted_without_an_email_transport() {
 // Emailing the install command
 // ============================================================================
 
-/// Serve the daemon routes with `entity` already authenticated, and return the address.
+/// Serve `router` with `entity` already authenticated, and return the address.
 pub(super) async fn serve_routes(
     router: utoipa_axum::router::OpenApiRouter<Arc<AppState>>,
     state: &Arc<AppState>,

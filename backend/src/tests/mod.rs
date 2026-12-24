@@ -600,3 +600,22 @@ pub fn list_scope(
         organization_grants: None,
     }
 }
+
+/// What `work` returns, and what it logs at `level` and above.
+pub(crate) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_ansi(false)
+        .with_writer(Arc::new(log.reopen().unwrap()))
+        .finish();
+    // With only one dispatcher alive, tracing asks the thread that first reaches a log line
+    // whether it is wanted. That can be another test's thread, which has none, and the answer
+    // is kept. A second dispatcher makes it ask them all.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    let logging = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let output = work.await;
+    drop(logging);
+    (output, std::fs::read_to_string(log.path()).unwrap())
+}

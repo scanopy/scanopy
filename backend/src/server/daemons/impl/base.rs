@@ -11,6 +11,7 @@ use validator::Validate;
 
 use crate::installer::report::InstallTarget;
 use crate::server::credentials::r#impl::types::OsFamily;
+use crate::server::discovery::service::cleanup::STALL_THRESHOLD;
 use crate::server::license::install_artifacts::ServerArch;
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::events::{
@@ -83,7 +84,7 @@ pub struct DaemonBase {
     /// the discovery auto-wake path. The nightly inactivity check skips
     /// daemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)
     /// to prevent the "restart → cleared → re-standby'd before discovery
-    /// runs" race.
+    /// runs" race. `is_parked` compares it with `last_seen`.
     #[serde(
         default,
         deserialize_with = "crate::server::shared::types::api::ignored",
@@ -137,9 +138,10 @@ impl From<DaemonOsMismatch> for crate::server::shared::types::api::ApiError {
 
 /// How long a DaemonPoll daemon may go without checking in before its health says so. It checks
 /// in on every work request, every 30 seconds by default and every 2 minutes on standby. The server
-/// doesn't know an interval a user set, so this sits at three times the 5-minute stall threshold,
-/// well above any interval that still lets a scan report progress.
-pub(crate) const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
+/// doesn't know an interval a user set, so this sits at three times [`STALL_THRESHOLD`], well above
+/// any interval that still lets a scan report progress.
+pub(crate) const CHECK_IN_GRACE: chrono::TimeDelta =
+    chrono::TimeDelta::minutes(3 * STALL_THRESHOLD.num_minutes());
 
 impl DaemonBase {
     /// Whether this is a DaemonPoll daemon that has connected and not checked in for longer than

@@ -374,7 +374,7 @@ async fn daemon_scan_settings(state: &Arc<AppState>, daemon_id: Uuid) -> Option<
 }
 
 /// The daemon that last discovered this host, validated as usable for a rescan. The inner `Err`
-/// is why it isn't.
+/// is why it isn't. A parked daemon is refused as an outer, coded `Err`, which the app translates.
 ///
 /// Provenance beats inference here: the daemon that produced this host's data
 /// demonstrably reached the address, which is a stronger signal than any

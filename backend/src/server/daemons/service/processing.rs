@@ -9,6 +9,10 @@ use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
 use crate::server::live_updates::types::LiveDaemonUpdate;
 use crate::server::shared::events::types::DeletionReason;
 
+/// How old a standby daemon's last check-in gets before another is recorded. It asks every 2 minutes,
+/// and its health needs a check-in only every `CHECK_IN_GRACE`.
+const STANDBY_CHECK_IN_EVERY: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+
 /// Whether a check-in changed a daemon's version or its health, the two things its row and its
 /// upgrade modal show. `last_seen` moves on every check-in and changes neither on its own.
 ///
@@ -147,10 +151,19 @@ impl DaemonService {
         Ok(())
     }
 
-    /// Record that a daemon on standby asked for work, and nothing else. Returns the daemon as
-    /// stored: off standby when a scan started on it since the caller read it, which writing the
-    /// caller's copy would undo.
+    /// Record that a daemon on standby asked for work, and nothing else. Skipped while its last
+    /// check-in is under [`STANDBY_CHECK_IN_EVERY`] old, and then the caller's copy comes back.
+    /// Otherwise returns the daemon as stored: off standby when a scan started on it since the
+    /// caller read it, which writing the caller's copy would undo.
     pub async fn check_in_on_standby(&self, daemon: &Daemon) -> Result<Daemon, anyhow::Error> {
+        let now = crate::server::shared::clock::now();
+        if daemon
+            .base
+            .last_seen
+            .is_some_and(|seen| now - seen < STANDBY_CHECK_IN_EVERY)
+        {
+            return Ok(daemon.clone());
+        }
         let mut tx = self.storage().begin_transaction().await?;
         let Some(mut stored) = tx.get_by_id_for_update(&daemon.id).await? else {
             return Ok(daemon.clone());
@@ -158,7 +171,7 @@ impl DaemonService {
         if !stored.base.standby {
             return Ok(stored);
         }
-        stored.base.last_seen = Some(crate::server::shared::clock::now());
+        stored.base.last_seen = Some(now);
         tx.update(&mut stored).await?;
         tx.commit().await?;
         self.announce_check_in(&daemon.base, &stored);
@@ -286,8 +299,10 @@ impl DaemonService {
 
         let was_pre_unified = !supports_unified_discovery(daemon.base.version.as_ref());
 
+        // One reading for both times: `is_parked` compares them.
+        let now = crate::server::shared::clock::now();
         daemon.base.version = Some(version.clone());
-        daemon.base.last_seen = Some(crate::server::shared::clock::now());
+        daemon.base.last_seen = Some(now);
 
         // A daemon that just booted and reached /startup is by definition active
         // again. Clear standby and grant a bounded grace period — the nightly
@@ -296,7 +311,7 @@ impl DaemonService {
         // inactivity is re-evaluated.
         if daemon.base.standby {
             daemon.base.standby = false;
-            daemon.base.standby_cleared_at = Some(crate::server::shared::clock::now());
+            daemon.base.standby_cleared_at = Some(now);
         }
 
         self.update(&mut daemon, auth, UpdateReason::DaemonStarted)

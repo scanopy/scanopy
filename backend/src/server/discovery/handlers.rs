@@ -719,7 +719,7 @@ async fn start_session(
         return Err(refusal.into_api_error(&discovery.base.name));
     }
 
-    wake_daemons(&state, vec![discovery.base.daemon_id]).await?;
+    wake_daemons(&state, &[discovery.base.daemon_id]).await?;
 
     let update = state
         .services
@@ -734,11 +734,11 @@ async fn start_session(
 /// Refused, and none is woken, if one of them needs a restart first.
 pub(super) async fn wake_daemons(
     state: &Arc<AppState>,
-    daemon_ids: Vec<Uuid>,
+    daemon_ids: &[Uuid],
 ) -> Result<(), ApiError> {
     let service = &state.services.daemon_service;
     let daemons = service
-        .get_all(StorableFilter::<Daemon>::new_from_entity_ids(&daemon_ids))
+        .get_all(StorableFilter::<Daemon>::new_from_entity_ids(daemon_ids))
         .await?;
     for daemon in &daemons {
         daemon.base.require_not_parked()?;
