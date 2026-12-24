@@ -343,9 +343,10 @@ pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiEr
         ))
     };
     if bundle_refused(dir) {
-        // Goes to other hosts, so the reason stays in this server's log.
+        // Goes to other hosts, so the reason stays on this one. The service writes no log where the
+        // log itself is the problem, and an upgrade starts with the same check.
         return Err(ApiError::not_found(
-            "This server isn't giving out its daemon-bundle files. Its log has the reason."
+            "This server isn't giving out its daemon-bundle files. The reason is in its log. If it isn't there, an administrator sees it by running `scanopy server upgrade` on the server."
                 .to_string(),
         ));
     }

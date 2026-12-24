@@ -38,7 +38,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 
-use super::{Purpose, icacls, shown};
+use super::{Purpose, icacls, plain, shown};
+use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 
 /// Owned by administrators, full access for them and SYSTEM, nothing inherited.
 const FOLDER: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
@@ -63,15 +64,6 @@ enum Place {
 impl Place {
     fn is_top(self) -> bool {
         matches!(self, Place::Top(_))
-    }
-
-    /// Where an uninstall needs what is there. Removing the settings would lose the only record of the
-    /// database.
-    fn is_needed(self) -> bool {
-        matches!(
-            self,
-            Place::Top(Purpose::Uninstall) | Place::InTop(Purpose::Uninstall)
-        )
     }
 }
 
@@ -101,6 +93,90 @@ pub(super) fn is_limited(path: &Path) -> Result<bool> {
     let item = Item { path, file: &file };
     let is_folder = item.is_plain_folder(Place::Deeper)?;
     Descriptor::of(item.handle())?.is_limited(is_folder, false)
+}
+
+/// What becomes of an item that isn't limited to administrators.
+#[derive(Clone, Copy, PartialEq)]
+enum Fate {
+    /// The settings, which an uninstall reads. They are the only record of the database.
+    Stays,
+    /// Files an uninstall leaves for a later server to give out, and which can be downloaded again.
+    Goes,
+    /// It stays only when an administrator put it there.
+    Depends,
+}
+
+impl Fate {
+    fn of(path: &Path, place: Place) -> Self {
+        let is = |name: &str| {
+            path.file_name()
+                .is_some_and(|f| f.eq_ignore_ascii_case(name))
+        };
+        match place {
+            Place::InTop(Purpose::Uninstall) if is("server.env") => Fate::Stays,
+            Place::InTop(Purpose::Uninstall) if is(DAEMON_BUNDLE_FOLDER) => Fate::Goes,
+            _ => Fate::Depends,
+        }
+    }
+}
+
+/// What to do about an item that isn't an administrator's. `command` makes it one.
+fn way_out(path: &Path, place: Place, command: Option<String>) -> String {
+    let fix = command.map(|command| format!("run {command} in PowerShell and try again."));
+    match Fate::of(path, place) {
+        Fate::Stays => format!(
+            "To uninstall, {}",
+            fix.unwrap_or_else(|| "limit it to administrators and try again.".into())
+        ),
+        Fate::Goes => {
+            "Delete it and try again. Installing a server downloads its files again.".into()
+        }
+        Fate::Depends => {
+            let then = match place {
+                Place::Top(Purpose::Use) => {
+                    "stop the Scanopy services, rename the folder and try again. That makes a new folder. Copy the settings you still need into it from the renamed one."
+                }
+                Place::Top(Purpose::Uninstall) => "delete the folder and try again.",
+                Place::InTop(_) | Place::Deeper => "remove it and try again.",
+            };
+            match fix {
+                Some(fix) => format!("If an administrator put it there, {fix} If not, {then}"),
+                None => format!("To go on, {then}"),
+            }
+        }
+    }
+}
+
+/// The PowerShell commands that open an item to administrators again after its permissions shut
+/// them out.
+fn regain(path: &Path) -> Option<String> {
+    let path = path.to_string_lossy();
+    let reset = icacls(&path, "/reset")?;
+    Some(format!("takeown /F '{path}' /A; {reset}"))
+}
+
+fn shut_out(path: &Path, place: Place, error: &std::io::Error) -> anyhow::Error {
+    let command = regain(path);
+    let way_out = if Fate::of(path, place) == Fate::Goes
+        && let Some(command) = &command
+    {
+        format!("Run {command} in PowerShell, delete it and try again.")
+    } else {
+        way_out(path, place, command)
+    };
+    anyhow::anyhow!("Can't open {}: {error} {way_out}", name(path))
+}
+
+/// What to do about a link to a file.
+fn without_link(path: &Path, place: Place) -> String {
+    let path = path.to_string_lossy();
+    match (Fate::of(Path::new(&*path), place), plain(&path)) {
+        (Fate::Stays, Some(path)) => format!(
+            "To uninstall, put a copy in its place: run Copy-Item '{path}' '{path}.copy'; Move-Item -Force '{path}.copy' '{path}' in PowerShell and try again."
+        ),
+        (Fate::Stays, None) => "Put a copy in its place, then try again.".into(),
+        _ => "Remove it, then try again.".into(),
+    }
 }
 
 /// Makes the folder with its permissions already set. Returns `false` when something is there.
@@ -218,10 +294,13 @@ fn limit_item(path: &Path, is_folder: bool, place: Place, person: &Person) -> Re
         Ok(file) => file,
         // A running daemon replaced it.
         Err(e) if e.kind() == ErrorKind::NotFound && !place.is_top() => return Ok(None),
-        Err(e) if is_folder && e.kind() == ErrorKind::PermissionDenied => bail!(
-            "Can't open {}: {e} If another program has it open, restart Windows and try again.",
-            name(path)
-        ),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            let shut_out = shut_out(path, place, &e);
+            if is_folder {
+                bail!("{shut_out} If another program has it open, restart Windows and try again.");
+            }
+            return Err(shut_out);
+        }
         Err(e) => return Err(e).with_context(|| format!("Can't open {}", name(path))),
     };
     let item = Item { path, file: &file };
@@ -258,6 +337,9 @@ fn replace_empty_folder(path: &Path, place: Place, person: &Person) -> Result<bo
             "Another program has the empty folder {} open. Restart Windows, then try again.",
             name(path)
         ),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            return Err(shut_out(path, place, &e));
+        }
         Err(e) => return Err(e).with_context(replacing),
     };
     let item = Item { path, file: &file };
@@ -386,39 +468,17 @@ impl Item<'_> {
                 &self.path.to_string_lossy(),
                 &format!("/setowner '*S-1-5-32-544'{all}"),
             );
-            if place.is_needed() {
-                let own = command.map_or_else(
-                    || "make that group its owner".into(),
-                    |command| format!("run {command} in PowerShell"),
-                );
-                bail!(
-                    "{path} belongs to {}, not to the Administrators group. To uninstall, {own} and try again.",
-                    account_name(owner)
-                );
-            }
-            let own = command
-                .map(|command| {
-                    format!(" If an administrator put it there, run {command} in PowerShell and try again. If not,")
-                })
-                .unwrap_or_else(|| " To go on,".into());
-            let then = if place.is_top() {
-                "stop the Scanopy services, rename the folder and try again. That makes a new folder. Copy the settings you still need into it from the renamed one."
-            } else {
-                "remove it and try again."
-            };
             bail!(
-                "{path} belongs to {}, not to the Administrators group.{own} {then}",
-                account_name(owner)
+                "{path} belongs to {}, not to the Administrators group. {}",
+                account_name(owner),
+                way_out(self.path, place, command)
             );
         }
         if changeable {
             let command = icacls(&self.path.to_string_lossy(), "/reset");
-            if place.is_needed() {
-                let reset = command.map_or_else(
-                    || "take that access away".into(),
-                    |command| format!("run {command} in PowerShell"),
-                );
-                bail!("Another account can change {path}. To uninstall, {reset} and try again.");
+            if Fate::of(self.path, place) == Fate::Stays {
+                let way_out = way_out(self.path, place, command);
+                bail!("Another account can change {path}. {way_out}");
             }
             let reset = command
                 .map(|command| {
@@ -500,17 +560,23 @@ impl Item<'_> {
         // SAFETY: the handle is open and `info` is writable.
         unsafe { GetFileInformationByHandle(self.handle(), &mut info) }
             .with_context(|| format!("Can't read {path}"))?;
+        let is_folder = info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
         if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
             if place.is_top() {
                 bail!(
                     "{path} is a link. Scanopy needs a folder there. Stop the Scanopy services, remove the link, move the folder it points to into its place, then try again."
                 );
             }
-            bail!("{path} is a link. Remove it, then try again.");
+            if is_folder {
+                bail!("{path} is a link. Remove it, then try again.");
+            }
+            bail!("{path} is a link. {}", without_link(self.path, place));
         }
-        let is_folder = info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
         if !is_folder && info.nNumberOfLinks > 1 {
-            bail!("{path} is a hard link to another file. Remove it, then try again.");
+            bail!(
+                "{path} is a hard link to another file. {}",
+                without_link(self.path, place)
+            );
         }
         Ok(is_folder)
     }
@@ -756,6 +822,14 @@ mod tests {
         super::is_limited(path).unwrap()
     }
 
+    fn run(command: &str) {
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", command])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{command}: {output:?}");
+    }
+
     /// The Guests group stands for another account.
     fn give_away(path: &Path) {
         let given = std::process::Command::new("icacls")
@@ -910,25 +984,78 @@ mod tests {
         assert!(limit_for_uninstall(&folder).is_err());
         std::fs::remove_dir(&link).unwrap();
         limit_for_uninstall(&folder).unwrap();
+    }
 
-        // Neither way out loses the settings.
-        let way_out = || {
-            let error = limit_for_uninstall(&folder).unwrap_err().to_string();
+    #[test]
+    fn an_uninstall_offers_a_way_out_that_fits_the_item() {
+        let (dir, folder, config) = data_folder();
+        let stopped = || limit_for_uninstall(&folder).unwrap_err().to_string();
+        let is_conditional = |error: &str| error.contains("If an administrator put it there");
+
+        // Another account may have made it for a later server to give out.
+        let bundle = folder.join(DAEMON_BUNDLE_FOLDER);
+        std::fs::create_dir(&bundle).unwrap();
+        std::fs::write(bundle.join("version"), "").unwrap();
+        give_away(&bundle);
+        let error = stopped();
+        assert!(
+            error.contains("Delete it") && !error.contains("icacls"),
+            "{error}"
+        );
+        std::fs::remove_dir_all(&bundle).unwrap();
+
+        give_away(&config);
+        let error = stopped();
+        assert!(
+            is_conditional(&error) && error.contains("remove it"),
+            "{error}"
+        );
+        std::fs::remove_file(&config).unwrap();
+
+        // The settings stay, whatever is wrong with them.
+        let settings = folder.join("server.env");
+        let keeps_settings = |command: &str| {
+            let error = stopped().to_lowercase();
             assert!(
-                !error.contains("rename") && !error.contains("remove"),
+                error.contains(command) && !error.contains("remove") && !error.contains("delete"),
                 "{error}"
             );
-            error
         };
-        let settings = folder.join("server.env");
         std::fs::write(&settings, "A=b").unwrap();
         set(&settings, "O:BAD:P(A;;FA;;;BA)(A;;FW;;;WD)");
-        assert!(way_out().contains("/reset"));
+        keeps_settings("/reset");
         give_away(&settings);
-        assert!(way_out().contains("/setowner"));
+        keeps_settings("/setowner");
         std::fs::remove_file(&settings).unwrap();
+
+        std::fs::write(&settings, "A=b").unwrap();
+        let second = dir.path().join("second");
+        std::fs::hard_link(&settings, &second).unwrap();
+        keeps_settings("copy-item");
+        let command = without_link(&settings, Place::InTop(Purpose::Uninstall));
+        let command = command.split_once("run ").unwrap().1;
+        run(command.split_once(" in PowerShell").unwrap().0);
+        limit_for_uninstall(&folder).unwrap();
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), "A=b");
+        assert!(second.exists());
+
         give_away(&folder);
-        assert!(way_out().contains("/setowner"));
+        let error = stopped();
+        assert!(
+            is_conditional(&error) && !error.contains("rename"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_item_that_shuts_administrators_out_can_be_opened_again() {
+        let (_dir, folder, config) = data_folder();
+        for path in [&config, &folder] {
+            set(path, "O:BAD:P(A;;FR;;;WD)");
+            run(&regain(path).unwrap());
+            limit(&folder).unwrap();
+            assert!(is_limited(path));
+        }
     }
 
     #[test]
@@ -961,11 +1088,7 @@ mod tests {
         let error = limit(&folder).unwrap_err().to_string();
         assert!(error.contains("/reset"), "{error}");
         let command = icacls(&config.to_string_lossy(), "/reset").unwrap();
-        let shell = ["-NoProfile", "-Command", &command];
-        let run = std::process::Command::new("powershell")
-            .args(shell)
-            .output();
-        assert!(run.unwrap().status.success());
+        run(&command);
         limit(&folder).unwrap();
         assert!(is_limited(&config));
     }

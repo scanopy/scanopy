@@ -137,10 +137,14 @@ fn shown(name: &str) -> String {
 /// character that isn't plain, since the person pastes the command.
 #[cfg(any(windows, test))]
 fn icacls(path: &str, change: &str) -> Option<String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
-    path.chars()
-        .all(plain)
-        .then(|| format!("icacls '{path}' {change} /L"))
+    plain(path).map(|path| format!("icacls '{path}' {change} /L"))
+}
+
+/// `path`, if a command can hold it in single quotes.
+#[cfg(any(windows, test))]
+fn plain(path: &str) -> Option<&str> {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
+    path.chars().all(is_plain).then_some(path)
 }
 
 #[cfg(windows)]

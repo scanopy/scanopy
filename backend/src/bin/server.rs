@@ -72,7 +72,8 @@ fn main() -> anyhow::Result<()> {
             if let Err(err) = enter_env_file(env_file) {
                 // The folder may not be entered yet, so the log goes beside the env file.
                 let beside = env_file.with_file_name(SERVICE_LOG_FILE);
-                record_startup_error(launch.service.then_some(beside.as_path()), &err);
+                let may_log = launch.service && may_log_to(&beside, &limit_data_folder_at_start());
+                record_startup_error(may_log.then_some(beside.as_path()), &err);
                 return Err(err);
             }
         }
