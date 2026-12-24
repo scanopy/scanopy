@@ -950,3 +950,37 @@ async fn second_daemon_is_refused_on_free_even_once_an_owner_is_verified() {
         Some(ErrorCode::DaemonPlanRequired.code())
     );
 }
+
+/// Anyone can ask for a reset of any address, so a repeat inside a minute sends nothing and
+/// keeps the link already sent. It answers as the first request and an unknown address do.
+#[tokio::test]
+async fn a_repeated_password_reset_keeps_the_link_already_sent() {
+    let (state, _container, _dir) = state_with_email().await;
+    let auth = &state.services.auth_service;
+    let org = create_org(&state).await;
+    let member = create_user(
+        &state,
+        org.id,
+        "forgot@example.com",
+        UserOrgPermissions::Owner,
+        true,
+    )
+    .await;
+
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap();
+    let first = reload_user(&state, member.id).await;
+    let token = first.base.password_reset_token.unwrap();
+
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap();
+    auth.initiate_password_reset(&EmailAddress::new_unchecked("nobody@example.com"), IP, None)
+        .await
+        .unwrap();
+
+    auth.complete_password_reset(&token, "Correct-Horse-Battery-9", IP, None)
+        .await
+        .expect("the first link still works");
+}
