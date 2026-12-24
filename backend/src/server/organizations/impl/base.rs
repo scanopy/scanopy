@@ -221,6 +221,10 @@ pub struct OrgNotifications {
     /// extended trial gets a new notice. `None` until the first.
     #[serde(default)]
     pub trial_notice_sent_for: Option<DateTime<Utc>>,
+    /// The failed payment last reported, and emailed. Stripe can send the same failure again,
+    /// which reports nothing. `None` until the first.
+    #[serde(default, deserialize_with = "deserialize_lenient_option")]
+    pub failed_payment_reported: Option<crate::server::billing::types::base::FailedPayment>,
     /// The `license_checkin_at` already reported as the last check-in before a
     /// silence. Reported once per silence; the next check-in moves
     /// `license_checkin_at` off it, which re-arms the report and marks the key

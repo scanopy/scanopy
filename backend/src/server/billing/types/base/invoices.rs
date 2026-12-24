@@ -121,6 +121,37 @@ pub struct BillingInvoice {
     pub paid_outside_stripe: bool,
 }
 
+/// One failed attempt to pay an invoice.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct FailedPayment {
+    pub invoice_id: String,
+    /// Stripe's count of its own attempts. One the customer makes leaves it as it is.
+    pub attempt_count: u64,
+    /// The declined charge, a new one for each attempt. `None` when the payment failed before
+    /// Stripe charged anything.
+    pub charge_id: Option<String>,
+}
+
+impl From<&stripe_billing::Invoice> for FailedPayment {
+    /// Reads an invoice expanded to its payments' payment intents.
+    fn from(invoice: &stripe_billing::Invoice) -> Self {
+        let mut payments = invoice.payments.iter().flat_map(|list| &list.data);
+        Self {
+            invoice_id: invoice
+                .id
+                .as_ref()
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+            attempt_count: invoice.attempt_count,
+            charge_id: payments
+                .find(|payment| payment.is_default)
+                .and_then(|payment| payment.payment.payment_intent.as_ref()?.as_object())
+                .and_then(|intent| intent.latest_charge.as_ref())
+                .map(|charge| charge.id().to_string()),
+        }
+    }
+}
+
 /// Name of the invoice custom field carrying the buyer's purchase order.
 pub const PO_NUMBER_FIELD: &str = "PO Number";
 

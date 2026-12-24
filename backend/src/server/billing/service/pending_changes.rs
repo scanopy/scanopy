@@ -67,6 +67,50 @@ impl BillingService {
         Ok(renewals)
     }
 
+    /// Whether nothing was paid for the current term of `sub`, which is billed by invoice, so that
+    /// a plan change starts a fresh term. An open invoice for that term is voided, which leaves
+    /// the buyer's finance team one invoice at the new price.
+    ///
+    /// The answer comes from the newest invoice alone, so a retry gets it again after a failed
+    /// change has voided that invoice. A change that worked bills a newer one.
+    ///
+    /// An open invoice for the difference after an earlier change refuses the next one, as in
+    /// [`Self::overdue_renewals`]: voiding it would drop its credit for the term that was paid.
+    /// Once such an invoice is voided or written off, no change settles that credit, so a person
+    /// does.
+    pub(super) async fn drop_unpaid_term(
+        &self,
+        organization: &Organization,
+        sub: &Subscription,
+    ) -> Result<bool, Error> {
+        // Stripe keeps a new invoice as a draft for an hour, and voids no draft.
+        self.finalize_latest_invoice(sub.id.as_str()).await?;
+        let invoice = self.latest_invoice(sub).await?;
+        let is_whole_term = !credits_paid_time(&invoice);
+        match invoice.status {
+            Some(InvoiceStatus::Open) => {
+                if !is_whole_term || payment_is_on_its_way(&invoice) {
+                    return Err(open_payment(&invoice));
+                }
+                self.void_unpaid_invoice(invoice).await?;
+                Ok(true)
+            }
+            Some(InvoiceStatus::Void | InvoiceStatus::Uncollectible) if is_whole_term => Ok(true),
+            Some(InvoiceStatus::Void | InvoiceStatus::Uncollectible) => {
+                tracing::error!(
+                    organization_id = %organization.id,
+                    invoice_id = ?invoice.id,
+                    "Plan change refused: the invoice for the last one was voided with its credit \
+                     for paid time. Settle the credit in Stripe, then change the plan there"
+                );
+                Err(anyhow!(
+                    "The invoice for the last plan change was voided with its credit"
+                ))
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// Leaves the customer with one bill when a plan change replaces an overdue renewal. Runs when
     /// `paid` is paid, and reads the subscription and the invoices as Stripe has them now.
     ///
@@ -179,6 +223,12 @@ fn subscription_of(invoice: &Invoice) -> Option<&str> {
 /// Whether a change to a subscription, not a renewal or a first purchase, billed `invoice`.
 pub(super) fn is_for_plan_change(invoice: &Invoice) -> bool {
     invoice.billing_reason == Some(InvoiceBillingReason::SubscriptionUpdate)
+}
+
+/// Whether `invoice` bills the difference after a plan change, with a credit for the time left on
+/// the old plan.
+fn credits_paid_time(invoice: &Invoice) -> bool {
+    is_for_plan_change(invoice) && invoice.lines.data.iter().any(|line| line.amount < 0)
 }
 
 /// Whether `invoice` is for a plan change of `sub` that Stripe applies once it is paid. Leaving it

@@ -3,7 +3,7 @@ use super::checkout::{open_payment, unfinished_payment};
 use super::pending_changes::{is_owed, replaced_invoices};
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
-use crate::server::billing::types::base::ts_to_chrono;
+use crate::server::billing::types::base::{FailedPayment, ts_to_chrono};
 use crate::server::organizations::service::LockedOrganization;
 use crate::server::shared::types::api::ValidationError;
 use stripe_billing::Invoice;
@@ -466,19 +466,11 @@ impl BillingService {
             );
         }
 
-        // A subscription billed by invoice with money still owed is a
-        // special case: the buyer's finance team holds one invoice for the
-        // old plan that nobody has paid. Void it and restart the term, so
-        // exactly one invoice exists at the new price. Stripe's proration
-        // cannot do this — it credits unused time whether or not the
-        // invoice was ever paid, which would hand back money that never
-        // arrived. Once the invoice is paid, proration is right: it credits
-        // the unused part and bills the difference.
-        let voided_unpaid = if bills_by_invoice {
-            self.void_open_license_invoices(organization).await?
-        } else {
-            false
-        };
+        // Stripe's proration credits unused time whether or not its invoice was ever paid.
+        let is_term_unpaid = bills_by_invoice && self.drop_unpaid_term(organization, sub).await?;
+        if bills_by_invoice {
+            self.void_open_license_invoices(organization).await?;
+        }
 
         // The air-gapped key keeps the license term on the customer's server, so the move
         // credits none of it and the cloud plan bills from now on a fresh term. The subscription
@@ -491,9 +483,10 @@ impl BillingService {
             && organization.keeps_air_gapped_term_on_move(target_plan);
 
         // Nothing was paid for the old term, or the air-gapped key keeps it, so the new plan
-        // starts a fresh one rather than inheriting its stub.
-        let starts_fresh_term =
-            voided_unpaid || keeps_air_gapped_term || !overdue_renewals.is_empty();
+        // starts a fresh one rather than inheriting its stub. A trial has no term yet, and Stripe
+        // refuses to restart the billing cycle before the trial ends.
+        let starts_fresh_term = !is_trialing
+            && (is_term_unpaid || keeps_air_gapped_term || !overdue_renewals.is_empty());
 
         let proration = if is_trialing || starts_fresh_term {
             UpdateSubscriptionProrationBehavior::None
@@ -669,6 +662,7 @@ impl BillingService {
             return Ok(None);
         };
         let invoice = RetrieveInvoice::new(id)
+            .expand(vec!["payments.data.payment.payment_intent".to_string()])
             .customize()
             .timeout(std::time::Duration::from_secs(10))
             .send(&self.stripe)
@@ -691,10 +685,23 @@ impl BillingService {
         &self,
         invoice: Invoice,
     ) -> Result<(), Error> {
-        let Some((locked, invoice)) = self.lock_debtor(invoice, "invoice.payment_failed").await?
+        let Some((mut locked, invoice)) =
+            self.lock_debtor(invoice, "invoice.payment_failed").await?
         else {
             return Ok(());
         };
+        // Stripe sends an event again when our answer was lost or slow.
+        let attempt = FailedPayment::from(&invoice);
+        let reported = &mut locked.org.base.notifications.failed_payment_reported;
+        if reported.as_ref() == Some(&attempt) {
+            tracing::info!(
+                organization_id = %locked.org.id,
+                invoice_id = %attempt.invoice_id,
+                "Payment event ignored, this attempt is already reported"
+            );
+            return Ok(());
+        }
+        *reported = Some(attempt);
         let failed = Event::new(
             OrgScope {
                 organization_id: locked.org.id,
@@ -713,7 +720,7 @@ impl BillingService {
             AuthenticatedEntity::System,
         );
         self.organization_service
-            .commit_billing(locked, vec![failed])
+            .commit_changed_billing(locked, vec![failed])
             .await
     }
 

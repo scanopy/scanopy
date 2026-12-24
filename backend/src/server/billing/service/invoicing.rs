@@ -752,25 +752,23 @@ impl BillingService {
         Ok(())
     }
 
-    /// Void every open invoice carrying a self-hosted license line, and report
-    /// whether there was one. Called before a plan change on an invoice-billed
-    /// subscription: an unpaid invoice for the old plan would otherwise stand
+    /// Void every open invoice carrying a self-hosted license line. Called before a plan change on
+    /// an invoice-billed subscription: an unpaid invoice for the old plan would otherwise stand
     /// beside the new one, and neither would match the buyer's purchase order.
     /// The `invoice.voided` webhook gives back the license period each granted.
     pub(crate) async fn void_open_license_invoices(
         &self,
         organization: &Organization,
-    ) -> Result<bool, Error> {
+    ) -> Result<(), Error> {
         let Some(customer_id) = organization
             .base
             .stripe_customer_id
             .clone()
             .map(CustomerId::from)
         else {
-            return Ok(false);
+            return Ok(());
         };
 
-        let mut voided = false;
         for invoice in license_invoices(&self.stripe, &customer_id, InvoiceStatus::Open).await? {
             let Some(id) = invoice.id.clone() else {
                 continue;
@@ -778,14 +776,13 @@ impl BillingService {
             VoidInvoiceInvoice::new(id.clone())
                 .send(&self.stripe)
                 .await?;
-            voided = true;
             tracing::info!(
                 organization_id = %organization.id,
                 invoice_id = %id,
                 "Voided the unpaid invoice for the plan being replaced"
             );
         }
-        Ok(voided)
+        Ok(())
     }
 
     /// The license invoice this customer defaulted on, if any.
