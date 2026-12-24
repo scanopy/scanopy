@@ -315,9 +315,9 @@ async fn end_sessions_of_deleted_daemons(state: &AppState, daemons: &[Daemon]) -
 /// Update a Daemon
 ///
 /// Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
-/// the url the server dials and the port the daemon listens on behind a reverse proxy. Identity and server-managed fields (site, mode, host, key
-/// binding, version, liveness) are restored from the existing record by
-/// `preserve_immutable_fields`.
+/// the url the server dials and the port the daemon listens on behind a reverse proxy.
+/// Identity and server-managed fields (site, mode, host, key binding, version, liveness) are
+/// restored from the existing record by `preserve_immutable_fields`.
 #[utoipa::path(
     put,
     path = "/{id}",
