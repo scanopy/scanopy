@@ -15,9 +15,8 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use rmcp::{ClientHandler, ErrorData, RoleClient, ServiceExt};
 
-use super::daemon;
-use super::server;
 use super::server::Progress;
+use super::{daemon, server};
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::billing::plans::get_self_hosted_standard_plan;

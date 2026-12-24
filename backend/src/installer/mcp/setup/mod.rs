@@ -7,6 +7,7 @@ mod daemon;
 mod dialog;
 pub mod key_file;
 mod server;
+// Every test installs over SSH, which `key_file::check_ssh_host` refuses on Windows.
 #[cfg(all(test, unix))]
 mod tests;
 

@@ -4,7 +4,7 @@ use super::*;
 use crate::installer::cli::{Cli, ServerCommand, Target};
 use crate::server::license::install_artifacts::ExternalDatabase;
 
-/// The OS these tests run on, whose install script they read.
+/// The server OS whose install script these tests read: Windows on Windows, Linux on every other host.
 const HOST_OS: ServerOs = if cfg!(windows) {
     ServerOs::Windows
 } else {
