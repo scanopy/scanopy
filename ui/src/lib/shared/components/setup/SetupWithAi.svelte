@@ -9,6 +9,7 @@
 	import { CONNECTION_POLL_MS } from '#lib/shared/components/setup/connection-status.ts';
 	import {
 		connectedKey,
+		usedSince,
 		type AgentSetup,
 		type SetupTarget
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -79,7 +80,7 @@
 		enabled: false
 	}));
 
-	async function createNewKey(setup: AgentSetup) {
+	async function createNewKey() {
 		const created = await createKey.mutateAsync({
 			...createEmptyUserApiKeyFormData(),
 			name: setupWithAi_keyName(),
@@ -88,7 +89,16 @@
 			site_ids: null,
 			set_up: target
 		});
-		setup.key = { id: created.apiKey.id, commands: created.mcpInstall, usedBefore: null };
+		if (!created.mcpInstall) throw new Error('The new MCP key came without its command');
+		return { type: 'new' as const, id: created.apiKey.id, commands: created.mcpInstall };
+	}
+
+	/** The key an agent of this user is connected with, if any. */
+	async function findConnectedKey() {
+		const recent = await keysQuery.refetch({ throwOnError: true });
+		const connected = connectedKey(recent.data?.items ?? [], level, Date.now());
+		if (connected?.last_used == null) return null;
+		return { type: 'saved' as const, id: connected.id, usedBefore: connected.last_used };
 	}
 
 	/**
@@ -96,50 +106,45 @@
 	 * arrives after the modal closed doesn't reach the next one.
 	 */
 	async function prepare(setup: AgentSetup, useConnected: boolean) {
-		if (setup.preparing) return;
-		setup.preparing = true;
-		setup.failed = false;
-		setup.key = null;
+		if (setup.state.type === 'preparing') return;
+		setup.state = { type: 'preparing' };
 		try {
-			const recent = useConnected ? await keysQuery.refetch({ throwOnError: true }) : null;
-			const connected = connectedKey(recent?.data?.items ?? [], level, Date.now());
-			if (connected) {
-				setup.key = { id: connected.id, commands: null, usedBefore: connected.last_used ?? null };
-			} else {
-				await createNewKey(setup);
-			}
-			setup.command = 'waiting';
+			const key = (useConnected ? await findConnectedKey() : null) ?? (await createNewKey());
+			setup.state = { type: 'ready', key, command: 'waiting' };
 		} catch {
-			setup.failed = true;
-		} finally {
-			setup.preparing = false;
+			setup.state = { type: 'failed', useConnected };
 		}
 	}
 
 	onMount(() => {
 		onWaiting?.();
-		if (progress.key == null) void prepare(progress, true);
+		const { state } = progress;
+		if (state.type === 'idle') void prepare(progress, true);
+		else if (state.type === 'failed') void prepare(progress, state.useConnected);
 	});
 
+	let ready = $derived(progress.state.type === 'ready' ? progress.state : null);
+
 	const keyQuery = useUserApiKeyQuery(() => ({
-		id: progress.command === 'connected' ? undefined : progress.key?.id,
+		id: ready?.command === 'connected' ? undefined : ready?.key.id,
 		refetchInterval: CONNECTION_POLL_MS
 	}));
 	$effect(() => {
 		const key = keyQuery.data;
-		if (progress.key == null || key?.id !== progress.key.id) return;
-		if (key.last_used != null && key.last_used !== progress.key.usedBefore)
-			progress.command = 'connected';
+		if (ready == null || key?.id !== ready.key.id) return;
+		if (usedSince(ready.key, key.last_used)) ready.command = 'connected';
 	});
 
 	// On Windows the CLI is in Program Files, not on PATH.
 	let commands = $derived(
-		progress.key?.commands ?? {
-			unix: `scanopy mcp install --set-up ${target}`,
-			windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
-		}
+		ready?.key.type === 'new'
+			? ready.key.commands
+			: {
+					unix: `scanopy mcp install --set-up ${target}`,
+					windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
+				}
 	);
-	let isNewKey = $derived(progress.key?.commands != null);
+	let isNewKey = $derived(ready?.key.type === 'new');
 </script>
 
 {#snippet manualLink()}
@@ -148,13 +153,19 @@
 	</button>
 {/snippet}
 
-{#snippet help()}
-	<div class="space-y-3 text-left">
+<!-- The command contacts Scanopy before it looks for agents, so it needs help with agents only after that. -->
+{#snippet helpRun()}
+	<div class="text-left">
 		<ChecklistItem label={setupWithAi_helpRunLabel()}>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{setupWithAi_helpRunDesc()}</p>
 			{/snippet}
 		</ChecklistItem>
+	</div>
+{/snippet}
+
+{#snippet helpNoAgent()}
+	<div class="text-left">
 		<ChecklistItem label={setupWithAi_helpNoAgentLabel()}>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{setupWithAi_helpNoAgentDesc()}</p>
@@ -164,13 +175,16 @@
 {/snippet}
 
 <div class="space-y-6">
-	{#if progress.failed}
+	{#if progress.state.type === 'failed'}
+		{@const { useConnected } = progress.state}
 		<InlineDanger title={setupWithAi_keyFailed()}>
-			<button type="button" class="btn-secondary text-sm" onclick={() => prepare(progress, true)}
-				>{common_tryAgain()}</button
+			<button
+				type="button"
+				class="btn-secondary text-sm"
+				onclick={() => prepare(progress, useConnected)}>{common_tryAgain()}</button
 			>
 		</InlineDanger>
-	{:else if progress.key == null}
+	{:else if ready == null}
 		<div class="flex items-center gap-3 py-8" role="status">
 			<Loader2 class="h-6 w-6 shrink-0 animate-spin text-secondary" />
 			<span class="text-sm text-secondary">{common_loading()}</span>
@@ -206,9 +220,9 @@
 			{/if}
 		</section>
 		<ConnectionWait
-			status={progress.command}
+			status={ready.command}
 			onTimeout={() => {
-				progress.command = 'trouble';
+				if (ready) ready.command = 'trouble';
 				trackEvent('setup_with_ai_timeout', { target });
 			}}
 		>
@@ -232,7 +246,7 @@
 				</div>
 				<div class="w-full">
 					<CollapsibleCard title={setupWithAi_helpTitle()} expanded={false}>
-						{@render help()}
+						{@render helpNoAgent()}
 					</CollapsibleCard>
 				</div>
 				{@render manualLink()}
@@ -242,7 +256,7 @@
 					<AlertTriangle class="h-6 w-6 shrink-0 text-yellow-400" />
 					<h3 class="text-base font-semibold text-primary">{setupWithAi_commandTroubleTitle()}</h3>
 				</div>
-				{@render help()}
+				{@render helpRun()}
 				{@render manualLink()}
 			{/snippet}
 		</ConnectionWait>

@@ -274,7 +274,7 @@ impl DaemonOs {
             (Self::FreeBsd, Amd64, Daemon) => Some(Version::new(12, 3, 0)),
             (Self::MacOS | Self::FreeBsd, _, Server)
             | (Self::Windows | Self::FreeBsd, Arm64, _) => None,
-            // It runs on the installer CLI, whose floor is the daemon's.
+            // An agent install puts no program of its own on the host, only the CLI that runs it.
             (_, _, Agent) => None,
         }
     }

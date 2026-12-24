@@ -3,7 +3,11 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
-	import { newerReport } from '#lib/shared/components/setup/connection-status.ts';
+	import {
+		connectedIds,
+		newerReport,
+		newlyConnected
+	} from '#lib/shared/components/setup/connection-status.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
@@ -12,6 +16,7 @@
 	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
 	import {
 		backToMethod,
+		agentSetupStatus,
 		newAgentSetup,
 		offersAiSetup,
 		setupTabs,
@@ -499,7 +504,7 @@
 	function switchToManual() {
 		trackEvent('setup_with_ai_switched_to_manual', {
 			target: 'daemon',
-			command: agentSetup.command
+			command: agentSetupStatus(agentSetup)
 		});
 		setupMethod = 'manual';
 		handleTabChange('configure');
@@ -769,19 +774,18 @@
 	}
 
 	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
-	// set up is the first to connect of those that didn't exist when the step opened.
+	// set up is the first to connect of those that hadn't when the step opened.
 	let knownDaemons = $state<Set<string> | null>(null);
 	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && activeTab === 'agent' });
 	$effect(() => {
 		if (activeTab !== 'agent' || knownDaemons != null) return;
 		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
-		knownDaemons = new Set(daemonsQuery.data.map((d) => d.id));
+		knownDaemons = connectedIds(daemonsQuery.data);
 	});
 	let agentDaemon = $derived.by(() => {
-		const known = knownDaemons;
 		if (activeTab !== 'agent' || connectionStatus === 'connected') return null;
-		if (agentSetup.key == null || !known) return null;
-		return (daemonsQuery.data ?? []).find((d) => d.last_seen && !known.has(d.id)) ?? null;
+		if (agentSetup.state.type !== 'ready') return null;
+		return newlyConnected(daemonsQuery.data ?? [], knownDaemons);
 	});
 	$effect(() => {
 		if (!agentDaemon) return;

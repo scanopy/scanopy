@@ -3,7 +3,7 @@ import {
 	createEmptyUserApiKeyFormData,
 	type UserApiKey
 } from '#lib/features/user_api_keys/queries.ts';
-import { connectedKey } from '#lib/shared/components/setup/setup-method.ts';
+import { connectedKey, usedSince } from '#lib/shared/components/setup/setup-method.ts';
 
 const now = Date.parse('2026-12-23T12:00:00Z');
 const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60_000).toISOString();
@@ -37,5 +37,24 @@ describe('whether an agent is connected already', () => {
 		expect(connects({ site_ids: ['a'] })).toBe(false);
 		expect(connects({ permissions: 'Viewer' })).toBe(false);
 		expect(connects({}, 'Owner')).toBe(false);
+	});
+});
+
+describe('usedSince', () => {
+	it('counts only a use after the command appeared, not an older time from the cache', () => {
+		const saved = { type: 'saved' as const, id: 'key', usedBefore: daysAgo(2) };
+		expect(usedSince(saved, daysAgo(3))).toBe(false);
+		expect(usedSince(saved, daysAgo(2))).toBe(false);
+		expect(usedSince(saved, daysAgo(1))).toBe(true);
+	});
+
+	it('counts the first use of a new key', () => {
+		const created = {
+			type: 'new' as const,
+			id: 'key',
+			commands: { unix: '', windows: '', url: '' }
+		};
+		expect(usedSince(created, null)).toBe(false);
+		expect(usedSince(created, daysAgo(1))).toBe(true);
 	});
 });
