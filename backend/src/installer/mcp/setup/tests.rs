@@ -15,12 +15,16 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use rmcp::{ClientHandler, ErrorData, RoleClient, ServiceExt};
 
+#[cfg(unix)]
+use super::daemon;
+use super::server;
+#[cfg(unix)]
 use super::server::Progress;
-use super::{daemon, server};
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::billing::plans::get_self_hosted_standard_plan;
 use crate::server::daemons::r#impl::api::DaemonResponse;
+#[cfg(unix)]
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::daemons::r#impl::install_artifacts::{
     DownloadSource, InstallCommandType, build_install_artifacts,
