@@ -5,11 +5,13 @@
 //! the service again and what "Use detected type" returns to.
 use super::{
     base::Service,
-    definitions::{ServiceDefinition, ServiceDefinitionExt},
+    definitions::{DefaultServiceDefinition, ServiceDefinition, ServiceDefinitionExt},
 };
 use uuid::Uuid;
 
-use crate::server::shared::types::{entities::EntitySource, guest_state::GuestState};
+use crate::server::shared::types::{
+    api::ValidationError, entities::EntitySource, guest_state::GuestState,
+};
 
 impl Service {
     /// The type scans report for this service, whatever type a person chose.
@@ -175,20 +177,28 @@ impl Service {
     /// hands the type back to scans, and an unchanged type leaves things as they were.
     ///
     /// Scans never identified Unclaimed Open Ports, so naming one makes it the person's service.
-    pub fn record_type_choice(&mut self, stored: &Service) {
+    /// A type this server has no definition for is refused: as a choice, no scan would replace it.
+    pub fn record_type_choice(&mut self, stored: &Service) -> Result<(), ValidationError> {
         self.base.detected_definition = stored.base.detected_definition.clone();
-        if self.base.service_definition.id() == stored.base.service_definition.id()
-            || !stored.base.source.is_from_discovery()
-        {
-            return;
+        if self.base.service_definition.id() == stored.base.service_definition.id() {
+            return Ok(());
+        }
+        if self.base.service_definition.id() == DefaultServiceDefinition.id() {
+            return Err(ValidationError::new(
+                "service_definition is not a known service type",
+            ));
+        }
+        if !stored.base.source.is_from_discovery() {
+            return Ok(());
         }
         if ServiceDefinitionExt::is_open_ports(&stored.base.service_definition) {
             self.base.source = EntitySource::Manual;
-            return;
+            return Ok(());
         }
         let scanned = stored.scanned_definition();
         self.base.detected_definition =
             (self.base.service_definition.id() != scanned.id()).then_some(scanned);
+        Ok(())
     }
 
     /// Keep the type `stored` has. For a write that carries a copy of the row read earlier, which

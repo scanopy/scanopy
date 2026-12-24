@@ -334,7 +334,7 @@ impl CrudService<Service> for ServiceService {
         // Only a person changes a type here. Any other caller carries a copy of the row it read
         // earlier, and a merge has settled the type itself.
         match &reason {
-            UpdateReason::EntityRequested => service.record_type_choice(&current_service),
+            UpdateReason::EntityRequested => service.record_type_choice(&current_service)?,
             UpdateReason::EntityMergedFrom { .. } => {}
             _ => service.keep_type_of(&current_service),
         }

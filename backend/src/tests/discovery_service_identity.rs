@@ -20,6 +20,7 @@ use crate::server::services::r#impl::virtualization::ServiceVirtualization;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::relations as R;
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::types::api::ValidationError;
 use crate::server::shared::types::entities::EntitySource;
 use crate::server::shared::types::guest_state::GuestState;
 
@@ -412,6 +413,29 @@ async fn an_edit_without_a_new_type_is_no_choice() {
     let stored = lab.only_service().await;
     assert_eq!(type_of(&stored), "AudioBookShelf");
     assert_eq!(stored.base.name, "Monitoring", "a name a person set stays");
+}
+
+/// A type this server has no definition for reads as the fallback one. As a choice it would stay
+/// through every scan, so the edit is refused and the service keeps its type.
+#[tokio::test]
+async fn an_unknown_type_is_refused() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+    let mut edited = lab.only_service().await;
+    edited.base.service_definition = serde_json::from_str("\"No Such Type\"").unwrap();
+    let refused = services
+        .service_service
+        .update(
+            &mut edited,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await;
+    assert!(refused.is_err_and(|e| e.is::<ValidationError>()));
+    let stored = lab.only_service().await;
+    assert_eq!(type_of(&stored), "Zabbix");
+    assert!(!stored.has_chosen_type());
 }
 
 /// Discovery writes back rows it read earlier. One read before a correction must not undo it.
