@@ -12,8 +12,9 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use super::daemon::target_os;
-use super::{Installed, key_file, save_until_seen};
+use super::{key_file, save_until_seen};
 use crate::installer::mcp::connection::Server;
+use crate::installer::report::SetupTarget;
 use crate::server::billing::plans::get_purchasable_plans;
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::daemons::r#impl::base::DaemonOs;
@@ -307,7 +308,7 @@ async fn install(
         // It never contacts Scanopy, so only the hour ends the wait.
         key_file::save_until(key, || async { false })?
     } else {
-        save_until_seen(server, Installed::Server, id, key).await?
+        save_until_seen(server, SetupTarget::Server, id, key).await?
     };
     let with_key_file = |command: &str| {
         key_file::read_from_file(

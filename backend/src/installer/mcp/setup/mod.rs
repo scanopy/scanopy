@@ -33,6 +33,7 @@ use self::dialog::{Answer, Dialog};
 use self::server::Progress;
 use super::connection::Server;
 use super::proxy::Proxy;
+use crate::installer::report::SetupTarget;
 use crate::server::mcp::setup_routes::SetupRoute;
 
 pub const INSTRUCTIONS: &str = "\n\n\
@@ -63,14 +64,7 @@ pub struct CreateSiteArgs {
     pub name: String,
 }
 
-/// What a setup installs.
-#[derive(Clone, Copy)]
-enum Installed {
-    Daemon,
-    Server,
-}
-
-impl Installed {
+impl SetupTarget {
     fn route(self) -> SetupRoute {
         match self {
             Self::Daemon => SetupRoute::Daemon,
@@ -93,19 +87,19 @@ impl Installed {
 /// an hour.
 async fn save_until_seen(
     server: Arc<Server>,
-    installed: Installed,
+    target: SetupTarget,
     id: Uuid,
     secret: &str,
 ) -> anyhow::Result<PathBuf> {
-    let route = installed.route();
+    let route = target.route();
     let before: Value = server.api(route, Some(id), &[], None).await?;
-    let before = installed.last_seen(&before);
+    let before = target.last_seen(&before);
     key_file::save_until(secret, move || {
         let server = server.clone();
         let before = before.clone();
         async move {
             let record: anyhow::Result<Value> = server.api(route, Some(id), &[], None).await;
-            let seen = record.map(|record| installed.last_seen(&record));
+            let seen = record.map(|record| target.last_seen(&record));
             seen.is_ok_and(|seen| !seen.is_null() && seen != before)
         }
     })

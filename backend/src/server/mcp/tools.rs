@@ -2,6 +2,7 @@
 //! act on, never a protocol error.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 
 use axum::{Router, http::request::Parts};
 use rmcp::{
@@ -32,7 +33,7 @@ use crate::{
         bindings::r#impl::base::Binding,
         dependencies::r#impl::base::{Dependency, DependencyMembers},
         hosts::r#impl::api::HostResponse,
-        interfaces::r#impl::base::Interface,
+        interfaces::r#impl::base::{IfOperStatus, Interface},
         issues::types::IssueEntry,
         services::definitions::ServiceDefinitionRegistry,
         shared::{
@@ -381,7 +382,7 @@ impl ScanopyTools {
     async fn run_query(&self, parts: &Parts, args: QueryArgs) -> Answer {
         let record = catalog::of(args.record_type)?;
         let mut query = record.query(&args.filters)?;
-        query.extend(record.children_param(&args.fields)?);
+        query.extend(record.fields_query(&args.fields)?);
         query.extend(page_params(args.limit, args.offset)?);
         let Page { records, total } = self.api(parts)?.list(&record.list_path, &query).await?;
         let records: Vec<Value> = records
@@ -430,7 +431,11 @@ impl ScanopyTools {
 
         let mut by_status: BTreeMap<&str, usize> = BTreeMap::new();
         for interface in &host.interfaces {
-            let status = interface.base.oper_status.map_or("Unknown", Into::into);
+            let status = interface
+                .base
+                .oper_status
+                .unwrap_or(IfOperStatus::Unknown)
+                .into();
             *by_status.entry(status).or_default() += 1;
         }
         profile.insert(
@@ -584,6 +589,9 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
     if let Ok(id) = text.parse() {
         return api.get(E::Host, &record_type.list_path, id).await;
     }
+    // One address has several spellings, and Scanopy stores one of them.
+    let address: Option<IpAddr> = text.parse().ok();
+    let text = &address.map_or(text.to_string(), |address| address.to_string());
     let is_exact = |host: &HostResponse| {
         let names = [
             Some(&host.name),
@@ -595,18 +603,18 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
             .into_iter()
             .flatten()
             .any(|name| name.eq_ignore_ascii_case(text))
-            || addresses.any(|address| address.base.ip_address.to_string() == text)
+            || addresses.any(|own| Some(own.base.ip_address) == address)
     };
     let (mut exact, mut near, mut found) = (Vec::new(), Vec::new(), 0);
     for page in 0..MAX_HOST_PAGES {
-        let query = [
+        let mut query = vec![
             param("search", text),
             param("limit", MAX_LIMIT),
             param("offset", page * MAX_LIMIT),
-            param("include_children", false),
             // A named sort ends with the row's id, so no host repeats or goes missing between pages.
             param("order_by", "created_at"),
         ];
+        query.extend(record_type.fields_query(&[])?);
         let Page { records, total } = api.list(&record_type.list_path, &query).await?;
         found = total;
         for record in records {
@@ -763,7 +771,7 @@ async fn records(
     for chunk in ids.chunks(MAX_LIMIT as usize) {
         let mut query = id_params("ids", chunk);
         query.push(param("limit", MAX_LIMIT));
-        query.extend(record_type.children_param(&[])?);
+        query.extend(record_type.fields_query(&[])?);
         for row in api.list(&record_type.list_path, &query).await?.records {
             if let Some(id) = id_of(&row["id"]) {
                 records.insert(id, row);
