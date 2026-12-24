@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::server::hosts::service::discovery::address_holder;
-use crate::server::interfaces::service::row_known_by_mac;
+use crate::server::lldp::resolver::row_known_by_mac;
 
 /// Merges made before the site's host lock is given back. A merge takes about a dozen queries, and
 /// a host submission waits at most [`DEFAULT_LOCK_TIMEOUT`] for the lock.

@@ -12,7 +12,7 @@ use crate::server::{
     interface_neighbors::service::InterfaceNeighborService,
     interfaces::r#impl::base::{Interface, InterfaceDataComplete, if_type},
     ip_addresses::service::IPAddressService,
-    lldp::{IdentityResolution, resolver::port_named_by_mac},
+    lldp::resolver::row_known_by_mac,
     services::r#impl::patterns::ClientProbe,
     shared::{
         events::{bus::EventBus, types::UpdateReason},
@@ -349,22 +349,6 @@ pub(crate) fn match_existing_interface(
     }
 
     None
-}
-
-/// The stored row that evidence naming only a MAC describes, given a host's interfaces that carry the
-/// MAC.
-///
-/// The port the MAC names among the interfaces the device lists. When it names none of them, the rows
-/// known only by their MAC describe one port between them, and the oldest stands for it.
-pub(crate) fn row_known_by_mac<'a>(carrying: &[&'a Interface]) -> Option<&'a Interface> {
-    let (mac_only, listed): (Vec<&Interface>, Vec<&Interface>) = carrying
-        .iter()
-        .copied()
-        .partition(|i| i.is_known_only_by_mac());
-    match port_named_by_mac(listed.iter().copied()) {
-        IdentityResolution::Resolved(port) => listed.into_iter().find(|i| i.id == port),
-        _ => mac_only.into_iter().min_by_key(|i| (i.created_at, i.id)),
-    }
 }
 
 /// Which stored rows the index tier of [`match_existing_interface`] may tie an incoming row to.
