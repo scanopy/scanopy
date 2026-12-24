@@ -265,6 +265,10 @@
 			</div>
 		</div>
 
+		{#if showHttpWarning}
+			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />
+		{/if}
+
 		<form.Field name="behindProxy">
 			{#snippet children(field: AnyFieldApi)}
 				<Checkbox
@@ -275,10 +279,6 @@
 				/>
 			{/snippet}
 		</form.Field>
-
-		{#if showHttpWarning}
-			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />
-		{/if}
 
 		<!-- Reachability result (driven by parent) -->
 		{#if reachabilityResult}
