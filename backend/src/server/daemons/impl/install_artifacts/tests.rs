@@ -1131,6 +1131,7 @@ fn offline_commands_name_bundle_files_for_their_os() {
 
 /// Runs a Docker install command in an empty folder, with `curl` and `docker` replaced by stubs
 /// that log their arguments. Returns the folder, the compose file the command wrote, and the log.
+#[cfg(unix)]
 fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>) {
     let work = tempfile::tempdir().unwrap();
     let stubs = tempfile::tempdir().unwrap();
@@ -1180,6 +1181,7 @@ fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>)
 
 /// The Docker install is one paste: it writes the compose file and starts it, and from the
 /// server it loads the image first. Sent as one text, such as by email, it does the same.
+#[cfg(unix)]
 #[test]
 fn a_docker_install_command_writes_its_compose_and_starts_it() {
     for (source, loads) in [
@@ -1259,6 +1261,7 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }
 
+#[cfg(unix)]
 fn from_folder() -> DaemonDownload {
     DaemonDownload::Folder {
         version: semver::Version::new(0, 18, 2),
@@ -1269,6 +1272,7 @@ fn from_folder() -> DaemonDownload {
 /// A copied-folder install runs the daemon for the host's architecture out of the
 /// `daemon-bundle` folder, under the name the bundle download saves it as, and passes it the same
 /// config the online command does.
+#[cfg(unix)]
 #[test]
 fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
     use clap::Parser;
