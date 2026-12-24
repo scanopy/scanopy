@@ -41,7 +41,7 @@ use crate::server::{
     ports::r#impl::coverage::PortCoverage,
     services::r#impl::{
         base::{Service, ServiceBase},
-        definitions::ServiceDefinition,
+        definitions::{ServiceDefinition, ServiceDefinitionExt},
         virtualization::ServiceVirtualization,
     },
     shared::attribution::{self as attribution, AttributeSource, Attributed},
@@ -528,6 +528,24 @@ pub struct ServiceInput {
 }
 
 impl ServiceInput {
+    /// The type this input gives its service: the one it names, or the one `stored` has. A type
+    /// `stored` already has passes unchecked, so a service whose type is gone can still be saved.
+    pub fn type_for(
+        &self,
+        stored: Option<&Service>,
+    ) -> Result<Box<dyn ServiceDefinition>, ValidationError> {
+        let stored_type = stored.map(|s| &s.base.service_definition);
+        let Some(named) = &self.service_definition else {
+            return stored_type
+                .cloned()
+                .ok_or_else(|| ValidationError::new("A new service needs a service_definition"));
+        };
+        if stored_type.is_none_or(|t| t.id() != named.id()) {
+            named.require_known()?;
+        }
+        Ok(named.clone())
+    }
+
     /// Convert to Service entity with the given host_id, site_id, and source. `stored` is the
     /// service it updates, whose type it keeps when it names none. A new service must name one.
     /// Position must be resolved before calling this (via `resolve_and_validate_input_positions`).
@@ -538,10 +556,7 @@ impl ServiceInput {
         source: EntitySource,
         stored: Option<&Service>,
     ) -> Result<Service, ValidationError> {
-        let service_definition = self
-            .service_definition
-            .or_else(|| stored.map(|s| s.base.service_definition.clone()))
-            .ok_or_else(|| ValidationError::new("A new service needs a service_definition"))?;
+        let service_definition = self.type_for(stored)?;
         let now = crate::server::shared::clock::now();
         let service_id = self.id;
 

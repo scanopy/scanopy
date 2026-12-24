@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::dependencies::r#impl::base::DependencyMembers;
+use crate::server::hosts::r#impl::api::{ServiceInput, UpdateHostRequest};
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ports::r#impl::base::Port;
 use crate::server::services::definitions::ServiceDefinitionRegistry;
@@ -20,11 +21,15 @@ use crate::server::services::r#impl::virtualization::ServiceVirtualization;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::relations as R;
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::traits::Storage;
+use crate::server::shared::types::api::ValidationError;
 use crate::server::shared::types::entities::EntitySource;
 use crate::server::shared::types::guest_state::GuestState;
 
 use super::discovery_stale_port_guards::{LAN_IP, Lab};
 use super::discovery_stale_port_holders::covering;
+use super::updated_at::update_request;
+use super::virtualizer_cascade::as_input;
 use super::{dependency, test_services};
 
 const PORT: u16 = 8080;
@@ -412,6 +417,96 @@ async fn an_edit_without_a_new_type_is_no_choice() {
     let stored = lab.only_service().await;
     assert_eq!(type_of(&stored), "AudioBookShelf");
     assert_eq!(stored.base.name, "Monitoring", "a name a person set stays");
+}
+
+/// A type this server has no definition for reads as the fallback one. No scan would
+/// replace it once a person asked for it, so an edit and a new service with one are refused.
+#[tokio::test]
+async fn an_unknown_type_is_refused() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+    let mut edited = lab.only_service().await;
+    edited.base.service_definition = serde_json::from_str("\"No Such Type\"").unwrap();
+    let refused = services
+        .service_service
+        .update(
+            &mut edited,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await;
+    assert!(refused.is_err_and(|e| e.is::<ValidationError>()));
+
+    let mut added = edited.clone();
+    added.id = Uuid::new_v4();
+    added.base.bindings.clear();
+    added.base.source = EntitySource::Manual;
+    let refused = services
+        .service_service
+        .create(added, AuthenticatedEntity::System)
+        .await;
+    assert!(refused.is_err_and(|e| e.is::<ValidationError>()));
+
+    let stored = lab.only_service().await;
+    assert_eq!(type_of(&stored), "Zabbix");
+    assert!(!stored.has_chosen_type());
+}
+
+/// A stored service can have a type this server no longer defines. Saving it, or its host, for
+/// another reason still works. A host save that adds one is refused before it writes anything.
+#[tokio::test]
+async fn a_service_whose_type_is_gone_can_still_be_saved() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+    let mut gone = lab.only_service().await;
+    gone.base.service_definition = serde_json::from_str("\"No Such Type\"").unwrap();
+    storage.services.update(&mut gone).await.unwrap();
+    let mut edited = lab.only_service().await;
+    edited.base.name = "Books".to_string();
+    services
+        .service_service
+        .update(
+            &mut edited,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .expect("the service is saved");
+
+    let save_host = |inputs: Vec<ServiceInput>| async {
+        let host = services
+            .host_service
+            .get_by_id(&lab.host_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let request = UpdateHostRequest {
+            services: Some(inputs),
+            ..update_request(&host, host.updated_at)
+        };
+        services
+            .host_service
+            .update_from_request(request, AuthenticatedEntity::System)
+            .await
+    };
+    let mut inputs: Vec<ServiceInput> = lab.stored().await.iter().map(as_input).collect();
+    let books = inputs.iter_mut().find(|i| i.id == edited.id).unwrap();
+    books.name = "Audiobooks".to_string();
+    save_host(inputs.clone()).await.expect("the host is saved");
+    assert_eq!(lab.only_service().await.base.name, "Audiobooks");
+
+    let mut added = as_input(&edited);
+    added.id = Uuid::new_v4();
+    added.bindings.clear();
+    let refused = save_host(vec![added]).await;
+    assert!(refused.is_err_and(|e| e.is::<ValidationError>()));
+    assert_eq!(
+        lab.stored().await.len(),
+        inputs.len(),
+        "nothing was deleted"
+    );
 }
 
 /// Discovery writes back rows it read earlier. One read before a correction must not undo it.

@@ -579,11 +579,8 @@ impl HostService {
         let existing_ids: HashSet<Uuid> = existing.iter().map(|s| s.id).collect();
 
         // Checked before anything is written: the services below are saved one by one.
-        if inputs
-            .iter()
-            .any(|i| i.service_definition.is_none() && !existing_ids.contains(&i.id))
-        {
-            return Err(ValidationError::new("A new service needs a service_definition").into());
+        for input in &inputs {
+            input.type_for(existing.iter().find(|s| s.id == input.id))?;
         }
 
         // Resolve and validate positions

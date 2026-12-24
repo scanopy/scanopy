@@ -9,7 +9,9 @@ use super::{
 };
 use uuid::Uuid;
 
-use crate::server::shared::types::{entities::EntitySource, guest_state::GuestState};
+use crate::server::shared::types::{
+    api::ValidationError, entities::EntitySource, guest_state::GuestState,
+};
 
 impl Service {
     /// The type scans report for this service, whatever type a person chose.
@@ -146,6 +148,18 @@ impl Service {
                 || self.base.virtualization_metadata.is_none())
     }
 
+    /// Whether two merged hosts each stored this one service: the same name and type, shown or
+    /// detected. A name that is only its type's own changes with the type a person chose, so two of
+    /// those count as the same.
+    pub fn is_duplicate_of(&self, other: &Service) -> bool {
+        let named_after_type = |s: &Service| s.base.name == s.base.service_definition.name();
+        let same_name =
+            self.base.name == other.base.name || named_after_type(self) && named_after_type(other);
+        same_name
+            && (self.base.service_definition.id() == other.base.service_definition.id()
+                || self.scanned_definition().id() == other.scanned_definition().id())
+    }
+
     /// The name discovery gives a service of this type (`from_discovery`).
     fn default_name(&self) -> &str {
         let container_name = self
@@ -163,20 +177,23 @@ impl Service {
     /// hands the type back to scans, and an unchanged type leaves things as they were.
     ///
     /// Scans never identified Unclaimed Open Ports, so naming one makes it the person's service.
-    pub fn record_type_choice(&mut self, stored: &Service) {
+    pub fn record_type_choice(&mut self, stored: &Service) -> Result<(), ValidationError> {
         self.base.detected_definition = stored.base.detected_definition.clone();
-        if self.base.service_definition.id() == stored.base.service_definition.id()
-            || !stored.base.source.is_from_discovery()
-        {
-            return;
+        if self.base.service_definition.id() == stored.base.service_definition.id() {
+            return Ok(());
+        }
+        self.base.service_definition.require_known()?;
+        if !stored.base.source.is_from_discovery() {
+            return Ok(());
         }
         if ServiceDefinitionExt::is_open_ports(&stored.base.service_definition) {
             self.base.source = EntitySource::Manual;
-            return;
+            return Ok(());
         }
         let scanned = stored.scanned_definition();
         self.base.detected_definition =
             (self.base.service_definition.id() != scanned.id()).then_some(scanned);
+        Ok(())
     }
 
     /// Keep the type `stored` has. For a write that carries a copy of the row read earlier, which

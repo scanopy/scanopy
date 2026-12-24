@@ -600,10 +600,16 @@ async fn a_duplicate_runtimes_guests_move_to_the_surviving_runtime() {
     assert_eq!(guest_now.base.virtualization_service_id, Some(kept));
 }
 
-/// Two hosts merge into one, and each stored the same service. A person had corrected the type on
-/// the copy that goes away: the copy that stays takes the correction (GH #934).
+/// Two hosts merge into one, and each stored the same service. A person had corrected one copy, and
+/// its name followed the type. The copy that stays has the correction, whichever it was (GH #934).
 #[tokio::test]
 async fn a_type_a_person_chose_survives_the_merge_of_its_host() {
+    for on_kept_copy in [true, false] {
+        a_corrected_copy_merges(on_kept_copy).await;
+    }
+}
+
+async fn a_corrected_copy_merges(on_kept_copy: bool) {
     harness!(_storage, services, lab, _container);
     let mut found = Vec::new();
     for (ip, mac) in [("192.168.4.63", ens18()), ("192.168.4.126", ens19())] {
@@ -622,12 +628,13 @@ async fn a_type_a_person_chose_survives_the_merge_of_its_host() {
     let (kept, duplicate) = (found[0].services[0].id, found[1].services[0].id);
     let mut corrected = services
         .service_service
-        .get_by_id(&duplicate)
+        .get_by_id(if on_kept_copy { &kept } else { &duplicate })
         .await
         .unwrap()
         .unwrap();
     corrected.base.service_definition =
         ServiceDefinitionRegistry::find_by_id("AudioBookShelf").unwrap();
+    corrected.base.name = corrected.base.service_definition.name().to_string();
     services
         .service_service
         .update(
@@ -661,7 +668,14 @@ async fn a_type_a_person_chose_survives_the_merge_of_its_host() {
         survivor.base.service_definition.id(),
         corrected.base.service_definition.id()
     );
+    assert_eq!(survivor.base.name, corrected.base.name);
     assert_eq!(survivor.scanned_definition().id(), "Zabbix");
+    let on_host = services
+        .service_service
+        .get_all(StorableFilter::<Service>::new_from_host_ids(&[survivor.base.host_id]).live())
+        .await
+        .unwrap();
+    assert_eq!(on_host.len(), 1, "{on_host:?}");
     assert!(
         services
             .service_service
