@@ -163,26 +163,25 @@ impl<S: Send> InstallStep<S> for RunsThisRelease {
         "Checking the server's release"
     }
     async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
+        // A warning prints only its detail, so the remedy goes in it.
+        let warn = |found: String| {
+            use crate::server::shared::types::metadata::TypeMetadataProvider;
+            let failure = InstallFailure::ReleaseUnconfirmed;
+            StepError::warning(failure, format!("{found}. {}", failure.description()))
+        };
         let expected = semver::Version::parse(env!("CARGO_PKG_VERSION"))
             .or_fail(InstallFailure::ReleaseUnconfirmed)?;
         let Some(running) = upgrade::running_release(SERVER_PORT).await else {
-            return Err(StepError::warning(
-                InstallFailure::ReleaseUnconfirmed,
-                format!(
-                    "the server didn't say which release it runs. This install is for {expected}"
-                ),
-            ));
+            return Err(warn(format!(
+                "the server didn't say which release it runs, and this install is for {expected}"
+            )));
         };
         if running >= expected {
             return Ok(());
         }
-        Err(StepError::warning(
-            InstallFailure::ReleaseUnconfirmed,
-            format!(
-                "it still runs {running}, and this install is for {expected}. Run `scanopy \
-                 server upgrade`. With Docker Compose, first check the image your compose file names"
-            ),
-        ))
+        Err(warn(format!(
+            "it still runs {running}, and this install is for {expected}"
+        )))
     }
 }
 

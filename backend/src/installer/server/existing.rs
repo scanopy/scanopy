@@ -47,15 +47,8 @@ impl ExistingServer {
         file: &std::path::Path,
         method: InstallMethod,
     ) -> Result<(), StepError> {
-        let text = match std::fs::read_to_string(file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => {
-                return Err(StepError::new(
-                    InstallFailure::ReadFailed,
-                    format!("couldn't read {}: {e}. Nothing was changed", file.display()),
-                ));
-            }
+        let Some(text) = read_if_there(file)? else {
+            return Ok(());
         };
         // An empty file is no settings file.
         if text.trim().is_empty() {
@@ -126,6 +119,18 @@ impl ExistingServer {
     }
 }
 
+/// The text of `file`, or None when there is no such file. One that can't be read stops the install.
+pub(super) fn read_if_there(file: &std::path::Path) -> Result<Option<String>, StepError> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(StepError::new(
+            InstallFailure::ReadFailed,
+            format!("couldn't read {}: {e}. Nothing was changed", file.display()),
+        )),
+    }
+}
+
 /// What a license key says, whether or not it has expired. None for a damaged key.
 pub(super) fn license_claims(key: &str) -> Option<LicenseClaims> {
     match crate::server::license::key::LicenseKey::normalized(key)?.validate() {
@@ -149,15 +154,8 @@ impl ComposeStack {
     pub(super) fn text(&self) -> Result<String, StepError> {
         let mut compose = String::new();
         for file in self.paths() {
-            let text = match std::fs::read_to_string(&file) {
-                Ok(text) => text,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => {
-                    return Err(StepError::new(
-                        InstallFailure::ReadFailed,
-                        format!("couldn't read {}: {e}. Nothing was changed", file.display()),
-                    ));
-                }
+            let Some(text) = read_if_there(&file)? else {
+                continue;
             };
             for line in text.lines().map(without_comment) {
                 if !line.trim().is_empty() {
@@ -352,15 +350,8 @@ impl InstallStep<ServerInstall> for FindExistingServer {
         .filter(|server| server.env_file().is_some_and(|file| file.is_file()));
         settings.existing.check_method(settings.method())?;
 
-        let env_file = match &settings.existing.installed {
-            Some(server) => server.env_file(),
-            None if settings.args.docker => Some(settings.compose_folder().join(".env")),
-            None => server_env_file(),
-        };
-        let method = settings.method();
-        env_file.map_or(Ok(()), |file| {
-            settings.existing.read_settings(&file, method)
-        })
+        let (file, method) = (settings.settings_path(), settings.method());
+        settings.existing.read_settings(&file, method)
     }
 }
 

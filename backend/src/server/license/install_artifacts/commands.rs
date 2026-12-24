@@ -252,6 +252,15 @@ pub struct EarlierInstall {
     pub backup_suffix: String,
 }
 
+impl EarlierInstall {
+    /// Whether the server reads `key` from a file of its own. An empty `_FILE` setting counts, since the
+    /// server refuses to start with it and `key` both set.
+    pub(crate) fn reads_from_file(&self, key: &str) -> bool {
+        self.read_from_files.iter().any(|read| read == key)
+            || self.settings.get(&format!("{key}_FILE")).is_some()
+    }
+}
+
 /// A Compose server's folder, project name and compose files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComposeStack {
@@ -293,7 +302,8 @@ impl ComposeStack {
         if read_back.project != self.project {
             own.push((COMPOSE_PROJECT_VAR.to_string(), self.project.clone()));
         }
-        if read_back.files != self.files {
+        // Containers don't always name their files, and an empty setting would hide the one in the file.
+        if !self.files.is_empty() && read_back.files != self.files {
             own.push((COMPOSE_FILE_VAR.to_string(), self.files.join(":")));
         }
         own
@@ -341,22 +351,31 @@ impl ComposeStack {
         (!self.files.is_empty()).then(|| std::path::Path::new(&self.folder).join(".env"))
     }
 
-    /// The arguments that run `docker compose` on this stack from any folder.
+    /// The options that pick this stack for `docker compose` from any folder.
+    fn options(&self) -> Vec<(&'static str, String)> {
+        let files = self
+            .paths()
+            .map(|file| ("-f", file.to_string_lossy().into_owned()));
+        std::iter::once(("-p", self.project.clone()))
+            .chain(files)
+            .collect()
+    }
+
+    /// The arguments that make `docker` run Compose on this stack.
     pub(crate) fn args(&self) -> Vec<String> {
-        let mut args = vec!["compose".into(), "-p".into(), self.project.clone()];
-        for file in self.paths() {
-            args.extend(["-f".into(), file.to_string_lossy().into_owned()]);
-        }
-        args
+        let options = self.options().into_iter();
+        std::iter::once("compose".to_string())
+            .chain(options.flat_map(|(flag, value)| [flag.to_string(), value]))
+            .collect()
     }
 
     /// `docker` with [`Self::args`], for bash.
     pub(crate) fn command(&self) -> String {
-        let files: String = self
-            .paths()
-            .map(|file| format!(" -f {}", quote_bash(&file.to_string_lossy())))
-            .collect();
-        format!("docker compose -p {}{files}", quote_bash(&self.project))
+        let options = self.options().into_iter();
+        std::iter::once("docker compose".to_string())
+            .chain(options.map(|(flag, value)| format!("{flag} {}", quote_bash(&value))))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -502,7 +521,7 @@ impl ServerInstallValues {
         let url = InstallerSetting::DatabaseUrl.env_var();
         self.earlier.as_ref().is_some_and(|earlier| {
             earlier.settings.unedited()
-                && !earlier.read_from_files.contains(&url)
+                && !earlier.reads_from_file(&url)
                 && Self::had_own_database(earlier, method) == settings.external_database.is_some()
         })
     }
@@ -529,30 +548,24 @@ impl ServerInstallValues {
         if method == InstallMethod::Compose && settings.integrated_daemon {
             lines.push((COMPOSE_PROFILES_VAR.to_string(), DAEMON_PROFILE.to_string()));
         }
+        let earlier = self.earlier.as_ref();
         let from_files: Vec<_> = lines
             .iter()
             .map(|(key, _)| key.clone())
-            .filter(|key| self.reads_from_file(key))
+            .filter(|key| earlier.is_some_and(|e| e.reads_from_file(key)))
             .collect();
         lines.retain(|(key, _)| !from_files.contains(key));
 
-        let edited = self.earlier.as_ref().map(|e| &e.settings);
-        let change = match edited.filter(|file| !file.unedited() && !file.text().trim().is_empty())
-        {
+        let edited = earlier
+            .map(|e| &e.settings)
+            .filter(|file| !file.unedited() && !file.text().trim().is_empty());
+        let change = match edited {
             Some(edited) => SettingsChange::Keep {
                 differs: Self::differs(edited, settings, &lines),
             },
-            None => self.write(settings, method, lines),
+            None => self.rewritten(settings, method, lines),
         };
         NewSettings { change, from_files }
-    }
-
-    /// Whether the server an earlier install left reads `key` from a file of its own.
-    fn reads_from_file(&self, key: &str) -> bool {
-        self.earlier.as_ref().is_some_and(|e| {
-            e.read_from_files.iter().any(|read| read == key)
-                || e.settings.get(&format!("{key}_FILE")).is_some()
-        })
     }
 
     /// The settings that `lines`, which `settings` gives, has another value for than the file the user
@@ -587,7 +600,7 @@ impl ServerInstallValues {
     /// The settings file an install by `method` writes: `lines`, the database's, and what it keeps of
     /// the file it replaces. A binary install writes the URL of the database it creates. A Compose
     /// install writes the password alone, which the compose file puts in the URL.
-    fn write(
+    fn rewritten(
         &self,
         settings: &ServerInstallSettings,
         method: InstallMethod,
@@ -605,7 +618,7 @@ impl ServerInstallValues {
             }
             (InstallMethod::Binary, Some(_)) => {}
             (InstallMethod::Compose, None) => {
-                if !self.reads_from_file(&url_key) {
+                if !earlier.is_some_and(|e| e.reads_from_file(&url_key)) {
                     match kept(POSTGRES_PASSWORD_VAR) {
                         Some(line) => raw.push(line),
                         None => lines.push((

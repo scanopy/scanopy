@@ -563,7 +563,17 @@ fn a_custom_compose_stack_starts_the_same_way_again() {
         stack
     );
     let command = read_back.command();
-    assert!(command.contains("-p 'mine'") && command.contains("override.yml'"));
+    for part in ["mine".to_string()].into_iter().chain(
+        stack
+            .paths()
+            .map(|file| file.to_string_lossy().into_owned()),
+    ) {
+        assert!(command.contains(&quote_bash(&part)), "{command}");
+        assert!(read_back.args().contains(&part));
+    }
+    // Containers that name no file leave the one the settings have.
+    let unknown = ComposeStack::from_docker("mine", &[]);
+    assert!(unknown.to_settings(&file).is_empty());
 }
 
 /// Values reach the server as typed. `dotenvy` is what the Windows service reads the file with, and

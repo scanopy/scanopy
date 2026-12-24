@@ -283,14 +283,9 @@ impl ServerInstall {
                 .existing
                 .earlier
                 .as_ref()
-                .is_some_and(|earlier| earlier.read_from_files.contains(&url))
-            && ![
-                url.clone(),
-                format!("{url}_FILE"),
-                POSTGRES_PASSWORD_VAR.to_string(),
-            ]
-            .iter()
-            .any(|key| has(key))
+                .is_some_and(|earlier| earlier.reads_from_file(&url))
+            && !has(&url)
+            && !has(POSTGRES_PASSWORD_VAR)
     }
 
     /// The settings file, which the host may not have yet.

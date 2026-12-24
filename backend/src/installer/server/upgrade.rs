@@ -62,7 +62,10 @@ pub(super) struct ServerUpgrade {
 
 impl InstalledServer {
     pub(super) fn method(&self) -> InstallMethod {
-        InstallMethod::from_docker(matches!(self, Self::Compose(_)))
+        match self {
+            Self::Compose(_) => InstallMethod::Compose,
+            Self::Binary { .. } => InstallMethod::Binary,
+        }
     }
 
     /// The settings file the install wrote.

@@ -130,11 +130,9 @@ impl InstallStep<ServerInstall> for LoadSettings {
             .ok_or_else(|| {
                 StepError::new(InstallFailure::SettingsMissing, "the folder holds no setup")
             })?;
-        let setup = std::fs::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| {
-                serde_json::from_slice::<CopiedSetup>(&bytes).map_err(|e| e.to_string())
-            })
+        let setup = read_if_there(&path)?
+            .ok_or_else(|| "it is gone".to_string())
+            .and_then(|text| serde_json::from_str::<CopiedSetup>(&text).map_err(|e| e.to_string()))
             .and_then(|setup| {
                 let air_gapped = setup.settings.air_gapped;
                 air_gapped
