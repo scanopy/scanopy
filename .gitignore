@@ -34,7 +34,6 @@ oidc.toml
 # Manual testing
 TEST_PLAN.json
 TEST_RESULTS.json
-tools/testing/test-plans.js
 tools/test-runner.html
 
 # AI
