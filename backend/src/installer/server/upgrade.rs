@@ -20,6 +20,7 @@ use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::daemon::integrated_daemon;
 use crate::installer::daemon::upgrade as daemon_upgrade;
+use crate::installer::data_folder::LimitDataFolder;
 use crate::installer::download::ReleaseSource;
 use crate::installer::preflight::Elevated;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
@@ -305,7 +306,7 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
 }
 
 pub(super) fn steps() -> Install<ServerUpgrade> {
-    Install {
+    let mut upgrade = Install {
         target: InstallTarget::Server,
         steps: vec![
             Box::new(Elevated),
@@ -317,7 +318,11 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
             Box::new(RunsThisRelease),
             Box::new(UpgradeIntegratedDaemon),
         ],
+    };
+    if cfg!(windows) {
+        upgrade.steps.insert(2, Box::new(LimitDataFolder));
     }
+    upgrade
 }
 
 /// Upgrade the server on this host: `scanopy server upgrade`.

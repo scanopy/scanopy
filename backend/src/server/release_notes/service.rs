@@ -160,12 +160,8 @@ struct Licensed {
 }
 
 /// Of `organizations`, those on a self-hosted plan, and of those the ones
-/// whose licence is still paid through `now` and that run a server. An online
-/// key shows a server by its check-in. An offline key never checks in, so its
-/// org counts as running one.
+/// whose licence is still paid through `now` and that run a server.
 fn licensed_orgs(organizations: &[Organization], now: DateTime<Utc>) -> (HashSet<Uuid>, Vec<Uuid>) {
-    use crate::server::license::types::LicenseKeyType;
-
     let locked: Vec<&Organization> = organizations
         .iter()
         .filter(|org| org.base.plan.license_plan().is_some())
@@ -173,10 +169,7 @@ fn licensed_orgs(organizations: &[Organization], now: DateTime<Utc>) -> (HashSet
     let current = locked
         .iter()
         .filter(|org| org.base.license_paid_through.is_some_and(|paid| paid > now))
-        .filter(|org| {
-            org.base.license_key_type == Some(LicenseKeyType::Offline)
-                || org.base.license_checkin_at.is_some()
-        })
+        .filter(|org| org.runs_a_licensed_server())
         .map(|org| org.id)
         .collect();
     (locked.iter().map(|org| org.id).collect(), current)

@@ -434,17 +434,31 @@ const SETTINGS_LOCK_CODES = new Set<string>([
 const AUTH_TERMS_ACCEPTANCE_REQUIRED: ErrorCode = 'auth_terms_acceptance_required';
 export const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = 'auth_email_already_verified';
 
-/** A plan's first payment waits for the customer, who finishes it on Stripe's page. */
+/** The payment for a plan waits for the customer, who finishes it on Stripe's page. */
 const BILLING_PAYMENT_UNFINISHED: ErrorCode = 'billing_payment_unfinished';
 export const AUTH_EMAIL_VERIFICATION_REQUIRED: ErrorCode = 'auth_email_verification_required';
 
-/** Watches for the plan once the customer is back from Stripe's page: it follows by webhook. */
+/**
+ * Watches for the plan once the customer is back from Stripe's page: it follows by webhook. An org
+ * that changes plan can be active before it pays for the new one, so there the plan has to move.
+ */
 async function awaitPlanOnReturn() {
 	const { waitForOrgUpdate } = await import('#lib/shared/billing/wait-for-org-update.ts');
+	const { queryClient, queryKeys } = await import('#lib/api/query-client.ts');
+	const before = queryClient.getQueryData<components['schemas']['OrganizationResponse']>(
+		queryKeys.organizations.current()
+	);
+	const changesPlan = before?.plan_status === 'active' || before?.plan_status === 'past_due';
 	const onReturn = () => {
 		if (document.visibilityState === 'hidden') return;
 		document.removeEventListener('visibilitychange', onReturn);
-		void waitForOrgUpdate((org) => org.plan_status === 'active');
+		void waitForOrgUpdate(
+			(org) =>
+				org.plan_status === 'active' &&
+				(!changesPlan ||
+					org.plan?.type !== before?.plan?.type ||
+					org.plan?.rate !== before?.plan?.rate)
+		);
 	};
 	document.addEventListener('visibilitychange', onReturn);
 }

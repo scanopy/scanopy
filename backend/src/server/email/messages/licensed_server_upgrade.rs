@@ -39,6 +39,10 @@ impl Email for LicensedServerUpgrade<'_> {
         EmailCategory::ProductUpdates
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "licensed_server_upgrade"
     }

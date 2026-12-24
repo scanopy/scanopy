@@ -163,7 +163,7 @@ async fn a_cloud_trial_ending_still_gets_the_usage_recap() {
         org.id,
         BillingOperation::TrialWillEnd {
             plan: get_enterprise_plan(),
-            has_payment_method: true,
+            has_payment_method: false,
             trial_started_at: None,
             can_extend: true,
             quote_pending: false,
@@ -173,10 +173,35 @@ async fn a_cloud_trial_ending_still_gets_the_usage_recap() {
 
     let sent = sent(dir.path());
     assert!(
-        sent.contains(&campaign("trial_ending_has_payment")),
+        sent.contains(&campaign("trial_ending_no_payment")),
         "{sent}"
     );
     assert!(!sent.contains(&campaign("self_hosted_")), "{sent}");
+}
+
+/// The first-charge notice went out a week ahead, so Stripe's 3-day webhook sends an org that can
+/// pay nothing more.
+#[tokio::test]
+async fn a_trial_that_can_pay_gets_no_email_from_the_three_day_webhook() {
+    for plan in [get_enterprise_plan(), get_self_hosted_standard_plan()] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let org = create_org(&state, plan, None).await;
+        create_owner(&state, org.id).await;
+        handle_billing(
+            &state,
+            org.id,
+            BillingOperation::TrialWillEnd {
+                plan,
+                has_payment_method: true,
+                trial_started_at: None,
+                can_extend: true,
+                quote_pending: false,
+            },
+        )
+        .await;
+        assert_eq!(sent(dir.path()), "");
+    }
 }
 
 /// Stripe ends a card-less cloud trial by deleting the subscription, so the

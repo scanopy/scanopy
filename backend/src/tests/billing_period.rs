@@ -21,10 +21,10 @@ use crate::server::config::AppState;
 use crate::server::shared::events::types::{BillingOperation, UpdateReason};
 use crate::server::shared::services::traits::CrudService;
 
-const MONTHLY: BillingRate = BillingRate::Month;
-const YEARLY: BillingRate = BillingRate::Year;
+pub(super) const MONTHLY: BillingRate = BillingRate::Month;
+pub(super) const YEARLY: BillingRate = BillingRate::Year;
 
-fn pro(rate: BillingRate) -> BillingPlan {
+pub(super) fn pro(rate: BillingRate) -> BillingPlan {
     get_purchasable_plans()
         .into_iter()
         .find(|plan| matches!(plan, BillingPlan::Pro(_)) && plan.config().rate == rate)
@@ -67,6 +67,7 @@ fn stripe(subscription: Value, updates: Updates) -> Router {
     })
     .to_string();
     let updated = subscription.to_string();
+    let retrieved = updated.clone();
     Router::new()
         .route("/v1/subscriptions", get(move || async move { list }))
         .route(
@@ -78,6 +79,14 @@ fn stripe(subscription: Value, updates: Updates) -> Router {
                     .collect();
                 updates.lock().unwrap().push(form);
                 updated
+            })
+            .get(move || async move { retrieved }),
+        )
+        .route(
+            "/v1/invoices",
+            get(|| async {
+                json!({ "object": "list", "data": [], "has_more": false, "url": "/v1/invoices" })
+                    .to_string()
             }),
         )
         .route(
@@ -243,6 +252,49 @@ async fn extra_sites_are_charged_once_at_the_plans_price() {
     }
 }
 
+/// Older subscriptions pay for extra sites with an item of the product from when sites were called
+/// networks. Stripe can list it before the plan's own item.
+#[tokio::test]
+async fn an_extra_networks_item_is_the_same_add_on_as_extra_sites() {
+    let kept = |n: &str| [text(n), Some(site_price(YEARLY)), text("2"), None];
+    let removed = |n: &str| [text(n), None, None, text("true")];
+    for (held, is_listed_first, expected) in [
+        (vec![MONTHLY], false, vec![kept("si_sites_0")]),
+        (vec![MONTHLY], true, vec![kept("si_sites_0")]),
+        (
+            vec![MONTHLY, YEARLY],
+            false,
+            vec![removed("si_sites_0"), kept("si_sites_1")],
+        ),
+    ] {
+        let (state, _db) = test_state_with_email_dir(None).await;
+        let org_id = Uuid::new_v4();
+        let updates = Updates::default();
+        let mut subscription = subscription(org_id, pro(MONTHLY), &held);
+        let items = subscription["items"]["data"].as_array_mut().unwrap();
+        let base = items[0]["id"].clone();
+        items[1]["price"]["product"] = "extra_networks".into();
+        items[1]["price"]["id"] = "price_networks".into();
+        items[1]["price"]["lookup_key"] = "pro_networks_2500_Month".into();
+        if is_listed_first {
+            items.swap(0, 1);
+        }
+        let billing = billing_with(&state, stripe(subscription, updates.clone())).await;
+        org_on(&state, org_id, pro(MONTHLY)).await;
+
+        billing
+            .change_plan(org_id, pro(YEARLY), AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        assert_eq!(site_changes(&updates), expected);
+        let plan_item = (
+            "items[0][id]".to_string(),
+            base.as_str().unwrap().to_string(),
+        );
+        assert!(updates.lock().unwrap()[0].contains(&plan_item));
+    }
+}
+
 /// The plan of the subscription counts, also while the org row still has the one before it.
 #[tokio::test]
 async fn extra_sites_follow_the_subscriptions_plan() {
@@ -312,11 +364,7 @@ async fn an_add_on_whose_price_is_missing_does_not_stop_the_other() {
 
 async fn update_addons(state: &AppState, billing: &BillingService, org_id: Uuid) {
     let org = reload(state, org_id).await;
-    let (sites, seats) = billing.site_and_seat_counts(org_id).await.unwrap();
-    billing
-        .update_addon_prices(org, sites, seats)
-        .await
-        .unwrap();
+    billing.update_addon_prices(org).await.unwrap();
 }
 
 #[tokio::test]

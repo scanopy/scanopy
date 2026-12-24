@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.6\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.6\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.6)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.7\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.7\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.7)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -16678,12 +16678,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.6"
+            "example": "0.20.7"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.6"
+          "server_version": "0.20.7"
         }
       },
       "ApiResponse": {
@@ -16815,19 +16815,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-23T18:57:11.551628Z",
+              "created_at": "2026-12-24T02:18:26.537058Z",
               "first_discovery_id": null,
-              "id": "e9c5ab5e-bb6a-435d-be68-cd6eb68ba1fd",
+              "id": "887f0e80-4c6f-4736-84fd-d81c35bb1833",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T18:57:11.551628Z",
+              "last_seen_at": "2026-12-24T02:18:26.537058Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T18:57:11.551628Z",
-              "valid_from": "2026-12-23T18:57:11.551628Z",
+              "updated_at": "2026-12-24T02:18:26.537058Z",
+              "valid_from": "2026-12-24T02:18:26.537058Z",
               "valid_to": null
             }
           },
@@ -18612,7 +18612,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "MultifunctionDevice",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18745,19 +18745,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-23T18:57:11.477236Z",
+                      "created_at": "2026-12-24T02:18:26.470978Z",
                       "first_discovery_id": null,
-                      "id": "5624f336-e783-4228-9d78-a79119ec3e17",
+                      "id": "869812a9-5302-4d0e-971a-b47a5acda882",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-23T18:57:11.477236Z",
+                      "last_seen_at": "2026-12-24T02:18:26.470978Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-23T18:57:11.477236Z",
-                      "valid_from": "2026-12-23T18:57:11.477236Z",
+                      "updated_at": "2026-12-24T02:18:26.470978Z",
+                      "valid_from": "2026-12-24T02:18:26.470978Z",
                       "valid_to": null
                     }
                   ],
@@ -18770,7 +18770,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Jenkins",
+                  "service_definition": "Brother Printer",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20180,6 +20180,7 @@
               "public_url",
               "public_url_configured",
               "public_url_mismatched",
+              "daemon_url_requires_https",
               "posthog_test_mode",
               "needs_cookie_consent",
               "deployment_type",
@@ -20203,6 +20204,10 @@
                     "type": "null"
                   }
                 ]
+              },
+              "daemon_url_requires_https": {
+                "type": "boolean",
+                "description": "Whether a new Server Poll daemon address must be `https://`. An `http://` address stored\nearlier keeps working."
               },
               "default_site_stale_after_hours": {
                 "type": "integer",
@@ -20841,19 +20846,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T18:57:11.536200Z",
+                  "created_at": "2026-12-24T02:18:26.523983Z",
                   "first_discovery_id": null,
-                  "id": "8bcd9e0e-a26c-4807-bf6c-fe4dd1b4c3d1",
+                  "id": "d831e9a5-a219-42f6-9cbd-9caf84773435",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T18:57:11.536200Z",
+                  "last_seen_at": "2026-12-24T02:18:26.523983Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T18:57:11.536200Z",
-                  "valid_from": "2026-12-23T18:57:11.536200Z",
+                  "updated_at": "2026-12-24T02:18:26.523983Z",
+                  "valid_from": "2026-12-24T02:18:26.523983Z",
                   "valid_to": null
                 }
               ],
@@ -20866,7 +20871,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Jenkins",
+              "service_definition": "Brother Printer",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24307,7 +24312,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "MultifunctionDevice",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24440,19 +24445,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T18:57:11.471492Z",
+                        "created_at": "2026-12-24T02:18:26.465062Z",
                         "first_discovery_id": null,
-                        "id": "3b3469b9-7fbf-4215-82d4-15833c0faaee",
+                        "id": "d4fb0a4c-0b8e-43f8-893d-e989bd2286cd",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T18:57:11.471492Z",
+                        "last_seen_at": "2026-12-24T02:18:26.465062Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T18:57:11.471492Z",
-                        "valid_from": "2026-12-23T18:57:11.471492Z",
+                        "updated_at": "2026-12-24T02:18:26.465062Z",
+                        "valid_from": "2026-12-24T02:18:26.465062Z",
                         "valid_to": null
                       }
                     ],
@@ -24465,7 +24470,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Jenkins",
+                    "service_definition": "Brother Printer",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25767,19 +25772,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-23T18:57:11.478598Z",
+          "created_at": "2026-12-24T02:18:26.472316Z",
           "first_discovery_id": null,
-          "id": "b8b64aff-b98b-44bd-9c15-bc136164233c",
+          "id": "4a1a2c71-a097-4d26-9642-c3986b23989c",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-23T18:57:11.478598Z",
+          "last_seen_at": "2026-12-24T02:18:26.472316Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-23T18:57:11.478598Z",
-          "valid_from": "2026-12-23T18:57:11.478598Z",
+          "updated_at": "2026-12-24T02:18:26.472316Z",
+          "valid_from": "2026-12-24T02:18:26.472316Z",
           "valid_to": null
         }
       },
@@ -26977,7 +26982,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Jenkins",
+              "service_definition": "Brother Printer",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36212,7 +36217,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "MultifunctionDevice",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36345,19 +36350,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-23T18:57:11.475578Z",
+                  "created_at": "2026-12-24T02:18:26.469263Z",
                   "first_discovery_id": null,
-                  "id": "4c1335a4-f197-44dd-a7ee-2dc43589531b",
+                  "id": "6c2f73c7-da87-4210-a5ec-8f1827f18aae",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-23T18:57:11.475578Z",
+                  "last_seen_at": "2026-12-24T02:18:26.469263Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-23T18:57:11.475578Z",
-                  "valid_from": "2026-12-23T18:57:11.475578Z",
+                  "updated_at": "2026-12-24T02:18:26.469263Z",
+                  "valid_from": "2026-12-24T02:18:26.469263Z",
                   "valid_to": null
                 }
               ],
@@ -36370,7 +36375,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Jenkins",
+              "service_definition": "Brother Printer",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43070,7 +43075,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.6"
+            "example": "0.20.7"
           }
         },
         "example": {
@@ -43081,7 +43086,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.6"
+          "server_version": "0.20.7"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -43927,7 +43932,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "MultifunctionDevice",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44060,19 +44065,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-23T18:57:11.436317Z",
+                        "created_at": "2026-12-24T02:18:26.430725Z",
                         "first_discovery_id": null,
-                        "id": "c889d2f7-a3ac-45c8-971e-9c951589acff",
+                        "id": "5c73159d-96ef-48b9-9bc2-50c4ed267386",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-23T18:57:11.436317Z",
+                        "last_seen_at": "2026-12-24T02:18:26.430725Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-23T18:57:11.436317Z",
-                        "valid_from": "2026-12-23T18:57:11.436317Z",
+                        "updated_at": "2026-12-24T02:18:26.430725Z",
+                        "valid_from": "2026-12-24T02:18:26.430725Z",
                         "valid_to": null
                       }
                     ],
@@ -44085,7 +44090,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Jenkins",
+                    "service_definition": "Brother Printer",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44422,19 +44427,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-23T18:57:11.533493Z",
+                    "created_at": "2026-12-24T02:18:26.522289Z",
                     "first_discovery_id": null,
-                    "id": "508833ff-ba78-4ec9-8d1b-02c9197773a4",
+                    "id": "dec80346-320c-4c42-8e17-e08a2940bbd8",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-23T18:57:11.533493Z",
+                    "last_seen_at": "2026-12-24T02:18:26.522289Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-23T18:57:11.533493Z",
-                    "valid_from": "2026-12-23T18:57:11.533493Z",
+                    "updated_at": "2026-12-24T02:18:26.522289Z",
+                    "valid_from": "2026-12-24T02:18:26.522289Z",
                     "valid_to": null
                   }
                 ],
@@ -44447,7 +44452,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Jenkins",
+                "service_definition": "Brother Printer",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45894,6 +45899,7 @@
           "public_url",
           "public_url_configured",
           "public_url_mismatched",
+          "daemon_url_requires_https",
           "posthog_test_mode",
           "needs_cookie_consent",
           "deployment_type",
@@ -45917,6 +45923,10 @@
                 "type": "null"
               }
             ]
+          },
+          "daemon_url_requires_https": {
+            "type": "boolean",
+            "description": "Whether a new Server Poll daemon address must be `https://`. An `http://` address stored\nearlier keeps working."
           },
           "default_site_stale_after_hours": {
             "type": "integer",
@@ -47853,19 +47863,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-23T18:57:11.478088Z",
+              "created_at": "2026-12-24T02:18:26.471814Z",
               "first_discovery_id": null,
-              "id": "a8627cef-39f4-4e3b-8b68-e518eab3458e",
+              "id": "568459b5-7909-4fb9-9011-ac9434905253",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-23T18:57:11.478088Z",
+              "last_seen_at": "2026-12-24T02:18:26.471814Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-23T18:57:11.478088Z",
-              "valid_from": "2026-12-23T18:57:11.478088Z",
+              "updated_at": "2026-12-24T02:18:26.471814Z",
+              "valid_from": "2026-12-24T02:18:26.471814Z",
               "valid_to": null
             }
           ],
@@ -47878,7 +47888,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Jenkins",
+          "service_definition": "Brother Printer",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51078,7 +51088,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "8965bf39-09cd-4e0a-ae34-141349d3aa3b",
+                  "id": "80f3add8-142c-423f-a215-970f57ebda2e",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51088,23 +51098,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "984e63c1-bf6c-46f3-a4b6-918479a96ee2",
+                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "a622ca83-ce54-4580-b905-34ea026fa772",
+                  "id": "e67ddc8a-cf80-4641-a7ac-6111b0d14d00",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "4d283cb9-abac-49da-8ded-0b6832c0746b",
+                  "id": "b7fe1f99-d627-433e-aa16-048db1e21617",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "984e63c1-bf6c-46f3-a4b6-918479a96ee2",
+                  "id": "14e2333f-1008-4cbe-b7fe-f468d1d3da85",
                   "rule": "ByHost"
                 }
               ]
@@ -51134,19 +51144,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "e2b6c111-a12a-4d65-b7d8-380a04f212b3",
+                "id": "f77cdfbe-f15f-4453-96b5-bc76abc16c68",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "4358ae96-f200-45d1-b856-7d7d2f08d5e6",
+                "id": "09cba79b-19c1-4aad-b834-38272e3f1afc",
                 "rule": "ByVLAN"
               },
               {
-                "id": "8ab708c7-3a40-4683-b66f-0d201df82664",
+                "id": "4cb52041-88a6-4e6c-9dea-b17dbd096f9d",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "b427f9b8-5c02-4753-93bc-c69f721ab3ec",
+                "id": "1ed3e7b4-337e-4590-9e86-630e813784b3",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51167,7 +51177,7 @@
                 }
               },
               {
-                "id": "01d9f100-2ad8-4f26-b7eb-d8e0b8abbd73",
+                "id": "8fd6a567-276a-4950-9a8b-d68ea71bc033",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51176,19 +51186,19 @@
                 }
               },
               {
-                "id": "3151d84d-c9dd-4ca5-a62a-a2e82bee027c",
+                "id": "1904b000-44ca-405b-b988-ce367d4e271c",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "3d6c9bbf-b856-4c9c-847d-c8786007f74b",
+                "id": "1b4036be-b439-4a7b-a032-2d8e7591d50a",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "bd717028-afd2-4bfd-b669-99f976f8ad0f",
+                "id": "7a1ef540-4373-4440-98b2-fe6ccee4922b",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "1949f026-3e6e-4697-85a9-d3292d5a05ba",
+                "id": "4e214a53-5d7c-4920-b6e9-edbe349fa5b6",
                 "rule": "ByStack"
               }
             ]

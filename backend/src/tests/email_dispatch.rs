@@ -8,19 +8,25 @@ use chrono::{DateTime, Duration, Utc};
 use email_address::EmailAddress;
 use uuid::Uuid;
 
-use super::self_hosted_license_emails::{campaign, create_owner, email_service_for};
+use super::paid_subscription::save;
+use super::self_hosted_license_emails::{
+    campaign, create_owner, email_service_for, email_service_with,
+};
 use super::self_hosted_licensing::{
     create_org, reload, test_state_with_email_dir, whole_seconds_from_now,
 };
+use super::terms_notices::DeferringRelay;
 use super::{daemon, host, site, user};
 use crate::server::auth::access::Assignment;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_plus_plan};
-use crate::server::billing::types::base::{BillingPlan, PlanConfig};
+use crate::server::billing::service::BillingService;
+use crate::server::billing::types::base::{BillingPlan, PlanConfig, PlanStatus};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
 use crate::server::email::dispatch::EmailDispatchService;
 use crate::server::email::rate_limit;
+use crate::server::email::transport::SES_MESSAGE_TAGS;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::events::types::UpdateReason;
@@ -41,10 +47,20 @@ pub(super) fn dispatch_for(
 
 /// A dispatcher over the state's own services, sending through `email_service`.
 pub(super) fn dispatch_with(state: &AppState, email_service: EmailService) -> EmailDispatchService {
+    dispatch_billed(state, email_service, None)
+}
+
+/// [`dispatch_with`], reading what Stripe will charge from `billing_service`.
+pub(super) fn dispatch_billed(
+    state: &AppState,
+    email_service: EmailService,
+    billing_service: Option<Arc<BillingService>>,
+) -> EmailDispatchService {
     let services = &state.services;
     let deployment_type = email_service.deployment_type;
     EmailDispatchService::new(
         Some(Arc::new(email_service)),
+        billing_service,
         services.organization_service.clone(),
         services.user_service.clone(),
         services.daemon_service.clone(),
@@ -381,4 +397,142 @@ async fn the_setup_digest_goes_weekly_from_day_two() {
     assert_eq!(count(dir.path(), "setup_digest"), 1);
     passes(10).await;
     assert_eq!(count(dir.path(), "setup_digest"), 2);
+}
+
+/// An org on a trial that ends at `trial_end`, with a card on file and a Stripe customer.
+pub(super) async fn converting_org(state: &AppState, trial_end: DateTime<Utc>) -> Organization {
+    let mut org = create_org(state, get_self_hosted_plus_plan(), None).await;
+    create_owner(state, org.id).await;
+    org.base.plan_status = Some(PlanStatus::Trialing);
+    org.base.has_payment_method = true;
+    org.base.stripe_customer_id = Some("cus_converting".to_string());
+    org.base.trial_end_date = Some(trial_end);
+    save(state, &mut org).await;
+    org
+}
+
+/// The first-charge notice goes out once for a trial end, tagged with what a dispute needs, and
+/// once more for the later end an extension sets.
+#[tokio::test]
+async fn a_first_charge_notice_goes_out_once_per_trial_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(None).await;
+    let trial_end = whole_seconds_from_now(5);
+    let org = converting_org(&state, trial_end).await;
+    let slug = "self_hosted_trial_ending_has_payment";
+    let dispatch = dispatch_for(&state, dir.path(), DeploymentType::Cloud);
+    let now = crate::server::shared::clock::now();
+
+    for hour in 0..2 {
+        dispatch
+            .run_pass(now + Duration::hours(hour))
+            .await
+            .unwrap();
+    }
+    assert_eq!(count(dir.path(), slug), 1);
+    let html = super::self_hosted_license_emails::sent(dir.path());
+    let tags = html
+        .lines()
+        .find(|line| line.starts_with(SES_MESSAGE_TAGS) && line.contains(slug))
+        .expect("a cloud send carries SES tags");
+    for tag in [
+        "record=billing".to_string(),
+        "customer=cus_converting".to_string(),
+        format!("org_id={}", org.id),
+        format!(
+            "plan_price_cents={}",
+            get_self_hosted_plus_plan().config().base_cents
+        ),
+        format!("charge_date={}", trial_end.format("%Y-%m-%d")),
+    ] {
+        assert!(tags.contains(&tag), "{tag} not in {tags}");
+    }
+
+    let extended = whole_seconds_from_now(12);
+    let mut org = reload(&state, org.id).await;
+    org.base.trial_end_date = Some(extended);
+    save(&state, &mut org).await;
+    dispatch.run_pass(now + Duration::hours(2)).await.unwrap();
+    assert_eq!(count(dir.path(), slug), 1, "12 days out");
+    dispatch.run_pass(now + Duration::days(6)).await.unwrap();
+    assert_eq!(count(dir.path(), slug), 2, "6 days out");
+}
+
+/// A first-charge notice the relay defers goes back to due, so the next pass sends it.
+#[tokio::test]
+async fn a_first_charge_notice_the_relay_defers_is_sent_on_the_next_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(None).await;
+    let org = converting_org(&state, whole_seconds_from_now(5)).await;
+    let now = crate::server::shared::clock::now();
+
+    dispatch_with(
+        &state,
+        email_service_with(&state, Box::new(DeferringRelay), DeploymentType::Cloud),
+    )
+    .run_pass(now)
+    .await
+    .unwrap();
+    let notifications = reload(&state, org.id).await.base.notifications;
+    assert_eq!(notifications.trial_notice_sent_for, None);
+
+    dispatch_for(&state, dir.path(), DeploymentType::Cloud)
+        .run_pass(now)
+        .await
+        .unwrap();
+    assert_eq!(count(dir.path(), "self_hosted_trial_ending_has_payment"), 1);
+}
+
+/// A self-hosted server has no Stripe subscription of its own: no notice, and no SES tags on what
+/// it does send.
+#[tokio::test]
+async fn a_self_hosted_server_sends_no_first_charge_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(None).await;
+    converting_org(&state, whole_seconds_from_now(5)).await;
+    dispatch_for(&state, dir.path(), DeploymentType::Commercial)
+        .run_pass(crate::server::shared::clock::now())
+        .await
+        .unwrap();
+    let sent = super::self_hosted_license_emails::sent(dir.path());
+    assert!(!sent.contains(&campaign("self_hosted_trial_ending_has_payment")));
+    assert!(!sent.contains(SES_MESSAGE_TAGS), "{sent}");
+}
+
+/// An air-gapped key's owner is warned before it stops whether or not the subscription renews.
+/// The warning names a charge only when one is coming.
+#[tokio::test]
+async fn an_air_gapped_key_notice_names_a_charge_only_when_one_is_coming() {
+    for (status, has_payment_method, renews) in [
+        (PlanStatus::Active, true, true),
+        (PlanStatus::PendingCancellation, true, false),
+        (PlanStatus::Trialing, false, false),
+    ] {
+        let (state, _container) = test_state_with_email_dir(None).await;
+        let dir = tempfile::tempdir().unwrap();
+        let mut org = create_org(&state, get_self_hosted_plus_plan(), None).await;
+        create_owner(&state, org.id).await;
+        org.base.plan_status = Some(status);
+        org.base.has_payment_method = has_payment_method;
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(whole_seconds_from_now(5));
+        save(&state, &mut org).await;
+
+        dispatch_for(&state, dir.path(), DeploymentType::Cloud)
+            .run_pass(crate::server::shared::clock::now())
+            .await
+            .unwrap();
+        assert_eq!(count(dir.path(), "airgap_expiring"), 1, "{status:?}");
+        let sent = super::self_hosted_license_emails::sent(dir.path());
+        let tags = sent
+            .lines()
+            .find(|line| line.starts_with(SES_MESSAGE_TAGS) && line.contains("airgap_expiring"))
+            .unwrap();
+        assert_eq!(tags.contains("charge_date="), renews, "{status:?}: {tags}");
+        assert_eq!(
+            tags.contains("plan_price_cents="),
+            renews,
+            "{status:?}: {tags}"
+        );
+    }
 }

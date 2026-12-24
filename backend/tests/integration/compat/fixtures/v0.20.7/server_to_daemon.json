@@ -1,0 +1,29 @@
+{
+  "version": "0.20.7",
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/api/initialize",
+      "request_body": {
+        "api_key": "scp_d_h8hPqGE4vabR9yoUpjEGJ9oV4aChmVSq",
+        "network_id": "a7ce3c92-ddce-4ca8-a398-d9850e71cb8e"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": "Daemon initialized successfully",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.7"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico",
+      "request_body": {},
+      "response_status": 404,
+      "response_body": {}
+    }
+  ]
+}

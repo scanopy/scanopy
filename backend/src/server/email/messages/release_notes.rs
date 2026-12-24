@@ -84,6 +84,10 @@ impl Email for ReleaseNotes<'_> {
         EmailCategory::ProductUpdates
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "release_notes"
     }

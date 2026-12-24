@@ -1,0 +1,230 @@
+{
+  "id": "upcoming_in_1Upv8uAkcpHEg5IAovbwL9xh",
+  "object": "invoice",
+  "account_country": "US",
+  "account_name": "Scanopy",
+  "account_tax_ids": null,
+  "amount_due": 10750,
+  "amount_overpaid": 0,
+  "amount_paid": 0,
+  "amount_remaining": 10750,
+  "amount_shipping": 0,
+  "application": null,
+  "attempt_count": 0,
+  "attempted": false,
+  "auto_advance": true,
+  "automatic_tax": {
+    "disabled_reason": null,
+    "enabled": false,
+    "liability": null,
+    "provider": null,
+    "status": null
+  },
+  "automatically_finalizes_at": null,
+  "billing_reason": "upcoming",
+  "collection_method": "charge_automatically",
+  "created": 1798658644,
+  "currency": "usd",
+  "custom_fields": null,
+  "customer": "cus_VreRXx335gRTzk",
+  "customer_account": null,
+  "customer_address": null,
+  "customer_email": null,
+  "customer_name": "Preview check",
+  "customer_phone": null,
+  "customer_shipping": null,
+  "customer_tax_exempt": "none",
+  "customer_tax_ids": [],
+  "default_payment_method": null,
+  "default_source": null,
+  "default_tax_rates": [],
+  "description": null,
+  "discounts": [
+    "di_1Upv8sAkcpHEg5IAAExfp3dJ"
+  ],
+  "due_date": null,
+  "effective_at": null,
+  "ending_balance": 0,
+  "footer": null,
+  "from_invoice": null,
+  "hosted_invoice_url": null,
+  "invoice_pdf": null,
+  "issuer": {
+    "type": "self"
+  },
+  "last_finalization_error": null,
+  "latest_revision": null,
+  "lines": {
+    "object": "list",
+    "data": [
+      {
+        "id": "il_tmp_1UsSTgAkcpHEg5IAjEzLv9WW",
+        "object": "line_item",
+        "amount": 10000,
+        "currency": "usd",
+        "description": "1 × Pro (at $100.00 / month)",
+        "discount_amounts": [
+          {
+            "amount": 2500,
+            "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ"
+          }
+        ],
+        "discountable": true,
+        "discounts": [],
+        "invoice": "upcoming_in_1Upv8uAkcpHEg5IAovbwL9xh",
+        "livemode": false,
+        "metadata": {},
+        "parent": {
+          "invoice_item_details": null,
+          "license_fee_subscription_details": null,
+          "subscription_item_details": {
+            "invoice_item": null,
+            "proration": false,
+            "proration_details": {
+              "credited_items": null
+            },
+            "subscription": "sub_1Upv8sAkcpHEg5IAARcGRrNJ",
+            "subscription_item": "si_VreRy75CrRe1ux"
+          },
+          "type": "subscription_item_details"
+        },
+        "period": {
+          "end": 1801337044,
+          "start": 1798658644
+        },
+        "pretax_credit_amounts": [
+          {
+            "amount": 2500,
+            "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ",
+            "type": "discount"
+          }
+        ],
+        "pricing": {
+          "price_details": {
+            "price": "price_1UlAx3AkcpHEg5IAiTY7HO03",
+            "product": "pro"
+          },
+          "type": "price_details",
+          "unit_amount_decimal": "10000"
+        },
+        "quantity": 1,
+        "quantity_decimal": "1",
+        "subtotal": 10000,
+        "taxes": []
+      },
+      {
+        "id": "il_tmp_1UsSThAkcpHEg5IA626HetYP",
+        "object": "line_item",
+        "amount": 5000,
+        "currency": "usd",
+        "description": "2 × Extra Sites (at $25.00 / month)",
+        "discount_amounts": [
+          {
+            "amount": 1250,
+            "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ"
+          }
+        ],
+        "discountable": true,
+        "discounts": [],
+        "invoice": "upcoming_in_1Upv8uAkcpHEg5IAovbwL9xh",
+        "livemode": false,
+        "metadata": {},
+        "parent": {
+          "invoice_item_details": null,
+          "license_fee_subscription_details": null,
+          "subscription_item_details": {
+            "invoice_item": null,
+            "proration": false,
+            "proration_details": {
+              "credited_items": null
+            },
+            "subscription": "sub_1Upv8sAkcpHEg5IAARcGRrNJ",
+            "subscription_item": "si_VreRUGpPHw2UgF"
+          },
+          "type": "subscription_item_details"
+        },
+        "period": {
+          "end": 1801337044,
+          "start": 1798658644
+        },
+        "pretax_credit_amounts": [
+          {
+            "amount": 1250,
+            "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ",
+            "type": "discount"
+          }
+        ],
+        "pricing": {
+          "price_details": {
+            "price": "price_1UNw6IAkcpHEg5IAaVLrzAMx",
+            "product": "extra_sites"
+          },
+          "type": "price_details",
+          "unit_amount_decimal": "2500"
+        },
+        "quantity": 2,
+        "quantity_decimal": "2",
+        "subtotal": 5000,
+        "taxes": []
+      }
+    ],
+    "has_more": false,
+    "total_count": 2,
+    "url": "/v1/invoices/upcoming_in_1Upv8uAkcpHEg5IAovbwL9xh/lines"
+  },
+  "livemode": false,
+  "metadata": {},
+  "next_payment_attempt": 1798662244,
+  "number": null,
+  "on_behalf_of": null,
+  "parent": {
+    "quote_details": null,
+    "subscription_details": {
+      "metadata": {},
+      "subscription": "sub_1Upv8sAkcpHEg5IAARcGRrNJ"
+    },
+    "type": "subscription_details"
+  },
+  "payment_settings": {
+    "default_mandate": null,
+    "payment_method_options": null,
+    "payment_method_types": null
+  },
+  "period_end": 1798658644,
+  "period_start": 1798053844,
+  "post_payment_credit_notes_amount": 0,
+  "pre_payment_credit_notes_amount": 0,
+  "receipt_number": null,
+  "rendering": null,
+  "shipping_cost": null,
+  "shipping_details": null,
+  "starting_balance": -500,
+  "statement_descriptor": null,
+  "status": "draft",
+  "status_transitions": {
+    "finalized_at": null,
+    "marked_uncollectible_at": null,
+    "paid_at": null,
+    "voided_at": null
+  },
+  "subtotal": 15000,
+  "subtotal_excluding_tax": 15000,
+  "test_clock": "clock_1Upv8rAkcpHEg5IAxm6bZib0",
+  "total": 11250,
+  "total_discount_amounts": [
+    {
+      "amount": 3750,
+      "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ"
+    }
+  ],
+  "total_excluding_tax": 11250,
+  "total_pretax_credit_amounts": [
+    {
+      "amount": 3750,
+      "discount": "di_1Upv8sAkcpHEg5IAAExfp3dJ",
+      "type": "discount"
+    }
+  ],
+  "total_taxes": [],
+  "webhooks_delivered_at": null
+}

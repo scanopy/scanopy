@@ -62,8 +62,9 @@ pub fn register_service(spec: &ServiceSpec) -> Result<()> {
 
     let unit = format!("{}.service", spec.service_id);
     run("systemctl", &["daemon-reload"])?;
-    run("systemctl", &["enable", "--now", &unit])?;
-    Ok(())
+    run("systemctl", &["enable", &unit])?;
+    // A service that already runs stays on its old program and settings until it restarts.
+    run("systemctl", &["restart", &unit])
 }
 
 pub fn restart_service(spec: &ServiceSpec) -> Result<()> {

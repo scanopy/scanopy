@@ -550,6 +550,9 @@ pub struct PublicConfigResponse {
     /// Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
     /// the same rule.
     pub public_url_mismatched: bool,
+    /// Whether a new Server Poll daemon address must be `https://`. An `http://` address stored
+    /// earlier keeps working.
+    pub daemon_url_requires_https: bool,
     /// Public analytics key, when analytics is enabled.
     pub posthog_key: Option<String>,
     /// Log analytics events to the browser console instead of sending them.
@@ -1187,6 +1190,10 @@ pub async fn get_public_config(
             public_url: state.config.public_url.clone(),
             public_url_configured: state.config.public_url_configured,
             public_url_mismatched: state.config.public_url_mismatched(origin.as_deref()),
+            daemon_url_requires_https: crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(
+                &state.config,
+            )
+            .requires_https(),
             posthog_key: state.config.posthog_key.clone(),
             posthog_test_mode: state.config.posthog_test_mode,
             needs_cookie_consent: state.config.posthog_key.is_some()

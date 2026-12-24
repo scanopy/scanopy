@@ -68,6 +68,10 @@ impl Email for IssueDigest<'_> {
         }
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        None
+    }
+
     fn campaign(&self) -> &'static str {
         "issue_digest"
     }

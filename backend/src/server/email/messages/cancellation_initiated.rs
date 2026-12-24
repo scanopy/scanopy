@@ -31,6 +31,10 @@ impl Email for CancellationInitiated<'_> {
         EmailCategory::Billing
     }
 
+    fn record(&self) -> Option<super::EmailRecord> {
+        Some(super::EmailRecord::Billing(super::BillingFacts::default()))
+    }
+
     fn campaign(&self) -> &'static str {
         "cancellation_initiated"
     }

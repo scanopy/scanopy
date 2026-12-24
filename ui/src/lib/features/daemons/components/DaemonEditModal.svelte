@@ -40,7 +40,8 @@
 	import ApiKeyFormFields from '#lib/features/daemon_api_keys/components/ApiKeyFormFields.svelte';
 	import { createApiKeyForm } from '#lib/features/daemon_api_keys/form.ts';
 	import DaemonKeyAssociation from './DaemonKeyAssociation.svelte';
-	import { constructDaemonUrl, type DaemonOS } from '#lib/features/daemons/utils.ts';
+	import { constructDaemonUrl, isHttpsUrl, type DaemonOS } from '#lib/features/daemons/utils.ts';
+	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { osInstallCommand } from '#lib/features/daemons/types/base.ts';
 	import {
 		common_apiKey,
@@ -62,7 +63,8 @@
 		daemons_reconfigureSectionHelp,
 		daemons_reconfigureSectionTitle,
 		common_maintainer,
-		common_maintainerHelp
+		common_maintainerHelp,
+		errors_daemon_url_requires_https
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -75,6 +77,7 @@
 	let { isOpen = false, onClose, daemon = null, name = undefined }: Props = $props();
 
 	const updateDaemonMutation = useUpdateDaemonMutation();
+	const configQuery = useConfigQuery();
 	const updateApiKeyMutation = useUpdateApiKeyMutation();
 	const rotateApiKeyMutation = useRotateApiKeyMutation();
 	const can = useCan();
@@ -152,6 +155,17 @@
 		} catch {
 			return { base: url, port: DEFAULT_DAEMON_PORT };
 		}
+	}
+
+	// A stored http:// address keeps working and saves unchanged. A new one has to be https://.
+	function daemonUrlError(url: string, port: number): string | undefined {
+		if (!daemon || !configQuery.data?.daemon_url_requires_https || isHttpsUrl(url)) {
+			return undefined;
+		}
+		const stored = splitUrl(daemon.url);
+		const isChanged =
+			constructDaemonUrl(url, port) !== constructDaemonUrl(stored.base, stored.port);
+		return isChanged ? errors_daemon_url_requires_https() : undefined;
 	}
 
 	const detailsForm = createForm(() => ({
@@ -331,7 +345,12 @@
 							<div class="grid grid-cols-[1fr_auto] gap-4">
 								<detailsForm.Field
 									name="url"
-									validators={{ onBlur: ({ value }) => required(value) }}
+									validators={{
+										onBlurListenTo: ['port'],
+										onBlur: ({ value, fieldApi }) =>
+											required(value) ??
+											daemonUrlError(value, Number(fieldApi.form.getFieldValue('port')))
+									}}
 								>
 									{#snippet children(field)}
 										<TextInput

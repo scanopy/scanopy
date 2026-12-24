@@ -28,6 +28,7 @@ use existing::*;
 use run::*;
 use settings::*;
 
+use crate::installer::data_folder::LimitDataFolder;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
 use crate::installer::network::{NetworkProblem, error_chain};
@@ -509,6 +510,10 @@ impl ServerInstall {
             // Before the method's own needs, so nobody installs Docker for a command that then stops.
             Box::new(FindExistingServer),
         ];
+        if cfg!(windows) {
+            // Before a step reads the settings file.
+            steps.insert(2, Box::new(LimitDataFolder));
+        }
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {
@@ -528,6 +533,10 @@ impl ServerInstall {
         }
         if !self.args.docker {
             steps.push(Box::new(PostgresqlReady));
+        }
+        if cfg!(windows) {
+            // Again, since the steps before can take minutes. The script writes its first files right after.
+            steps.push(Box::new(LimitDataFolder));
         }
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
