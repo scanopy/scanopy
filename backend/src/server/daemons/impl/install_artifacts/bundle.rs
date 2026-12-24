@@ -346,7 +346,7 @@ pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiEr
         // Goes to other hosts, so the reason stays on this one. The service writes no log where the
         // log itself is the problem, and an upgrade starts with the same check.
         return Err(ApiError::not_found(
-            "This server isn't giving out its daemon-bundle files. The reason is in its log. If it isn't there, an administrator sees it by running `scanopy server upgrade` on the server."
+            "This server isn't giving out its daemon-bundle files. The reason is in its log. If it isn't there, an administrator can run `scanopy server upgrade` on the server, which shows it, or upgrades the server if nothing is wrong."
                 .to_string(),
         ));
     }

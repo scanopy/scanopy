@@ -29,7 +29,7 @@ pub fn in_data_folder(path: &Path) -> bool {
 /// Limits all it can, then fails with what it found: a link, or something that isn't an
 /// administrator's. Does nothing on other systems.
 pub fn limit_data_folder() -> anyhow::Result<()> {
-    data_folder().map_or(Ok(()), |folder| limit(&folder, Purpose::Use))
+    data_folder().map_or(Ok(()), |folder| limit(&folder))
 }
 
 /// [`limit_data_folder`] for `folder`, before an uninstall reads or removes what it holds. Leaves a
@@ -38,27 +38,19 @@ pub fn limit_for_uninstall(folder: &Path) -> anyhow::Result<()> {
     if std::fs::symlink_metadata(folder).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
         return Ok(());
     }
-    limit(folder, Purpose::Uninstall)
+    limit(folder)
 }
 
-/// What the folder is limited for, which decides the way out a message offers.
-#[derive(Clone, Copy, PartialEq)]
-enum Purpose {
-    Use,
-    /// Needs the settings, so the folder has to stay where it is.
-    Uninstall,
-}
-
-fn limit(folder: &Path, purpose: Purpose) -> anyhow::Result<()> {
+fn limit(folder: &Path) -> anyhow::Result<()> {
     #[cfg(windows)]
-    return windows_acl::limit(folder, purpose).or_else(|_| {
+    return windows_acl::limit(folder).or_else(|_| {
         // A file that is being deleted, or another Scanopy service doing the same.
         std::thread::sleep(Duration::from_secs(1));
-        windows_acl::limit(folder, purpose)
+        windows_acl::limit(folder)
     });
     #[cfg(not(windows))]
     {
-        let _ = (folder, purpose);
+        let _ = folder;
         Ok(())
     }
 }
@@ -137,14 +129,10 @@ fn shown(name: &str) -> String {
 /// character that isn't plain, since the person pastes the command.
 #[cfg(any(windows, test))]
 fn icacls(path: &str, change: &str) -> Option<String> {
-    plain(path).map(|path| format!("icacls '{path}' {change} /L"))
-}
-
-/// `path`, if a command can hold it in single quotes.
-#[cfg(any(windows, test))]
-fn plain(path: &str) -> Option<&str> {
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
-    path.chars().all(is_plain).then_some(path)
+    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
+    path.chars()
+        .all(plain)
+        .then(|| format!("icacls '{path}' {change} /L"))
 }
 
 #[cfg(windows)]
