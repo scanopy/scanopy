@@ -2,6 +2,7 @@ use super::api::TopologyData;
 use super::edges::{Edge, EdgeType};
 use super::nodes::{ElementEntityType, Node, NodeType};
 use crate::server::hosts::r#impl::name_ladder::UNNAMED_HOST;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
 use std::collections::HashMap;
 use std::fmt::Write;
 use uuid::Uuid;
@@ -14,12 +15,56 @@ fn short_id(id: &Uuid) -> String {
     id.to_string().replace('-', "")[..8].to_string()
 }
 
+/// `s` on one line, with each character `escape` maps replaced. A line break in a name would
+/// otherwise start a line of its own in the export.
+fn escape_line(s: &str, escape: impl Fn(char) -> Option<&'static str>) -> String {
+    let line = s
+        .split(['\r', '\n'])
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut out = String::with_capacity(s.len());
+    for c in line.chars() {
+        match escape(c) {
+            Some(escaped) => out.push_str(escaped),
+            None => out.push(c),
+        }
+    }
+    out
+}
+
+/// Text for a Mermaid label. Mermaid writes a character code as `#91;`.
 fn mermaid_escape(s: &str) -> String {
-    s.replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('[', "&#91;")
-        .replace(']', "&#93;")
+    escape_line(s, |c| {
+        Some(match c {
+            '"' => "&quot;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '[' => "#91;",
+            ']' => "#93;",
+            '|' => "#124;",
+            '#' => "#35;",
+            '&' => "#38;",
+            _ => return None,
+        })
+    })
+}
+
+/// Text for Confluence wiki markup, where these characters open a macro, link, image or table
+/// cell. A backslash is a character code because `\\` is a line break.
+fn confluence_escape(s: &str) -> String {
+    escape_line(s, |c| {
+        Some(match c {
+            '{' => r"\{",
+            '}' => r"\}",
+            '[' => r"\[",
+            ']' => r"\]",
+            '|' => r"\|",
+            '!' => r"\!",
+            '\\' => "&#92;",
+            _ => return None,
+        })
+    })
 }
 
 fn edge_type_name(edge_type: &EdgeType) -> &'static str {
@@ -132,7 +177,7 @@ pub fn topology_to_mermaid(nodes: &[Node], edges: &[Edge], data: &TopologyData) 
         let label_str = edge
             .label
             .as_ref()
-            .map(|l| format!("|{}|", mermaid_escape(l)))
+            .map(|l| format!("|\"{}\"|", mermaid_escape(l)))
             .unwrap_or_default();
 
         let source_prefix = if subnet_node_ids.contains(&edge.source) {
@@ -177,8 +222,11 @@ pub fn topology_to_confluence(nodes: &[Node], edges: &[Edge], data: &TopologyDat
         let description = subnet.base.description.as_deref().unwrap_or("");
         writeln!(
             output,
-            "| {} | {} | {:?} | {} |",
-            subnet.base.name, subnet.base.cidr, subnet.base.subnet_type, description
+            "| {} | {} | {} | {} |",
+            confluence_escape(subnet.base.name()),
+            subnet.base.cidr,
+            subnet.base.subnet_type().name(),
+            confluence_escape(description)
         )
         .unwrap();
     }
@@ -198,7 +246,7 @@ pub fn topology_to_confluence(nodes: &[Node], edges: &[Edge], data: &TopologyDat
         services_by_host
             .entry(svc.base.host_id)
             .or_default()
-            .push(svc.base.name.clone());
+            .push(confluence_escape(&svc.base.name));
     }
 
     // Hosts table
@@ -220,8 +268,8 @@ pub fn topology_to_confluence(nodes: &[Node], edges: &[Edge], data: &TopologyDat
         writeln!(
             output,
             "| {} | {} | {} | {} |",
-            host.display_name.as_deref().unwrap_or(UNNAMED_HOST),
-            hostname,
+            confluence_escape(host.display_name.as_deref().unwrap_or(UNNAMED_HOST)),
+            confluence_escape(&hostname),
             ips,
             services
         )
@@ -265,7 +313,9 @@ pub fn topology_to_confluence(nodes: &[Node], edges: &[Edge], data: &TopologyDat
         writeln!(
             output,
             "* {} -> {} ({})",
-            source_host, target_host, type_name
+            confluence_escape(source_host),
+            confluence_escape(target_host),
+            type_name
         )
         .unwrap();
     }
@@ -299,7 +349,45 @@ mod tests {
     fn test_mermaid_escape_special_chars() {
         assert_eq!(mermaid_escape("test\"value"), "test&quot;value");
         assert_eq!(mermaid_escape("test<value>"), "test&lt;value&gt;");
-        assert_eq!(mermaid_escape("test[value]"), "test&#91;value&#93;");
+    }
+
+    /// Mermaid reads `#91;` as a character code, so a `&` in front of it would be drawn.
+    #[test]
+    fn a_name_cannot_end_a_mermaid_label_or_start_a_line() {
+        assert_eq!(mermaid_escape("web[1]"), "web#91;1#93;");
+        assert_eq!(mermaid_escape("a|b"), "a#124;b");
+        assert_eq!(mermaid_escape("R&D #91;"), "R#38;D #35;91;");
+        assert_eq!(
+            mermaid_escape("a\r\nclick n_1 call run()"),
+            "a click n_1 call run()"
+        );
+    }
+
+    #[test]
+    fn a_name_cannot_add_confluence_markup() {
+        use crate::server::shared::attribution::{AttributeSource, Attributed};
+        use crate::server::subnets::r#impl::base::{Subnet, SubnetNameValue};
+
+        let mut subnet = Subnet::default();
+        subnet.base.name = Attributed::new(
+            SubnetNameValue("{html}<b>{html} [x|javascript:y] !img!".to_string()),
+            AttributeSource::Manual,
+        );
+        subnet.base.description = Some("CORP\\files\n| new | row |".to_string());
+        let data = TopologyData {
+            subnets: vec![subnet],
+            ..Default::default()
+        };
+
+        let result = topology_to_confluence(&[], &[], &data);
+        let row = result.lines().find(|line| line.contains("html")).unwrap();
+
+        assert!(
+            row.contains(r"\{html\}<b>\{html\} \[x\|javascript:y\] \!img\!"),
+            "{row}"
+        );
+        assert!(row.contains(r"CORP&#92;files \| new \| row \|"), "{row}");
+        assert!(!row.contains("Attributed"), "{row}");
     }
 
     #[test]
