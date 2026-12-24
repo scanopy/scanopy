@@ -6522,6 +6522,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "futures",
+ "hmac 0.13.0",
  "http 1.3.1",
  "http-body 1.0.1",
  "http-body-util",
@@ -6537,6 +6538,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "sha2 0.11.0",
  "sse-stream",
  "thiserror 2.0.18",
  "tokio",
@@ -6548,6 +6550,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

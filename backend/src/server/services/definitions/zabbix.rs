@@ -22,8 +22,10 @@ impl ServiceDefinition for Zabbix {
     fn device_type(&self) -> DeviceTypeImplication {
         DeviceTypeImplication::Server
     }
+    // The company name, not the product's: "zabbix" is the path itself, and a page that writes the
+    // requested address back would match it.
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(PortType::Http, "/zabbix", "zabbix", None)
+        Pattern::Endpoint(PortType::Http, "/zabbix", "Zabbix SIA", None)
     }
     fn logo(&self) -> Option<Logo> {
         Some(Logo::Zabbix)

@@ -15,20 +15,24 @@ use rmcp::{
     service::RequestContext,
     tool, tool_handler, tool_router,
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use url::form_urlencoded;
 use uuid::Uuid;
 
 use super::{
     api::{Api, Page},
-    catalog::{self, RECORD_TYPES},
+    catalog::{self, ExportFormat, RECORD_TYPES, RecordType},
     shape,
 };
 use crate::{
     installer::report::InstallFailure,
     server::{
         auth::middleware::auth::AuthenticatedEntity,
+        bindings::r#impl::base::Binding,
+        dependencies::r#impl::base::{Dependency, DependencyMembers},
+        hosts::r#impl::api::HostResponse,
+        interfaces::r#impl::base::Interface,
         issues::types::IssueEntry,
         services::definitions::ServiceDefinitionRegistry,
         shared::{
@@ -90,7 +94,7 @@ pub struct DescribeArgs {
     /// Lists this record type's filters, with their allowed values, and its fields.
     #[serde(default)]
     #[schemars(schema_with = "record_type_schema")]
-    pub record_type: Option<String>,
+    pub record_type: Option<E>,
     /// Finds the services Scanopy recognizes whose name contains this text, such as "postgres".
     /// The names work in the service_definitions filter.
     #[serde(default)]
@@ -103,7 +107,7 @@ pub struct DescribeArgs {
 #[derive(Deserialize, JsonSchema)]
 pub struct QueryArgs {
     #[schemars(schema_with = "record_type_schema")]
-    pub record_type: String,
+    pub record_type: E,
     /// Filters by name, as scanopy_describe lists them. A filter that takes several values
     /// accepts a list.
     #[serde(default)]
@@ -122,7 +126,7 @@ pub struct QueryArgs {
 #[derive(Deserialize, JsonSchema)]
 pub struct GetArgs {
     #[schemars(schema_with = "record_type_schema")]
-    pub record_type: String,
+    pub record_type: E,
     #[schemars(schema_with = "id_schema")]
     pub id: Uuid,
 }
@@ -145,14 +149,14 @@ pub struct NeighborArgs {
 #[derive(Deserialize, JsonSchema)]
 pub struct ExportArgs {
     #[schemars(schema_with = "record_type_schema")]
-    pub record_type: String,
+    pub record_type: E,
     /// Filters by name, as in scanopy_query. Without any, every record is exported.
     #[serde(default)]
     pub filters: Map<String, Value>,
     /// "csv", or "zip" for hosts with their addresses, ports, services and interfaces.
     /// Defaults to csv.
     #[serde(default)]
-    pub format: Option<String>,
+    pub format: Option<ExportFormat>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -205,13 +209,13 @@ fn id_of(value: &Value) -> Option<Uuid> {
 }
 
 /// The ids in a CSV cell, which joins several with `; `.
-fn cell_ids(row: &Value, column: &str) -> Vec<Uuid> {
-    row[column]
-        .as_str()
-        .into_iter()
-        .flat_map(|cell| cell.split("; "))
-        .filter_map(|id| id.parse().ok())
-        .collect()
+fn cell_ids(cell: &str) -> Vec<Uuid> {
+    cell.split("; ").filter_map(|id| id.parse().ok()).collect()
+}
+
+/// A record as its own type, for the fields a tool reads itself.
+fn typed<T: DeserializeOwned>(record: &Value) -> Result<T, String> {
+    T::deserialize(record).map_err(|e| e.to_string())
 }
 
 #[tool_router]
@@ -335,8 +339,8 @@ impl ServerHandler for ScanopyTools {
 
 fn describe(args: DescribeArgs) -> Answer {
     let mut answer = Map::new();
-    if let Some(name) = &args.record_type {
-        answer.insert("record".to_string(), catalog::find(name)?.describe());
+    if let Some(entity) = args.record_type {
+        answer.insert("record".to_string(), catalog::of(entity)?.describe());
     }
     if let Some(text) = &args.services_matching {
         let text = text.to_lowercase();
@@ -375,17 +379,14 @@ fn describe(args: DescribeArgs) -> Answer {
 
 impl ScanopyTools {
     async fn run_query(&self, parts: &Parts, args: QueryArgs) -> Answer {
-        let record = catalog::find(&args.record_type)?;
-        shape::check_fields(record.entity, &args.fields)?;
+        let record = catalog::of(args.record_type)?;
         let mut query = record.query(&args.filters)?;
+        query.extend(record.children_param(&args.fields)?);
         query.extend(page_params(args.limit, args.offset)?);
-        if record.has_children {
-            query.push(param("include_children", false));
-        }
         let Page { records, total } = self.api(parts)?.list(&record.list_path, &query).await?;
         let records: Vec<Value> = records
             .iter()
-            .map(|r| Value::Object(shape::summarize(record.entity, r, &args.fields)))
+            .map(|r| Value::Object(shape::summarize(record, r, &args.fields)))
             .collect();
         Ok(object([
             ("total", json!(total)),
@@ -395,12 +396,12 @@ impl ScanopyTools {
     }
 
     async fn run_get(&self, parts: &Parts, args: GetArgs) -> Answer {
-        let record = catalog::find(&args.record_type)?;
+        let record = catalog::of(args.record_type)?;
         let value = self
             .api(parts)?
             .get(record.entity, &record.list_path, args.id)
             .await?;
-        match shape::full(record.entity, &value) {
+        match shape::full(record, &value) {
             Value::Object(value) => Ok(value),
             _ => Err("The server returned no record".to_string()),
         }
@@ -408,47 +409,49 @@ impl ScanopyTools {
 
     async fn run_host_profile(&self, parts: &Parts, args: HostArgs) -> Answer {
         let api = self.api(parts)?;
-        let host = find_host(&api, &args.host).await?;
-        let id = id_of(&host["id"]).ok_or("The host has no id")?;
+        let record = find_host(&api, &args.host).await?;
+        let host: HostResponse = typed(&record)?;
 
-        let all: Vec<String> = catalog::fields(E::Host).map(|f| f.id.to_string()).collect();
-        let mut profile = shape::summarize(E::Host, &host, &all);
-        for (key, entity) in [("ip_addresses", E::IPAddress), ("services", E::Service)] {
-            let children: Vec<Value> = host[key]
+        let hosts = catalog::of(E::Host)?;
+        let mut profile = shape::summarize(hosts, &record, &hosts.field_names());
+        for (key, entity, children) in [
+            ("ip_addresses", E::IPAddress, json!(host.ip_addresses)),
+            ("services", E::Service, json!(host.services)),
+        ] {
+            let entity = catalog::of(entity)?;
+            let children: Vec<_> = children
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|child| Value::Object(shape::summarize(entity, child, &[])))
+                .map(|child| shape::summarize(entity, child, &[]))
                 .collect();
             profile.insert(key.to_string(), json!(children));
         }
 
-        let interfaces = host["interfaces"].as_array().map_or(&[][..], Vec::as_slice);
-        let mut by_status: BTreeMap<String, usize> = BTreeMap::new();
-        for interface in interfaces {
-            let status = interface["oper_status"].as_str().unwrap_or("Unknown");
-            *by_status.entry(status.to_string()).or_default() += 1;
+        let mut by_status: BTreeMap<&str, usize> = BTreeMap::new();
+        for interface in &host.interfaces {
+            let status = interface.base.oper_status.map_or("Unknown", Into::into);
+            *by_status.entry(status).or_default() += 1;
         }
         profile.insert(
             "interfaces".to_string(),
-            json!({ "count": interfaces.len(), "by_status": by_status }),
+            json!({ "count": host.interfaces.len(), "by_status": by_status }),
         );
 
-        let assignments: Vec<Uuid> = host["credential_assignments"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|assignment| id_of(&assignment["credential_id"]))
+        let assignments: Vec<Uuid> = host
+            .credential_assignments
+            .iter()
+            .map(|assignment| assignment.credential_id)
             .collect();
         profile.insert("credential_ids".to_string(), json!(assignments));
 
-        let links = links_of(&api, id).await?;
+        let links = links_of(&api, &[host.id]).await?;
         let linked = links
             .iter()
             .flat_map(|link| link.host_ids.iter().copied())
             .collect();
         let mut hosts = records(&api, E::Host, linked).await?;
-        hosts.insert(id, host.clone());
+        hosts.insert(host.id, record);
         profile.insert(
             "connected".to_string(),
             json!(name_links(&api, &hosts, links).await?),
@@ -462,20 +465,18 @@ impl ScanopyTools {
             return Err("steps must be 1 or 2".to_string());
         }
         let api = self.api(parts)?;
-        let host = find_host(&api, &args.host).await?;
-        let id = id_of(&host["id"]).ok_or("The host has no id")?;
+        let record = find_host(&api, &args.host).await?;
+        let host: HostResponse = typed(&record)?;
 
-        let mut seen = BTreeSet::from([id]);
-        let mut frontier = vec![id];
+        let mut seen = BTreeSet::from([host.id]);
+        let mut frontier = vec![host.id];
         let mut links = Vec::new();
         let mut skipped = 0;
-        let mut hosts = BTreeMap::from([(id, host.clone())]);
+        let mut hosts = BTreeMap::from([(host.id, record.clone())]);
         for _ in 0..steps {
-            let mut found = Vec::new();
             skipped += frontier.len().saturating_sub(MAX_NEIGHBOR_HOSTS);
-            for host_id in frontier.iter().take(MAX_NEIGHBOR_HOSTS) {
-                found.extend(links_of(&api, *host_id).await?);
-            }
+            frontier.truncate(MAX_NEIGHBOR_HOSTS);
+            let found = links_of(&api, &frontier).await?;
             let new: BTreeSet<Uuid> = found
                 .iter()
                 .flat_map(|link| link.host_ids.iter().copied())
@@ -488,7 +489,10 @@ impl ScanopyTools {
         }
 
         let mut answer = object([
-            ("host", json!(shape::summarize(E::Host, &host, &[]))),
+            (
+                "host",
+                json!(shape::summarize(catalog::of(E::Host)?, &record, &[])),
+            ),
             ("links", json!(name_links(&api, &hosts, links).await?)),
             ("dependencies", json!(dependencies_of(&api, &host).await?)),
         ]);
@@ -504,15 +508,17 @@ impl ScanopyTools {
     }
 
     fn run_export(&self, args: ExportArgs) -> Answer {
-        let record = catalog::find(&args.record_type)?;
-        let format = args.format.as_deref().unwrap_or("csv");
+        let record = catalog::of(args.record_type)?;
+        let format = args.format.unwrap_or(ExportFormat::Csv);
         if !record.exports.contains(&format) {
+            let formats: Vec<&str> = record.exports.iter().map(|f| (*f).into()).collect();
             return Err(format!(
                 "{} exports as: {}",
-                args.record_type,
-                record.exports.join(", ")
+                <&str>::from(record.entity),
+                formats.join(", ")
             ));
         }
+        let format: &str = format.into();
         let query = form_urlencoded::Serializer::new(String::new())
             .extend_pairs(record.query(&args.filters)?)
             .finish();
@@ -573,19 +579,23 @@ impl ScanopyTools {
 /// matches part of a name, so 10.0.4.1 also finds 10.0.4.12: without one exact match, the answer is
 /// an error that lists the candidates.
 async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
-    let hosts = catalog::of(E::Host)?;
+    let record_type = catalog::of(E::Host)?;
     let text = text.trim();
     if let Ok(id) = text.parse() {
-        return api.get(E::Host, &hosts.list_path, id).await;
+        return api.get(E::Host, &record_type.list_path, id).await;
     }
-    let is_exact = |host: &Value| {
-        let names = ["name", "hostname", "display_name"].map(|key| &host[key]);
-        let addresses = host["ip_addresses"].as_array().into_iter().flatten();
+    let is_exact = |host: &HostResponse| {
+        let names = [
+            Some(&host.name),
+            host.hostname.as_ref(),
+            host.display_name.as_ref(),
+        ];
+        let mut addresses = host.ip_addresses.iter();
         names
             .into_iter()
-            .chain(addresses.map(|address| &address["ip_address"]))
-            .filter_map(Value::as_str)
+            .flatten()
             .any(|name| name.eq_ignore_ascii_case(text))
+            || addresses.any(|address| address.base.ip_address.to_string() == text)
     };
     let (mut exact, mut near, mut found) = (Vec::new(), Vec::new(), 0);
     for page in 0..MAX_HOST_PAGES {
@@ -597,11 +607,15 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
             // A named sort ends with the row's id, so no host repeats or goes missing between pages.
             param("order_by", "created_at"),
         ];
-        let Page { records, total } = api.list(&hosts.list_path, &query).await?;
+        let Page { records, total } = api.list(&record_type.list_path, &query).await?;
         found = total;
-        let (same, partial): (Vec<Value>, Vec<Value>) = records.into_iter().partition(is_exact);
-        exact.extend(same);
-        near.extend(partial);
+        for record in records {
+            if is_exact(&typed(&record)?) {
+                exact.push(record);
+            } else {
+                near.push(record);
+            }
+        }
         if u64::from((page + 1) * MAX_LIMIT) >= total {
             break;
         }
@@ -611,7 +625,7 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
             hosts
                 .iter()
                 .take(MAX_CANDIDATES)
-                .map(|host| shape::summarize(E::Host, host, &["site_id".to_string()]))
+                .map(|host| shape::summarize(record_type, host, &["site_id".to_string()]))
                 .collect::<Vec<_>>()
         )
     };
@@ -631,7 +645,7 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
         )),
         [host] => {
             let id = id_of(&host["id"]).ok_or("The host has no id")?;
-            api.get(E::Host, &hosts.list_path, id).await
+            api.get(E::Host, &record_type.list_path, id).await
         }
         several => Err(format!(
             "{} hosts are named '{text}'. Call again with one id: {}",
@@ -643,49 +657,54 @@ async fn find_host(api: &Api, text: &str) -> Result<Value, String> {
 
 /// One port with something connected to it.
 struct Link {
-    host_id: Uuid,
-    /// As [`port`] names it.
-    interface: Map<String, Value>,
+    interface: Interface,
     host_ids: Vec<Uuid>,
     interface_ids: Vec<Uuid>,
 }
 
+/// The columns of the interface export that name a port's neighbors.
+#[derive(Deserialize)]
+struct NeighborRow {
+    id: Uuid,
+    neighbor_host_ids: String,
+    neighbor_interface_ids: String,
+}
+
 /// How to call a port: its display name, and the name the device gives it (Gi1/0/7) when a label
 /// stands in for that.
-fn port(interface: &Value) -> Map<String, Value> {
-    let name = shape::name(E::Interface, interface).unwrap_or(&interface["id"]);
-    let mut port = object([("id", interface["id"].clone()), ("name", name.clone())]);
-    if let if_name @ Value::String(text) = &interface["if_name"]
-        && !text.is_empty()
-        && if_name != name
+fn port(interface: &Interface) -> Map<String, Value> {
+    let record = json!(interface);
+    let name = shape::name(E::Interface, &record).unwrap_or(&record["id"]);
+    let mut port = object([("id", json!(interface.id)), ("name", name.clone())]);
+    if let Some(if_name) = &interface.base.if_name
+        && !if_name.is_empty()
+        && name != if_name
     {
-        port.insert("if_name".to_string(), if_name.clone());
+        port.insert("if_name".to_string(), json!(if_name));
     }
     port
 }
 
-/// The host's connected ports. Read from the CSV export, the one read that resolves every port's
-/// neighbors at once; the REST list has them only port by port.
-async fn links_of(api: &Api, host_id: Uuid) -> Result<Vec<Link>, String> {
+/// The connected ports of these hosts. Read from the CSV export, the one read that resolves every
+/// port's neighbors at once; the REST list has them only port by port.
+async fn links_of(api: &Api, host_ids: &[Uuid]) -> Result<Vec<Link>, String> {
     let interfaces = catalog::of(E::Interface)?;
-    let rows = api
-        .csv(&interfaces.list_path, &[param("host_id", host_id)])
+    let rows: Vec<NeighborRow> = api
+        .csv(&interfaces.list_path, &id_params("host_ids", host_ids))
         .await?;
-    let rows: Vec<(Uuid, Value)> = rows
+    let rows: Vec<NeighborRow> = rows
         .into_iter()
-        .filter(|row| !cell_ids(row, "neighbor_host_ids").is_empty())
-        .filter_map(|row| Some((id_of(&row["id"])?, row)))
+        .filter(|row| !row.neighbor_host_ids.is_empty())
         .collect();
     // The export quotes a name that a spreadsheet would run, so names come from the list.
-    let ports = records(api, E::Interface, rows.iter().map(|(id, _)| *id).collect()).await?;
+    let mut ports = interfaces_of(api, rows.iter().map(|row| row.id).collect()).await?;
     Ok(rows
         .iter()
-        .filter_map(|(id, row)| {
+        .filter_map(|row| {
             Some(Link {
-                host_id,
-                interface: port(ports.get(id)?),
-                interface_ids: cell_ids(row, "neighbor_interface_ids"),
-                host_ids: cell_ids(row, "neighbor_host_ids"),
+                interface: ports.remove(&row.id)?,
+                host_ids: cell_ids(&row.neighbor_host_ids),
+                interface_ids: cell_ids(&row.neighbor_interface_ids),
             })
         })
         .collect())
@@ -703,22 +722,22 @@ async fn name_links(
         .flat_map(|link| link.interface_ids.iter())
         .copied()
         .collect();
-    let mut ports = records(api, E::Interface, ports).await?;
-    ports.retain(|_, port| id_of(&port["host_id"]).is_some_and(|id| hosts.contains_key(&id)));
-    let named = |entity: E, records: &BTreeMap<Uuid, Value>, ids: &[Uuid]| -> Vec<Value> {
+    let mut ports = interfaces_of(api, ports).await?;
+    ports.retain(|_, port| hosts.contains_key(&port.base.host_id));
+    let named = |ids: &[Uuid]| -> Vec<Value> {
         ids.iter()
-            .filter_map(|id| records.get(id).map(|record| (id, record)))
-            .map(|(id, record)| json!({ "id": id, "name": shape::name(entity, record) }))
+            .filter_map(|id| hosts.get(id).map(|record| (id, record)))
+            .map(|(id, record)| json!({ "id": id, "name": shape::name(E::Host, record) }))
             .collect()
     };
     Ok(links
         .iter()
         .filter_map(|link| {
-            let connected = named(E::Host, hosts, &link.host_ids);
+            let connected = named(&link.host_ids);
             (!connected.is_empty()).then(|| {
                 json!({
-                    "host": named(E::Host, hosts, &[link.host_id]).pop(),
-                    "port": link.interface,
+                    "host": named(&[link.interface.base.host_id]).pop(),
+                    "port": port(&link.interface),
                     "connected_to": connected,
                     "far_ports": link
                         .interface_ids
@@ -738,22 +757,31 @@ async fn records(
     entity: E,
     ids: BTreeSet<Uuid>,
 ) -> Result<BTreeMap<Uuid, Value>, String> {
-    let record = catalog::of(entity)?;
+    let record_type = catalog::of(entity)?;
     let mut records = BTreeMap::new();
     let ids: Vec<Uuid> = ids.into_iter().collect();
     for chunk in ids.chunks(MAX_LIMIT as usize) {
         let mut query = id_params("ids", chunk);
         query.push(param("limit", MAX_LIMIT));
-        if record.has_children {
-            query.push(param("include_children", false));
-        }
-        for row in api.list(&record.list_path, &query).await?.records {
+        query.extend(record_type.children_param(&[])?);
+        for row in api.list(&record_type.list_path, &query).await?.records {
             if let Some(id) = id_of(&row["id"]) {
                 records.insert(id, row);
             }
         }
     }
     Ok(records)
+}
+
+async fn interfaces_of(
+    api: &Api,
+    ids: BTreeSet<Uuid>,
+) -> Result<BTreeMap<Uuid, Interface>, String> {
+    let records = records(api, E::Interface, ids).await?;
+    records
+        .into_iter()
+        .map(|(id, record)| Ok((id, typed(&record)?)))
+        .collect()
 }
 
 /// The names of the records with these ids. A record the caller can't see is left out.
@@ -766,64 +794,50 @@ async fn names(api: &Api, entity: E, ids: BTreeSet<Uuid>) -> Result<BTreeMap<Uui
 }
 
 /// The dependencies any of the host's services is part of, with each chain's services in order.
-async fn dependencies_of(api: &Api, host: &Value) -> Result<Vec<Value>, String> {
-    let services = host["services"].as_array().map_or(&[][..], Vec::as_slice);
-    let own: BTreeSet<Uuid> = services.iter().filter_map(|s| id_of(&s["id"])).collect();
-    let own_bindings: BTreeSet<Uuid> = services
+async fn dependencies_of(api: &Api, host: &HostResponse) -> Result<Vec<Value>, String> {
+    let own: BTreeSet<Uuid> = host.services.iter().map(|service| service.id).collect();
+    let own_bindings: BTreeSet<Uuid> = host
+        .services
         .iter()
-        .flat_map(|s| s["bindings"].as_array().into_iter().flatten())
-        .filter_map(|b| id_of(&b["id"]))
+        .flat_map(|service| service.base.bindings.iter().map(|binding| binding.id))
         .collect();
-    let Some(site_id) = id_of(&host["site_id"]).filter(|_| !own.is_empty()) else {
+    if own.is_empty() {
         return Ok(Vec::new());
-    };
-
-    let ids = |value: &Value| -> Vec<Uuid> {
-        value
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(id_of)
-            .collect()
-    };
-    let mut mine = Vec::new();
-    for dependency in every(api, E::Dependency, site_id).await? {
-        let members = &dependency["members"];
-        let (services, bindings) = (ids(&members["service_ids"]), ids(&members["binding_ids"]));
-        if services.iter().any(|id| own.contains(id))
-            || bindings.iter().any(|id| own_bindings.contains(id))
-        {
-            mine.push((dependency, services, bindings));
-        }
     }
+
+    let mut mine: Vec<Dependency> = every(api, E::Dependency, host.site_id).await?;
+    mine.retain(|dependency| match &dependency.base.members {
+        DependencyMembers::Services { service_ids } => {
+            service_ids.iter().any(|id| own.contains(id))
+        }
+        DependencyMembers::Bindings { binding_ids } => {
+            binding_ids.iter().any(|id| own_bindings.contains(id))
+        }
+    });
 
     let mut service_of: BTreeMap<Uuid, Uuid> = BTreeMap::new();
-    if mine.iter().any(|(_, _, bindings)| !bindings.is_empty()) {
-        for binding in every(api, E::Binding, site_id).await? {
-            if let (Some(id), Some(service)) =
-                (id_of(&binding["id"]), id_of(&binding["service_id"]))
-            {
-                service_of.insert(id, service);
-            }
-        }
+    if mine.iter().any(|d| d.base.members.is_bindings()) {
+        let bindings: Vec<Binding> = every(api, E::Binding, host.site_id).await?;
+        service_of.extend(bindings.iter().map(|b| (b.id, b.base.service_id)));
     }
-    let chain = |services: &[Uuid], bindings: &[Uuid]| -> Vec<Uuid> {
-        services
-            .iter()
-            .chain(bindings.iter().filter_map(|id| service_of.get(id)))
-            .copied()
-            .collect()
+    let chain = |dependency: &Dependency| -> Vec<Uuid> {
+        match &dependency.base.members {
+            DependencyMembers::Services { service_ids } => service_ids.clone(),
+            DependencyMembers::Bindings { binding_ids } => binding_ids
+                .iter()
+                .filter_map(|id| service_of.get(id).copied())
+                .collect(),
+        }
     };
-    let everyone = mine.iter().flat_map(|(_, s, b)| chain(s, b)).collect();
-    let service_names = names(api, E::Service, everyone).await?;
+    let service_names = names(api, E::Service, mine.iter().flat_map(chain).collect()).await?;
     Ok(mine
         .iter()
-        .map(|(dependency, services, bindings)| {
+        .map(|dependency| {
             json!({
-                "id": dependency["id"],
-                "name": dependency["name"],
-                "type": dependency["dependency_type"],
-                "services_in_order": chain(services, bindings).iter().map(|id| json!({
+                "id": dependency.id,
+                "name": dependency.base.name,
+                "type": dependency.base.dependency_type,
+                "services_in_order": chain(dependency).iter().map(|id| json!({
                     "id": id,
                     "name": service_names.get(id),
                     "on_this_host": own.contains(id),
@@ -833,22 +847,11 @@ async fn dependencies_of(api: &Api, host: &Value) -> Result<Vec<Value>, String> 
         .collect())
 }
 
-/// Every record of a type on one site, page by page.
-async fn every(api: &Api, entity: E, site_id: Uuid) -> Result<Vec<Value>, String> {
-    const PAGE: usize = 1000;
-    let record = catalog::of(entity)?;
-    let mut all = Vec::new();
-    loop {
-        let query = [
-            param("site_id", site_id),
-            param("limit", PAGE),
-            param("offset", all.len()),
-        ];
-        let Page { records, total } = api.list(&record.list_path, &query).await?;
-        let empty = records.is_empty();
-        all.extend(records);
-        if empty || all.len() as u64 >= total {
-            return Ok(all);
-        }
-    }
+/// Every record of a type on one site, in one read: pages in the default order can repeat a row or
+/// leave one out.
+async fn every<T: DeserializeOwned>(api: &Api, entity: E, site_id: Uuid) -> Result<Vec<T>, String> {
+    let RecordType { list_path, .. } = catalog::of(entity)?;
+    let query = [param("site_id", site_id), param("limit", 0)];
+    let page = api.list(list_path, &query).await?;
+    page.records.iter().map(typed).collect()
 }

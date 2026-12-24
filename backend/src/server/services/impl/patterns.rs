@@ -72,6 +72,29 @@ pub enum MatchReason {
     Container(String, Vec<MatchReason>),
 }
 
+impl MatchReason {
+    /// Whether this match rests on text the request itself carried: the words a pattern looked for
+    /// are part of the path it asked for ("/zabbix" and "zabbix"), so a page that writes the path
+    /// back matched as well as the product does. No pattern asks for a path that contains its words
+    /// anymore, so only a stored reason or an older daemon's report holds one. A pattern that looks for no
+    /// words at all, as MinIO's health check does, rests on its status code instead.
+    pub fn rests_on_request_path(&self) -> bool {
+        match self {
+            MatchReason::Reason(reason) => reason
+                .strip_prefix("Response for ")
+                .and_then(|rest| rest.split_once(" contained \""))
+                .and_then(|(request, rest)| Some((request, rest.split_once("\" in body")?.0)))
+                .and_then(|(request, text)| Some((request.split_once('/')?.1, text)))
+                .is_some_and(|(path, text)| {
+                    !text.is_empty() && path.to_lowercase().contains(&text.to_lowercase())
+                }),
+            MatchReason::Container(_, reasons) => {
+                reasons.iter().any(MatchReason::rests_on_request_path)
+            }
+        }
+    }
+}
+
 /// Manual ToSchema for MatchReason since internally-tagged enums with tuple variants aren't supported
 impl utoipa::PartialSchema for MatchReason {
     fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::Schema> {
@@ -624,7 +647,9 @@ pub enum Pattern<'a> {
     /// PortType
     /// path: &str - ie "/", "/admin", etc
     /// body response: &str - String to match on in response
-    /// status_code: optional, defaults to 199..400 (any ok or redirect)
+    /// The path never contains the match string. Many servers write the address they were asked for
+    /// into the page, in every encoding, so it has to be text only the product writes.
+    /// status_code: optional, defaults to 200..400 (any ok or redirect)
     Endpoint(PortType, &'a str, &'a str, Option<Range<u16>>),
 
     /// Whether or not reseponse headers from the host
@@ -1157,8 +1182,10 @@ impl Pattern<'_> {
                             expected_status_code_range.as_ref().unwrap_or(&(200..400));
                         let status_code_in_range = expected_range.contains(&actual.status);
 
-                        let body_contains_match_string =
-                            actual.body_contains_beyond_request(expected_body_match_string);
+                        let body_contains_match_string = actual
+                            .body
+                            .to_lowercase()
+                            .contains(&expected_body_match_string.to_lowercase());
 
                         is_same_endpoint && status_code_in_range && body_contains_match_string
                     })
@@ -1805,6 +1832,19 @@ impl Pattern<'_> {
                 patterns.iter().flat_map(|p| p.client_probes()).collect()
             }
             Pattern::Optional(pattern) => pattern.client_probes(),
+            _ => vec![],
+        }
+    }
+
+    /// The container images that identify a container as this service. An image the pattern
+    /// excludes (`Not`) is not one of them.
+    pub fn container_images(&self) -> Vec<&'static str> {
+        match self {
+            Pattern::ContainerImage(repositories) => repositories.to_vec(),
+            Pattern::AnyOf(patterns) | Pattern::AllOf(patterns) => {
+                patterns.iter().flat_map(|p| p.container_images()).collect()
+            }
+            Pattern::Optional(pattern) => pattern.container_images(),
             _ => vec![],
         }
     }

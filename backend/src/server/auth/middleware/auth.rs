@@ -573,6 +573,22 @@ impl AuthenticatedEntity {
             // Detect key type from prefix
             let (key_type, _is_prefixed) = ApiKeyType::from_key(api_key_raw);
 
+            // Nested routers strip their prefix from `parts.uri`.
+            let path = parts
+                .extensions
+                .get::<OriginalUri>()
+                .map_or(parts.uri.path(), |uri| uri.path());
+            if !key_type.opens(&parts.method, path) {
+                return Err(AuthError(ApiError::forbidden(match key_type {
+                    ApiKeyType::Mcp => {
+                        "An MCP key works only with the MCP server. Create an API key to call the API."
+                    }
+                    ApiKeyType::User | ApiKeyType::Daemon => {
+                        "The MCP server needs an MCP key. Create one in API Keys."
+                    }
+                })));
+            }
+
             match key_type {
                 ApiKeyType::User | ApiKeyType::Mcp => {
                     // User API key authentication. A key whose prefix disagrees with its stored
@@ -624,33 +640,15 @@ impl AuthenticatedEntity {
                         )
                         .await
                         .map_err(AuthError)?;
-                        let plan = organization.base.plan;
+                        let plan = organization.base.plan.features();
 
-                        if !plan.features().api_access {
+                        if key_type == ApiKeyType::Mcp {
+                            McpServerFeature::refuse(&plan, cfg!(debug_assertions))
+                                .map_err(AuthError)?;
+                        } else if !plan.api_access {
                             return Err(AuthError(ApiError::payment_required(
                                 "Your plan does not include api access",
                             )));
-                        }
-
-                        if key_type == ApiKeyType::Mcp {
-                            McpServerFeature::refuse_while_held(cfg!(debug_assertions))
-                                .map_err(AuthError)?;
-                        }
-
-                        // Nested routers strip their prefix from `parts.uri`.
-                        let path = parts
-                            .extensions
-                            .get::<OriginalUri>()
-                            .map_or(parts.uri.path(), |uri| uri.path());
-                        if !key_type.opens(&parts.method, path) {
-                            return Err(AuthError(ApiError::forbidden(match key_type {
-                                ApiKeyType::Mcp => {
-                                    "An MCP key works only with the MCP server. Create an API key to call the API."
-                                }
-                                ApiKeyType::User | ApiKeyType::Daemon => {
-                                    "The MCP server needs an MCP key. Create one in API Keys."
-                                }
-                            })));
                         }
 
                         let access = app_state

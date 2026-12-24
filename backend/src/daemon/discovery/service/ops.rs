@@ -70,7 +70,7 @@ use crate::{
             coverage::PortCoverage,
         },
         services::{
-            definitions::{ServiceDefinitionRegistry, gateway::Gateway},
+            definitions::ServiceDefinitionRegistry,
             r#impl::{
                 base::{
                     DiscoverySessionServiceMatchParams, Service, ServiceMatchBaselineParams,
@@ -2048,6 +2048,7 @@ impl DiscoveryOps {
 
     /// Run service matching against all registered service definitions.
     /// Returns matched services and ports. Pure logic — no side effects.
+    /// Once a container's image identified it, definitions that only a page would match are skipped.
     ///
     /// Every port records `port_source` as what found it, except a port a client probe answered
     /// on, which records that probe.
@@ -2060,40 +2061,35 @@ impl DiscoveryOps {
         site_id: &Uuid,
         port_source: AttributeSource,
     ) -> Result<(Vec<Service>, Vec<Port>), Error> {
-        use crate::server::services::definitions::{
-            docker_container::DockerContainer, open_ports::OpenPorts,
-            podman_container::PodmanContainer,
-        };
-
-        let ServiceMatchBaselineParams { all_ports, .. } = baseline_params;
+        let ServiceMatchBaselineParams {
+            all_ports,
+            container_image,
+            ..
+        } = baseline_params;
 
         let mut services = Vec::new();
         let mut host_ports = Vec::new();
         let mut unbound_ports = all_ports.to_vec();
         let mut claimed_ports: Vec<PortType> = Vec::new();
         let mut container_matched = false;
+        let mut identified_by_image = false;
 
-        let mut sorted_service_definitions: Vec<Box<dyn ServiceDefinition>> =
-            ServiceDefinitionRegistry::all_service_definitions()
-                .into_iter()
-                .collect();
-
-        sorted_service_definitions.sort_by_key(|s| {
-            if !ServiceDefinitionExt::is_generic(s) {
-                0
-            } else if s.id() == OpenPorts.id() {
-                3
-            } else if s.id() == DockerContainer.id()
-                || s.id() == PodmanContainer.id()
-                || s.id() == Gateway.id()
+        for service_definition in ServiceDefinitionRegistry::in_match_order(*container_image) {
+            let names_image =
+                container_image.is_some_and(|image| service_definition.identifies_image(image));
+            // A container on the LAN is a host of its own and can hold several services. Once its
+            // image said what it is, a page naming another product is not a second one. A service
+            // that answers a probe in its own protocol still is, and so is a generic one.
+            if identified_by_image
+                && !names_image
+                && !ServiceDefinitionExt::is_generic(&service_definition)
+                && service_definition
+                    .discovery_pattern()
+                    .client_probes()
+                    .is_empty()
             {
-                2
-            } else {
-                1
+                continue;
             }
-        });
-
-        for service_definition in sorted_service_definitions {
             let service_params = ServiceMatchServiceParams {
                 service_definition,
                 matched_services: &services,
@@ -2115,6 +2111,7 @@ impl DiscoveryOps {
             if let Some((service, mut ports, _endpoint)) = Service::from_discovery(params)
                 && !container_matched
             {
+                identified_by_image |= names_image;
                 // A container (Docker or Podman) was matched as a service this round.
                 if service
                     .base

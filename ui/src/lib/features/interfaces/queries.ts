@@ -55,17 +55,11 @@ export function useInterfacesOfHosts(hostIdsGetter: () => string[]) {
 		return {
 			queryKey: [...queryKeys.interfaces.all, 'byHosts', ids],
 			queryFn: async (): Promise<Interface[]> =>
-				(
-					await Promise.all(
-						ids.map(async (id) =>
-							unwrapData(
-								await apiClient.GET('/api/v1/interfaces', {
-									params: { query: { host_id: id, limit: 0 } }
-								})
-							)
-						)
-					)
-				).flat(),
+				unwrapData(
+					await apiClient.GET('/api/v1/interfaces', {
+						params: { query: { host_ids: ids, limit: 0 } }
+					})
+				),
 			enabled: ids.length > 0
 		};
 	});
@@ -109,7 +103,7 @@ export function useHostInterfacesQuery(hostId: () => string | null) {
 			queryFn: async (): Promise<Interface[]> =>
 				unwrapData(
 					await apiClient.GET('/api/v1/interfaces', {
-						params: { query: { host_id: id ?? undefined, limit: 0 } }
+						params: { query: { host_ids: id ? [id] : undefined, limit: 0 } }
 					})
 				),
 			enabled: id !== null

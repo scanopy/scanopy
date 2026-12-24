@@ -5,6 +5,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, request::Parts},
 };
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tower::Service;
 use url::form_urlencoded;
@@ -79,9 +80,8 @@ impl Api {
     /// One page of a list endpoint.
     pub async fn list(&self, path: &str, query: &[(String, String)]) -> Result<Page, String> {
         let mut value = self.json(path, query).await?;
-        let records = match value["data"].take() {
-            Value::Array(records) => records,
-            _ => Vec::new(),
+        let Value::Array(records) = value["data"].take() else {
+            return Err(format!("The answer of {path} is not a list"));
         };
         let total = value["meta"]["pagination"]["total_count"]
             .as_u64()
@@ -111,36 +111,32 @@ impl Api {
         }
     }
 
-    /// An entity's CSV export, each row keyed by column.
-    pub async fn csv(
+    /// The rows of an entity's CSV export, read into the columns `T` names.
+    pub async fn csv<T: DeserializeOwned>(
         &self,
         list_path: &str,
         query: &[(String, String)],
-    ) -> Result<Vec<Value>, String> {
+    ) -> Result<Vec<T>, String> {
         let (status, body) = self.send(&format!("{list_path}/export/csv"), query).await?;
         if !status.is_success() {
             return Err(refusal(status, &body));
         }
         csv::Reader::from_reader(body.as_slice())
-            .deserialize::<std::collections::BTreeMap<String, String>>()
-            .map(|row| {
-                row.map(|row| {
-                    row.into_iter()
-                        .filter(|(_, value)| !value.is_empty())
-                        .map(|(column, value)| (column, Value::String(value)))
-                        .collect()
-                })
-                .map_err(|e| e.to_string())
-            })
-            .collect()
+            .deserialize()
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())
     }
 }
 
-/// Why a request failed, in the REST API's own words when it gave any.
+/// Why a request failed, in the REST API's own words when it gave any. A value in the path or the
+/// query that can't be read is refused in plain text.
 fn refusal(status: StatusCode, body: &[u8]) -> String {
-    let body: Value = serde_json::from_slice(body).unwrap_or_default();
-    match body["error"].as_str() {
-        Some(error) => error.to_string(),
-        None => format!("The server answered {status}"),
+    let json: Value = serde_json::from_slice(body).unwrap_or_default();
+    match (json["error"].as_str(), std::str::from_utf8(body)) {
+        (Some(error), _) => error.to_string(),
+        (None, Ok(text)) if status.is_client_error() && !text.trim().is_empty() => {
+            text.trim().to_string()
+        }
+        (None, _) => format!("The server answered {status}"),
     }
 }

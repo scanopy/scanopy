@@ -3,16 +3,21 @@
 
 use std::sync::LazyLock;
 
+use rmcp::schemars::{self, JsonSchema};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use strum::IntoEnumIterator;
+use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
 
+use crate::server::openapi::full_spec;
 use crate::server::shared::{
-    entities::EntityDiscriminants, handlers::factory::collect_all_openapi_routes,
-    types::entity_field::EntityField,
+    entities::EntityDiscriminants,
+    types::entity_field::{EntityField, Hop},
 };
 
 /// Parameters `scanopy_query` sets itself.
-const RESERVED: &[&str] = &["limit", "offset", "include_children"];
+const RESERVED: &[&str] = &["limit", "offset", INCLUDE_CHILDREN];
+
+const INCLUDE_CHILDREN: &str = "include_children";
 
 pub struct Filter {
     pub name: String,
@@ -24,14 +29,44 @@ pub struct Filter {
     pub values: Vec<String>,
 }
 
+/// A file format records export as.
+#[derive(
+    Clone, Copy, PartialEq, Eq, EnumIter, IntoStaticStr, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum ExportFormat {
+    Csv,
+    Zip,
+}
+
+/// A registry field the type's list endpoint carries, and where its JSON holds it.
+pub struct RecordField {
+    pub field: &'static EntityField,
+    /// Dotted path from the record. A step into a list goes on into each of its items.
+    pub json_path: String,
+    /// The type of the child records at the path, which stand for themselves by name.
+    pub children: Option<EntityDiscriminants>,
+}
+
+impl RecordField {
+    /// Whether a list carries this field only when asked for child records. A host's addresses
+    /// always come with it.
+    pub fn needs_children(&self) -> bool {
+        self.children
+            .is_some_and(|child| child != EntityDiscriminants::IPAddress)
+    }
+}
+
 pub struct RecordType {
     pub entity: EntityDiscriminants,
     pub list_path: String,
+    pub fields: Vec<RecordField>,
     pub filters: Vec<Filter>,
     /// Whether the list can leave out child records.
     pub has_children: bool,
     /// The file formats its records export as.
-    pub exports: Vec<&'static str>,
+    pub exports: Vec<ExportFormat>,
 }
 
 /// Whether the tools read this record type. Exhaustive, so a new type compiles only once someone
@@ -66,14 +101,9 @@ pub const fn is_readable(entity: EntityDiscriminants) -> bool {
     }
 }
 
-/// The registry fields a caller can ask for. Internal fields stay out, and a credential's fields
-/// name its settings, never its secrets.
-pub fn fields(entity: EntityDiscriminants) -> impl Iterator<Item = &'static EntityField> {
-    entity.fields().iter().filter(|f| !f.is_internal())
-}
-
 pub static RECORD_TYPES: LazyLock<Vec<RecordType>> = LazyLock::new(|| {
-    let spec = serde_json::to_value(collect_all_openapi_routes()).unwrap_or_default();
+    let spec = serde_json::to_value(full_spec())
+        .expect("the OpenAPI spec of this server's own routes is JSON");
     EntityDiscriminants::iter()
         .filter(|entity| is_readable(*entity))
         .filter_map(|entity| record_type(&spec, entity))
@@ -81,9 +111,9 @@ pub static RECORD_TYPES: LazyLock<Vec<RecordType>> = LazyLock::new(|| {
 });
 
 /// The type's list endpoint: the GET tagged with its plural name at the root of its routes.
-fn record_type(spec: &Value, entity: EntityDiscriminants) -> Option<RecordType> {
+fn list_endpoint(spec: &Value, entity: EntityDiscriminants) -> Option<(&String, &Value)> {
     let plural = entity.entity_name_plural();
-    let (path, operation) = spec["paths"].as_object()?.iter().find_map(|(path, item)| {
+    spec["paths"].as_object()?.iter().find_map(|(path, item)| {
         let is_root = path
             .strip_prefix("/api/v1/")
             .is_some_and(|rest| !rest.contains('/'));
@@ -92,21 +122,87 @@ fn record_type(spec: &Value, entity: EntityDiscriminants) -> Option<RecordType> 
             .as_array()
             .is_some_and(|tags| tags.iter().any(|tag| tag == plural));
         (is_root && tagged).then_some((path, operation))
-    })?;
+    })
+}
+
+fn record_type(spec: &Value, entity: EntityDiscriminants) -> Option<RecordType> {
+    let (path, operation) = list_endpoint(spec, entity)?;
     let parameters = operation["parameters"].as_array();
-    let exports = |format: &str| !spec["paths"][format!("{path}/export/{format}")]["get"].is_null();
+    let exports = |format: ExportFormat| {
+        let format: &str = format.into();
+        !spec["paths"][format!("{path}/export/{format}")]["get"].is_null()
+    };
+    let answer = &operation["responses"]["200"]["content"]["application/json"]["schema"];
+    let record = property(spec, answer, "data")?;
     let has = |name: &str| parameters.is_some_and(|ps| ps.iter().any(|p| p["name"] == name));
     Some(RecordType {
         entity,
         list_path: path.clone(),
-        has_children: has("include_children"),
-        exports: ["csv", "zip"].into_iter().filter(|f| exports(f)).collect(),
+        has_children: has(INCLUDE_CHILDREN),
+        fields: entity
+            .fields()
+            .iter()
+            .filter(|field| !field.is_internal())
+            .filter_map(|field| record_field(spec, field))
+            .filter(|field| {
+                let mut steps = field.json_path.split('.');
+                steps
+                    .try_fold(record, |schema, step| property(spec, schema, step))
+                    .is_some()
+            })
+            .collect(),
+        exports: ExportFormat::iter().filter(|f| exports(*f)).collect(),
         filters: parameters
             .into_iter()
             .flatten()
             .filter_map(|parameter| filter(spec, parameter))
             .collect(),
     })
+}
+
+/// Where a record's JSON would hold `field`. None for a field that only a second record holds. The
+/// tools read a credential's settings through these, and the registry names them without secrets.
+fn record_field(spec: &Value, field: &'static EntityField) -> Option<RecordField> {
+    let (json_path, children) = match field.path {
+        [] => (field.field?.to_string(), None),
+        [Hop::Parent { key, .. }] => (key.to_string(), None),
+        [Hop::Embedded { key: holder }, Hop::Parent { key, .. }] => {
+            (format!("{holder}.{key}"), None)
+        }
+        [Hop::Children { entity, .. }] => {
+            let (list_path, _) = list_endpoint(spec, *entity)?;
+            let key = list_path.rsplit('/').next()?.replace('-', "_");
+            (key, Some(*entity))
+        }
+        [Hop::Embedded { .. }]
+        | [
+            Hop::Embedded { .. },
+            Hop::Embedded { .. } | Hop::Children { .. },
+            ..,
+        ]
+        | [Hop::Embedded { .. }, Hop::Parent { .. }, _, ..]
+        | [Hop::Parent { .. } | Hop::Children { .. }, _, ..] => return None,
+    };
+    Some(RecordField {
+        field,
+        json_path,
+        children,
+    })
+}
+
+/// The schema of `name` on what `schema` describes, or on each item when that is a list.
+fn property<'a>(spec: &'a Value, schema: &'a Value, name: &str) -> Option<&'a Value> {
+    if let Some(found) = schema["properties"].get(name) {
+        return Some(found);
+    }
+    let reference = schema["$ref"].as_str().and_then(|r| r.strip_prefix('#'));
+    let target = reference.and_then(|pointer| spec.pointer(pointer));
+    let parts = ["allOf", "oneOf", "anyOf"].map(|key| schema[key].as_array());
+    target
+        .into_iter()
+        .chain(schema.get("items"))
+        .chain(parts.into_iter().flatten().flatten())
+        .find_map(|part| property(spec, part, name))
 }
 
 fn filter(spec: &Value, parameter: &Value) -> Option<Filter> {
@@ -160,15 +256,16 @@ fn resolve<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
     }
 }
 
-/// The record type named `name`, or an error listing the names.
-pub fn find(name: &str) -> Result<&'static RecordType, String> {
+/// How the tools read this record type, or an error listing the types they read.
+pub fn of(entity: EntityDiscriminants) -> Result<&'static RecordType, String> {
     RECORD_TYPES
         .iter()
-        .find(|t| <&str>::from(t.entity).eq_ignore_ascii_case(name.trim()))
+        .find(|t| t.entity == entity)
         .ok_or_else(|| {
             let names: Vec<&str> = RECORD_TYPES.iter().map(|t| t.entity.into()).collect();
             format!(
-                "Unknown record type '{name}'. Record types: {}",
+                "{} records can't be read here. Record types: {}",
+                <&str>::from(entity),
                 names.join(", ")
             )
         })
@@ -180,12 +277,8 @@ pub fn is_export(path: &str) -> bool {
     RECORD_TYPES.iter().any(|t| {
         path.strip_prefix(t.list_path.as_str())
             .and_then(|rest| rest.strip_prefix("/export/"))
-            .is_some_and(|format| t.exports.contains(&format))
+            .is_some_and(|name| t.exports.iter().any(|f| <&str>::from(*f) == name))
     })
-}
-
-pub fn of(entity: EntityDiscriminants) -> Result<&'static RecordType, String> {
-    find(entity.into())
 }
 
 impl RecordType {
@@ -207,12 +300,36 @@ impl RecordType {
                 }
                 filter
             }).collect::<Vec<_>>(),
-            "fields": fields(self.entity).map(|f| json!({
-                "name": f.id,
-                "label": f.label,
-                "in_summary": f.summary,
+            "fields": self.fields.iter().map(|f| json!({
+                "name": f.field.id,
+                "label": f.field.label,
+                "in_summary": f.field.summary && !f.needs_children(),
             })).collect::<Vec<_>>(),
         })
+    }
+
+    pub fn field_names(&self) -> Vec<String> {
+        self.fields.iter().map(|f| f.field.id.to_string()).collect()
+    }
+
+    /// The parameter that makes a list carry the fields `names`, for a type whose list can leave out
+    /// child records, or an error naming the fields this type has. Every record carries its id,
+    /// asked for or not.
+    pub fn children_param(&self, names: &[String]) -> Result<Option<(String, String)>, String> {
+        let mut children = false;
+        for name in names.iter().filter(|name| *name != "id") {
+            let Some(field) = self.fields.iter().find(|f| f.field.id == name) else {
+                return Err(format!(
+                    "{} has no field '{name}'. Fields: {}",
+                    <&str>::from(self.entity),
+                    self.field_names().join(", ")
+                ));
+            };
+            children |= field.needs_children();
+        }
+        Ok(self
+            .has_children
+            .then(|| (INCLUDE_CHILDREN.to_string(), children.to_string())))
     }
 
     /// `filters` as query parameters, or an error naming the filters this type takes.
@@ -255,12 +372,14 @@ impl RecordType {
 mod tests {
     use super::*;
 
-    /// Every readable type resolves to a list endpoint, with a detail endpoint beside it.
+    /// Every readable type resolves to a list endpoint whose answer has its fields, with a detail
+    /// endpoint beside it.
     #[test]
     fn every_readable_type_has_its_routes() {
-        let spec = serde_json::to_value(collect_all_openapi_routes()).unwrap();
+        let spec = serde_json::to_value(full_spec()).unwrap();
         for entity in EntityDiscriminants::iter().filter(|e| is_readable(*e)) {
             let record = of(entity).unwrap_or_else(|_| panic!("{entity} has no list endpoint"));
+            assert!(!record.fields.is_empty(), "{entity} has no fields");
             let detail = format!("{}/{{id}}", record.list_path);
             assert!(
                 !spec["paths"][&detail]["get"].is_null(),

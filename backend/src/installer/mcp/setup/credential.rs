@@ -1,6 +1,8 @@
 //! `scanopy_create_credential`. Every secret is a file path on the daemon's host, so none passes
 //! through the chat.
 
+use std::collections::BTreeMap;
+
 use anyhow::{anyhow, bail};
 use rmcp::schemars::{self, JsonSchema, Schema, SchemaGenerator};
 use serde::Deserialize;
@@ -9,7 +11,9 @@ use strum::{IntoEnumIterator, VariantNames};
 use uuid::Uuid;
 
 use crate::installer::mcp::connection::Server;
-use crate::server::credentials::r#impl::types::{CredentialTypeDiscriminants, OsFamily};
+use crate::server::credentials::r#impl::types::{
+    CredentialTypeDiscriminants, DaemonPath, OsFamily, ScriptSource, SecretValue,
+};
 use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::mcp::tools::{id_schema, ids_schema};
 use crate::server::shared::types::field_definition::FieldType;
@@ -30,7 +34,7 @@ fn os_schema(_: &mut SchemaGenerator) -> Schema {
 #[derive(Deserialize, JsonSchema)]
 pub struct CreateCredentialArgs {
     #[schemars(schema_with = "type_schema")]
-    pub credential_type: String,
+    pub credential_type: CredentialTypeDiscriminants,
     /// The credential's name in Scanopy. Leave it out to list the type's fields.
     #[serde(default)]
     pub name: Option<String>,
@@ -40,7 +44,7 @@ pub struct CreateCredentialArgs {
     /// For each secret field, by id, the path of the file on the daemon's host that holds it. The
     /// user creates the file. A certificate field takes a path here too.
     #[serde(default)]
-    pub files: Map<String, Value>,
+    pub files: BTreeMap<String, String>,
     /// The operating system of the daemon that reads the files. Defaults to Unix, which covers
     /// Linux, macOS and FreeBSD.
     #[serde(default)]
@@ -58,9 +62,7 @@ pub struct CreateCredentialArgs {
 }
 
 pub async fn create(server: &Server, args: CreateCredentialArgs) -> anyhow::Result<Value> {
-    let credential_type = CredentialTypeDiscriminants::iter()
-        .find(|t| type_name(*t) == args.credential_type)
-        .ok_or_else(|| anyhow!("No credential type is named {}", args.credential_type))?;
+    let credential_type = args.credential_type;
     let Some(name) = args.name.as_deref() else {
         return Ok(describe(credential_type));
     };
@@ -119,7 +121,7 @@ fn describe(credential_type: CredentialTypeDiscriminants) -> Value {
 fn credential_body(
     credential_type: CredentialTypeDiscriminants,
     fields: Map<String, Value>,
-    files: &Map<String, Value>,
+    files: &BTreeMap<String, String>,
 ) -> anyhow::Result<Value> {
     let definitions = credential_type.to_credential_type().field_definitions();
     let type_name = type_name(credential_type);
@@ -139,12 +141,13 @@ fn credential_body(
         body.insert(id, value);
     }
     for (id, path) in files {
-        let mode = match definition(id)?.field_type {
-            FieldType::ScriptSource => "DaemonFile",
-            ref field_type if field_type.takes_file() => "FilePath",
+        let path = DaemonPath::from(path.as_str());
+        let source = match definition(id)?.field_type {
+            FieldType::ScriptSource => json!(ScriptSource::DaemonFile { path }),
+            ref field_type if field_type.takes_file() => json!(SecretValue::FilePath { path }),
             _ => bail!("{id} takes a value, not a file. Pass it in fields"),
         };
-        body.insert(id.clone(), json!({ "mode": mode, "path": path }));
+        body.insert(id.clone(), source);
     }
     Ok(Value::Object(body))
 }
@@ -163,7 +166,7 @@ mod tests {
         for credential_type in CredentialTypeDiscriminants::iter() {
             for field in credential_type.to_credential_type().field_definitions() {
                 let given = map(json!({ field.id: "hunter2" }));
-                let taken = credential_body(credential_type, given, &Map::new());
+                let taken = credential_body(credential_type, given, &BTreeMap::new());
                 assert_eq!(
                     taken.is_err(),
                     field.field_type.takes_file(),
@@ -188,7 +191,7 @@ mod tests {
                 "security_level": "AuthNoPriv",
                 "auth_protocol": "Sha256",
             })),
-            &map(json!({ "auth_password": "/etc/scanopy/auth" })),
+            &BTreeMap::from([("auth_password".to_string(), "/etc/scanopy/auth".to_string())]),
         )
         .unwrap();
         let read: CredentialType = serde_json::from_value(body).unwrap();

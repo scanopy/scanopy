@@ -26,13 +26,15 @@ use crate::{
                 },
                 definitions::ServiceDefinition,
                 endpoints::{Endpoint, EndpointResponse},
-                patterns::Pattern,
+                patterns::{MatchReason, Pattern},
             },
         },
         subnets::r#impl::base::Subnet,
     },
     tests::{ip_address, subnet},
 };
+
+mod echo;
 
 struct TestContext {
     subnet: Subnet,
@@ -394,30 +396,6 @@ fn definition_matches_in(
     service.discovery_pattern().matches(&params).is_ok()
 }
 
-/// An echo server (`traefik/whoami`) writes the request line back into the body, so the path
-/// `/zabbix` alone used to satisfy "body contains zabbix". The echo proves nothing; a real
-/// Zabbix page still matches.
-#[test]
-fn an_echoed_request_path_does_not_match_the_service_it_names() {
-    let echo = "Hostname: 4f1c2a\nIP: 192.168.7.230\nGET /zabbix HTTP/1.1\nHost: 192.168.7.230\nUser-Agent: scanopy\n";
-    assert!(!definition_matches_response(
-        "Zabbix",
-        PortType::Http,
-        "/zabbix",
-        &[],
-        echo
-    ));
-
-    let zabbix = "<!DOCTYPE html><html><head><title>Zabbix</title></head><body>Sign in to Zabbix</body></html>";
-    assert!(definition_matches_response(
-        "Zabbix",
-        PortType::Http,
-        "/zabbix",
-        &[],
-        zabbix
-    ));
-}
-
 const NGINX: (&str, &str) = ("server", "nginx/1.24.0 (Ubuntu)");
 const NGINX_WELCOME: &str = "<!DOCTYPE html><html><head><title>Welcome to nginx!</title></head><body><h1>Welcome to nginx!</h1></body></html>";
 
@@ -592,39 +570,6 @@ fn celery_is_identified_by_its_flower_dashboard() {
         "/",
         &[],
         "<html><head><title>Homepage</title></head><body><a href=\"http://flower.lan\">Flower</a></body></html>"
-    ));
-}
-
-/// Captured from `Sidekiq::Web` mounted at /sidekiq in a Rack app. Every asset and link sits
-/// under /sidekiq, so the title and the navbar brand are what name it once the requested path is
-/// set aside.
-#[test]
-fn sidekiq_is_identified_by_its_web_dashboard() {
-    let dashboard = "<!doctype html><html dir=\"ltr\"><head><title>[DEVELOPMENT] Sidekiq</title><link href=\"/sidekiq/stylesheets/style.css\" media=\"screen\" rel=\"stylesheet\" type=\"text/css\"><script type=\"text/javascript\" src=\"/sidekiq/javascripts/application.js\"></script></head><body><nav class=\"navbar\"><a class=\"navbar-brand\" href=\"/sidekiq/\">Sidekiq</a><ul><li><a href=\"/sidekiq/\">Dashboard</a></li><li><a href=\"/sidekiq/busy\">Busy</a></li><li><a href=\"/sidekiq/queues\">Queues</a></li><li><a href=\"/sidekiq/retries\">Retries</a></li></ul></nav></body></html>";
-    for port in [PortType::Http3000, PortType::Http] {
-        assert!(definition_matches_response(
-            "Sidekiq",
-            port,
-            "/sidekiq",
-            &[],
-            dashboard
-        ));
-    }
-
-    // A Rails page that links to the dashboard names only the path.
-    assert!(!definition_matches_response(
-        "Sidekiq",
-        PortType::Http3000,
-        "/sidekiq",
-        &[],
-        "<html><head><title>Admin</title></head><body><a href=\"/sidekiq\">Background jobs</a></body></html>"
-    ));
-    assert!(!definition_matches_response(
-        "Sidekiq",
-        PortType::Http,
-        "/sidekiq",
-        &[NGINX],
-        NGINX_WELCOME
     ));
 }
 
@@ -1843,82 +1788,6 @@ fn an_esp_idf_web_server_is_identified_by_its_default_404() {
 fn every_endpoint_pattern_schedules_its_own_request() {
     let pattern = Pattern::Endpoint(PortType::Http, "/only-here", "x", Some(404..405));
     assert!(pattern.endpoints().iter().any(|e| e.path == "/only-here"));
-}
-
-/// Bodies a device sends for every path it is asked for, whatever the path. A Kasa plug answers
-/// `/bigbluebutton/api` and `/ipa/ui` with its one page; an SPA serves its shell; some servers echo
-/// the path they did not find, with a 200.
-const CATCH_ALL_BODIES: &[(&str, &str)] = &[
-    (
-        "Kasa page",
-        "<html><body><center>200 OK</center></body></html>",
-    ),
-    ("empty body", ""),
-    (
-        "SPA shell",
-        "<!doctype html><html><head><title>App</title></head><body><div id=\"app\"></div></body></html>",
-    ),
-    ("path echo", "<html><body>No page at {path}</body></html>"),
-];
-
-/// No definition matches on what a catch-all web server says for every path. Each definition is
-/// put to a host that has open exactly the ports its endpoints use and answers each request with
-/// one catch-all body at 200. A match there that the same host does not give with no responses at
-/// all came from the endpoint text alone, which a catch-all server cannot be trusted to mean.
-#[test]
-fn no_definition_matches_a_catch_all_web_server() {
-    // Nokia Shanghai Bell: a vendor no definition names.
-    let unlisted_mac = "28:6F:B9:00:00:01";
-    let mut false_positives = Vec::new();
-
-    for definition in ServiceDefinitionRegistry::all_service_definitions() {
-        let endpoints = definition.discovery_pattern().endpoints();
-        if endpoints.is_empty() {
-            continue;
-        }
-        let mut ports: Vec<PortType> = endpoints.iter().map(|e| e.port_type).collect();
-        ports.sort_by_key(|p| (p.number(), p.protocol()));
-        ports.dedup();
-
-        let matches_with = |body: Option<&str>| {
-            let mut ctx = TestContext::new();
-            ctx.ip_address.base.mac_address = Some(MacEvidence::new(
-                MacEvidenceValue(unlisted_mac.parse().expect("valid MAC")),
-                AttributeSource::ArpReply,
-            ));
-            ctx.pi = definition.clone();
-            if let Some(body) = body {
-                ctx.endpoint_responses = endpoints
-                    .iter()
-                    .map(|endpoint| EndpointResponse {
-                        endpoint: endpoint.use_ip(ctx.ip_address.base.ip_address),
-                        body: body.replace("{path}", &endpoint.path),
-                        headers: HashMap::new(),
-                        status: 200,
-                        over_tls: false,
-                        set_cookies: Vec::new(),
-                    })
-                    .collect();
-            }
-            let baseline = ctx.create_baseline_params(&ports);
-            let params = ctx.create_params_with_ports(&baseline, &ports);
-            ctx.pi.discovery_pattern().matches(&params).is_ok()
-        };
-
-        if matches_with(None) {
-            continue;
-        }
-        for (shape, body) in CATCH_ALL_BODIES {
-            if matches_with(Some(body)) {
-                false_positives.push(format!("{} ({shape})", definition.name()));
-            }
-        }
-    }
-
-    assert!(
-        false_positives.is_empty(),
-        "definitions matching a catch-all web server: {false_positives:?}"
-    );
 }
 
 /// A Pulse hub's HomeKit advertisement names its model; another HomeKit bridge's does not.

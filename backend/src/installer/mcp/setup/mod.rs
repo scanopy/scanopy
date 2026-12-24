@@ -63,23 +63,50 @@ pub struct CreateSiteArgs {
     pub name: String,
 }
 
-/// Saves `secret` in a key file that goes once the daemon or server at `route` has a new value in
-/// `seen`, or after an hour.
+/// What a setup installs.
+#[derive(Clone, Copy)]
+enum Installed {
+    Daemon,
+    Server,
+}
+
+impl Installed {
+    fn route(self) -> SetupRoute {
+        match self {
+            Self::Daemon => SetupRoute::Daemon,
+            Self::Server => SetupRoute::Server,
+        }
+    }
+
+    /// When it last contacted Scanopy. Read from the JSON, since a newer Scanopy can answer with a
+    /// value elsewhere in the record that this version doesn't know.
+    fn last_seen(self, record: &Value) -> Value {
+        let field = match self {
+            Self::Daemon => "last_seen",
+            Self::Server => "last_seen_at",
+        };
+        record[field].clone()
+    }
+}
+
+/// Saves `secret` in a key file that goes once the daemon or server contacts Scanopy again, or after
+/// an hour.
 async fn save_until_seen(
     server: Arc<Server>,
-    route: SetupRoute,
+    installed: Installed,
     id: Uuid,
-    seen: &'static str,
     secret: &str,
 ) -> anyhow::Result<PathBuf> {
+    let route = installed.route();
     let before: Value = server.api(route, Some(id), &[], None).await?;
-    let before = before[seen].clone();
+    let before = installed.last_seen(&before);
     key_file::save_until(secret, move || {
         let server = server.clone();
         let before = before.clone();
         async move {
             let record: anyhow::Result<Value> = server.api(route, Some(id), &[], None).await;
-            record.is_ok_and(|record| !record[seen].is_null() && record[seen] != before)
+            let seen = record.map(|record| installed.last_seen(&record));
+            seen.is_ok_and(|seen| !seen.is_null() && seen != before)
         }
     })
 }
@@ -166,7 +193,7 @@ impl Proxy {
         InputResponses(answers): InputResponses,
         context: RequestContext<RoleServer>,
     ) -> CallToolResponse {
-        let mut dialog = Dialog::new(context, answers, shown);
+        let mut dialog = Dialog::new(context, json!(args).to_string().into(), answers, shown);
         let mut agreed = dialog.accepted();
         loop {
             match server::set_up(self.server.clone(), &args, agreed).await {
