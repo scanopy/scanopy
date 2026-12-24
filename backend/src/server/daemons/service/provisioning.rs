@@ -65,7 +65,7 @@ impl DaemonService {
                 return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
             }
 
-            DaemonBase::check_listen_port(mode, request.listen_port)?;
+            DaemonBase::check_listen_port(mode, &reachable_url, request.listen_port)?;
 
             // Check the daemon limit for Free and unverified orgs (allows 1st daemon). Re-provisioning an
             // existing record adds no daemons, so it is exempt.

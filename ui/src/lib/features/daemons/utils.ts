@@ -169,16 +169,22 @@ export function constructDaemonUrl(baseUrl: string, port: number): string {
 	}
 }
 
+/** Whether an address, complete or still being typed, is plain HTTP. */
+export function isHttpUrl(url: string): boolean {
+	return url.trim().toLowerCase().startsWith('http://');
+}
+
 /**
  * Where the server connects and where the daemon listens. The two differ only behind a reverse
- * proxy, whose address is used as entered.
+ * proxy, whose address is used as entered. Over plain HTTP the proxy has no certificate to check,
+ * so it isn't recorded.
  */
 export function daemonAddress(
 	baseUrl: string,
 	port: number,
 	behindProxy: boolean
 ): { url: string; listen_port: number | null } {
-	return behindProxy
+	return behindProxy && !isHttpUrl(baseUrl)
 		? { url: baseUrl.replace(/\/+$/, ''), listen_port: port }
 		: { url: constructDaemonUrl(baseUrl, port), listen_port: null };
 }

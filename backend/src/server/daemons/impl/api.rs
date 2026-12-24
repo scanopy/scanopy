@@ -1082,6 +1082,10 @@ pub struct TestReachabilityRequest {
     /// If true, also perform an HTTP GET to {url}/health after the TCP check
     #[serde(default)]
     pub check_health: bool,
+    /// A reverse proxy answers at `url`, so also check its certificate. Ignored when `daemon_id` is
+    /// set: the stored daemon says who answers.
+    #[serde(default)]
+    pub behind_proxy: bool,
 }
 
 /// Whether provisioning another daemon would be refused for the caller's organization. Both
@@ -1163,8 +1167,48 @@ pub enum DaemonReachProblem {
     OtherCertificate,
     /// The address is `https://`, and the port answers without HTTPS.
     NoHttps,
+    /// The proxy's certificate comes from an authority the server doesn't trust.
+    ProxyCertificateUntrusted,
+    /// The proxy's certificate has expired, or isn't valid yet.
+    ProxyCertificateNotCurrent,
+    /// The proxy's certificate doesn't cover the host in the daemon's URL.
+    ProxyCertificateOtherName,
     /// Any other connection failure.
     Other,
+}
+
+impl DaemonReachProblem {
+    /// Whether the certificate of the proxy in front of the daemon is at fault. The daemon doesn't
+    /// have to run for the server to find that out.
+    pub fn is_proxy_certificate(self) -> bool {
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::Other => false,
+        }
+    }
+}
+
+/// Why the certificate of the proxy in front of a daemon was refused.
+impl From<&rustls::CertificateError> for DaemonReachProblem {
+    fn from(error: &rustls::CertificateError) -> Self {
+        use rustls::CertificateError::*;
+        match error {
+            Expired | ExpiredContext { .. } | NotValidYet | NotValidYetContext { .. } => {
+                Self::ProxyCertificateNotCurrent
+            }
+            NotValidForName | NotValidForNameContext { .. } => Self::ProxyCertificateOtherName,
+            _ => Self::ProxyCertificateUntrusted,
+        }
+    }
 }
 
 /// Why a TLS connection to a daemon that serves its own HTTPS failed.
@@ -1205,6 +1249,9 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::NotScanopy => "Something else answers on the daemon's port",
             Self::OtherCertificate => "The certificate doesn't match the daemon's key",
             Self::NoHttps => "The daemon's port doesn't answer over HTTPS",
+            Self::ProxyCertificateUntrusted => "The server doesn't trust the proxy's certificate",
+            Self::ProxyCertificateNotCurrent => "The proxy's certificate isn't valid today",
+            Self::ProxyCertificateOtherName => "The proxy's certificate is for another name",
             Self::Other => "The server couldn't connect to the daemon",
         }
     }
@@ -1232,8 +1279,21 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::NoHttps => {
                 "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."
             }
+            Self::ProxyCertificateUntrusted => {
+                "Give the proxy a certificate from a public certificate authority. On a self-hosted server, you can add your own CA with SCANOPY_TRUSTED_CA_BUNDLE instead. Or turn off the proxy setting and use the daemon's own address: the daemon serves HTTPS itself."
+            }
+            Self::ProxyCertificateNotCurrent => {
+                "It has expired, or isn't valid yet. Renew it, and check the clock on the server."
+            }
+            Self::ProxyCertificateOtherName => {
+                "Use a name from the certificate in the daemon URL, or give the proxy a certificate for this address."
+            }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "is_proxy_certificate": self.is_proxy_certificate() })
     }
 }
 

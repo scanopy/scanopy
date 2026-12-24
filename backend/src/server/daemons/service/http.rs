@@ -1,9 +1,9 @@
 //! Daemon HTTP client (GET/POST with retry) and the request wrappers built on it.
 use super::*;
 use crate::server::daemons::r#impl::api::DaemonReachProblem;
+use crate::server::daemons::r#impl::base::HttpsPeer;
 use crate::server::daemons::r#impl::tls::DaemonTlsKey;
 use crate::server::daemons::ssrf::guard_daemon_url;
-use crate::server::shared::trusted_ca::tls_error;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// How long the check that an `http://` daemon serves HTTPS may take.
@@ -27,11 +27,12 @@ impl std::fmt::Display for DaemonHttpError {
 
 impl std::error::Error for DaemonHttpError {}
 
-/// What answered at a daemon's `https://` address isn't that daemon, or doesn't serve HTTPS. The
-/// connection ended before the request, so the daemon's key wasn't sent.
+/// What answered at a daemon's `https://` address isn't that daemon or its proxy, or doesn't serve
+/// HTTPS. The connection ended before the request, so the daemon's key wasn't sent.
 #[derive(Debug)]
 pub(crate) struct DaemonTlsError {
     pub problem: DaemonReachProblem,
+    peer: HttpsPeer,
     source: reqwest::Error,
 }
 
@@ -50,9 +51,11 @@ impl std::error::Error for DaemonTlsError {
 /// Retry decision for daemon HTTP calls: retry transport errors and 5xx (transient), but
 /// NOT a definitive 4xx (e.g. 401 key mismatch) — retrying it just spams the log with
 /// escalating-backoff warnings before the poll loop marks the daemon unreachable anyway. The same
-/// goes for a certificate that isn't the daemon's.
+/// goes for a certificate that isn't the daemon's. A proxy's certificate can be renewed meanwhile, and
+/// polling doesn't resume by itself behind one, so that is retried.
 pub(crate) fn should_retry_daemon_http_error(e: &anyhow::Error) -> bool {
-    !e.is::<DaemonTlsError>()
+    e.downcast_ref::<DaemonTlsError>()
+        .is_none_or(|tls| tls.peer == HttpsPeer::Proxy)
         && e.downcast_ref::<DaemonHttpError>()
             .is_none_or(|h| !h.status.is_client_error())
 }
@@ -104,11 +107,19 @@ async fn read_daemon_response<T: serde::de::DeserializeOwned>(
 }
 
 impl Daemon {
-    /// Names a failed request to this daemon when it failed over the daemon's own HTTPS.
+    /// Names a failed request to this daemon when its HTTPS is what failed.
     fn request_error(&self, source: reqwest::Error) -> anyhow::Error {
-        match tls_error(&source).map(DaemonReachProblem::from) {
-            Some(problem) if self.serves_own_https() => DaemonTlsError { problem, source }.into(),
-            _ => source.into(),
+        let named = self
+            .https_peer()
+            .and_then(|peer| Some((peer, peer.problem(&source)?)));
+        match named {
+            Some((peer, problem)) => DaemonTlsError {
+                problem,
+                peer,
+                source,
+            }
+            .into(),
+            None => source.into(),
         }
     }
 }

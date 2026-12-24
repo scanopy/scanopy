@@ -181,7 +181,7 @@ pub(super) async fn post(addr: SocketAddr, path: &str, body: &Value) -> (u16, Va
     send(addr, Method::POST, path, "session", Some(body)).await
 }
 
-async fn put(addr: SocketAddr, path: &str, body: &Value) -> (u16, Value) {
+pub(super) async fn put(addr: SocketAddr, path: &str, body: &Value) -> (u16, Value) {
     send(addr, Method::PUT, path, "session", Some(body)).await
 }
 

@@ -18,6 +18,7 @@ use crate::server::shared::events::{
     log::{EntityLog, EventLog, changes_log},
     types::{EventLogLevel, UpdateReason},
 };
+use crate::server::shared::trusted_ca::{certificate_error, tls_error};
 use crate::server::shared::types::{
     Color, Icon,
     api::ApiError,
@@ -184,15 +185,19 @@ impl DaemonBase {
         ))
     }
 
-    /// Refuse a listen port that isn't one, or one for a daemon the server never connects to.
+    /// Refuse a listen port that isn't one, or one where no reverse proxy can answer over HTTPS.
     pub fn check_listen_port(
         mode: DaemonMode,
+        url: &str,
         listen_port: Option<u16>,
     ) -> Result<(), ApiError> {
         match (mode, listen_port) {
             (_, None) => Ok(()),
             (_, Some(0)) => Err(ApiError::bad_request("listen_port must be 1 or higher")),
-            (DaemonMode::ServerPoll, Some(_)) => Ok(()),
+            (DaemonMode::ServerPoll, Some(_)) if is_https(url) => Ok(()),
+            (DaemonMode::ServerPoll, Some(_)) => Err(ApiError::bad_request(
+                "listen_port only applies to an https:// url, where a reverse proxy answers",
+            )),
             (DaemonMode::DaemonPoll, Some(_)) => Err(ApiError::bad_request(
                 "listen_port only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
             )),
@@ -529,6 +534,32 @@ impl EntityLog for Daemon {
     }
 }
 
+/// Who answers at a daemon's `https://` address, which decides the certificate the server accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HttpsPeer {
+    /// The daemon, with the certificate derived from its API key.
+    Daemon,
+    /// A reverse proxy in front of it, with a certificate from an authority the server trusts.
+    Proxy,
+}
+
+impl HttpsPeer {
+    /// What is wrong at the address, when `error` says that its HTTPS failed.
+    pub fn problem(
+        self,
+        error: &(dyn std::error::Error + 'static),
+    ) -> Option<super::api::DaemonReachProblem> {
+        match self {
+            Self::Daemon => tls_error(error).map(Into::into),
+            Self::Proxy => certificate_error(error).map(Into::into),
+        }
+    }
+}
+
+fn is_https(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|url| url.scheme() == "https")
+}
+
 impl Daemon {
     /// Check if daemon supports full ServerPoll mode (v0.14.0+).
     ///
@@ -545,12 +576,19 @@ impl Daemon {
         )
     }
 
+    /// Who answers when the server connects to this daemon over HTTPS.
+    pub fn https_peer(&self) -> Option<HttpsPeer> {
+        let dials_https = self.base.mode == DaemonMode::ServerPoll && is_https(&self.base.url);
+        dials_https.then_some(match self.base.listen_port {
+            None => HttpsPeer::Daemon,
+            Some(_) => HttpsPeer::Proxy,
+        })
+    }
+
     /// Whether the server reaches this daemon over HTTPS that the daemon itself serves, so only the
     /// certificate derived from its API key is accepted.
     pub fn serves_own_https(&self) -> bool {
-        self.base.mode == DaemonMode::ServerPoll
-            && self.base.listen_port.is_none()
-            && url::Url::parse(&self.base.url).is_ok_and(|url| url.scheme() == "https")
+        self.https_peer() == Some(HttpsPeer::Daemon)
     }
 
     /// Where this daemon would serve its own HTTPS, when the server reaches it over `http://` with no

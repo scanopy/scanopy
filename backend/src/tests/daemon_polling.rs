@@ -14,7 +14,8 @@ use super::email_verification::{
     create_org_on, create_site, create_user, provision_request, session_entity,
 };
 use super::logged;
-use super::self_hosted_licensing::test_state_from;
+use super::self_hosted_licensing::{cloud_test_state, test_state_from};
+use super::tenant_isolation::{post, put, tenant};
 use crate::daemon::shared::listener::HttpsOrHttpListener;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
@@ -65,6 +66,51 @@ async fn the_http_warning_names_the_daemon_and_skips_one_that_is_not_polled() {
         assert_eq!(warns, is_polled, "{version}: {log}");
         assert!(!log.contains(HOST), "{version}: {log}");
     }
+}
+
+/// `listen_port` says that a reverse proxy answers at the address, with a certificate to check.
+#[tokio::test]
+async fn a_listen_port_needs_an_https_address() {
+    let (state, _container) = test_state_from(ServerConfig::default()).await;
+    let mine = tenant(&state, "mine@example.com").await;
+    let provision = |url: &str| {
+        serde_json::json!({
+            "name": "proxied", "site_id": mine.site.id, "mode": "server_poll",
+            "url": url, "listen_port": 60073,
+        })
+    };
+    let path = "/api/v1/daemons/provision";
+    let (status, _) = post(mine.addr, path, &provision("http://proxy.example.com")).await;
+    assert_eq!(status, 400, "create");
+    let (status, created) = post(mine.addr, path, &provision("https://proxy.example.com")).await;
+    assert_eq!(status, 200, "{created}");
+
+    let mut daemon = created["data"]["daemon"].clone();
+    let path = format!("/api/v1/daemons/{}", daemon["id"].as_str().unwrap());
+    let (status, answer) = put(mine.addr, &path, &daemon).await;
+    assert_eq!(status, 200, "{answer}");
+    daemon["url"] = "http://proxy.example.com".into();
+    let (status, _) = put(mine.addr, &path, &daemon).await;
+    assert_eq!(status, 400, "update");
+}
+
+/// Checking a proxy's certificate connects to an address the user typed, so Cloud's rule against
+/// internal addresses holds for it.
+#[tokio::test]
+async fn cloud_checks_no_proxy_certificate_at_an_internal_address() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "mine@example.com").await;
+    let internal = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = internal.local_addr().unwrap().port();
+    for host in ["127.0.0.1", "localhost"] {
+        let body = serde_json::json!({
+            "url": format!("https://{host}:{port}"), "behind_proxy": true,
+        });
+        let (status, answer) = post(mine.addr, "/api/v1/daemons/test-reachability", &body).await;
+        assert_eq!(status, 400, "{answer}");
+    }
+    let connection = tokio::time::timeout(Duration::from_millis(200), internal.accept()).await;
+    assert!(connection.is_err(), "the server connected");
 }
 
 /// A daemon's port that answers its health and status checks, counting the requests that reach it.

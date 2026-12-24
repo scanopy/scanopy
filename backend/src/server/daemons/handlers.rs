@@ -13,7 +13,7 @@ use crate::server::daemons::r#impl::api::{
     DaemonWorkResponse, ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility,
     TestReachabilityRequest, TestReachabilityResponse,
 };
-use crate::server::daemons::r#impl::base::{DaemonBase, DaemonOs};
+use crate::server::daemons::r#impl::base::{DaemonBase, DaemonOs, HttpsPeer};
 use crate::server::daemons::r#impl::tls::DaemonTlsKey;
 use crate::server::daemons::ssrf::{DaemonUrlPolicy, may_connect, resolve_daemon_url};
 use crate::server::license::install_artifacts::InstallMethod;
@@ -41,7 +41,7 @@ use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
-use crate::server::shared::trusted_ca::{TrustedCaBundle, tls_error};
+use crate::server::shared::trusted_ca::TrustedCaBundle;
 use crate::server::shared::types::api::ApiErrorResponse;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
@@ -350,7 +350,11 @@ async fn update_daemon(
             "url only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
         ));
     }
-    DaemonBase::check_listen_port(existing.base.mode, request.base.listen_port)?;
+    DaemonBase::check_listen_port(
+        existing.base.mode,
+        &request.base.url,
+        request.base.listen_port,
+    )?;
     if !DaemonUrlPolicy::from_config(&state.config)
         .accepts_address(&request.base.url, Some(&existing.base.url))
     {
@@ -1703,8 +1707,13 @@ async fn check_reachability(
         return Ok(Json(ApiResponse::success(unreachable(problem, message))));
     }
 
-    // Optional health check
-    let health = if request.check_health {
+    let peer = match &daemon {
+        Some(daemon) => daemon.https_peer(),
+        None => request.behind_proxy.then_some(HttpsPeer::Proxy),
+    };
+    // Optional health check. A proxy presents its certificate before the daemon behind it runs, so
+    // that much is always checked.
+    let health = if request.check_health || peer == Some(HttpsPeer::Proxy) {
         let health_url = format!("{}/api/health", url.trim_end_matches('/'));
         let tls = match &daemon {
             Some(daemon) if daemon.serves_own_https() => {
@@ -1725,12 +1734,12 @@ async fn check_reachability(
             .build()
             .map_err(|e| ApiError::internal_error(&e.to_string()))?;
 
-        let is_own_https = daemon.as_ref().is_some_and(Daemon::serves_own_https);
-        match check_health(&client, &health_url, port, is_own_https).await {
-            Ok(healthy) => Some(healthy),
-            Err((problem, message)) => {
+        match check_health(&client, &health_url, port, peer).await {
+            Ok(healthy) => request.check_health.then_some(healthy),
+            Err((problem, message)) if request.check_health || problem.is_proxy_certificate() => {
                 return Ok(Json(ApiResponse::success(unreachable(problem, message))));
             }
+            Err(_) => None,
         }
     } else {
         None
@@ -1756,13 +1765,12 @@ fn unreachable(problem: DaemonReachProblem, message: String) -> TestReachability
 /// Asks the daemon's health endpoint whether a Scanopy daemon answers. A connection that opens and
 /// then gets no answer is a port forward or proxy in front of a host that drops the traffic (Docker's
 /// published ports accept every connection), so it counts as no answer, not as another service.
-/// `is_own_https` when the daemon itself serves HTTPS at `url`, which makes a failed handshake a
-/// problem with a name of its own.
+/// `peer` is who answers at an `https://` address, which gives a failed handshake a name of its own.
 async fn check_health(
     client: &reqwest::Client,
     url: &str,
     port: u16,
-    is_own_https: bool,
+    peer: Option<HttpsPeer>,
 ) -> Result<bool, (DaemonReachProblem, String)> {
     match client.get(url).send().await {
         Ok(response) => Ok(response.status().is_success()),
@@ -1772,10 +1780,10 @@ async fn check_health(
                 "The connection to port {port} opened, but nothing answered. A firewall behind a port forward or proxy drops the traffic."
             ),
         )),
-        Err(e) if e.is_connect() => match tls_error(&e).map(DaemonReachProblem::from) {
-            Some(problem) if is_own_https => Err((problem, problem.name().to_string())),
+        Err(e) if e.is_connect() => match peer.and_then(|peer| peer.problem(&e)) {
+            Some(problem) => Err((problem, problem.name().to_string())),
             // A failed handshake (TLS against a plain HTTP port, say) is something else answering.
-            _ => Ok(false),
+            None => Ok(false),
         },
         // The connection opened and closed with no reply: a port forward or proxy accepted it,
         // and nothing listens behind it (Docker Desktop's published ports do this).
@@ -1874,7 +1882,7 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        let answer = check_health(&client, &url, port, false).await;
+        let answer = check_health(&client, &url, port, None).await;
         assert_eq!(answer.unwrap_err().0, DaemonReachProblem::TimedOut);
     }
 
@@ -1894,7 +1902,7 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        let answer = check_health(&client, &url, port, false).await;
+        let answer = check_health(&client, &url, port, None).await;
         assert_eq!(answer.unwrap_err().0, DaemonReachProblem::Refused);
     }
 
@@ -1919,6 +1927,59 @@ mod reachability_tests {
             .build()
             .unwrap();
         let url = format!("http://127.0.0.1:{port}/api/health");
-        assert_eq!(check_health(&client, &url, port, false).await, Ok(false));
+        assert_eq!(check_health(&client, &url, port, None).await, Ok(false));
+    }
+
+    /// The certificate is for `localhost`, signed by CA A.
+    #[tokio::test]
+    async fn a_proxys_certificate_problem_is_named() {
+        use crate::server::shared::trusted_ca::test_support::{CA_A, serve_test_tls};
+        use std::time::Duration;
+
+        #[derive(Debug)]
+        struct FarFuture;
+        impl rustls::time_provider::TimeProvider for FarFuture {
+            fn current_time(&self) -> Option<rustls::pki_types::UnixTime> {
+                Some(rustls::pki_types::UnixTime::since_unix_epoch(
+                    Duration::from_secs(400 * 366 * 24 * 60 * 60),
+                ))
+            }
+        }
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), CA_A).unwrap();
+        let ca = TrustedCaBundle::load(file.path()).unwrap();
+        let trusting = TrustedCaBundle::daemon_client_config(Some(&ca));
+        let mut later = trusting.clone();
+        later.time_provider = std::sync::Arc::new(FarFuture);
+        let port = serve_test_tls().await;
+
+        for (host, tls, expected) in [
+            ("localhost", trusting.clone(), Ok(true)),
+            (
+                "localhost",
+                TrustedCaBundle::daemon_client_config(None),
+                Err(DaemonReachProblem::ProxyCertificateUntrusted),
+            ),
+            (
+                "daemon.example.com",
+                trusting,
+                Err(DaemonReachProblem::ProxyCertificateOtherName),
+            ),
+            (
+                "localhost",
+                later,
+                Err(DaemonReachProblem::ProxyCertificateNotCurrent),
+            ),
+        ] {
+            let client = crate::server::shared::outbound::local_client()
+                .resolve(host, std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+                .use_preconfigured_tls(tls)
+                .build()
+                .unwrap();
+            let url = format!("https://{host}:{port}/api/health");
+            let answer = check_health(&client, &url, port, Some(HttpsPeer::Proxy)).await;
+            assert_eq!(answer.map_err(|(problem, _)| problem), expected, "{host}");
+        }
     }
 }

@@ -41,8 +41,13 @@
 	import ApiKeyFormFields from '#lib/features/daemon_api_keys/components/ApiKeyFormFields.svelte';
 	import { createApiKeyForm } from '#lib/features/daemon_api_keys/form.ts';
 	import DaemonKeyAssociation from './DaemonKeyAssociation.svelte';
-	import { daemonAddress, isHttpsUrl, type DaemonOS } from '#lib/features/daemons/utils.ts';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import {
+		daemonAddress,
+		isHttpUrl,
+		isHttpsUrl,
+		type DaemonOS
+	} from '#lib/features/daemons/utils.ts';
+	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
 	import { osInstallCommand } from '#lib/features/daemons/types/base.ts';
 	import {
 		common_apiKey,
@@ -57,6 +62,7 @@
 		common_tags,
 		daemons_config_behindProxy,
 		daemons_config_behindProxyHelp,
+		daemons_config_behindProxyHelpCloud,
 		daemons_config_daemonUrl,
 		daemons_config_daemonUrlHelpNoPort,
 		daemons_config_mode,
@@ -395,19 +401,27 @@
 								</div>
 							</div>
 
-							<detailsForm.Field
-								name="behind_proxy"
-								listeners={{ onChange: () => detailsForm.validateField('url', 'blur') }}
-							>
-								{#snippet children(field)}
-									<Checkbox
-										label={daemons_config_behindProxy()}
-										id="daemon-behind-proxy"
-										{field}
-										helpText={daemons_config_behindProxyHelp()}
-									/>
+							<detailsForm.Subscribe selector={(state) => isHttpUrl(state.values.url)}>
+								{#snippet children(isHttp)}
+									{#if !isHttp}
+										<detailsForm.Field
+											name="behind_proxy"
+											listeners={{ onChange: () => detailsForm.validateField('url', 'blur') }}
+										>
+											{#snippet children(field)}
+												<Checkbox
+													label={daemons_config_behindProxy()}
+													id="daemon-behind-proxy"
+													{field}
+													helpText={configQuery.data && isCloud(configQuery.data)
+														? daemons_config_behindProxyHelpCloud()
+														: daemons_config_behindProxyHelp()}
+												/>
+											{/snippet}
+										</detailsForm.Field>
+									{/if}
 								{/snippet}
-							</detailsForm.Field>
+							</detailsForm.Subscribe>
 						{/if}
 
 						<detailsForm.Field name="user_id">

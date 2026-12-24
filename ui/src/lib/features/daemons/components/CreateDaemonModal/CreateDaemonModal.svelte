@@ -33,7 +33,8 @@
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import { daemonReachProblems, entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import type { components } from '#lib/api/schema';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
 		Settings,
@@ -266,7 +267,9 @@
 	// ServerPoll reachability state
 	let serverPollReachable = $state<boolean | null>(null);
 	let isTestingReachability = $state(false);
-	let serverPollReachabilityResult = $state<{ reachable: boolean; error?: string } | null>(null);
+	let serverPollReachabilityResult = $state<
+		components['schemas']['TestReachabilityResponse'] | null
+	>(null);
 	const testReachabilityMutation = useTestReachabilityMutation();
 
 	// Connection waiting state
@@ -660,22 +663,31 @@
 
 			if (!isValid) return;
 
-			// ServerPoll: run reachability test from Next button (cloud only — self-hosted doesn't need port forwarding)
-			if (formValues.mode === 'server_poll' && isCloudDeployment && serverPollReachable !== true) {
+			// ServerPoll: Next tests the address. On Cloud it has to be reachable. A self-hosted server
+			// tests only a reverse proxy's certificate, because the proxy may not be set up yet.
+			const isBehindProxy = serverPollAddress.listen_port != null;
+			if (
+				formValues.mode === 'server_poll' &&
+				(isCloudDeployment || isBehindProxy) &&
+				serverPollReachable !== true
+			) {
 				const daemonUrlBase = String(formValues.daemonUrl ?? '');
 				if (!daemonUrlBase) return;
 				isTestingReachability = true;
 				try {
 					const result = await testReachabilityMutation.mutateAsync({
 						url: serverPollAddress.url,
-						check_health: false
+						check_health: false,
+						behind_proxy: isBehindProxy
 					});
-					serverPollReachable = result.reachable;
-					serverPollReachabilityResult = {
-						reachable: result.reachable,
-						error: result.error ?? undefined
-					};
-					if (!result.reachable) return; // stay on step, result shown inline
+					const isProxyCertificate =
+						result.problem != null &&
+						daemonReachProblems.getMetadata(result.problem).is_proxy_certificate;
+					if (isCloudDeployment || isProxyCertificate) {
+						serverPollReachable = result.reachable;
+						serverPollReachabilityResult = result;
+						if (!result.reachable) return; // stay on step, result shown inline
+					}
 				} catch {
 					serverPollReachable = false;
 					serverPollReachabilityResult = {

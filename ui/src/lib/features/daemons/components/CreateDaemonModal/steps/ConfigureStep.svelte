@@ -12,15 +12,18 @@
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import OsSelector from '../../OsSelector.svelte';
-	import { isHttpsUrl, type DaemonOS } from '../../../utils';
+	import { isHttpUrl, isHttpsUrl, type DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import type { components } from '#lib/api/schema';
+	import { daemonReachProblems } from '#lib/shared/stores/metadata.ts';
+	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import {
 		common_name,
 		common_port,
 		daemons_config_behindProxy,
 		daemons_config_behindProxyHelp,
+		daemons_config_behindProxyHelpCloud,
 		daemons_config_daemonUrl,
 		daemons_config_daemonUrlHelpNoPort,
 		daemons_config_mode,
@@ -58,7 +61,7 @@
 		identityLocked: boolean;
 		isFirstDaemon?: boolean;
 		onReachabilityChange?: (reachable: boolean | null) => void;
-		reachabilityResult?: { reachable: boolean; error?: string } | null;
+		reachabilityResult?: components['schemas']['TestReachabilityResponse'] | null;
 		/** The OS the daemon will run on. Chosen here because the integrations set up next read
 		 *  files on that machine, and their paths are written for its OS. */
 		selectedOS: DaemonOS;
@@ -109,7 +112,9 @@
 	const daemonUrlValidators = {
 		onBlur: ({ value, fieldApi }: { value: FormValue; fieldApi: AnyFieldApi }) =>
 			getValidators(daemonUrlDef.id).onBlur?.({ value }) ??
-			(fieldApi.form.getFieldValue('behindProxy') ? url(value) : urlWithoutPort(value)) ??
+			(fieldApi.form.getFieldValue('behindProxy') && !isHttpUrl(String(value ?? ''))
+				? url(value)
+				: urlWithoutPort(value)) ??
 			(requiresHttps && !isHttpsUrl(String(value ?? ''))
 				? errors_daemon_url_requires_https()
 				: undefined)
@@ -277,16 +282,20 @@
 			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />
 		{/if}
 
-		<form.Field name="behindProxy" listeners={{ onChange: recheckDaemonUrl }}>
-			{#snippet children(field: AnyFieldApi)}
-				<Checkbox
-					label={daemons_config_behindProxy()}
-					{field}
-					id="behindProxy"
-					helpText={daemons_config_behindProxyHelp()}
-				/>
-			{/snippet}
-		</form.Field>
+		{#if !isHttpUrl(daemonUrl)}
+			<form.Field name="behindProxy" listeners={{ onChange: recheckDaemonUrl }}>
+				{#snippet children(field: AnyFieldApi)}
+					<Checkbox
+						label={daemons_config_behindProxy()}
+						{field}
+						id="behindProxy"
+						helpText={configQuery.data && isCloud(configQuery.data)
+							? daemons_config_behindProxyHelpCloud()
+							: daemons_config_behindProxyHelp()}
+					/>
+				{/snippet}
+			</form.Field>
+		{/if}
 
 		<!-- Reachability result (driven by parent) -->
 		{#if reachabilityResult}
@@ -295,7 +304,10 @@
 			{:else}
 				<InlineDanger
 					title={reachabilityResult.error ?? 'Port is not reachable'}
-					body={daemons_configureReachabilityFailed()}
+					body={reachabilityResult.problem &&
+					daemonReachProblems.getMetadata(reachabilityResult.problem).is_proxy_certificate
+						? daemonReachProblems.getDescription(reachabilityResult.problem)
+						: daemons_configureReachabilityFailed()}
 				/>
 			{/if}
 		{/if}
