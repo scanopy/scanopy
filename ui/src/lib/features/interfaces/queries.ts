@@ -44,7 +44,7 @@ export function useInterfacesByIds(idsGetter: () => string[]) {
 }
 
 /**
- * The interfaces of a few hosts, one request per host. For the devices discovery found on one
+ * The interfaces of a few hosts. For the devices discovery found on one
  * port, to tell which of their interfaces a person could still link it to.
  *
  * @param hostIdsGetter - Getter returning the distinct host ids

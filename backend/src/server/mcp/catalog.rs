@@ -315,7 +315,7 @@ impl RecordType {
     /// The parameter that makes a list carry the fields `names`, for a type whose list can leave out
     /// child records, or an error naming the fields this type has. Every record carries its id,
     /// asked for or not.
-    pub fn children_param(&self, names: &[String]) -> Result<Option<(String, String)>, String> {
+    pub fn fields_query(&self, names: &[String]) -> Result<Option<(String, String)>, String> {
         let mut children = false;
         for name in names.iter().filter(|name| *name != "id") {
             let Some(field) = self.fields.iter().find(|f| f.field.id == name) else {

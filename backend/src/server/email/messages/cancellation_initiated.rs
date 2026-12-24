@@ -1,13 +1,16 @@
+use chrono::{DateTime, Utc};
+
 use super::{Body, Content, Email, EmailCategory, links};
+use crate::server::email::service::format_timestamp;
 
 /// Confirms a subscription is scheduled to cancel at the end of the current
 /// billing period.
 pub struct CancellationInitiated<'a> {
     pub period_end: &'a str,
-    /// The subscription is for a self-hosted plan. What runs until the period
-    /// ends is the license key, and the billing-plan deep link is overridden
-    /// by the license lock, so the button goes to Settings instead.
-    pub licensed: bool,
+    /// When the license key stops working, after the period's end. `None` for
+    /// a cloud plan. The billing-plan deep link is overridden by the license
+    /// lock, so with a key the button goes to Settings instead.
+    pub key_stops_at: Option<DateTime<Utc>>,
 }
 
 impl Email for CancellationInitiated<'_> {
@@ -20,10 +23,12 @@ impl Email for CancellationInitiated<'_> {
     }
 
     fn preview(&self) -> String {
-        if self.licensed {
-            "Your license key works until then, then your server goes read-only.".to_string()
-        } else {
-            "You keep your plan until then, then move to Free.".to_string()
+        match self.key_stops_at {
+            Some(day) => format!(
+                "Your license key works until {}, then your server goes read-only.",
+                format_timestamp(day)
+            ),
+            None => "You keep your plan until then, then move to Free.".to_string(),
         }
     }
 
@@ -44,14 +49,15 @@ impl Email for CancellationInitiated<'_> {
             .heading("Cancellation Scheduled")
             .paragraph("Hi there,");
 
-        let (content, cta_href) = if self.licensed {
+        let (content, cta_href) = if let Some(key_stops_at) = self.key_stops_at {
             (
                 content
                     .paragraph(&format!(
-                        "Your Scanopy license subscription is scheduled to cancel on <strong>{}</strong>. Your license key keeps working until then, after which your server stops accepting it and goes read-only.",
-                        self.period_end
+                        "Your Scanopy license subscription is scheduled to cancel on <strong>{}</strong>. Your license key keeps working until <strong>{}</strong>, after which your server stops accepting it and goes read-only.",
+                        self.period_end,
+                        format_timestamp(key_stops_at)
                     ))
-                    .paragraph("Changed your mind? You can keep the subscription any time before then from your billing settings."),
+                    .paragraph("Changed your mind? You can keep the subscription from your billing settings any time before it ends."),
                 links::SETTINGS_BILLING,
             )
         } else {

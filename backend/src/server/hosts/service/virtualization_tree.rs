@@ -188,24 +188,21 @@ impl HostService {
         // Scoped by `service_ids`, which are services on hosts the caller already holds. Not
         // narrowed by site: a guest makes its host a root wherever the guest sits.
         let guests_per_service = self
-            .count_by_group(
+            .count_by_id(
                 StorableFilter::<Host>::new()
                     .virtualization_service_in(&service_ids, false)
                     .live(),
-                "hosts.virtualization_service_id::text",
+                "hosts.virtualization_service_id",
             )
             .await?;
 
         let mut running = HashSet::new();
-        for group in guests_per_service {
-            let Some(service_id) = group.value.and_then(|v| v.parse::<Uuid>().ok()) else {
-                continue;
-            };
+        for (service_id, guests) in guests_per_service {
             let Some(host) = host_of.get(&service_id) else {
                 continue;
             };
             let self_guest = runs_under.get(host).copied().flatten() == Some(service_id);
-            if group.count > u64::from(self_guest) {
+            if guests > u64::from(self_guest) {
                 running.insert(*host);
             }
         }

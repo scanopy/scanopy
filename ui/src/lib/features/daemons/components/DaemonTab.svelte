@@ -207,6 +207,7 @@
 			case 'unsupported':
 				return 'danger';
 			case 'deprecated':
+			case 'restart_needed':
 				return 'warning';
 			case 'outdated':
 				return 'info';
@@ -237,7 +238,8 @@
 		const hasUpdateAvailable =
 			daemon.health === 'outdated' ||
 			daemon.health === 'deprecated' ||
-			daemon.health === 'unsupported';
+			daemon.health === 'unsupported' ||
+			daemon.health === 'restart_needed';
 		// The scheduled sunset date is server-published — the UI never computes it.
 		const sunsetDate = daemon.version_status.sunset_date ?? null;
 		const serverPolled = daemon.mode === 'server_poll';

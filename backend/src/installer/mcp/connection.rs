@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::certificate::accepting_only;
 use crate::installer::server::download::replace_private;
 use crate::server::license::service::CLOUD_BASE_URL;
+use crate::server::mcp::api::error_text;
 use crate::server::mcp::setup_routes::SetupRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::{is_loopback, local_client};
@@ -165,24 +166,17 @@ impl Server {
             );
             bail!(ErrorAnswer { status, message });
         }
-        // A value in the address that can't be read is refused in plain text.
-        let is_text = response
-            .headers()
-            .get("content-type")
-            .is_some_and(|value| value.as_bytes().starts_with(b"text/plain"));
-        let text = response.text().await.unwrap_or_default();
-        let body: Value = serde_json::from_str(&text).unwrap_or_default();
-        let message = match body["error"].as_str() {
-            // An unfinished payment names the page where the user finishes it.
-            Some(error) => match body["params"]["url"].as_str() {
-                Some(url) => format!("{server} answered {status}: {error} {url}"),
-                None => format!("{server} answered {status}: {error}"),
-            },
-            None if is_text && !text.trim().is_empty() => {
-                format!("{server} answered {status}: {}", text.trim())
-            }
-            None => format!("{server} answered {status}"),
-        };
+        let headers = response.headers().clone();
+        let body = response.bytes().await.unwrap_or_default();
+        let mut message = format!("{server} answered {status}");
+        if let Some(error) = error_text(&headers, &body) {
+            message.push_str(&format!(": {error}"));
+        }
+        // An unfinished payment names the page where the user finishes it.
+        let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+        if let Some(url) = body["params"]["url"].as_str() {
+            message.push_str(&format!(" {url}"));
+        }
         bail!(ErrorAnswer { status, message });
     }
 

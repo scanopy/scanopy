@@ -321,10 +321,25 @@ mod tests {
         },
     };
     use chrono::Duration;
-    use strum::IntoDiscriminant;
+    use strum::{IntoDiscriminant, IntoEnumIterator};
     use uuid::Uuid;
 
     use IssueOperationDiscriminants::{Opened, Resolved, Stuck};
+
+    /// [`may_be_stuck`] reads the type's priority, so an Issue that came due earlier than its type
+    /// would be missed.
+    #[test]
+    fn no_issue_is_more_urgent_than_its_type() {
+        for item_type in IssueDiscriminants::iter().filter(|t| t.alerts()) {
+            for issue in item_type.sample_issues() {
+                let (own, of_type) = (issue.priority(), item_type.priority());
+                assert!(own >= of_type, "{issue:?}");
+                let waits =
+                    |priority: IssuePriority| priority.stuck_after().unwrap_or(Duration::MAX);
+                assert!(waits(own) >= waits(of_type), "{issue:?}");
+            }
+        }
+    }
 
     /// A key of each priority's type-level cooldown: FailedScans (Critical), RunWarnings
     /// (Degraded), TargetlessCredential (Improvement).

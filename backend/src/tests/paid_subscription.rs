@@ -833,7 +833,7 @@ async fn a_replaced_plan_that_may_have_been_paid_for_is_logged_as_an_error() {
 }
 
 /// What `work` returns, and what it logs at `level` and above.
-pub(super) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
+pub(crate) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
     let log = tempfile::NamedTempFile::new().unwrap();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(level)

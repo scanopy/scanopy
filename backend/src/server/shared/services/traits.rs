@@ -218,19 +218,19 @@ where
     }
 
     /// Rows matching `filter`, counted per `id_sql`, a column holding an entity's id. An id with
-    /// none is absent.
+    /// none is absent, as are rows without one.
     async fn count_by_id(
         &self,
         filter: StorableFilter<T>,
         id_sql: &str,
     ) -> Result<Vec<(Uuid, u64)>, anyhow::Error> {
-        Ok(self
-            .storage()
+        self.storage()
             .count_by_group(filter, id_sql)
             .await?
             .into_iter()
-            .filter_map(|(id, count)| Some((id?.parse().ok()?, count)))
-            .collect())
+            .filter_map(|(id, count)| Some((id?, count)))
+            .map(|(id, count)| Ok((id.parse()?, count)))
+            .collect()
     }
 
     /// [`Self::count_by_group`], with the groups in the order `order_sql` gives.
