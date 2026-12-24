@@ -1,56 +1,149 @@
 name: Release
 
+# Builds and tests run at the same time. Builds only write workflow artifacts. Every job that
+# publishes (GHCR, the GitHub release, commits, pull requests) needs `checks-passed`, which fails
+# unless every test and the migration check succeeded.
+#
+# A manual run is a dry run on the chosen branch: it builds and tests everything, unsigned, and
+# skips the publishing jobs and the check against the production database copy.
+#
+# Every job builds the tagged commit, so what ships is what was tested and what the tag names, even
+# when the branch moves during the run.
+
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
-  test-and-update-fixtures:
-    name: Run Tests and Update Fixtures
+  resolve:
+    name: Resolve Release
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      target: ${{ steps.commit.outputs.target }}
+      tag: ${{ steps.commit.outputs.tag }}
+      deploy_mode: ${{ steps.deploy_mode.outputs.mode }}
     steps:
-      # RELEASE_TOKEN, not GITHUB_TOKEN: the fixture push below goes straight to dev, whose
-      # rulesets require status checks a new commit can't have yet. Only the token owner's
-      # admin bypass lets it through.
+      # On a release, `github.sha` is the tagged commit.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.target_commitish }}
-          fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN }}
+          ref: ${{ github.sha }}
+
+      - name: Resolve commit and version
+        id: commit
+        env:
+          TARGET: ${{ github.event.release.target_commitish || github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          {
+            echo "sha=$GITHUB_SHA"
+            echo "target=$TARGET"
+            echo "tag=${RELEASE_TAG:-v$VERSION}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Parse deploy mode from release body
+        id: deploy_mode
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # Read the live release body rather than github.event.release.body, a snapshot from the
+          # moment release.published fired.
+          MODE=backward-compatible
+          if [ -n "$TAG" ]; then
+            RELEASE_BODY=$(gh release view "$TAG" --json body -q '.body')
+            if echo "$RELEASE_BODY" | grep -iq '^Deploy-Mode:[[:space:]]*downtime'; then
+              MODE=downtime
+            fi
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Deploy mode"
+            echo ""
+            echo "Resolved to: \`$MODE\`"
+            if [ "$MODE" = "downtime" ]; then
+              echo ""
+              echo "Release body declared \`Deploy-Mode: downtime\` — the backward-compat container harness and DB-enum coexistence tests will be skipped. Built images will be labeled \`org.scanopy.deploy_mode=downtime\` for the deployer."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Data and notices compiled into the binaries. Every job that tests or builds them downloads this
+  # over its checkout, so the tests cover the same files that ship.
+  release-inputs:
+    name: Refresh Vendored Data and Notices
+    runs-on: ubuntu-latest
+    needs: resolve
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
+
+      # Best-effort: a failed download keeps the committed copy.
+      - name: Refresh vendored data (IEEE MAC registries, disposable email domains)
+        run: backend/scripts/refresh-vendored-data.sh
+
+      # Licenses of every crate and bundled data file: compiled into the daemon (`scanopy-daemon
+      # licenses`), copied into both images and the MSI, and the top of the UI's
+      # /third-party-licenses.txt. Fails when a dependency's license is not in backend/about.toml.
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
         with:
-          components: rustfmt, clippy
-      
-      - name: Cache Rust dependencies
+          tool: cargo-about@0.9.3
+
+      - name: Generate third-party notices
+        run: make third-party-notices
+
+      - name: Upload release inputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-inputs
+          # Paths are stored relative to backend/, the files' common directory.
+          path: |
+            backend/THIRD-PARTY-NOTICES.txt
+            backend/assets/oui.csv
+            backend/assets/mam.csv
+            backend/assets/oui36.csv
+            backend/assets/iab.csv
+            backend/assets/disposable-email-domains.txt
+          retention-days: 1
+
+  ui-fixtures:
+    name: Generate UI Fixtures
+    runs-on: ubuntu-latest
+    needs: resolve
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      # Saved on main by server-ci.yml. A cache saved here would be readable only by this tag.
+      - name: Restore Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      
+          shared-key: backend-debug
+          save-if: false
+
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
 
-      - name: Install tbls
-        # Extract only the binary, outside the checkout: the archive also ships README.md,
-        # LICENSE and CHANGELOG.md, which overwrote ours (v0.19.3 failed on the README).
-        run: |
-          curl -sL https://github.com/k1LoW/tbls/releases/download/v1.79.3/tbls_v1.79.3_linux_amd64.tar.gz \
-            | sudo tar xz -C /usr/local/bin tbls
-          tbls version
-
-      - name: Free up disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc "$AGENT_TOOLSDIRECTORY"
-          docker system prune -af --volumes
-          df -h
-
-      # After the disk cleanup, which empties the tool cache setup-node installs into.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -59,72 +152,8 @@ jobs:
       - name: Install UI dependencies
         run: cd ui && npm ci --ignore-scripts
 
-      - name: Generate UI fixtures before container build
+      - name: Generate UI fixtures
         run: make generate-fixtures
-
-      # Best-effort: a failed download keeps the committed copy. Runs before
-      # the tests so refreshed data is tested before it is committed or baked
-      # into the Docker images.
-      - name: Refresh vendored data (IEEE MAC registries, disposable email domains)
-        run: backend/scripts/refresh-vendored-data.sh
-
-      # Licences of every crate and bundled data file: compiled into the daemon (`scanopy-daemon
-      # licenses`), copied into both images and the MSI, and the top of the UI's
-      # /third-party-licenses.txt. Committed below, before any build job pulls the branch. Fails
-      # when a dependency's licence is not in backend/about.toml.
-      - name: Install cargo-about
-        run: cargo install cargo-about --version 0.9.3 --locked --features cli
-
-      - name: Generate third-party notices
-        run: make third-party-notices
-
-      # Pull the test images up front, retrying a rate-limited registry (a homeassistant pull hit
-      # toomanyrequests on the v0.17.21 release), so a transient limit can't fail the test run.
-      - name: Pre-pull test images
-        run: |
-          for attempt in 1 2 3 4 5; do
-            docker compose -f docker-compose.test.yml pull --ignore-buildable && exit 0
-            echo "Image pull failed (attempt $attempt); retrying in $((attempt * 30))s"
-            sleep $((attempt * 30))
-          done
-          echo "Image pull failed after 5 attempts" >&2
-          exit 1
-
-      - name: Run all tests
-        run: |
-          make dev-down
-          rm -rf ./data/daemon_config/*
-          export DATABASE_URL="postgresql://postgres:password@localhost:5432/scanopy_test"
-          cd backend && cargo test --features generate-fixtures -- --nocapture --test-threads=1
-
-      - name: Show container logs on test failure
-        if: failure()
-        run: |
-          docker compose -f docker-compose.test.yml logs
-          docker compose -f docker-compose.test.yml ps
-          
-      - name: Cleanup containers
-        if: always()
-        run: make dev-down
-      
-      - name: Commit and push fixture updates
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add backend/Cargo.toml backend/Cargo.lock ui/package.json ui/package-lock.json
-          git add backend/src/tests/scanopy.sql backend/src/tests/daemon_config.json ui/static/schema.mermaid ui/static/schema-er.mermaid ui/static/entity-metadata.json
-          git add backend/tests/integration/compat/fixtures/
-          git add backend/assets/oui.csv backend/assets/mam.csv backend/assets/oui36.csv backend/assets/iab.csv backend/assets/disposable-email-domains.txt
-          git add backend/THIRD-PARTY-NOTICES.txt
-
-          if git diff --staged --quiet; then
-            echo "No fixture changes to commit"
-          else
-            BRANCH_NAME=$(git rev-parse --abbrev-ref HEAD)
-            git commit -m "chore: update test fixtures for release ${{ github.event.release.tag_name }}"
-            git push origin "$BRANCH_NAME"
-            echo "✅ Pushed fixture updates to $BRANCH_NAME"
-          fi
 
       - name: Upload generated UI fixtures
         uses: actions/upload-artifact@v7
@@ -144,62 +173,228 @@ jobs:
           path: ui/static/logos/catalog/
           retention-days: 1
 
-      # Attached to the GitHub release next to the binaries (upload-assets).
-      - name: Upload third-party notices
+  # The debug build of the tests and binaries, compiled once for every job that runs them.
+  compile-tests:
+    name: Compile Tests
+    runs-on: ubuntu-latest
+    needs: [resolve, release-inputs]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Restore Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          shared-key: backend-debug
+          save-if: false
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
+      - name: Free up disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc
+
+      # The integration test makes cargo build every binary too, so target/debug holds server,
+      # daemon and migrate.
+      - name: Compile tests and binaries
+        working-directory: backend
+        run: |
+          cargo test --no-run --features generate-fixtures --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+          test_binary() {
+            jq -r --arg type "$1" --arg name "$2" 'select(.reason == "compiler-artifact" and .profile.test
+              and .target.name == $name and (.target.kind | index($type))) | .executable' "$RUNNER_TEMP/build.json"
+          }
+          # A test file that no job below runs has to fail here, or its tests would pass unnoticed.
+          if ! jq -es 'all(.[] | select(.reason == "compiler-artifact" and .profile.test and (.target.kind | index("test")));
+              .target.name == "integration")' "$RUNNER_TEMP/build.json" > /dev/null; then
+            echo "::error::backend/tests has a test target that no release job runs. Add it to this workflow."
+            exit 1
+          fi
+          cp "$(test_binary lib scanopy)" target/debug/library-tests
+          cp "$(test_binary test integration)" target/debug/integration-tests
+          tar -C target/debug -I 'zstd -T0' -cf "$RUNNER_TEMP/compiled-tests.tar.zst" \
+            library-tests integration-tests server daemon migrate
+          ls -l "$RUNNER_TEMP/compiled-tests.tar.zst"
+
+      - name: Upload compiled tests
         uses: actions/upload-artifact@v7
         with:
-          name: third-party-notices
-          path: backend/THIRD-PARTY-NOTICES.txt
+          name: compiled-tests
+          path: ${{ runner.temp }}/compiled-tests.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+      # The library and integration tests run in their own jobs.
+      - name: Run binary and documentation tests
+        working-directory: backend
+        run: |
+          cargo test --features generate-fixtures --bins
+          cargo test --features generate-fixtures --doc
+
+  library-tests:
+    name: Library Tests
+    runs-on: ubuntu-latest
+    needs: [resolve, release-inputs, compile-tests]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
+
+      # Some tests run `cargo tree`.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Download compiled tests
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-tests
+          path: ${{ runner.temp }}
+
+      - name: Run library tests
+        working-directory: backend
+        run: |
+          tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/library-tests"
+
+  integration-test:
+    name: Integration Test
+    runs-on: ubuntu-latest
+    needs: [resolve, release-inputs, ui-fixtures, compile-tests]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
+
+      - name: Download generated UI fixtures
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-fixtures
+          path: ui/src/lib/data/
+
+      - name: Download compiled tests
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-tests
+          path: ${{ runner.temp }}
+
+      - name: Install tbls
+        # Extract only the binary, outside the checkout: the archive also ships README.md,
+        # LICENSE and CHANGELOG.md, which overwrote ours (v0.19.3 failed on the README).
+        run: |
+          curl -sL https://github.com/k1LoW/tbls/releases/download/v1.79.3/tbls_v1.79.3_linux_amd64.tar.gz \
+            | sudo tar xz -C /usr/local/bin tbls
+          tbls version
+
+      # Pull the test images up front, retrying a rate-limited registry (a homeassistant pull hit
+      # toomanyrequests on the v0.17.21 release), so a transient limit can't fail the test run.
+      - name: Pre-pull test images
+        run: |
+          for attempt in 1 2 3 4 5; do
+            docker compose -f docker-compose.test.yml pull --ignore-buildable && exit 0
+            echo "Image pull failed (attempt $attempt); retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          echo "Image pull failed after 5 attempts" >&2
+          exit 1
+
+      # The containers run the binaries compile-tests built instead of compiling their own.
+      - name: Run integration test
+        working-directory: backend
+        env:
+          SCANOPY_TEST_COMPOSE_OVERRIDE: docker-compose.test.prebuilt.yml
+        run: |
+          mkdir -p target/debug
+          tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C target/debug
+          UBUNTU_VERSION=$(. /etc/os-release && echo "$VERSION_ID")
+          export UBUNTU_VERSION
+          target/debug/integration-tests --nocapture --test-threads=1
+
+      # The containers record this release's daemon and server exchanges, which later releases are
+      # tested against. A lost recording would otherwise pass unnoticed.
+      - name: Check the compatibility fixtures were recorded
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          for file in daemon_to_server.json server_to_daemon.json; do
+            path="backend/tests/integration/compat/fixtures/$TAG/$file"
+            if [ -z "$(git status --porcelain -- "$path")" ]; then
+              echo "::error::The integration test did not record $path"
+              exit 1
+            fi
+          done
+
+      - name: Show container logs on test failure
+        if: failure()
+        run: |
+          docker compose -f docker-compose.test.yml logs
+          docker compose -f docker-compose.test.yml ps
+
+      - name: Upload recorded fixtures
+        uses: actions/upload-artifact@v7
+        with:
+          name: recorded-fixtures
+          # Stored relative to the repository root, the files' common directory.
+          path: |
+            backend/src/tests/scanopy.sql
+            backend/src/tests/daemon_config.json
+            backend/tests/integration/compat/fixtures/${{ needs.resolve.outputs.tag }}/
+            ui/static/schema.mermaid
+            ui/static/schema-er.mermaid
+            ui/static/entity-metadata.json
           retention-days: 1
 
   migration-branch-test:
     name: Test migrations on Neon branch
+    # Reads a copy of the production database, so a dry run skips it.
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
-    needs: test-and-update-fixtures
+    needs: [resolve, compile-tests]
     permissions:
       contents: read
-    outputs:
-      deploy_mode: ${{ steps.deploy_mode.outputs.mode }}
+    env:
+      DEPLOY_MODE: ${{ needs.resolve.outputs.deploy_mode }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.target_commitish }}
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      # Cache the backend build so `cargo run --bin migrate` isn't a cold
-      # compile every release — matters most in downtime mode, where the later
-      # `cargo test --lib` step is skipped and this is the job's only build.
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Download compiled tests
+        uses: actions/download-artifact@v8
         with:
-          workspaces: backend
+          name: compiled-tests
+          path: ${{ runner.temp }}
 
-      - name: Parse deploy mode from release body
-        id: deploy_mode
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          # Re-fetch the live release body via the API instead of trusting
-          # github.event.release.body, which is a snapshot from the moment
-          # release.published fired. If the Deploy-Mode marker was added by
-          # an edit *after* publish (or any other post-create flow), the
-          # event payload wouldn't reflect it.
-          RELEASE_BODY=$(gh release view "$TAG" --json body -q '.body')
-          if echo "$RELEASE_BODY" | grep -iq '^Deploy-Mode:[[:space:]]*downtime'; then
-            MODE=downtime
-          else
-            MODE=backward-compatible
-          fi
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Deploy mode"
-            echo ""
-            echo "Resolved to: \`$MODE\`"
-            if [ "$MODE" = "downtime" ]; then
-              echo ""
-              echo "Release body declared \`Deploy-Mode: downtime\` — the backward-compat container harness and DB-enum coexistence tests will be skipped. Built images will be labeled \`org.scanopy.deploy_mode=downtime\` for the deployer."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Unpack compiled tests
+        run: tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C "$RUNNER_TEMP"
 
       - name: Compute branch expiration (24h safety net)
         run: echo "EXPIRES_AT=$(date -u -d '+1 day' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
@@ -241,7 +436,8 @@ jobs:
         # block"). The custom runner splits statements, matching prod-app
         # behavior, so the release check exercises migrations exactly as prod will.
         # Through the pooled endpoint, as prod's server applies them at boot.
-        run: cargo run --bin migrate -- --database-url "$DATABASE_URL"
+        run: |
+          "$RUNNER_TEMP/migrate" --database-url "$DATABASE_URL"
         env:
           DATABASE_URL: ${{ steps.create_branch.outputs.db_url_pooled }}
 
@@ -264,7 +460,7 @@ jobs:
           DATABASE_URL: ${{ steps.create_branch.outputs.db_url }}
 
       - name: Log in to GHCR for compat-check image pull
-        if: steps.deploy_mode.outputs.mode != 'downtime'
+        if: env.DEPLOY_MODE != 'downtime'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -272,7 +468,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pre-pull previous release image (before warming Neon)
-        if: steps.deploy_mode.outputs.mode != 'downtime'
+        if: env.DEPLOY_MODE != 'downtime'
         run: |
           # Pull the slow image layers BEFORE warming Neon so the pull can't
           # sit between the warmup and the container boot. compat-check.sh's
@@ -283,7 +479,7 @@ jobs:
           docker pull "ghcr.io/${{ github.repository }}/server:latest"
 
       - name: Warm Neon compute before compat container boots
-        if: steps.deploy_mode.outputs.mode != 'downtime'
+        if: env.DEPLOY_MODE != 'downtime'
         env:
           DATABASE_URL: ${{ steps.create_branch.outputs.db_url }}
         run: |
@@ -297,7 +493,7 @@ jobs:
           psql "$DATABASE_URL" -c 'SELECT 1' >/dev/null
 
       - name: Backward-compat container harness (prev release vs migrated schema)
-        if: steps.deploy_mode.outputs.mode != 'downtime'
+        if: env.DEPLOY_MODE != 'downtime'
         id: compat_check
         env:
           # The pooled endpoint, as prod runs: transaction-mode PgBouncer.
@@ -327,16 +523,13 @@ jobs:
           exit "$RC"
 
       - name: DB-enum coexistence tests
-        if: steps.deploy_mode.outputs.mode != 'downtime'
+        if: env.DEPLOY_MODE != 'downtime'
         env:
           DATABASE_URL: ${{ steps.create_branch.outputs.db_url }}
         working-directory: backend
         run: |
-          # cargo test takes a single [TESTNAME] filter, so run each ignored
-          # coexistence test in its own invocation (two positionals errors out
-          # with "unexpected argument"). The second is a cache hit.
-          cargo test --lib test_current_reads_previous_release_variants -- --ignored
-          cargo test --lib test_current_writes_subset_of_previous_release -- --ignored
+          "$RUNNER_TEMP/library-tests" --ignored \
+            test_current_reads_previous_release_variants test_current_writes_subset_of_previous_release
 
       # On success the branch stays for neon-smoke-test, which deletes it. Its 24h expiry covers a
       # release that fails in between.
@@ -348,6 +541,71 @@ jobs:
           branch: release/${{ github.event.release.tag_name }}-migration-check
           api_key: ${{ secrets.NEON_API_KEY }}
 
+  # The gate in front of every publishing job. It always runs: a check that was skipped must fail it.
+  # Only a dry run may skip the migration check.
+  checks-passed:
+    name: Checks Passed
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [resolve, release-inputs, compile-tests, library-tests, integration-test, migration-branch-test]
+    steps:
+      - name: Require every check to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e --arg event "$EVENT" '
+            to_entries | all(.value.result == "success"
+              or ($event != "release" and .key == "migration-branch-test" and .value.result == "skipped"))
+          ' <<<"$NEEDS" >/dev/null || { echo "::error::A check did not succeed. Nothing is published."; exit 1; }
+
+  # Goes onto the branch's current tip, which may be ahead of the tested commit. The jobs that
+  # publish need this one, so a refused push stops the release before anything is public.
+  commit-fixtures:
+    name: Commit Release Fixtures
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    needs: [resolve, release-inputs, integration-test, checks-passed]
+    permissions:
+      contents: read
+    steps:
+      # RELEASE_TOKEN, not GITHUB_TOKEN: the push goes straight to dev, whose rulesets require
+      # status checks a new commit can't have yet. Only the token owner's admin bypass lets it
+      # through.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.target }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
+
+      - name: Download recorded fixtures
+        uses: actions/download-artifact@v8
+        with:
+          name: recorded-fixtures
+          path: .
+
+      - name: Commit and push fixture updates
+        env:
+          TARGET: ${{ needs.resolve.outputs.target }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add backend/THIRD-PARTY-NOTICES.txt backend/assets backend/src/tests backend/tests/integration/compat/fixtures ui/static
+          if git diff --staged --quiet; then
+            echo "No fixture changes to commit"
+          else
+            git commit -m "chore: update test fixtures for release $TAG"
+            git push origin "HEAD:refs/heads/$TARGET"
+            echo "✅ Pushed fixture updates to $TARGET"
+          fi
+
   # ============================================
   # Build the static UI once, for the standalone server binaries to embed.
   # The Docker image builds its own copy inside backend/Dockerfile; this job
@@ -356,15 +614,18 @@ jobs:
   build-ui:
     name: Build UI
     runs-on: ubuntu-latest
-    needs: test-and-update-fixtures
+    needs: [resolve, release-inputs, ui-fixtures]
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
 
       - name: Download generated UI fixtures
         uses: actions/download-artifact@v8
@@ -406,26 +667,29 @@ jobs:
   build-server-binaries:
     name: Build Server Binaries
     runs-on: ${{ matrix.runner }}
-    needs: [build-ui, migration-branch-test]
+    needs: [resolve, release-inputs, build-ui]
     permissions:
       contents: read
     strategy:
       matrix:
         include:
           - runner: ubuntu-latest
-            platform: linux/amd64
+            target: x86_64-unknown-linux-musl
             binary: scanopy-server-linux-amd64
           - runner: ubuntu-24.04-arm
-            platform: linux/arm64
+            target: aarch64-unknown-linux-musl
             binary: scanopy-server-linux-arm64
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
 
       # rust-embed resolves `#[folder = "../ui/build"]` at compile time, so the
       # build output has to be in place before cargo runs.
@@ -435,26 +699,24 @@ jobs:
           name: ui-build
           path: ui/build/
 
-      # Built in the official Alpine Rust image rather than with `cross`, for
-      # two reasons. `cross` mounts the cargo workspace root — `backend/` — so
-      # `../ui/build` is not visible inside its container and the rust-embed
-      # derive fails. And on Alpine the host target already is musl, so this
-      # needs no cross-linking: each runner builds its own architecture
-      # natively (matching the runner pair build-docker-server uses) and the
-      # result is a statically linked binary.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install the musl linker
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      # A statically linked binary, built on each architecture's own runner. Not in the Alpine Rust
+      # image, where compiling this crate took three times as long. Not with `cross`, which mounts
+      # only `backend/`, so the rust-embed derive can't find `../ui/build`.
       - name: Build server (static musl)
-        run: |
-          docker run --rm --platform ${{ matrix.platform }} \
-            -v "$PWD":/src -w /src/backend \
-            rust:1.90-alpine \
-            sh -c 'apk add --no-cache musl-dev build-base perl && cargo build --release --bin server --features embed-ui'
+        working-directory: backend
+        run: cargo build --release --bin server --features embed-ui --target ${{ matrix.target }}
 
       - name: Prepare binary
         run: |
-          # The container writes target/ as root.
-          sudo cp backend/target/release/server ${{ matrix.binary }}
-          sudo chown "$USER" ${{ matrix.binary }}
-          chmod +x ${{ matrix.binary }}
+          cp backend/target/${{ matrix.target }}/release/server ${{ matrix.binary }}
           file ${{ matrix.binary }}
 
       - name: Upload binary artifact
@@ -469,7 +731,7 @@ jobs:
   build-server-windows:
     name: Build Windows Server Binary
     runs-on: windows-latest
-    needs: [build-ui, migration-branch-test]
+    needs: [resolve, release-inputs, build-ui]
     permissions:
       contents: read
     env:
@@ -477,12 +739,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        shell: bash
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
@@ -497,12 +761,6 @@ jobs:
           Invoke-WebRequest -Uri "https://npcap.com/dist/npcap-sdk-1.13.zip" -OutFile "$env:TEMP\npcap-sdk.zip"
           Expand-Archive -Path "$env:TEMP\npcap-sdk.zip" -DestinationPath "$env:TEMP\npcap-sdk"
           echo "LIB=$env:TEMP\npcap-sdk\Lib\x64" >> $env:GITHUB_ENV
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: backend
-          key: server-x86_64-pc-windows-msvc
 
       # rust-embed resolves `#[folder = "../ui/build"]` at compile time, so the
       # build output has to be in place before cargo runs.
@@ -535,7 +793,8 @@ jobs:
         id: signing
         shell: bash
         env:
-          OSSIGN_CONFIG: ${{ secrets.OSSIGN_CONFIG }}
+          # Empty in a dry run, which builds unsigned.
+          OSSIGN_CONFIG: ${{ github.event_name == 'release' && secrets.OSSIGN_CONFIG || '' }}
         run: |
           if [ -n "$OSSIGN_CONFIG" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -564,7 +823,7 @@ jobs:
   build-binaries:
     name: Build Daemon Binaries
     runs-on: ${{ matrix.os }}
-    needs: [test-and-update-fixtures, migration-branch-test]
+    needs: [resolve, release-inputs]
     permissions:
       contents: read
     strategy:
@@ -603,12 +862,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        shell: bash
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
       
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
@@ -622,13 +883,7 @@ jobs:
           Invoke-WebRequest -Uri "https://npcap.com/dist/npcap-sdk-1.13.zip" -OutFile "$env:TEMP\npcap-sdk.zip"
           Expand-Archive -Path "$env:TEMP\npcap-sdk.zip" -DestinationPath "$env:TEMP\npcap-sdk"
           echo "LIB=$env:TEMP\npcap-sdk\Lib\x64" >> $env:GITHUB_ENV
-      
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: backend
-          key: ${{ matrix.target }}
-      
+            
       - name: Install cross
         if: matrix.use_cross
         uses: taiki-e/install-action@cross
@@ -651,7 +906,8 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: bash
         env:
-          OSSIGN_CONFIG: ${{ secrets.OSSIGN_CONFIG }}
+          # Empty in a dry run, which builds unsigned.
+          OSSIGN_CONFIG: ${{ github.event_name == 'release' && secrets.OSSIGN_CONFIG || '' }}
         run: |
           if [ -n "$OSSIGN_CONFIG" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -735,7 +991,7 @@ jobs:
         working-directory: backend
         shell: bash
         run: |
-          VERSION="${{ github.event.release.tag_name }}"
+          VERSION="${{ needs.resolve.outputs.tag }}"
           VERSION="${VERSION#v}"
           # cargo-wix has no --ext flag; it already links WixUtilExtension
           # (candle+light) and WixUIExtension (light) by default, which is what
@@ -798,10 +1054,9 @@ jobs:
   build-docker-server:
     name: Build Server
     runs-on: ${{ matrix.runner }}
-    needs: [test-and-update-fixtures, migration-branch-test]
+    needs: [resolve, release-inputs]
     permissions:
       contents: read
-      packages: write
     strategy:
       matrix:
         include:
@@ -814,22 +1069,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
@@ -841,13 +1092,14 @@ jobs:
             org.opencontainers.image.vendor=Scanopy
             org.opencontainers.image.licenses=AGPL-3.0-only
 
-      - name: Build and push
+      # Written as an archive, not pushed: create-manifests pushes it once every check passed.
+      - name: Build image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./backend/Dockerfile
           platforms: ${{ matrix.platform }}
-          push: true
+          outputs: type=oci,dest=server-image.tar
           build-args: |
             PUBLIC_SERVER_HOSTNAME=default
             PUBLIC_SERVER_PORT=60072
@@ -855,26 +1107,38 @@ jobs:
             OCI_IMAGE_DESCRIPTION=Scanopy server — Network diagrams that update themselves.
             OCI_IMAGE_LICENSES=AGPL-3.0-only
           tags: |
-            ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-${{ matrix.suffix }}
+            ghcr.io/${{ github.repository }}/server:${{ needs.resolve.outputs.tag }}-${{ matrix.suffix }}
           labels: |
             ${{ steps.meta.outputs.labels }}
-            org.scanopy.deploy_mode=${{ needs.migration-branch-test.outputs.deploy_mode }}
+            org.scanopy.deploy_mode=${{ needs.resolve.outputs.deploy_mode }}
+
+      - name: Upload image
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-image-${{ matrix.suffix }}
+          path: server-image.tar
+          compression-level: 0
+          retention-days: 1
 
   build-docker-daemon:
     name: Build Daemon Docker
     runs-on: ubuntu-latest
-    needs: [build-binaries, migration-branch-test]
+    if: github.event_name == 'release'
+    needs: [resolve, release-inputs, build-binaries, checks-passed, commit-fixtures]
     permissions:
       contents: read
       packages: write
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+      - name: Download release inputs
+        uses: actions/download-artifact@v8
+        with:
+          name: release-inputs
+          path: backend/
       
       - name: Download Linux amd64 binary
         uses: actions/download-artifact@v8
@@ -923,12 +1187,8 @@ jobs:
             ghcr.io/${{ github.repository }}/daemon:${{ github.event.release.tag_name }}
           labels: |
             ${{ steps.meta.outputs.labels }}
-            org.scanopy.deploy_mode=${{ needs.migration-branch-test.outputs.deploy_mode }}
+            org.scanopy.deploy_mode=${{ needs.resolve.outputs.deploy_mode }}
 
-  # ============================================
-  # Create multi-arch manifests for server images
-  # ============================================
-  
   # ============================================
   # Boot the server image just built against the migrated Neon branch, through its pooled
   # endpoint as prod connects, and let its background tasks run. v0.20.0 passed every earlier
@@ -937,49 +1197,59 @@ jobs:
   # ============================================
   neon-smoke-test:
     name: Smoke-test server image on Neon
+    # A dry run has no Neon branch and boots the image on a local PostgreSQL.
+    if: >-
+      !cancelled() && needs.build-docker-server.result == 'success' &&
+      (needs.migration-branch-test.result == 'success' || github.event_name != 'release')
     runs-on: ubuntu-latest
-    needs: [build-docker-server, migration-branch-test]
+    needs: [resolve, build-docker-server, migration-branch-test]
     permissions:
       contents: read
-      packages: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/server:${{ needs.resolve.outputs.tag }}-amd64
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.target_commitish }}
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
+      - name: Download image
+        uses: actions/download-artifact@v8
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          name: server-image-amd64
 
-      - name: Pull release image (before waking Neon)
-        run: docker pull "ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-amd64"
+      - name: Load image (before waking Neon)
+        run: docker load --input server-image.tar
 
       # Same name as migration-branch-test's branch, so the action reuses it (migrations already
       # applied) and returns its connection strings.
       - name: Reuse the migration-check Neon branch
         id: branch
+        if: github.event_name == 'release'
         uses: neondatabase/create-branch-action@v6
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch_name: release/${{ github.event.release.tag_name }}-migration-check
           api_key: ${{ secrets.NEON_API_KEY }}
 
+      - name: Start a local PostgreSQL (dry run)
+        if: github.event_name != 'release'
+        run: |
+          docker run -d --name smoke-db -e POSTGRES_PASSWORD=password -e POSTGRES_DB=scanopy -p 5432:5432 postgres:17-alpine
+          timeout 60 sh -c 'until docker exec smoke-db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
+
       - name: Warm Neon compute
+        if: github.event_name == 'release'
         env:
           DATABASE_URL: ${{ steps.branch.outputs.db_url }}
         run: psql "$DATABASE_URL" -c 'SELECT 1' >/dev/null
 
       - name: Boot the release image and watch its background tasks
         env:
-          DATABASE_URL: ${{ steps.branch.outputs.db_url_pooled }}
+          # The Docker bridge address reaches the local PostgreSQL from inside the container.
+          DATABASE_URL: ${{ steps.branch.outputs.db_url_pooled || 'postgresql://postgres:password@172.17.0.1:5432/scanopy' }}
         run: |
           set +e
-          bash backend/scripts/compat-check.sh "$DATABASE_URL" \
-            "ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-amd64" \
-            --new-release | tee /tmp/smoke.log
+          bash backend/scripts/compat-check.sh "$DATABASE_URL" "$IMAGE" --new-release | tee /tmp/smoke.log
           RC=${PIPESTATUS[0]}
           set -e
           {
@@ -990,7 +1260,7 @@ jobs:
           exit "$RC"
 
       - name: Delete Neon branch
-        if: always()
+        if: always() && github.event_name == 'release'
         uses: neondatabase/delete-branch-action@v3
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
@@ -1000,7 +1270,8 @@ jobs:
   create-manifests:
     name: Create Multi-arch Manifests
     runs-on: ubuntu-latest
-    needs: [build-docker-server, build-docker-daemon, neon-smoke-test]
+    if: github.event_name == 'release'
+    needs: [resolve, build-docker-server, build-docker-daemon, neon-smoke-test, checks-passed, commit-fixtures]
     permissions:
       packages: write
 
@@ -1012,6 +1283,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       
+      - name: Download the server images
+        uses: actions/download-artifact@v8
+        with:
+          pattern: server-image-*
+
+      - name: Push the server images
+        run: |
+          for arch in amd64 arm64; do
+            skopeo copy --all --preserve-digests "oci-archive:server-image-$arch/server-image.tar" \
+              "docker://ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }}-$arch"
+          done
+
       - name: Create manifest for Server (GHCR)
         run: |
           docker buildx imagetools create -t ghcr.io/${{ github.repository }}/server:${{ github.event.release.tag_name }} \
@@ -1023,6 +1306,7 @@ jobs:
   save-image-archives:
     name: Save Image Archives (${{ matrix.arch }})
     runs-on: ubuntu-latest
+    if: github.event_name == 'release'
     needs: [create-manifests]
     permissions:
       packages: read
@@ -1129,28 +1413,19 @@ jobs:
   check-os-floors:
     name: Check OS Floors Recorded in Binaries
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-server-windows]
+    needs: [resolve, compile-tests, build-binaries, build-server-windows]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
-
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.90.0
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
         with:
-          workspaces: backend
-          key: os-floors
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+      - name: Download compiled tests
+        uses: actions/download-artifact@v8
+        with:
+          name: compiled-tests
+          path: ${{ runner.temp }}
 
       - name: Download the macOS, Windows and FreeBSD binaries
         uses: actions/download-artifact@v8
@@ -1166,12 +1441,14 @@ jobs:
         working-directory: backend
         env:
           SCANOPY_RELEASE_ARTIFACTS: ${{ github.workspace }}/release-binaries
-        run: cargo test --lib os_floor -- --ignored
+        run: |
+          tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C "$RUNNER_TEMP" library-tests
+          "$RUNNER_TEMP/library-tests" --ignored os_floor
 
   linux-kernel-floor:
     name: Run Linux Binaries on the Floor Kernel (${{ matrix.arch }})
     runs-on: ubuntu-latest
-    needs: [test-and-update-fixtures, build-binaries, build-server-binaries]
+    needs: [resolve, ui-fixtures, build-binaries, build-server-binaries]
     permissions:
       contents: read
     strategy:
@@ -1183,11 +1460,8 @@ jobs:
             qemu: qemu-system-arm
     steps:
       - uses: actions/checkout@v7
-
-      - name: Pull latest changes
-        run: |
-          git fetch origin ${{ github.event.release.target_commitish }}
-          git reset --hard origin/${{ github.event.release.target_commitish }}
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Install QEMU
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.qemu }} cpio jq
@@ -1211,13 +1485,17 @@ jobs:
   upload-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests, save-image-archives, package-postgresql, check-os-floors, linux-kernel-floor]
+    if: github.event_name == 'release'
+    needs: [checks-passed, commit-fixtures, build-binaries, build-server-binaries, build-server-windows, create-manifests, save-image-archives, package-postgresql, check-os-floors, linux-kernel-floor]
     permissions:
       contents: write
 
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
+        with:
+          # Everything but the compiled tests and the server images, which no asset needs.
+          pattern: '!{compiled-tests,server-image-*}'
 
       - name: Check out the installer bootstrap scripts
         uses: actions/checkout@v7
@@ -1260,7 +1538,7 @@ jobs:
           files: |
             release/*
             ui-fixtures.tar.gz
-            third-party-notices/THIRD-PARTY-NOTICES.txt
+            release-inputs/THIRD-PARTY-NOTICES.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1269,7 +1547,7 @@ jobs:
   regenerate-db-enum-baseline:
     name: Regenerate DB-enum baseline for next release cycle
     runs-on: ubuntu-latest
-    needs: [test-and-update-fixtures]
+    needs: [resolve, compile-tests]
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
@@ -1277,22 +1555,19 @@ jobs:
       # its tag, and the baseline has to match the binary that shipped.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.target_commitish }}
+          ref: ${{ needs.resolve.outputs.sha }}
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.90.0
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Download compiled tests
+        uses: actions/download-artifact@v8
         with:
-          workspaces: backend
-
-      - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+          name: compiled-tests
+          path: ${{ runner.temp }}
 
       - name: Regenerate baseline
         working-directory: backend
-        run: cargo test --lib regenerate_db_enum_baseline -- --ignored --nocapture
+        run: |
+          tar -xf "$RUNNER_TEMP/compiled-tests.tar.zst" -C "$RUNNER_TEMP" library-tests
+          "$RUNNER_TEMP/library-tests" --ignored --nocapture regenerate_db_enum_baseline
 
       - name: Check for fixture changes
         id: diff
@@ -1315,7 +1590,8 @@ jobs:
   open-db-enum-baseline-pr:
     name: Open DB-enum baseline PR
     runs-on: ubuntu-latest
-    needs: [regenerate-db-enum-baseline, create-manifests]
+    if: github.event_name == 'release'
+    needs: [checks-passed, regenerate-db-enum-baseline, create-manifests]
     permissions:
       contents: write
       pull-requests: write
@@ -1381,6 +1657,7 @@ jobs:
   supply-chain-889:
     name: NDAA Section 889 check
     runs-on: ubuntu-latest
+    if: github.event_name == 'release'
     needs: [create-manifests]
     permissions:
       contents: read
@@ -1429,3 +1706,22 @@ jobs:
             echo "by the **889 Evidence** workflow (which tracks the promoted \`:latest\` images)."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Shows growth from one release to the next. Informational, so nothing needs it.
+  compare-timings:
+    name: Compare Job Times
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [resolve, upload-assets, open-db-enum-baseline-pr, supply-chain-889, neon-smoke-test, freebsd-smoke-test, package-postgresql, check-os-floors, linux-kernel-floor]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Compare with the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/release-timings.sh "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

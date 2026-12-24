@@ -46,6 +46,17 @@ pub struct ContainerManager {
     container_process: Option<Child>,
 }
 
+/// `docker compose` on the test stack. `SCANOPY_TEST_COMPOSE_OVERRIDE` names a file to apply over it, as
+/// release.yml does to run binaries it already built.
+fn compose() -> Command {
+    let mut command = Command::new("docker");
+    command.args(["compose", "-f", "docker-compose.test.yml"]);
+    if let Ok(file) = std::env::var("SCANOPY_TEST_COMPOSE_OVERRIDE") {
+        command.args(["-f", &file]);
+    }
+    command
+}
+
 impl ContainerManager {
     pub fn new() -> Self {
         Self {
@@ -61,14 +72,8 @@ impl ContainerManager {
         // Clean up old containers but preserve volumes (cargo-cache, rust-target, etc.)
         // This makes subsequent test runs much faster since dependencies are already compiled
         println!("  Cleaning up old containers...");
-        let _ = Command::new("docker")
-            .args([
-                "compose",
-                "-f",
-                "docker-compose.test.yml",
-                "down",
-                "--remove-orphans",
-            ])
+        let _ = compose()
+            .args(["down", "--remove-orphans"])
             .current_dir("..")
             .output();
 
@@ -86,16 +91,8 @@ impl ContainerManager {
             let _ = std::fs::remove_dir_all(format!("../{}", dir));
         }
 
-        let status = Command::new("docker")
-            .args([
-                "compose",
-                "-f",
-                "docker-compose.test.yml",
-                "up",
-                "--build",
-                "--force-recreate",
-                "--wait",
-            ])
+        let status = compose()
+            .args(["up", "--build", "--force-recreate", "--wait"])
             // The containers always build with `generate-fixtures`; only a run that asked for
             // fixtures lets them record, so a plain test run leaves the fixtures untouched.
             .env(
@@ -127,17 +124,8 @@ impl ContainerManager {
             .current_dir("..")
             .output();
 
-        let _ = Command::new("docker")
-            .args([
-                "compose",
-                "-f",
-                "docker-compose.test.yml",
-                "down",
-                "-v",
-                "--rmi",
-                "local",
-                "--remove-orphans",
-            ])
+        let _ = compose()
+            .args(["down", "-v", "--rmi", "local", "--remove-orphans"])
             .current_dir("..")
             .output();
 
@@ -678,11 +666,8 @@ pub async fn provision_serverpoll_daemon(
     // environment, which overrides its persisted config. Its site comes from the server's first
     // contact.
     println!("  Restarting ServerPoll daemon with its API key...");
-    let output = Command::new("docker")
+    let output = compose()
         .args([
-            "compose",
-            "-f",
-            "docker-compose.test.yml",
             "up",
             "-d",
             "--no-deps",

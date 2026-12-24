@@ -7,8 +7,7 @@
 # carry it, and the UI build puts it at the top of /third-party-licenses.txt (ui/vite.config.ts).
 #
 # Invoked by `make third-party-notices` and by the release workflow
-# (.github/workflows/release.yml, test-and-update-fixtures job), which commits the result to
-# the release branch before any artifact is built.
+# (.github/workflows/release.yml, release-inputs job), whose build and test jobs all use the result.
 #
 # Fails when a crate's licence is not in about.toml's `accepted` list.
 #

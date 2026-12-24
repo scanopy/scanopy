@@ -27,9 +27,6 @@ RUN cargo chef cook --release --recipe-path recipe.json
 # Build server and generate-fixtures binaries
 COPY backend/ .
 
-# Download fresh OUI vendor database before compiling
-RUN curl -sf --max-time 60 -o assets/oui.csv https://standards-oui.ieee.org/oui/oui.csv || echo "Using bundled OUI database"
-
 RUN cargo build --release --bin server --bin generate-fixtures
 
 # Verify binary exists

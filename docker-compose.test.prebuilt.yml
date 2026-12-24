@@ -1,0 +1,40 @@
+# Applied over docker-compose.test.yml when SCANOPY_TEST_COMPOSE_OVERRIDE names it (release.yml).
+# The server and daemons run the debug binaries already in backend/target instead of compiling in
+# the container. Only on Ubuntu: UBUNTU_VERSION is the host's version, so the image has the glibc the
+# binaries were linked against.
+
+x-prebuilt-build: &prebuilt-build
+  args:
+    RUNTIME_IMAGE: ubuntu:${UBUNTU_VERSION:?}
+
+# The binaries record compatibility fixtures under the path they were compiled in, so backend is
+# mounted there too. Only backend: with ui/ next to it, the server also records ui/static/openapi.json,
+# and validating the replay against that spec overflows the test thread's stack.
+services:
+  server:
+    build:
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/server"]
+    volumes: !override
+      - ./backend:/app
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
+      - data-volume:/data
+      - ui-build:/app/static:ro
+
+  daemon:
+    build:
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/daemon"]
+    volumes: !override
+      - ./backend:/app
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
+      - ./data/daemon_config:/root/.config/scanopy/daemon
+
+  daemon-serverpoll:
+    build:
+      <<: *prebuilt-build
+    command: !override ["/app/target/debug/daemon"]
+    volumes: !override
+      - ./backend:/app
+      - ./backend:${GITHUB_WORKSPACE:?}/backend
+      - ./data/daemon_serverpoll_config:/root/.config/scanopy/daemon

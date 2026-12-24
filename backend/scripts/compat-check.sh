@@ -64,7 +64,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "=== Pulling image: $IMAGE_REF ==="
-if ! docker pull "$IMAGE_REF" 2>&1; then
+if $NEW_RELEASE && docker image inspect "$IMAGE_REF" >/dev/null 2>&1; then
+    echo "  already loaded"
+elif ! docker pull "$IMAGE_REF" 2>&1; then
     if $NEW_RELEASE; then
         echo "COMPAT_STATUS=FAIL: release image $IMAGE_REF not available in registry."
         trap - EXIT
