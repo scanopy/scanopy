@@ -13907,7 +13907,7 @@ export interface components {
              * @description How often the daemon reports in, in seconds.
              */
             heartbeat_interval?: number | null;
-            /** @description Comma-separated interface names. */
+            /** @description Comma-separated interface names. `\,` is a comma inside a name. */
             interfaces?: string | null;
             /** @description Path the daemon should write its log file to. */
             log_file?: string | null;

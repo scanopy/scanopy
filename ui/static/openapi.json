@@ -6342,7 +6342,7 @@
           {
             "name": "interfaces",
             "in": "query",
-            "description": "Comma-separated interface names.",
+            "description": "Comma-separated interface names. `\\,` is a comma inside a name.",
             "required": false,
             "schema": {
               "type": [
@@ -46246,7 +46246,7 @@
               "string",
               "null"
             ],
-            "description": "Comma-separated interface names."
+            "description": "Comma-separated interface names. `\\,` is a comma inside a name."
           },
           "log_file": {
             "type": [

@@ -1407,10 +1407,8 @@ mod tests {
         let (mut nics, aliases) = windows_nics();
         nics.push(nic_with_ip("eth0", "10.0.0.5/24"));
         for nic in &nics {
-            assert_eq!(
-                selected(&nics, &aliases, &nic_label(nic, &aliases)),
-                [nic.name.clone()]
-            );
+            let label = nic_label(nic, &aliases);
+            assert_eq!(selected(&nics, &aliases, &label), [nic.name.as_str()]);
         }
     }
 
