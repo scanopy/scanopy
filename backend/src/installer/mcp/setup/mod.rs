@@ -7,7 +7,7 @@ mod daemon;
 mod dialog;
 pub mod key_file;
 mod server;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
 use std::path::PathBuf;

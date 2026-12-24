@@ -15,16 +15,13 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use rmcp::{ClientHandler, ErrorData, RoleClient, ServiceExt};
 
-#[cfg(unix)]
 use super::daemon;
 use super::server;
-#[cfg(unix)]
 use super::server::Progress;
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::billing::plans::get_self_hosted_standard_plan;
 use crate::server::daemons::r#impl::api::DaemonResponse;
-#[cfg(unix)]
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::daemons::r#impl::install_artifacts::{
     DownloadSource, InstallCommandType, build_install_artifacts,
@@ -243,7 +240,6 @@ fn key_file(answer: &str) -> std::path::PathBuf {
     answer[start..end].into()
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_server_setup_changes_nothing_until_the_user_agrees_to_that_change() {
     let scanopy = Arc::new(Mutex::new(Scanopy::default()));
@@ -260,7 +256,6 @@ async fn a_server_setup_changes_nothing_until_the_user_agrees_to_that_change() {
     assert_eq!(scanopy.calls.len(), 2, "{:?}", scanopy.calls);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
     let scanopy = Arc::new(Mutex::new(Scanopy::default()));
@@ -292,7 +287,6 @@ async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
 }
 
 /// An effect that appears while the plan changes goes to the user before a key is issued.
-#[cfg(unix)]
 #[tokio::test]
 async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
     let scanopy = Arc::new(Mutex::new(Scanopy {
@@ -316,7 +310,6 @@ async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
     assert_eq!(scanopy.count(SetupRoute::CreateLicenseKey), 0);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn an_unfinished_payment_issues_no_key_and_names_the_page_to_pay_on() {
     let scanopy = Arc::new(Mutex::new(Scanopy {
@@ -335,7 +328,6 @@ async fn an_unfinished_payment_issues_no_key_and_names_the_page_to_pay_on() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
     let scanopy_api = serve(Arc::default()).await;
@@ -368,7 +360,6 @@ async fn a_daemons_key_is_in_a_file_and_not_in_the_answer() {
 
 /// Only the user's yes, in a dialog with Scanopy's own text, changes the plan. It works the same
 /// in an app that answers during the call and in one that repeats the call with the answer.
-#[cfg(unix)]
 #[tokio::test]
 async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
     use ElicitationAction::{Accept, Cancel, Decline};
@@ -404,7 +395,6 @@ async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
 }
 
 /// A setup with two questions needs a yes to both before anything changes.
-#[cfg(unix)]
 #[tokio::test]
 async fn one_yes_of_two_changes_nothing() {
     use ElicitationAction::{Accept, Cancel, Decline};
@@ -440,7 +430,6 @@ async fn one_yes_of_two_changes_nothing() {
 }
 
 /// A dialog that breaks or goes unanswered is no yes, whatever the app would have answered.
-#[cfg(unix)]
 #[tokio::test]
 async fn a_dialog_without_an_answer_changes_nothing() {
     for fault in [Fault::Fails, Fault::NeverAnswers] {
@@ -457,7 +446,6 @@ async fn a_dialog_without_an_answer_changes_nothing() {
 }
 
 /// A yes covers what the dialog showed. What appears after it is asked for in a second dialog.
-#[cfg(unix)]
 #[tokio::test]
 async fn an_effect_that_appears_after_the_yes_is_asked_for_too() {
     let scanopy = Arc::new(Mutex::new(Scanopy {
