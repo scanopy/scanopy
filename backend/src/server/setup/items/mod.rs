@@ -142,7 +142,7 @@ impl SetupItem {
             } => "?modal=server-setup".to_string(),
             Self::InstallDaemon {
                 pending_daemon_id: Some(daemon_id),
-            } => troubleshoot_daemon_path(*daemon_id),
+            } => troubleshoot_daemon_path(*daemon_id, "setup"),
             Self::InstallDaemon {
                 pending_daemon_id: None,
             }
