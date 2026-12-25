@@ -11,6 +11,7 @@ use validator::Validate;
 
 use crate::installer::report::InstallTarget;
 use crate::server::credentials::r#impl::types::OsFamily;
+use crate::server::daemons::r#impl::api::DaemonReachProblem;
 use crate::server::discovery::service::cleanup::STALL_THRESHOLD;
 use crate::server::license::install_artifacts::ServerArch;
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
@@ -545,13 +546,13 @@ pub enum HttpsPeer {
 
 impl HttpsPeer {
     /// What is wrong at the address, when `error` says that its HTTPS failed.
-    pub fn problem(
-        self,
-        error: &(dyn std::error::Error + 'static),
-    ) -> Option<super::api::DaemonReachProblem> {
+    pub fn problem(self, error: &(dyn std::error::Error + 'static)) -> Option<DaemonReachProblem> {
         match self {
             Self::Daemon => tls_error(error).map(Into::into),
-            Self::Proxy => certificate_error(error).map(Into::into),
+            Self::Proxy => certificate_error(error).map(Into::into).or_else(|| {
+                let problem = tls_error(error)?.into();
+                (problem == DaemonReachProblem::NoHttps).then_some(problem)
+            }),
         }
     }
 }

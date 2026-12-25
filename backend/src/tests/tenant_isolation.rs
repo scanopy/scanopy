@@ -15,6 +15,7 @@ use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
 use super::{daemon, host, ip_address, service, site, subnet, user};
 use crate::daemon::discovery::types::base::DiscoveryPhase;
+use crate::server::auth::access::{AccessSet, Assignment, AssignmentScope, SiteRole};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::bindings::r#impl::base::{Binding, BindingBase, BindingType};
@@ -538,13 +539,34 @@ async fn a_discovery_must_use_a_daemon_on_its_site() {
 }
 
 #[tokio::test]
-async fn reachability_is_tested_only_for_a_daemon_on_the_callers_sites() {
+async fn reachability_of_a_stored_daemon_takes_write_on_its_site() {
     let (state, _container) = test_state_from(ServerConfig::default()).await;
-    let mine = tenant(&state, "mine@example.com").await;
-    let theirs = tenant(&state, "theirs@example.com").await;
+    let managed = tenant(&state, "mine@example.com").await;
+    let viewed = Tenant {
+        org: managed.org.clone(),
+        site: stored_site(&state, managed.org.id).await,
+        owner: managed.owner.clone(),
+        addr: managed.addr,
+    };
+    let on = |role, site: &Site| Assignment {
+        role,
+        scope: AssignmentScope::Site(site.id),
+    };
+    let mut caller = session(&managed.owner, vec![]);
+    if let AuthenticatedEntity::User { access, .. } = &mut caller {
+        *access = AccessSet::new(
+            UserOrgPermissions::Member,
+            &[
+                on(SiteRole::Admin, &managed.site),
+                on(SiteRole::Viewer, &viewed.site),
+            ],
+            &[],
+        );
+    }
+    let addr = serve_as(&state, caller).await;
     for (daemon, expected) in [
-        (stored_daemon(&state, &mine).await, 200),
-        (stored_daemon(&state, &theirs).await, 404),
+        (stored_daemon(&state, &managed).await, 200),
+        (stored_daemon(&state, &viewed).await, 404),
     ] {
         let mut stored = daemon.clone();
         stored.base.url = "http://127.0.0.1:1".to_string();
@@ -553,7 +575,7 @@ async fn reachability_is_tested_only_for_a_daemon_on_the_callers_sites() {
         let daemons = &state.services.daemon_service;
         daemons.update(&mut stored, system, reason).await.unwrap();
         let body = json!({ "daemon_id": daemon.id, "check_health": false });
-        let (status, answer) = post(mine.addr, "/api/v1/daemons/test-reachability", &body).await;
+        let (status, answer) = post(addr, "/api/v1/daemons/test-reachability", &body).await;
         assert_eq!(status, expected, "{answer}");
     }
 }

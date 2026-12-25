@@ -674,6 +674,7 @@
 				const daemonUrlBase = String(formValues.daemonUrl ?? '');
 				if (!daemonUrlBase) return;
 				isTestingReachability = true;
+				serverPollReachabilityResult = null;
 				try {
 					const result = await testReachabilityMutation.mutateAsync({
 						url: serverPollAddress.url,

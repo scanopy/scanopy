@@ -1646,7 +1646,7 @@ async fn test_reachability(
 ) -> axum::response::Response {
     // Resolving, connecting to and health-checking a user-chosen address takes up to its
     // timeouts by design, so it stays out of the server's latency histogram.
-    let mut response = check_reachability(&state, &auth.site_ids(), request)
+    let mut response = check_reachability(&state, &auth, request)
         .await
         .into_response();
     response
@@ -1657,18 +1657,12 @@ async fn test_reachability(
 
 async fn check_reachability(
     state: &AppState,
-    site_ids: &[Uuid],
+    auth: &Authorized<Can<Daemon, Write>>,
     request: TestReachabilityRequest,
 ) -> ApiResult<Json<ApiResponse<TestReachabilityResponse>>> {
     let service = &state.services.daemon_service;
-    let daemon = match request.daemon_id {
-        Some(id) => Some(
-            service
-                .get_by_id(&id)
-                .await?
-                .filter(|daemon| site_ids.contains(&daemon.base.site_id))
-                .ok_or_else(|| ApiError::entity_not_found::<Daemon>(id))?,
-        ),
+    let daemon = match &request.daemon_id {
+        Some(id) => Some(load_accessible::<Daemon>(state, auth, id).await?),
         None => None,
     };
     let url = daemon
@@ -1711,8 +1705,8 @@ async fn check_reachability(
         Some(daemon) => daemon.https_peer(),
         None => request.behind_proxy.then_some(HttpsPeer::Proxy),
     };
-    // Optional health check. A proxy presents its certificate before the daemon behind it runs, so
-    // that much is always checked.
+    // Optional health check. A proxy answers over HTTPS before the daemon behind it runs, so that much
+    // is always checked.
     let health = if request.check_health || peer == Some(HttpsPeer::Proxy) {
         let health_url = format!("{}/api/health", url.trim_end_matches('/'));
         let tls = match &daemon {
@@ -1736,7 +1730,11 @@ async fn check_reachability(
 
         match check_health(&client, &health_url, port, peer).await {
             Ok(healthy) => request.check_health.then_some(healthy),
-            Err((problem, message)) if request.check_health || problem.is_proxy_certificate() => {
+            Err((problem, message))
+                if request.check_health
+                    || problem.is_proxy_certificate()
+                    || problem == DaemonReachProblem::NoHttps =>
+            {
                 return Ok(Json(ApiResponse::success(unreachable(problem, message))));
             }
             Err(_) => None,
@@ -1981,5 +1979,21 @@ mod reachability_tests {
             let answer = check_health(&client, &url, port, Some(HttpsPeer::Proxy)).await;
             assert_eq!(answer.map_err(|(problem, _)| problem), expected, "{host}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_proxys_address_that_answers_without_https_is_named() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(listener, axum::Router::new()).await.unwrap();
+        });
+        let client = crate::server::shared::outbound::local_client()
+            .use_preconfigured_tls(TrustedCaBundle::daemon_client_config(None))
+            .build()
+            .unwrap();
+        let url = format!("https://127.0.0.1:{port}/api/health");
+        let answer = check_health(&client, &url, port, Some(HttpsPeer::Proxy)).await;
+        assert_eq!(answer.unwrap_err().0, DaemonReachProblem::NoHttps);
     }
 }
