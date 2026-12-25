@@ -31,6 +31,7 @@ use crate::daemon::discovery::service::ops::HostData;
 /// Podman only takes that pipe when Docker is absent, and probing it as Podman could reach Docker.
 /// Returns `None` if nothing is present (the probe then fails cleanly).
 pub fn resolve_podman_socket_path() -> Option<String> {
+    #[allow(clippy::disallowed_methods, reason = "Podman's own variable")]
     if let Ok(host) = std::env::var("CONTAINER_HOST") {
         let path = host
             .strip_prefix("unix://")
@@ -46,6 +47,7 @@ pub fn resolve_podman_socket_path() -> Option<String> {
         vec![r"\\.\pipe\podman-machine-default".to_string()]
     } else {
         let mut c = vec!["/run/podman/podman.sock".to_string()];
+        #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
         if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR") {
             c.push(format!("{}/podman/podman.sock", xdg.trim_end_matches('/')));
         }

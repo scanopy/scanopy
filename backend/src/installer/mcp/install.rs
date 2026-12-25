@@ -78,6 +78,7 @@ enum AiClient {
 pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
     let platform = Platform::current();
     // sudo may keep the user's home folder, and then root would own the key file and settings there.
+    #[allow(clippy::disallowed_methods, reason = "Set by sudo")]
     if platform.elevated && std::env::var_os("SUDO_UID").is_some() {
         bail!(
             "Run `scanopy mcp install` without sudo. It sets up the AI agent of the user who runs it."
@@ -544,11 +545,15 @@ impl AiClient {
                     .join("claude_desktop_config.json"),
             ),
             AiClient::Cursor => Some(dirs.home_dir().join(".cursor").join("mcp.json")),
-            AiClient::VsCode => Some(
-                std::env::var_os("COPILOT_HOME")
-                    .map_or_else(|| dirs.home_dir().join(".copilot"), PathBuf::from)
-                    .join("mcp-config.json"),
-            ),
+            AiClient::VsCode => {
+                #[allow(clippy::disallowed_methods, reason = "Copilot's own variable")]
+                let copilot_home = std::env::var_os("COPILOT_HOME");
+                Some(
+                    copilot_home
+                        .map_or_else(|| dirs.home_dir().join(".copilot"), PathBuf::from)
+                        .join("mcp-config.json"),
+                )
+            }
         }
     }
 
@@ -721,6 +726,7 @@ fn on_path(program: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn agent_command(program: &str) -> anyhow::Result<Command> {
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     let path = std::env::var_os("PATH").unwrap_or_default();
     let file = on_path(program, &path).ok_or_else(|| anyhow!("{program} isn't installed"))?;
     let mut command = Command::new(file);

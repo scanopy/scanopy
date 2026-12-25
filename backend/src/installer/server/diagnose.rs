@@ -3,9 +3,10 @@
 
 use std::process::Command;
 
+use crate::installer::data_folder::data_folder;
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::report::InstallTarget;
-use crate::server::launch::SERVICE_ID;
+use crate::server::launch::{SERVICE_ID, SERVICE_LOG_FILE};
 
 /// Save the server's service record and logs, its containers' logs, and its integrated daemon's.
 pub async fn run_diagnose() -> anyhow::Result<()> {
@@ -19,13 +20,8 @@ pub async fn run_diagnose() -> anyhow::Result<()> {
 /// log, the containers of a Compose install, and the integrated daemon.
 pub(super) fn add_server(diagnostics: &mut Diagnostics) {
     diagnostics.service(SERVICE_ID, SERVICE_ID);
-    if cfg!(windows)
-        && let Some(data) = std::env::var_os("ProgramData")
-    {
-        let log = std::path::Path::new(&data)
-            .join("Scanopy")
-            .join("server.log");
-        diagnostics.log(&log, 0);
+    if let Some(folder) = data_folder() {
+        diagnostics.log(&folder.join(SERVICE_LOG_FILE), 0);
     }
     for container in scanopy_containers() {
         diagnostics.command(

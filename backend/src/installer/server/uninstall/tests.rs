@@ -186,6 +186,7 @@ fn the_printed_command_deletes_the_same_files() {
         std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     let path = format!(
         "{}:{}",
         bin.path().display(),

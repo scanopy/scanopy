@@ -50,6 +50,10 @@ fn is_carried(name: &str) -> bool {
 
 /// Replaces this process with the same command under `sudo` when it needs root. Returns when it
 /// doesn't, or when there is no `sudo`: the command's own check then stops it with the fix.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Hands the environment to sudo as it is"
+)]
 pub fn rerun_if_needed(target: &Target) {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
