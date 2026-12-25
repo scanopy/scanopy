@@ -152,6 +152,14 @@ impl<T: Storable> StorableFilter<T> {
             .standby(false)
     }
 
+    /// The daemons the poller gave up on.
+    pub fn new_for_unreachable_daemon_check() -> Self {
+        Self::new()
+            .daemon_mode(DaemonMode::ServerPoll)
+            .is_unreachable(true)
+            .standby(false)
+    }
+
     pub fn new_for_active_daemons() -> Self {
         Self::new().standby(false).is_unreachable(false)
     }

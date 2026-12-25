@@ -18,7 +18,7 @@ use crate::server::{
         entities::ChangeTriggersTopologyStaleness,
         events::{
             bus::EventBus,
-            types::{DeletionReason, EntityOperation, UpdateReason},
+            types::{DeletionReason, EntityOperation, ServiceTypeWrite, UpdateReason},
         },
         position::next_position,
         services::traits::{CrudService, EventBusService},
@@ -337,12 +337,10 @@ impl CrudService<Service> for ServiceService {
             .await?
             .ok_or_else(|| anyhow!("Could not find service"))?;
 
-        // Only a person changes a type here. Any other caller carries a copy of the row it read
-        // earlier, and a merge has settled the type itself.
-        match &reason {
-            UpdateReason::EntityRequested => service.record_type_choice(&current_service)?,
-            UpdateReason::EntityMergedFrom { .. } => {}
-            _ => service.keep_type_of(&current_service),
+        match reason.service_type_write() {
+            ServiceTypeWrite::PersonsChoice => service.record_type_choice(&current_service)?,
+            ServiceTypeWrite::AsGiven => {}
+            ServiceTypeWrite::KeepStored => service.keep_type_of(&current_service),
         }
 
         // Deduplicate bindings before validation

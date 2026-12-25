@@ -12,13 +12,14 @@ use uuid::Uuid;
 
 use super::api_key_site_access::send;
 use super::cross_tenant_probe::serve_as;
-use super::self_hosted_licensing::{cloud_test_state, create_org};
+use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
 use super::{daemon, host, ip_address, service, site, subnet, user};
 use crate::daemon::discovery::types::base::DiscoveryPhase;
+use crate::server::auth::access::{AccessSet, Assignment, AssignmentScope, SiteRole};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::bindings::r#impl::base::{Binding, BindingBase, BindingType};
-use crate::server::config::AppState;
+use crate::server::config::{AppState, ServerConfig};
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::credentials::r#impl::types::{
@@ -31,6 +32,7 @@ use crate::server::daemons::r#impl::base::Daemon;
 use crate::server::discovery::r#impl::base::{Discovery, DiscoveryBase};
 use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storable;
 use crate::server::shares::r#impl::base::{Share, ShareBase};
@@ -72,7 +74,7 @@ pub(super) async fn stored_user(state: &AppState, organization_id: Uuid, email: 
         .unwrap()
 }
 
-async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
+pub(super) async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
     state
         .services
         .site_service
@@ -180,7 +182,7 @@ pub(super) async fn post(addr: SocketAddr, path: &str, body: &Value) -> (u16, Va
     send(addr, Method::POST, path, "session", Some(body)).await
 }
 
-async fn put(addr: SocketAddr, path: &str, body: &Value) -> (u16, Value) {
+pub(super) async fn put(addr: SocketAddr, path: &str, body: &Value) -> (u16, Value) {
     send(addr, Method::PUT, path, "session", Some(body)).await
 }
 
@@ -534,6 +536,68 @@ async fn a_discovery_must_use_a_daemon_on_its_site() {
     assert_eq!(status, 400, "create");
     let (status, _) = put(mine.addr, &path, &body).await;
     assert_eq!(status, 400, "update");
+}
+
+#[tokio::test]
+async fn reachability_of_a_stored_daemon_takes_write_on_its_site() {
+    let (state, _container) = test_state_from(ServerConfig::default()).await;
+    let managed = tenant(&state, "mine@example.com").await;
+    let viewed = Tenant {
+        org: managed.org.clone(),
+        site: stored_site(&state, managed.org.id).await,
+        owner: managed.owner.clone(),
+        addr: managed.addr,
+    };
+    let on = |role, site: &Site| Assignment {
+        role,
+        scope: AssignmentScope::Site(site.id),
+    };
+    let mut caller = session(&managed.owner, vec![]);
+    if let AuthenticatedEntity::User { access, .. } = &mut caller {
+        *access = AccessSet::new(
+            UserOrgPermissions::Member,
+            &[
+                on(SiteRole::Admin, &managed.site),
+                on(SiteRole::Viewer, &viewed.site),
+            ],
+            &[],
+        );
+    }
+    let addr = serve_as(&state, caller).await;
+    for (daemon, expected) in [
+        (stored_daemon(&state, &managed).await, 200),
+        (stored_daemon(&state, &viewed).await, 404),
+    ] {
+        let mut stored = daemon.clone();
+        stored.base.url = "http://127.0.0.1:1".to_string();
+        let system = AuthenticatedEntity::System;
+        let reason = UpdateReason::EntityMaintained;
+        let daemons = &state.services.daemon_service;
+        daemons.update(&mut stored, system, reason).await.unwrap();
+        let body = json!({ "daemon_id": daemon.id, "check_health": false });
+        let (status, answer) = post(addr, "/api/v1/daemons/test-reachability", &body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+}
+
+/// A test names a stored daemon or an address. One that names both or neither says what to send.
+#[tokio::test]
+async fn a_reachability_test_names_one_target() {
+    let (state, _container) = test_state_from(ServerConfig::default()).await;
+    let mine = tenant(&state, "mine@example.com").await;
+    let daemon = stored_daemon(&state, &mine).await;
+    let url = "http://127.0.0.1:1";
+    for (body, expected) in [
+        (json!({ "url": url, "check_health": true }), 200),
+        (json!({ "url": url, "daemon_id": daemon.id }), 400),
+        (json!({ "daemon_id": daemon.id, "behind_proxy": true }), 400),
+        (json!({ "check_health": true }), 400),
+    ] {
+        let (status, answer) = post(mine.addr, "/api/v1/daemons/test-reachability", &body).await;
+        assert_eq!(status, expected, "{answer}");
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(status == 200 || error.contains("daemon_id"), "{answer}");
+    }
 }
 
 #[tokio::test]
@@ -938,7 +1002,7 @@ async fn saving_a_host_cannot_name_rows_from_another_organization() {
         "ip_address": "192.168.1.9",
     }]);
     let (status, _) = put(mine.addr, &path, &addressed).await;
-    assert_eq!(status, 400, "update ip_addresses subnet_id");
+    assert_eq!(status, 403, "update ip_addresses subnet_id");
 }
 
 fn theirs_cidr() -> crate::server::subnets::r#impl::base::SubnetCidr {

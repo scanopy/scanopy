@@ -33,7 +33,8 @@
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import { daemonReachProblems, entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import type { components } from '#lib/api/schema';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
 		Settings,
@@ -64,7 +65,8 @@
 	import {
 		buildDefaultValues,
 		buildInstallConfig,
-		constructDaemonUrl,
+		daemonAddress,
+		DEFAULT_DAEMON_PORT,
 		detectOS,
 		slugifySiteName,
 		type DaemonOS
@@ -266,7 +268,9 @@
 	// ServerPoll reachability state
 	let serverPollReachable = $state<boolean | null>(null);
 	let isTestingReachability = $state(false);
-	let serverPollReachabilityResult = $state<{ reachable: boolean; error?: string } | null>(null);
+	let serverPollReachabilityResult = $state<
+		components['schemas']['TestReachabilityResponse'] | null
+	>(null);
 	const testReachabilityMutation = useTestReachabilityMutation();
 
 	// Connection waiting state
@@ -457,6 +461,13 @@
 	);
 	// Check for form validation errors (only visible fields)
 	let visibleFields = $derived(getVisibleFieldIds(formValues));
+	let serverPollAddress = $derived(
+		daemonAddress(
+			String(formValues.daemonUrl ?? ''),
+			Number(formValues.daemonPort) || DEFAULT_DAEMON_PORT,
+			formValues.behindProxy === true
+		)
+	);
 	let hasErrors = $derived.by(() => {
 		const fieldMeta = form.state.fieldMeta;
 		for (const fieldKey of Object.keys(fieldMeta)) {
@@ -547,11 +558,6 @@
 
 		const daemonName = (form.state.values['name'] as string) ?? 'daemon';
 		const mode = (form.state.values['mode'] as DaemonMode) ?? 'daemon_poll';
-		const daemonUrlBase = (form.state.values['daemonUrl'] as string) ?? '';
-		const daemonPort = (() => {
-			const port = form.state.values['daemonPort'];
-			return typeof port === 'number' ? port : 60073;
-		})();
 
 		// Both modes provision a record bound 1:1 to a fresh key. ServerPoll also
 		// captures the reachable URL the server dials; DaemonPoll dials out, so it
@@ -563,7 +569,7 @@
 				name: daemonName,
 				site_id: selectedSiteId,
 				mode,
-				url: isServerPoll ? constructDaemonUrl(daemonUrlBase, daemonPort) : null,
+				...(isServerPoll ? serverPollAddress : { url: null }),
 				seed_credential_refs: seedCredentialRefs,
 				os: selectedOS
 			});
@@ -651,31 +657,41 @@
 
 			if (!isValid) return;
 
-			// ServerPoll: run reachability test from Next button (cloud only — self-hosted doesn't need port forwarding)
-			if (formValues.mode === 'server_poll' && isCloudDeployment && serverPollReachable !== true) {
+			// ServerPoll: Next tests the address. On Cloud it has to be reachable. A self-hosted server
+			// tests only a reverse proxy's certificate, because the proxy may not be set up yet.
+			const isBehindProxy = serverPollAddress.listen_port != null;
+			if (
+				formValues.mode === 'server_poll' &&
+				(isCloudDeployment || isBehindProxy) &&
+				serverPollReachable !== true
+			) {
 				const daemonUrlBase = String(formValues.daemonUrl ?? '');
 				if (!daemonUrlBase) return;
-				const port = Number(formValues.daemonPort) || 60073;
-				const fullUrl = constructDaemonUrl(daemonUrlBase, port);
 				isTestingReachability = true;
+				serverPollReachabilityResult = null;
 				try {
 					const result = await testReachabilityMutation.mutateAsync({
-						url: fullUrl,
-						check_health: false
+						url: serverPollAddress.url,
+						check_health: false,
+						behind_proxy: isBehindProxy
 					});
-					serverPollReachable = result.reachable;
-					serverPollReachabilityResult = {
-						reachable: result.reachable,
-						error: result.error ?? undefined
-					};
-					if (!result.reachable) return; // stay on step, result shown inline
+					const isProxyCertificate =
+						result.problem != null &&
+						daemonReachProblems.getMetadata(result.problem).is_proxy_certificate;
+					if (isCloudDeployment || isProxyCertificate) {
+						serverPollReachable = result.reachable;
+						serverPollReachabilityResult = result;
+						if (!result.reachable) return; // stay on step, result shown inline
+					}
 				} catch {
-					serverPollReachable = false;
-					serverPollReachabilityResult = {
-						reachable: false,
-						error: 'Failed to test reachability'
-					};
-					return;
+					if (isCloudDeployment) {
+						serverPollReachable = false;
+						serverPollReachabilityResult = {
+							reachable: false,
+							error: 'Failed to test reachability'
+						};
+						return;
+					}
 				} finally {
 					isTestingReachability = false;
 				}
@@ -1006,7 +1022,7 @@
 					label: isTestingReachability
 						? daemons_testingConnectionTo({
 								url: String(formValues.daemonUrl ?? ''),
-								port: String(formValues.daemonPort || 60073)
+								port: String(formValues.daemonPort || DEFAULT_DAEMON_PORT)
 							})
 						: common_next(),
 					onClick: handleNext,
@@ -1158,10 +1174,7 @@
 							daemonMode={(formValues.mode as DaemonMode) ?? 'daemon_poll'}
 							daemonName={String(formValues.name ?? 'scanopy-daemon')}
 							logFilePath={String(formValues.logFile ?? '')}
-							daemonUrl={constructDaemonUrl(
-								String(formValues.daemonUrl ?? ''),
-								Number(formValues.daemonPort) || 60073
-							)}
+							daemonUrl={serverPollAddress.url}
 							{provisionedDaemonId}
 							{installReport}
 							{waitProgressing}

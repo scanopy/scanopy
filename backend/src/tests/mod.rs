@@ -54,6 +54,7 @@ pub mod billing_period;
 pub mod bulk_settle;
 pub mod charge_notices;
 pub mod cloud_setup;
+pub mod credential_assignments;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
 pub mod daemon_install_reports;
@@ -115,6 +116,7 @@ pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
 pub mod record_access;
+pub mod request_body_ids;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
@@ -143,8 +145,10 @@ pub mod virtualization_tree;
 pub mod virtualizer_cascade;
 pub mod vlan_last_seen;
 
-pub const DAEMON_CONFIG_FIXTURE: &str = "src/tests/daemon_config.json";
-pub const SERVER_DB_FIXTURE: &str = "src/tests/scanopy.sql";
+// Absolute, since a test that enters a `figment::Jail` moves the whole process to another folder.
+pub const DAEMON_CONFIG_FIXTURE: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/daemon_config.json");
+pub const SERVER_DB_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/scanopy.sql");
 
 /// The test process's one Postgres server, started by the first test that needs it.
 static TEST_SERVER_PORT: OnceCell<u16> = OnceCell::const_new();
@@ -271,7 +275,13 @@ async fn start_test_server() -> u16 {
         }
     }
     // SAFETY: registers a function that takes no arguments and touches only set-once statics.
-    unsafe { libc::atexit(remove_test_containers) };
+    #[expect(
+        unsafe_code,
+        reason = "A static is never dropped, so only an exit handler can remove the containers"
+    )]
+    unsafe {
+        libc::atexit(remove_test_containers)
+    };
 
     port
 }
@@ -548,6 +558,7 @@ pub fn daemon(site_id: &Uuid, host_id: &Uuid) -> Daemon {
         standby_cleared_at: None,
         os: None,
         install_report: None,
+        listen_port: None,
     })
 }
 

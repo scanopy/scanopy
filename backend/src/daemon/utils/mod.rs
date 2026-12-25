@@ -8,3 +8,9 @@ pub mod macos;
 mod memory;
 pub mod scanner;
 pub mod windows;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Calls the Windows network API directly: we found no safe wrapper for SendARP, and ping-async needs a second version of the windows crate"
+)]
+pub mod windows_ip_helper;

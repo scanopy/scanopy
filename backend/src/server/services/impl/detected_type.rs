@@ -2,10 +2,10 @@
 //!
 //! `service_definition` is the type every reader shows. `detected_definition` is set only while a
 //! person's choice is in effect, and holds what scans last reported, which is how a rescan finds
-//! the service again and what "Use detected type" returns to.
+//! the service again. Choosing that type hands it back to scans.
 use super::{
     base::Service,
-    definitions::{ServiceDefinition, ServiceDefinitionExt},
+    definitions::{ServiceDefinition, ServiceDefinitionExt, VirtualizationRole},
 };
 use uuid::Uuid;
 
@@ -21,6 +21,22 @@ impl Service {
             .as_ref()
             .unwrap_or(&self.base.service_definition)
             .clone()
+    }
+
+    /// Whether scans could not identify this service's container, whatever type a person chose.
+    pub fn is_scanned_as_placeholder(&self) -> bool {
+        ServiceDefinitionExt::is_container_placeholder(&self.scanned_definition())
+    }
+
+    /// What this service runs, as the type it shows or the type scans detect. A person can correct
+    /// a runtime, or call a service one, and what it runs still depends on it.
+    pub fn virtualization_roles(&self) -> impl Iterator<Item = VirtualizationRole> {
+        [
+            self.base.service_definition.virtualization_role(),
+            self.scanned_definition().virtualization_role(),
+        ]
+        .into_iter()
+        .flatten()
     }
 
     /// Whether a person chose this service's type.
@@ -81,17 +97,18 @@ impl Service {
     }
 
     /// Whether a scan can report this service under another type. A runtime or hypervisor owns
-    /// what it runs, and Unclaimed Open Ports is what no service claimed.
+    /// what it runs, and Unclaimed Open Ports is what no service claimed. That is about what scans
+    /// detect, whatever type a person chose.
     pub fn type_can_change_on_rescan(&self) -> bool {
-        self.base.service_definition.virtualization_role().is_none()
-            && !ServiceDefinitionExt::is_open_ports(&self.base.service_definition)
+        let scanned = self.scanned_definition();
+        scanned.virtualization_role().is_none() && !ServiceDefinitionExt::is_open_ports(&scanned)
     }
 
     /// Whether `report` can be this service under another type. A generic protocol (SSH,
     /// PostgreSQL) only says more than a container nothing identified.
     pub fn accepts_type_of(&self, report: &Service) -> bool {
         report.is_container_placeholder()
-            || self.is_container_placeholder()
+            || self.is_scanned_as_placeholder()
             || !ServiceDefinitionExt::is_generic(&report.base.service_definition)
     }
 
@@ -108,7 +125,7 @@ impl Service {
         if self.has_chosen_type() {
             self.base.detected_definition = Some(reported.clone());
         } else {
-            if self.base.name == self.default_name() {
+            if self.base.name == self.default_name(self.base.service_definition.clone()) {
                 self.base.name = report.base.name.clone();
             }
             self.base.service_definition = reported.clone();
@@ -122,7 +139,7 @@ impl Service {
     /// stopped container could not be probed, so it disproves nothing.
     pub fn loses_type_to(&self, report: &Service) -> bool {
         report.is_container_placeholder()
-            && !self.is_container_placeholder()
+            && !self.is_scanned_as_placeholder()
             && report
                 .base
                 .virtualization_metadata
@@ -136,40 +153,49 @@ impl Service {
     }
 
     /// Whether `report`, already matched to this service, says what type it is. A placeholder
-    /// report only takes a false type away (`loses_type_to`), and a report without container details sees less of a container than
-    /// the runtime's own.
+    /// report only takes a false type away (`loses_type_to`), and a report without container
+    /// details sees less of a container than the runtime's own. A type this server does not know
+    /// says nothing about one it does.
     pub fn takes_type_from(&self, report: &Service) -> bool {
         self.base.source.is_from_discovery()
             && report.base.source.is_from_discovery()
             && self.type_can_change_on_rescan()
             && report.type_can_change_on_rescan()
+            && report.base.service_definition.is_known()
             && (!report.is_container_placeholder() || self.loses_type_to(report))
             && (report.base.virtualization_metadata.is_some()
                 || self.base.virtualization_metadata.is_none())
     }
 
     /// Whether two merged hosts each stored this one service: the same name and type, shown or
-    /// detected. A name that is only its type's own changes with the type a person chose, so two of
-    /// those count as the same.
+    /// detected. A default name changes with the type a person chose, so names are also compared as
+    /// they were before that.
     pub fn is_duplicate_of(&self, other: &Service) -> bool {
-        let named_after_type = |s: &Service| s.base.name == s.base.service_definition.name();
-        let same_name =
-            self.base.name == other.base.name || named_after_type(self) && named_after_type(other);
-        same_name
+        (self.base.name == other.base.name || self.scanned_name() == other.scanned_name())
             && (self.base.service_definition.id() == other.base.service_definition.id()
                 || self.scanned_definition().id() == other.scanned_definition().id())
     }
 
-    /// The name discovery gives a service of this type (`from_discovery`).
-    fn default_name(&self) -> &str {
+    /// The name this service has without the type a person chose: a default name is the detected
+    /// type's, and any other name stays.
+    fn scanned_name(&self) -> String {
+        if self.base.name == self.default_name(self.base.service_definition.clone()) {
+            self.default_name(self.scanned_definition())
+        } else {
+            self.base.name.clone()
+        }
+    }
+
+    /// The name discovery gives this service as `definition` (`from_discovery`).
+    fn default_name(&self, definition: Box<dyn ServiceDefinition>) -> String {
         let container_name = self
             .base
             .virtualization_metadata
             .as_ref()
             .and_then(|v| v.container_name());
         match container_name {
-            Some(name) if ServiceDefinitionExt::is_generic(&self.base.service_definition) => name,
-            _ => self.base.service_definition.name(),
+            Some(name) if ServiceDefinitionExt::is_generic(&definition) => name.to_string(),
+            _ => definition.name().to_string(),
         }
     }
 
@@ -194,6 +220,14 @@ impl Service {
         self.base.detected_definition =
             (self.base.service_definition.id() != scanned.id()).then_some(scanned);
         Ok(())
+    }
+
+    /// Take the type and name a person gave `corrected`, another record of this service. What scans
+    /// detected stays this record's own, because its match details describe that.
+    pub fn take_choice_of(&mut self, corrected: &Service) {
+        self.base.detected_definition = Some(self.scanned_definition());
+        self.base.service_definition = corrected.base.service_definition.clone();
+        self.base.name = corrected.base.name.clone();
     }
 
     /// Keep the type `stored` has. For a write that carries a copy of the row read earlier, which

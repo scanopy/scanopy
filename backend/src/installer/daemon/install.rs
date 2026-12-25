@@ -195,6 +195,8 @@ impl DaemonInstall {
 
     // Install reports paused: kept compiled, and its tests running, so the reports come back by
     // calling it from `reporter` above.
+    // The config has to load before the first report is sent: loading it can change the environment
+    // (`apply_file_env_vars`), which nothing else may read at that moment.
     #[allow(dead_code)]
     fn sending_reporter(&self) -> Option<Box<dyn Reporter>> {
         if let Some(port_report) = &self.port_report {
@@ -380,10 +382,7 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
         // the old daemon's, and the server rejects it alongside the new key. Re-running install
         // with the same key keeps it.
         if let Some(existing) = installed.iter().find(|i| i.slot == slot)
-            && replaces_daemon(
-                existing.api_key.as_deref(),
-                identity_args.daemon_api_key.as_deref(),
-            )
+            && existing.is_replaced_by(selector.as_deref(), identity_args.daemon_api_key.as_deref())
         {
             config.forget_server_identity(&identity_args);
         }

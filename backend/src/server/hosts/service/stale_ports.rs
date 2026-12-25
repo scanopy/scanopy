@@ -255,13 +255,8 @@ impl HostService {
 
             // A runtime or hypervisor left with no bindings stays: deleting it would delete
             // everything it runs.
-            if holder.base.bindings.is_empty()
-                && holder
-                    .base
-                    .service_definition
-                    .virtualization_role()
-                    .is_none()
-            {
+            let is_runtime = holder.virtualization_roles().next().is_some();
+            if holder.base.bindings.is_empty() && !is_runtime {
                 self.service_service
                     .delete(&holder.id, authentication.clone(), reason.clone())
                     .await?;

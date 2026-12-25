@@ -92,9 +92,15 @@ async fn deleting_a_hypervisor_host_deletes_its_guests() {
 }
 
 /// A runtime whose last port is handed over keeps running its containers: port turnover never
-/// deletes a runtime.
+/// deletes a runtime, also one a person gave another type.
 #[tokio::test]
 async fn an_emptied_runtime_is_not_deleted_by_a_handover() {
+    for corrected in [false, true] {
+        an_emptied_runtime_stays(corrected).await;
+    }
+}
+
+async fn an_emptied_runtime_stays(corrected: bool) {
     let (storage, services, _container) = test_services().await;
     let lab = Lab::new(&services, &storage).await;
     let (lan, p2375, p3001) = (lab.lan_ip(), lab.tcp(2375), lab.tcp(3001));
@@ -103,6 +109,10 @@ async fn an_emptied_runtime_is_not_deleted_by_a_handover() {
     let kuma = lab.container_as("UptimeKuma", "kuma", &runtime, vec![(&p3001, &lan)]);
     lab.scan(vec![lan], vec![p2375, p3001], vec![runtime, kuma])
         .await;
+    if corrected {
+        let docker = lab.named("Docker").await.unwrap();
+        lab.person_sets_type(&docker, "Grafana").await;
+    }
 
     let (lan, p2375) = (lab.lan_ip(), lab.tcp(2375));
     let traefik = lab.service("Traefik", vec![(&p2375, &lan)]);

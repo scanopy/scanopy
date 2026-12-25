@@ -20,6 +20,8 @@
 	import { useServicesCacheQuery } from '#lib/features/services/queries.ts';
 	import { PortBindingDisplay } from '#lib/shared/components/forms/selection/display/PortBindingDisplay.svelte';
 	import { IPAddressBindingDisplay } from '#lib/shared/components/forms/selection/display/IPAddressBindingDisplay.svelte';
+	import ServiceTypeLabel from '#lib/features/services/components/ServiceTypeLabel.svelte';
+	import { canChangeType, withType } from './service-type.ts';
 	import MatchDetails from './MatchDetails.svelte';
 	import EditableFactRow from '../Details/EditableFactRow.svelte';
 	import {
@@ -43,6 +45,7 @@
 		common_tags,
 		common_bindings,
 		common_status,
+		common_detected,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		common_container,
@@ -67,9 +70,7 @@
 		hosts_services_selectBinding,
 		hosts_services_unclaimedPortsHint,
 		hosts_services_unclaimedPortsLearnMore,
-		services_scansDetect,
-		services_serviceType,
-		services_useDetectedType
+		meta_entities_Service_field_service_definition_label
 	} from '#lib/paraglide/messages.js';
 
 	// TanStack Query hooks
@@ -102,7 +103,7 @@
 	interface Props {
 		host: HostFormData;
 		service: Service;
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a typed setFieldValue fails with "excessively deep" on a TanStack form
 		form: { Field: any; setFieldValue: any };
 		onChange?: (updatedService: Service) => void;
 		selectedPortBindings?: PortBinding[];
@@ -134,45 +135,21 @@
 		onChange({ ...service, name: value });
 	}
 
-	// The type opens with what the form loaded, and the picker writes to the service it edits.
 	const typeOptions = {
 		options: addableServiceTypes().map((type) => type.id),
 		displayComponent: ServiceTypeIdDisplay,
 		nameOf: (id: string) => serviceDefinitions.getName(id)
 	};
-	// A type nobody can add isn't software to correct, and a runtime owns what it runs.
-	let canChangeType = $derived(
-		serviceMetadata?.metadata?.can_be_added !== false &&
-			!serviceMetadata?.metadata?.manages_virtualization
-	);
 	let isTypeChosen = $derived(service.source.type === 'Manual' || !!service.detected_definition);
 	/** What scans detect, where that differs from the type shown. */
 	let detectedType = $derived(
 		service.detected_definition !== service.service_definition ? service.detected_definition : null
 	);
 
-	/** The name discovery gives this service as `type`: a generic container goes by its own name. */
-	function defaultName(type: string): string {
-		const container = service.virtualization_metadata?.details.container_name;
-		const isGeneric = serviceDefinitions.getMetadata(type)?.is_generic;
-		return (isGeneric && container) || serviceDefinitions.getName(type);
-	}
-
-	function handleTypeChange(value: string) {
-		const previous = service.service_definition;
-		if (value === previous) return;
-		const detected = service.detected_definition ?? previous;
-		const discovered = service.source.type !== 'Manual' && service.source.type !== 'System';
-		// A name nobody changed follows the type.
-		const name = service.name === defaultName(previous) ? defaultName(value) : service.name;
-		const updated = {
-			...service,
-			service_definition: value,
-			detected_definition: discovered && value !== detected ? detected : null,
-			name
-		};
+	function handleTypeChange(type: string) {
+		const updated = withType(service, type);
 		// First, because the name field reports its own change with the service as it was.
-		if (name !== service.name) form.setFieldValue(nameFieldName, name);
+		if (updated.name !== service.name) form.setFieldValue(nameFieldName, updated.name);
 		onChange(updated);
 	}
 
@@ -459,35 +436,24 @@
 				{/snippet}
 			</form.Field>
 
-			{#if canChangeType}
+			{#if canChangeType(service)}
 				<EditableFactRow
-					{form}
-					name="services[{index}].service_definition"
-					label={services_serviceType()}
+					label={meta_entities_Service_field_service_definition_label()}
 					type="select"
 					select={typeOptions}
-					initial={service.service_definition}
 					value={service.service_definition}
 					onChange={handleTypeChange}
 					resetKey={service.id}
 				>
-					{#snippet display()}{serviceMetadata?.name}{/snippet}
+					{#snippet display()}<ServiceTypeLabel type={service.service_definition} />{/snippet}
 					{#snippet source()}
 						{#if isTypeChosen}<Tag {...attributeSourceTag('Manual')} />{/if}
 					{/snippet}
 				</EditableFactRow>
 				{#if detectedType}
-					<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-secondary">
-						<span>
-							{services_scansDetect({ type: serviceDefinitions.getName(detectedType) })}
-						</span>
-						<button
-							type="button"
-							class="btn-secondary text-xs"
-							onclick={() => handleTypeChange(detectedType)}
-						>
-							{services_useDetectedType()}
-						</button>
+					<div class="flex flex-wrap items-center gap-x-1.5 text-sm text-secondary">
+						{common_detected()}
+						<ServiceTypeLabel type={detectedType} />
 					</div>
 				{/if}
 			{/if}

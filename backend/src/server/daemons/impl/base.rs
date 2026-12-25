@@ -11,6 +11,7 @@ use validator::Validate;
 
 use crate::installer::report::InstallTarget;
 use crate::server::credentials::r#impl::types::OsFamily;
+use crate::server::daemons::r#impl::api::DaemonReachProblem;
 use crate::server::discovery::service::cleanup::STALL_THRESHOLD;
 use crate::server::license::install_artifacts::ServerArch;
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
@@ -18,6 +19,7 @@ use crate::server::shared::events::{
     log::{EntityLog, EventLog, changes_log},
     types::{EventLogLevel, UpdateReason},
 };
+use crate::server::shared::trusted_ca::tls_error;
 use crate::server::shared::types::{
     Color, Icon,
     api::ApiError,
@@ -40,6 +42,13 @@ pub struct DaemonBase {
     /// Base URL the server reaches this daemon on.
     #[schema(format = "uri", example = "https://daemon.example.com:60073")]
     pub url: String,
+    /// The port the daemon listens on, when a reverse proxy answers at `url`. The server then
+    /// checks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens
+    /// on that port, and over `https://` the server accepts only the certificate derived from the
+    /// daemon's API key.
+    #[serde(default)]
+    #[schema(required, minimum = 1)]
+    pub listen_port: Option<u16>,
     /// Timestamp of last successful contact with daemon.
     /// NULL for provisioned ServerPoll daemons that haven't been contacted yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,6 +184,25 @@ impl DaemonBase {
                 daemon: self.name.clone(),
             },
         ))
+    }
+
+    /// Refuse a listen port that isn't one, or one where no reverse proxy can answer over HTTPS.
+    pub fn check_listen_port(
+        mode: DaemonMode,
+        url: &str,
+        listen_port: Option<u16>,
+    ) -> Result<(), ApiError> {
+        match (mode, listen_port) {
+            (_, None) => Ok(()),
+            (_, Some(0)) => Err(ApiError::bad_request("listen_port must be 1 or higher")),
+            (DaemonMode::ServerPoll, Some(_)) if is_https(url) => Ok(()),
+            (DaemonMode::ServerPoll, Some(_)) => Err(ApiError::bad_request(
+                "listen_port only applies to an https:// url, where a reverse proxy answers",
+            )),
+            (DaemonMode::DaemonPoll, Some(_)) => Err(ApiError::bad_request(
+                "listen_port only applies to ServerPoll daemons; a DaemonPoll daemon dials the server",
+            )),
+        }
     }
 
     /// Check the OS a handshake reported against the recorded one, recording it where there is
@@ -507,6 +535,53 @@ impl EntityLog for Daemon {
     }
 }
 
+/// Who answers at a daemon's `https://` address, which decides the certificate the server accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HttpsPeer {
+    /// The daemon, with the certificate derived from its API key.
+    Daemon,
+    /// A reverse proxy in front of it, with a certificate from an authority the server trusts.
+    Proxy,
+}
+
+impl HttpsPeer {
+    /// What is wrong at the address, when `error` says that its HTTPS failed.
+    pub fn problem(self, error: &(dyn std::error::Error + 'static)) -> Option<DaemonReachProblem> {
+        match self {
+            Self::Daemon => tls_error(error).map(|error| match error {
+                // The answer wasn't TLS.
+                rustls::Error::InvalidMessage(_) => DaemonReachProblem::NoHttps,
+                // Another certificate, or a service without the key exchange every such daemon has.
+                _ => DaemonReachProblem::OtherCertificate,
+            }),
+            Self::Proxy => tls_error(error).map(|error| match error {
+                rustls::Error::InvalidMessage(_) => DaemonReachProblem::ProxyNoHttps,
+                rustls::Error::InvalidCertificate(certificate) => {
+                    proxy_certificate_problem(certificate)
+                }
+                _ => DaemonReachProblem::ProxyHandshakeFailed,
+            }),
+        }
+    }
+}
+
+fn proxy_certificate_problem(error: &rustls::CertificateError) -> DaemonReachProblem {
+    use rustls::CertificateError::*;
+    match error {
+        Expired | ExpiredContext { .. } | NotValidYet | NotValidYetContext { .. } => {
+            DaemonReachProblem::ProxyCertificateNotCurrent
+        }
+        NotValidForName | NotValidForNameContext { .. } => {
+            DaemonReachProblem::ProxyCertificateOtherName
+        }
+        _ => DaemonReachProblem::ProxyCertificateUntrusted,
+    }
+}
+
+fn is_https(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|url| url.scheme() == "https")
+}
+
 impl Daemon {
     /// Check if daemon supports full ServerPoll mode (v0.14.0+).
     ///
@@ -521,6 +596,39 @@ impl Daemon {
         crate::server::daemons::r#impl::version::supports_full_server_poll(
             self.base.version.as_ref(),
         )
+    }
+
+    /// Who answers when the server connects to this daemon over HTTPS.
+    pub fn https_peer(&self) -> Option<HttpsPeer> {
+        let dials_https = self.base.mode == DaemonMode::ServerPoll && is_https(&self.base.url);
+        dials_https.then_some(match self.base.listen_port {
+            None => HttpsPeer::Daemon,
+            Some(_) => HttpsPeer::Proxy,
+        })
+    }
+
+    /// Whether the server reaches this daemon over HTTPS that the daemon itself serves, so only the
+    /// certificate derived from its API key is accepted.
+    pub fn serves_own_https(&self) -> bool {
+        self.https_peer() == Some(HttpsPeer::Daemon)
+    }
+
+    /// Where this daemon would serve its own HTTPS, when the server reaches it over `http://` with no
+    /// proxy and its version may serve it: the same address and port.
+    pub fn own_https_url(&self) -> Option<String> {
+        let is_direct = self.base.mode == DaemonMode::ServerPoll && self.base.listen_port.is_none();
+        if !is_direct
+            || !crate::server::daemons::r#impl::version::may_serve_https(self.base.version.as_ref())
+        {
+            return None;
+        }
+        let mut url = url::Url::parse(&self.base.url)
+            .ok()
+            .filter(|url| url.scheme() == "http")?;
+        let port = url.port_or_known_default();
+        url.set_scheme("https").ok()?;
+        url.set_port(port).ok()?;
+        Some(url.as_str().trim_end_matches('/').to_string())
     }
 
     /// Whether this daemon's `ready_for_work` means it is idle; see

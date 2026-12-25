@@ -77,7 +77,7 @@ pub(crate) fn match_reports(
                 // Ports can't tell them apart when one side has none, so the container must hold
                 // nothing else that is unaccounted for.
                 || sole
-                    && (stored.is_container_placeholder()
+                    && (stored.is_scanned_as_placeholder()
                         || stored.binds_no_port()
                         || report.binds_no_port()))
     };

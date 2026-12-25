@@ -408,11 +408,7 @@ impl Service {
     /// Whether this is a container the daemon could not identify, stored as "Docker Container" or
     /// "Podman Container" until something identifies it.
     pub fn is_container_placeholder(&self) -> bool {
-        use crate::server::services::definitions::{
-            docker_container::DockerContainer, podman_container::PodmanContainer,
-        };
-        let name = self.base.service_definition.name();
-        name == DockerContainer.name() || name == PodmanContainer.name()
+        ServiceDefinitionExt::is_container_placeholder(&self.base.service_definition)
     }
 
     /// Whether `self` is the placeholder for `claimant`'s container, which `claimant` replaces: a

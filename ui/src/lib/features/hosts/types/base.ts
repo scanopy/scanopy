@@ -168,7 +168,7 @@ export interface CreateHostWithServicesRequest {
 	services: Service[] | null;
 }
 
-/** A service in a host save. It names its type only when it is new or a person picked another. */
+/** A service as an editor saves it. It names its type only when it is new or a person picked another. */
 export type ServiceToSave = Omit<Service, 'service_definition'> &
 	Partial<Pick<Service, 'service_definition'>>;
 

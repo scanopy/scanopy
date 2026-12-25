@@ -453,6 +453,10 @@ pub enum UpdateReason {
     },
     /// A person asked the server to try an unreachable daemon again.
     DaemonRetryRequested,
+    /// The server gave up on the daemon and then reached it again on its own.
+    DaemonReachedAgain,
+    /// The daemon now serves HTTPS, so the server moved its address from `http://`.
+    DaemonMovedToHttps,
     /// The daemon went quiet and was put on standby, or came back from it.
     DaemonStandbyChanged,
     /// Discovery matched this host to an existing one, by `matched_by`.
@@ -558,7 +562,83 @@ pub enum HostMatchedBy {
     ContainerIdentity,
 }
 
+/// What an update does with a service's type, by the update's reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceTypeWrite {
+    /// The type is what a person asked for.
+    PersonsChoice,
+    /// The caller settled the type itself.
+    AsGiven,
+    /// The caller carries a copy of the row it read earlier, which can predate a person's choice.
+    KeepStored,
+}
+
 impl UpdateReason {
+    /// Every reason is named, so a new one for a person's edit can't silently drop the type.
+    pub fn service_type_write(&self) -> ServiceTypeWrite {
+        match self {
+            Self::EntityRequested => ServiceTypeWrite::PersonsChoice,
+            Self::EntityMergedFrom { .. } => ServiceTypeWrite::AsGiven,
+            Self::EntityTagsChanged
+            | Self::EntityRediscovered
+            | Self::EntityVirtualizerRepointed
+            | Self::EntityKeyBound
+            | Self::EntityKeyExpired
+            | Self::EntityKeyUsed
+            | Self::EntityAddressesDetached { .. }
+            | Self::EntityMaintained
+            | Self::DaemonHeartbeat
+            | Self::DaemonStatusReported
+            | Self::DaemonStarted
+            | Self::DaemonInstallReported
+            | Self::ServerInstallReported
+            | Self::DaemonReregistered
+            | Self::DaemonPollFailed { .. }
+            | Self::DaemonRetryRequested
+            | Self::DaemonReachedAgain
+            | Self::DaemonMovedToHttps
+            | Self::DaemonStandbyChanged
+            | Self::HostRediscovered { .. }
+            | Self::ServiceContainerDetailsRejected
+            | Self::ServiceContainerAdopted
+            | Self::ServiceReidentified
+            | Self::HostOsAdvertisedOverLldp
+            | Self::InterfaceLinkedByMac
+            | Self::InterfaceMergedFrom { .. }
+            | Self::IpAddressRehomed
+            | Self::IpAddressSubnetMerged
+            | Self::IpAddressSubnetNarrowed
+            | Self::IpAddressSubnetWidened
+            | Self::DependencyMembersChanged
+            | Self::SubnetRediscovered
+            | Self::DiscoveryScheduleFailed { .. }
+            | Self::OrganizationBillingSynced
+            | Self::OrganizationLicenseKeyChanged
+            | Self::OrganizationSetupRecorded
+            | Self::OrganizationDemoPopulated
+            | Self::OrganizationReset { .. }
+            | Self::OrganizationNotificationRecorded
+            | Self::UserUnsubscribed { .. }
+            | Self::UserEmailComplaintReceived
+            | Self::UserUnsubscribeTokenIssued
+            | Self::UserOidcLinked
+            | Self::UserOidcUnlinked
+            | Self::UserPasswordChanged
+            | Self::UserPasswordResetRequested
+            | Self::UserPasswordResetExpired
+            | Self::UserPasswordReset
+            | Self::UserVerificationRequested
+            | Self::UserEmailChanged
+            | Self::UserEmailVerified
+            | Self::UserJoinedOrganization
+            | Self::UserReleaseNotesSeen
+            | Self::UserTermsAccepted
+            | Self::UserTermsNotified
+            | Self::UserTermsNoticeDeferred
+            | Self::EntityKeyRotated => ServiceTypeWrite::KeepStored,
+        }
+    }
+
     /// The reason as the end of a sentence about the updated entity: "updated: <this>".
     pub fn describe(&self) -> String {
         match self {
@@ -591,6 +671,8 @@ impl UpdateReason {
             ),
             Self::DaemonPollFailed { error, .. } => format!("polling failed: {error}"),
             Self::DaemonRetryRequested => "a retry was requested".to_string(),
+            Self::DaemonReachedAgain => "the server reached it again".to_string(),
+            Self::DaemonMovedToHttps => "it now serves HTTPS".to_string(),
             Self::DaemonStandbyChanged => "its standby state changed".to_string(),
             Self::HostRediscovered { matched_by } => match matched_by {
                 HostMatchedBy::Mac => "rediscovered, matched by MAC address".to_string(),

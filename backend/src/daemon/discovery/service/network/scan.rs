@@ -20,7 +20,7 @@ use crate::daemon::utils::app_probe::tls::scan_certificates;
 use crate::daemon::utils::app_probe::{ProbeContext, scan_app_probes, spotify_connect};
 use crate::daemon::utils::base::{
     DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_in_memory,
-    deep_scan_concurrency_warning, filtered_own_nics,
+    deep_scan_concurrency_warning, fd_limit, filtered_own_nics,
 };
 use crate::daemon::utils::scanner::{
     ScanConcurrencyController, can_arp_scan, scan_endpoints, scan_tcp_ports,
@@ -233,7 +233,7 @@ impl NetworkScan {
         let effective_batch_size = port_scan_batch_size;
 
         // Calculate deep scan concurrency based on FDs available after ARP
-        let fd_limit = PlatformDaemonUtils::get_fd_limit()?;
+        let fd_limit = fd_limit();
         let hosts_by_fd_limit =
             utils.deep_scan_concurrency_at(fd_limit, effective_batch_size, arp_subnet_count);
         // Compiled before the memory is read: the patterns stay in memory for as long as the

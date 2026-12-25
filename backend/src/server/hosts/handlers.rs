@@ -27,6 +27,7 @@ use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler, load_accessible,
     load_all_accessible, load_for_bulk_delete,
 };
+use crate::server::shared::relations as R;
 use crate::server::shared::services::{
     entity_fields::{ServiceSource, build_entity_csv, entities_csv, validate_references},
     traits::CrudService,
@@ -59,6 +60,7 @@ use axum::http::StatusCode;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Json};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::{Cursor, Write as _};
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -638,8 +640,8 @@ struct HostChildren<'a> {
 
 /// Refuses a host request naming rows the caller can't use. `request` is the serialized request,
 /// which carries the keys the registry declares for a host. Children have no entity of their own
-/// yet, so what they name is checked here against the site, and ids the request itself creates
-/// pass.
+/// yet, so what they name is checked here against the site. Ids the request itself creates pass,
+/// and so do subnets the host's addresses are already on and tags its services already hold.
 async fn validate_host_request(
     state: &AppState,
     mut request: serde_json::Value,
@@ -654,6 +656,18 @@ async fn validate_host_request(
         interfaces,
         services,
     } = children;
+
+    let (stored_addresses, stored_services) = match stored {
+        Some(host) => {
+            let services = &state.services;
+            let on_host = R::SERVICE_HOST.at(host.id);
+            tokio::try_join!(
+                services.ip_address_service.get_for_host(&host.id),
+                services.service_service.get_for(&on_host),
+            )?
+        }
+        None => Default::default(),
+    };
 
     request["site_id"] = serde_json::json!(site_id);
     let stored = stored
@@ -672,19 +686,21 @@ async fn validate_host_request(
     )
     .await?;
 
-    for ip_address in ip_addresses {
-        if let Some(subnet) = state
+    let named_subnets: Vec<Uuid> = ip_addresses
+        .iter()
+        .map(|ip_address| ip_address.subnet_id)
+        // On a new host, a nil id leaves the choice of subnet to the server.
+        .filter(|id| !(id.is_nil() && stored.is_none()))
+        .filter(|id| !stored_addresses.iter().any(|a| a.base.subnet_id == *id))
+        .collect();
+    // A daemon can name a subnet that was deleted since it learned the id. The create places such
+    // an address itself, so the scan keeps the host.
+    if !matches!(caller, AuthenticatedEntity::Daemon { .. }) {
+        state
             .services
             .subnet_service
-            .get_by_id(&ip_address.subnet_id)
-            .await?
-            && subnet.base.site_id != site_id
-        {
-            return Err(ApiError::bad_request(&format!(
-                "Host is on site {}, cannot have an ip_address with a subnet \"{}\" which is on site {}.",
-                site_id, subnet.base.name, subnet.base.site_id
-            )));
-        }
+            .validate_ids_in_sites(&named_subnets, &[site_id])
+            .await?;
     }
 
     let named_addresses: Vec<Uuid> = interfaces
@@ -710,7 +726,23 @@ async fn validate_host_request(
         .validate_ids_in_sites(&named_services, &[site_id])
         .await?;
 
-    let service_tags: Vec<Uuid> = services.iter().flat_map(|s| s.tags.clone()).collect();
+    // Each service against its own tags, as the save compares them.
+    let held_tags: HashSet<(Uuid, Uuid)> = stored_services
+        .into_iter()
+        .flat_map(|service| {
+            service
+                .base
+                .tags
+                .into_iter()
+                .map(move |tag| (service.id, tag))
+        })
+        .collect();
+    let service_tags: Vec<Uuid> = services
+        .iter()
+        .flat_map(|service| service.tags.iter().map(|tag| (service.id, *tag)))
+        .filter(|held| !held_tags.contains(held))
+        .map(|(_, tag)| tag)
+        .collect();
     state
         .services
         .tag_service
@@ -778,7 +810,13 @@ async fn validate_interface_neighbours(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
+///
+/// ### Subnets
+///
+/// - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+/// - Any other subnet must exist on the host's site
 ///
 #[utoipa::path(
     post,
@@ -787,8 +825,9 @@ async fn validate_interface_neighbours(
     request_body = CreateHostRequest,
     responses(
         (status = 200, description = "Host created successfully", body = ApiResponse<HostResponse>),
-        (status = 400, description = "Validation error: site not found, subnet mismatch, or invalid tags", body = ApiErrorResponse),
+        (status = 400, description = "Validation error: site not found or invalid tags", body = ApiErrorResponse),
         (status = 401, description = "No access to the specified site", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security( ("user_api_key" = []),("session" = []), ("daemon_api_key" = []))
 )]
@@ -1032,7 +1071,8 @@ async fn host_update_changes_tags(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
 #[utoipa::path(
     put,
     path = "/{id}",
@@ -1042,6 +1082,7 @@ async fn host_update_changes_tags(
     responses(
         (status = 200, description = "Host updated", body = ApiResponse<HostResponse>),
         (status = 400, description = "Validation error: invalid tags", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
         (status = 404, description = "Host not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
@@ -1365,14 +1406,16 @@ pub async fn bulk_delete_hosts(
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     // Access first, so a host outside the caller's sites is never described by its state.
-    for host in load_for_bulk_delete::<Host>(&state, &auth, &ids).await? {
+    let hosts = load_for_bulk_delete::<Host>(&state, &auth, &ids).await?;
+    for host in &hosts {
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     }
 
     let daemon_service = &state.services.daemon_service;
 
-    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&ids);
+    let host_ids: Vec<Uuid> = hosts.iter().map(|host| host.id).collect();
+    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&host_ids);
 
     if !daemon_service.get_all(daemon_filter).await?.is_empty() {
         return Err(ApiError::coded(

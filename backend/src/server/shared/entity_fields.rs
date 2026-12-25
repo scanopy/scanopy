@@ -550,6 +550,8 @@ const DAEMON: &[F] = &[
     // Editable for ServerPoll: it is the address the server dials, and a daemon can move. The
     // update handler rejects changing it in DaemonPoll mode, where it is unused.
     F::new("url", "URL", G::Configuration),
+    // Set when a reverse proxy answers at the URL. Rejected in DaemonPoll mode, like the URL.
+    F::new("listen_port", "Listen port", G::Configuration),
     // The daemon's own Host record, created at provision time.
     F::new("host_id", "Host", G::Relationships)
         .entity(&[Hop::parent(R::HOST_ID)])

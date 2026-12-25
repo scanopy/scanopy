@@ -20,6 +20,7 @@ fn daemon(mode: DaemonMode, url: &str) -> Daemon {
         standby_cleared_at: None,
         os: None,
         install_report: None,
+        listen_port: None,
     })
 }
 

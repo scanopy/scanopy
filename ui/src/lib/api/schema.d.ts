@@ -1088,8 +1088,9 @@ export interface paths {
         /**
          * Bulk create credentials
          * @description Creates multiple credentials in one request. Validation is atomic — if any
-         *     credential has an invalid type, none are created. Individual creates are
-         *     sequential, so a mid-batch DB error leaves earlier credentials committed.
+         *     credential has an invalid type or assignment, none are created. Credentials are then created one at
+         *     a time. One refused for its login, for being a second default, for a conflict with another member,
+         *     or by a database error leaves the earlier ones created.
          */
         post: operations["bulk_create_credentials"];
         delete?: never;
@@ -1958,7 +1959,13 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
+         *
+         *     ### Subnets
+         *
+         *     - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+         *     - Any other subnet must exist on the host's site
          */
         post: operations["create_host"];
         delete?: never;
@@ -2165,7 +2172,8 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
          */
         put: operations["update_host"];
         post?: never;
@@ -2423,8 +2431,9 @@ export interface paths {
         put?: never;
         /**
          * Revoke invites
-         * @description Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-         *     nothing is revoked, if any invite is invalid or one the caller can't revoke.
+         * @description Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+         *     organization is skipped. The request is refused, and nothing is revoked, if any invite is
+         *     expired or one the caller can't revoke.
          */
         post: operations["bulk_delete_invites"];
         delete?: never;
@@ -4758,19 +4767,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T23:32:27.259912Z",
+             *       "created_at": "2026-12-25T04:51:03.465076Z",
              *       "first_discovery_id": null,
-             *       "id": "8daeb29e-bb20-4487-8f47-a03e175908f6",
+             *       "id": "e52a4236-2461-40e4-88f5-027363e21a37",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T23:32:27.259912Z",
+             *       "last_seen_at": "2026-12-25T04:51:03.465076Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T23:32:27.259912Z",
-             *       "valid_from": "2026-12-24T23:32:27.259912Z",
+             *       "updated_at": "2026-12-25T04:51:03.465076Z",
+             *       "valid_from": "2026-12-25T04:51:03.465076Z",
              *       "valid_to": null
              *     }
              */
@@ -4838,7 +4847,10 @@ export interface components {
         ApiResponse_BulkDeleteResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
-                /** @description How many records were actually deleted. */
+                /**
+                 * @description How many records were actually deleted. An ID that names no record the caller can access is
+                 *     skipped.
+                 */
                 deleted_count: number;
                 /** @description How many IDs the request asked to delete. */
                 requested_count: number;
@@ -5565,7 +5577,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Firewall",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5698,19 +5710,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T23:32:27.215981Z",
+             *               "created_at": "2026-12-25T04:51:03.411129Z",
              *               "first_discovery_id": null,
-             *               "id": "46311d54-51e8-453e-8904-5640ca3de2fc",
+             *               "id": "dc3f2170-2f27-4966-9e31-8b59a826eadb",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T23:32:27.215981Z",
+             *               "last_seen_at": "2026-12-25T04:51:03.411129Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T23:32:27.215981Z",
-             *               "valid_from": "2026-12-24T23:32:27.215981Z",
+             *               "updated_at": "2026-12-25T04:51:03.411129Z",
+             *               "valid_from": "2026-12-25T04:51:03.411129Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5724,7 +5736,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Docmost",
+             *           "service_definition": "Check Point Gateway",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7058,19 +7070,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T23:32:27.251542Z",
+             *           "created_at": "2026-12-25T04:51:03.456731Z",
              *           "first_discovery_id": null,
-             *           "id": "8802c6db-6acb-499c-b5c6-f705ec1bc4e9",
+             *           "id": "f5187d90-2d14-48df-b52a-7d3e0a71274b",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T23:32:27.251542Z",
+             *           "last_seen_at": "2026-12-25T04:51:03.456731Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T23:32:27.251542Z",
-             *           "valid_from": "2026-12-24T23:32:27.251542Z",
+             *           "updated_at": "2026-12-25T04:51:03.456731Z",
+             *           "valid_from": "2026-12-25T04:51:03.456731Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7084,7 +7096,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Docmost",
+             *       "service_definition": "Check Point Gateway",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9191,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T23:32:27.216770Z",
+         *       "created_at": "2026-12-25T04:51:03.416390Z",
          *       "first_discovery_id": null,
-         *       "id": "318f5bf3-742b-4c8c-ac2e-d1069696c986",
+         *       "id": "0f5d101b-4b7e-4976-9acc-8a435fd54fff",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T23:32:27.216770Z",
+         *       "last_seen_at": "2026-12-25T04:51:03.416390Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T23:32:27.216770Z",
-         *       "valid_from": "2026-12-24T23:32:27.216770Z",
+         *       "updated_at": "2026-12-25T04:51:03.416390Z",
+         *       "valid_from": "2026-12-25T04:51:03.416390Z",
          *       "valid_to": null
          *     }
          */
@@ -9340,7 +9352,10 @@ export interface components {
             priority: number;
         };
         BulkDeleteResponse: {
-            /** @description How many records were actually deleted. */
+            /**
+             * @description How many records were actually deleted. An ID that names no record the caller can access is
+             *     skipped.
+             */
             deleted_count: number;
             /** @description How many IDs the request asked to delete. */
             requested_count: number;
@@ -9692,7 +9707,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "Check Point Gateway",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13133,7 +13148,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Firewall",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13266,19 +13281,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T23:32:27.215047Z",
+         *               "created_at": "2026-12-25T04:51:03.409422Z",
          *               "first_discovery_id": null,
-         *               "id": "76e061ca-e952-4691-b431-450bb6e6a27d",
+         *               "id": "3af91702-e993-4be9-b4a3-a8b1b4d14320",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T23:32:27.215047Z",
+         *               "last_seen_at": "2026-12-25T04:51:03.409422Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T23:32:27.215047Z",
-         *               "valid_from": "2026-12-24T23:32:27.215047Z",
+         *               "updated_at": "2026-12-25T04:51:03.409422Z",
+         *               "valid_from": "2026-12-25T04:51:03.409422Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13292,7 +13307,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "Check Point Gateway",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18360,19 +18375,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T23:32:27.216463Z",
+         *           "created_at": "2026-12-25T04:51:03.415597Z",
          *           "first_discovery_id": null,
-         *           "id": "43d05e23-a662-4c53-af49-670800446933",
+         *           "id": "36c58cf0-4c80-43bb-99ca-0130e6c53db1",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T23:32:27.216463Z",
+         *           "last_seen_at": "2026-12-25T04:51:03.415597Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T23:32:27.216463Z",
-         *           "valid_from": "2026-12-24T23:32:27.216463Z",
+         *           "updated_at": "2026-12-25T04:51:03.415597Z",
+         *           "valid_from": "2026-12-25T04:51:03.415597Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18386,7 +18401,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Docmost",
+         *       "service_definition": "Check Point Gateway",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19885,7 +19900,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "44d20b81-7abc-4099-aea2-6a40acaa6d4d",
+             *           "id": "b045ba33-9430-40e2-8c61-9ab9dff1a770",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19895,23 +19910,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "35131345-0aab-4aa6-a412-0110be74151a",
+             *           "id": "cd47b672-740d-46f8-ab43-c089d6ad847f",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "c127d72b-06e5-4991-afdc-07595a8a3573",
+             *           "id": "faeec5bd-3d32-4d75-8655-c79809f0a01c",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "69ea168d-6d32-4d77-a3c1-a87fb46c10e9",
+             *           "id": "0c6401da-835e-46d5-83aa-c1cb2f8e3921",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "35131345-0aab-4aa6-a412-0110be74151a",
+             *           "id": "cd47b672-740d-46f8-ab43-c089d6ad847f",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19925,19 +19940,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "72c8e2ad-19bb-4cf2-9fb6-5350addd3074",
+             *         "id": "b9a56b99-efaf-4afe-86bd-ea5b8294290d",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "c8e58fc4-c658-4a96-b828-e40c67d46393",
+             *         "id": "7204e381-20c5-455b-84a4-b02fae21a0dc",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "9a072996-28c4-46ef-841e-704d23cfbd25",
+             *         "id": "52bd3190-902f-4e80-bae6-601ad57e7dd8",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "f9b39859-b9af-4d92-b43c-be280039477c",
+             *         "id": "0ead13a8-5927-4282-9f12-5d138b0db1bf",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19958,7 +19973,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "61d7a2ae-43c6-4747-be8c-aa263dfb36b5",
+             *         "id": "6a665284-119f-4a98-b2ce-128b2f8274c7",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19967,19 +19982,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "d324285b-aac2-45be-8623-c4719e71236c",
+             *         "id": "4b5ec604-63c4-4051-8862-2f3d0161b2b1",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "5cc9642d-9d81-4dee-b84a-5a0b1f25498c",
+             *         "id": "b06b0e35-64b2-4f7d-b209-d15155ec04b5",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "01c7fab2-d42b-4e66-acd6-5dd33f0c1478",
+             *         "id": "325d5c8d-e759-4a0f-b3da-79eb21ef2ff7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "6c45822c-7b34-4b9b-8c73-8422e23a29c3",
+             *         "id": "87893689-1c09-4611-b083-cf76374f6485",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22793,6 +22808,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description An assigned site or host doesn't exist or you can't access it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_create_credentials: {
@@ -22819,6 +22843,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description An assigned site or host doesn't exist or you can't access it; none of the credentials is created */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22988,6 +23021,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request assigns or unassigns a site or host that doesn't exist or that you can't access */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24278,6 +24320,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_delete_dependencies: {
@@ -24402,6 +24453,15 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25299,7 +25359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_HostResponse"];
                 };
             };
-            /** @description Validation error: site not found, subnet mismatch, or invalid tags */
+            /** @description Validation error: site not found or invalid tags */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25310,6 +25370,15 @@ export interface operations {
             };
             /** @description No access to the specified site */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25967,6 +26036,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Host not found */
             404: {
                 headers: {
@@ -26565,7 +26643,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_BulkDeleteResponse"];
                 };
             };
             /** @description An invite is invalid */
@@ -26661,6 +26739,15 @@ export interface operations {
             };
             /** @description Cannot revoke this invite */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Invite not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31003,7 +31090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type, or tags that can't be set together */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31012,8 +31099,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31045,7 +31132,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_BulkTagResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31054,8 +31141,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

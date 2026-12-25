@@ -8,10 +8,9 @@ use std::process::{Command, Stdio};
 
 use super::{ServiceSpec, run};
 
-/// `geteuid() == 0`.
+/// Whether this runs as root.
 pub fn is_elevated() -> bool {
-    // SAFETY: `geteuid` takes no arguments and cannot fail.
-    unsafe { libc::geteuid() == 0 }
+    rustix::process::geteuid().is_root()
 }
 
 pub fn elevation_hint() -> String {

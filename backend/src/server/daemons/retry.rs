@@ -11,6 +11,7 @@ use crate::server::auth::middleware::permissions::{Authorized, Can, Write};
 use crate::server::config::AppState;
 use crate::server::daemons::r#impl::base::{Daemon, DaemonMode};
 use crate::server::discovery::r#impl::base::Discovery;
+use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::handlers::traits::{load_accessible, load_all_accessible};
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
@@ -67,7 +68,11 @@ async fn retry_connection(
     state
         .services
         .daemon_service
-        .retry_connection(&mut daemon, auth.into_entity())
+        .retry_connection(
+            &mut daemon,
+            auth.into_entity(),
+            UpdateReason::DaemonRetryRequested,
+        )
         .await?;
     Ok(Json(ApiResponse::success(())))
 }
@@ -108,7 +113,11 @@ async fn bulk_retry_connection(
         state
             .services
             .daemon_service
-            .retry_connection(&mut daemon, entity.clone())
+            .retry_connection(
+                &mut daemon,
+                entity.clone(),
+                UpdateReason::DaemonRetryRequested,
+            )
             .await?;
     }
     Ok(Json(ApiResponse::success(())))

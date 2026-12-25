@@ -80,9 +80,14 @@ pub struct SetupDaemonArgs {
     #[serde(default)]
     pub credentials: Vec<DaemonCredential>,
     /// Only when the daemon can't reach the Scanopy server but the server can reach the daemon:
-    /// the address the server calls, such as http://10.0.4.12:60073.
+    /// the address the server calls, such as https://10.0.4.12:60073.
     #[serde(default)]
     pub server_calls_daemon_at: Option<String>,
+    /// Only when a reverse proxy answers HTTPS at server_calls_daemon_at: the port the daemon itself
+    /// listens on behind the proxy, such as 60073. Without a proxy, leave it out: the daemon serves
+    /// HTTPS at that address itself.
+    #[serde(default)]
+    pub listen_port: Option<u16>,
     /// A daemon from an earlier call that never connected. Gives it a new key instead of creating
     /// another daemon.
     #[serde(default)]
@@ -127,6 +132,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
             None => DaemonMode::DaemonPoll,
         },
         url: args.server_calls_daemon_at,
+        listen_port: args.listen_port,
         seed_credential_refs: credentials,
         os: Some(os),
         daemon_id: args.daemon_id,

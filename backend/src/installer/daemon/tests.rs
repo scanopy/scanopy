@@ -425,11 +425,23 @@ fn retired_binaries_are_swept_and_nothing_else_is() {
 
 #[test]
 fn only_another_daemons_key_replaces_the_installed_daemon() {
-    assert!(replaces_daemon(Some("old"), Some("new")));
-    assert!(replaces_daemon(None, Some("new")));
-    assert!(!replaces_daemon(Some("same"), Some("same")));
-    assert!(!replaces_daemon(Some("old"), None));
-    assert!(!replaces_daemon(Some("old"), Some("")));
+    let id = Uuid::new_v4();
+    let holding = |key: Option<&str>| Installed {
+        slot: DEFAULT_NAME.to_string(),
+        config_path: PathBuf::new(),
+        name: Some("edge".to_string()),
+        daemon_id: Some(id),
+        api_key: key.map(str::to_string),
+        daemon_port: None,
+    };
+    assert!(holding(Some("old")).is_replaced_by(None, Some("new")));
+    assert!(holding(Some("old")).is_replaced_by(Some("edge"), Some("new")));
+    assert!(holding(None).is_replaced_by(None, Some("new")));
+    assert!(!holding(Some("same")).is_replaced_by(None, Some("same")));
+    assert!(!holding(Some("old")).is_replaced_by(None, None));
+    assert!(!holding(Some("old")).is_replaced_by(None, Some("")));
+    // The command that changes a daemon's key names it by id.
+    assert!(!holding(Some("old")).is_replaced_by(Some(&id.to_string()), Some("new")));
 }
 
 #[test]

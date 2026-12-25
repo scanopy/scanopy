@@ -203,13 +203,7 @@
 	// ServerPoll health check
 	const healthCheckMutation = useTestReachabilityMutation();
 	const retryConnectionMutation = useRetryDaemonConnectionMutation();
-	type DaemonReachProblem = components['schemas']['DaemonReachProblem'];
-	let healthResult = $state<{
-		reachable: boolean;
-		health?: boolean;
-		error?: string;
-		problem?: DaemonReachProblem;
-	} | null>(null);
+	let healthResult = $state<components['schemas']['TestReachabilityResponse'] | null>(null);
 	let isCheckingHealth = $state(false);
 	let isServerPoll = $derived(installer.type === 'user' && daemonMode === 'server_poll');
 	// ServerPoll with no install report: the server's own attempt names why it can't reach the
@@ -223,15 +217,10 @@
 		isCheckingHealth = true;
 		try {
 			const result = await healthCheckMutation.mutateAsync({
-				url: daemonUrl,
+				...(provisionedDaemonId ? { daemon_id: provisionedDaemonId } : { url: daemonUrl }),
 				check_health: true
 			});
-			healthResult = {
-				reachable: result.reachable,
-				health: result.health ?? undefined,
-				error: result.error ?? undefined,
-				problem: result.problem ?? undefined
-			};
+			healthResult = result;
 			// If reachable and healthy, reset unreachable flag so server resumes polling
 			if (result.reachable && result.health && provisionedDaemonId) {
 				retryConnectionMutation.mutate(provisionedDaemonId);
@@ -359,7 +348,9 @@
 							{:else}
 								<InlineDanger
 									title={healthResult.error ?? daemons_troubleshoot_healthUnreachable()}
-									body={daemons_troubleshoot_healthUnreachableDesc()}
+									body={healthResult.problem
+										? daemonReachProblems.getDescription(healthResult.problem)
+										: daemons_troubleshoot_healthUnreachableDesc()}
 								/>
 							{/if}
 						</div>
