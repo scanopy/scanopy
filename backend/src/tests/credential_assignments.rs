@@ -233,3 +233,72 @@ async fn creating_several_answers_alike_for_a_missing_and_a_foreign_id() {
     }
     assert_eq!(count().await, before);
 }
+
+/// The path names the credential to save, so it never conflicts with itself, whatever id the body
+/// holds, and still conflicts with any other.
+#[tokio::test]
+async fn a_host_takes_one_credential_of_an_integration_whatever_id_the_body_names() {
+    let (state, _container) = cloud_test_state().await;
+    let admin = Admin::new(&state).await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let stored = stored_credential(&state, admin.organization_id).await;
+        let mut credential = json!(stored);
+        credential["credential_type"] =
+            json!(CredentialTypeDiscriminants::DockerProxy.to_credential_type());
+        let (status, body) = admin.save(&credential).await;
+        assert_eq!(status, 200, "{body}");
+        ids.push(stored.id);
+    }
+    let [on_host, other] = ids[..] else {
+        panic!("two credentials");
+    };
+    assign(&state, on_host, &[], &[admin.own.1]).await;
+
+    for (saved, body_id, expected) in [
+        (on_host, Uuid::nil(), 200),
+        (on_host, other, 200),
+        (other, on_host, 400),
+    ] {
+        let mut credential = admin.read(saved).await;
+        credential["host_assignments"] = json!([whole_host(admin.own.1)]);
+        credential["id"] = json!(body_id);
+        let path = format!("/{saved}");
+        let (status, body) = admin.send(Method::PUT, &path, Some(&credential)).await;
+        assert_eq!(status, expected, "{body}");
+    }
+}
+
+/// One invalid member keeps the whole batch from being created.
+#[tokio::test]
+async fn an_invalid_credential_saves_nothing() {
+    let (state, _container) = cloud_test_state().await;
+    let admin = Admin::new(&state).await;
+    let (own_site, own_host) = admin.own;
+    let stored = stored_credential(&state, admin.organization_id).await.id;
+    let before = admin.read(stored).await;
+    let service = &state.services.credential_service;
+    let count = async || {
+        let filter = StorableFilter::<Credential>::new_from_org_id(&admin.organization_id);
+        service.get_all(filter).await.unwrap().len()
+    };
+    let created = count().await;
+    for (field, value) in [
+        ("assigned_site_ids", json!([own_site, own_site])),
+        (
+            "host_assignments",
+            json!([own_host, own_host].map(whole_host)),
+        ),
+        ("name", json!("")),
+    ] {
+        let mut invalid = before.clone();
+        invalid[field] = value;
+        let (status, body) = admin.save(&invalid).await;
+        assert_eq!(status, 400, "{field}: {body}");
+        assert_eq!(admin.read(stored).await, before, "{field}");
+        let batch = json!([before, invalid]);
+        let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
+        assert_eq!(status, 400, "{field}: {body}");
+        assert_eq!(count().await, created, "{field}");
+    }
+}

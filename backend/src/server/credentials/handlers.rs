@@ -1,5 +1,6 @@
 use crate::server::auth::access::{Action, Resource};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::auth::middleware::features::ensure_tagging_allowed;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Delete, Read, Write};
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
 use crate::server::credentials::r#impl::mapping::Target;
@@ -31,7 +32,7 @@ use crate::server::shared::types::api::{
 };
 use crate::server::shared::types::entities::EntitySource;
 use crate::server::shared::types::error_codes::ErrorCode;
-use crate::server::shared::validation::validate_site_ids_access;
+use crate::server::shared::validation::{validate_entity, validate_site_ids_access};
 use crate::server::{
     config::AppState,
     shared::types::api::{ApiResponse, ApiResult},
@@ -41,6 +42,7 @@ use axum::{
     extract::{Path, State},
     response::Json,
 };
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::hash::Hash;
@@ -521,14 +523,23 @@ fn assignable_site_ids(entity: &AuthenticatedEntity) -> Vec<Uuid> {
 }
 
 /// Refuses to add, change or remove an assignment on a site outside `user_site_ids`: a daemon there
-/// receives the credential's secret. One that stays as `stored` has it passes. Call before anything
-/// is saved.
+/// receives the credential's secret. One that stays as `stored` has it passes. A site or host
+/// named twice is refused too. Call before anything is saved.
 async fn check_assignments(
     state: &AppState,
     credential: &Credential,
     stored: Option<&Credential>,
     user_site_ids: &[Uuid],
 ) -> Result<(), ApiError> {
+    let hosts = credential.base.host_assignments.iter();
+    if !credential.base.assigned_site_ids.iter().all_unique()
+        || !hosts.map(|assignment| assignment.host_id).all_unique()
+    {
+        return Err(ApiError::bad_request(
+            "A site or host can be assigned to a credential only once.",
+        ));
+    }
+
     let unassigned = CredentialBase::default();
     let stored = stored.map_or(&unassigned, |stored| &stored.base);
     let changed_sites = changed(
@@ -639,6 +650,8 @@ async fn update_credential(
         .validate_settings()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     entity.base.clear_unused_daemon_os();
+    // The path ID is canonical, and the checks below look for conflicts with other credentials.
+    entity.id = id;
 
     let assigned_site_ids = entity.base.assigned_site_ids.clone();
     let host_assignments = entity.base.host_assignments.clone();
@@ -784,8 +797,9 @@ fn check_bulk_create_size(len: usize) -> Result<(), ApiError> {
 /// Bulk create credentials
 ///
 /// Creates multiple credentials in one request. Validation is atomic — if any
-/// credential has an invalid type, none are created. Individual creates are
-/// sequential, so a mid-batch DB error leaves earlier credentials committed.
+/// credential has an invalid type or assignment, none are created. Individual creates are
+/// sequential, so a login, a second default, a conflict within the batch or a DB error refused
+/// midway leaves earlier credentials committed.
 #[utoipa::path(
     post,
     path = "/bulk",
@@ -828,6 +842,10 @@ async fn bulk_create_credentials(
     for credential in &mut credentials {
         credential.base.organization_id = org_id;
         credential.base.source = EntitySource::Manual;
+        validate_entity(
+            || CrudHandlers::validate(credential),
+            Credential::entity_name(),
+        )?;
         check_type_in_plan(None, credential.base.credential_type.discriminant(), &plan)?;
         credential
             .base
@@ -836,6 +854,12 @@ async fn bulk_create_credentials(
         check_assignments(&state, credential, None, &site_ids).await?;
         enforce_supported_targets(&state, credential).await?;
         validate_entity_references(&state, credential, None, &auth.entity, org_id).await?;
+    }
+    if credentials
+        .iter()
+        .any(|credential| !credential.base.tags.is_empty())
+    {
+        ensure_tagging_allowed(&state, &org_id).await?;
     }
 
     let auth_entity = auth.into_entity();

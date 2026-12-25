@@ -219,18 +219,15 @@ async fn a_credential_for_another_organization_answers_like_one_for_a_missing_or
     let own = tenant(&state, "own@example.com").await;
     let other = tenant(&state, "other@example.com").await;
     let services = &state.services;
-    let foreign_host = services
-        .host_service
-        .create(host(&other.site.id), AuthenticatedEntity::System)
-        .await
-        .unwrap();
-    let on_foreign_host = |organization_id: Uuid, name: &str| {
+    // The caller may assign this host, so only the organization in the body can refuse it.
+    let own_host = stored_daemon(&state, &own).await.base.host_id;
+    let on_own_host = |organization_id: Uuid, name: &str| {
         Credential::new(CredentialBase {
             organization_id,
             name: name.to_string(),
             credential_type: CredentialTypeDiscriminants::DockerProxy.to_credential_type(),
             host_assignments: vec![CredentialHostAssignment {
-                host_id: foreign_host.id,
+                host_id: own_host,
                 ip_address_ids: None,
             }],
             ..CredentialBase::default()
@@ -239,7 +236,7 @@ async fn a_credential_for_another_organization_answers_like_one_for_a_missing_or
     let stored = services
         .credential_service
         .create(
-            on_foreign_host(other.org.id, "Stored credential"),
+            on_own_host(other.org.id, "Stored credential"),
             AuthenticatedEntity::System,
         )
         .await
@@ -255,7 +252,7 @@ async fn a_credential_for_another_organization_answers_like_one_for_a_missing_or
     for role in ROLES {
         let key = key_with(&state, &own, role).await;
         let create = async |organization_id: Uuid| {
-            let body = json!(on_foreign_host(organization_id, "New credential"));
+            let body = json!(on_own_host(organization_id, "New credential"));
             let path = "/api/v1/credentials";
             let answer = send(addr, Method::POST, path, &key, Some(&body)).await;
             without(organization_id, answer)
