@@ -49,9 +49,6 @@ use crate::server::shared::attribution::AttributeSource;
 /// lldpd's compiled-in default control-socket path.
 const DEFAULT_SOCKET: &str = "/run/lldpd.socket";
 
-/// Environment variable overriding [`DEFAULT_SOCKET`].
-const SOCKET_ENV: &str = "SCANOPY_LLDPD_SOCKET";
-
 /// How long one `lldpcli` invocation may take, probe included. Local socket, local daemon: an
 /// answer that takes longer than this is an answer that is not coming.
 const LLDPCLI_TIMEOUT: Duration = Duration::from_secs(5);
@@ -304,14 +301,12 @@ pub(super) fn apply_neighbors(interfaces: &mut [Interface], neighbors: Vec<Lldpd
     }
 }
 
-/// The lldpd control socket to use, if one exists on this host.
+/// The lldpd control socket to use, if one exists on this host: `configured`, or lldpd's default.
 ///
 /// Existence alone gates the whole read: `None` here is the everyday case and is logged only
 /// at debug. Whether the socket *answers* is a separate question, settled by [`read_neighbors`].
-pub(super) fn socket_path() -> Option<PathBuf> {
-    let socket = std::env::var_os(SOCKET_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET));
+pub(super) fn socket_path(configured: Option<PathBuf>) -> Option<PathBuf> {
+    let socket = configured.unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET));
     if socket.exists() {
         Some(socket)
     } else {
@@ -323,6 +318,7 @@ pub(super) fn socket_path() -> Option<PathBuf> {
 /// `lldpcli` on `PATH`, resolved before spawning so a missing binary is its own error rather
 /// than an opaque spawn failure — and so the spawn can never be handed a relative name a
 /// `PATH` change could redirect.
+#[allow(clippy::disallowed_methods, reason = "A variable of the host")]
 fn find_lldpcli() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)

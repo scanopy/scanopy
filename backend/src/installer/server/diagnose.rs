@@ -19,6 +19,7 @@ pub async fn run_diagnose() -> anyhow::Result<()> {
 /// log, the containers of a Compose install, and the integrated daemon.
 pub(super) fn add_server(diagnostics: &mut Diagnostics) {
     diagnostics.service(SERVICE_ID, SERVICE_ID);
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     if cfg!(windows)
         && let Some(data) = std::env::var_os("ProgramData")
     {

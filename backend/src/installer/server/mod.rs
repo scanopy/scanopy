@@ -68,6 +68,7 @@ const BACKUP_SUFFIX: &str = "%Y%m%d-%H%M%S";
 /// `%ProgramData%\Scanopy\server.env` on Windows. None on Windows without `ProgramData`.
 pub(crate) fn server_env_file() -> Option<std::path::PathBuf> {
     if cfg!(windows) {
+        #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
         let data = std::env::var_os("ProgramData")?;
         Some(
             std::path::Path::new(&data)

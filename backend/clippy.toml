@@ -16,6 +16,8 @@ disallowed-methods = [
     { path = "stripe::ClientBuilder::new", reason = "use server::shared::outbound::stripe_client, so every outbound connection is cataloged" },
     { path = "std::env::var", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
     { path = "std::env::vars", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
+    { path = "std::env::var_os", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
+    { path = "std::env::vars_os", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
     { path = "figment::providers::Env::prefixed", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
     { path = "figment::providers::Env::raw", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },
     { path = "figment::providers::Env::var", reason = "read a SCANOPY_ setting through server::shared::env_file::EnvSettings, which also knows SCANOPY_<NAME>_FILE; allow any other variable with a reason" },

@@ -182,6 +182,7 @@ fn powershell_succeeds(command: &str) -> bool {
 
 /// The server's program.
 fn program() -> Option<PathBuf> {
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     let program_files = std::env::var_os("ProgramFiles")?;
     Some(Path::new(&program_files).join("Scanopy").join(SERVICE_EXE))
 }
@@ -328,6 +329,7 @@ fn psql(env: &str, sql: &str) -> Result<Command> {
 }
 
 /// Where the install's EnterpriseDB PostgreSQL 17 lives.
+#[allow(clippy::disallowed_methods, reason = "A variable of the host")]
 fn postgres_dir() -> PathBuf {
     Path::new(&std::env::var_os("ProgramFiles").unwrap_or_default()).join(r"PostgreSQL\17")
 }

@@ -116,6 +116,7 @@ pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
     {
         return Ok(Some(InstalledServer::Compose(stack.compose())));
     }
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     let binary = if cfg!(windows) {
         std::env::var_os("ProgramFiles")
             .map(|folder| PathBuf::from(folder).join("Scanopy").join(SERVICE_EXE))

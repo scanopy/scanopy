@@ -712,6 +712,10 @@ pub struct AppConfig {
     /// `trusted_ca_bundle`, read and validated once by [`AppConfig::load`]. Runtime-only.
     #[serde(skip)]
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
+    /// lldpd's control socket from `SCANOPY_LLDPD_SOCKET`, when it isn't at lldpd's default path.
+    /// Read by [`AppConfig::load`] on every start. Runtime-only.
+    #[serde(skip)]
+    pub lldpd_socket: Option<PathBuf>,
 }
 
 fn default_accept_invalid_scan_certs() -> bool {
@@ -778,6 +782,7 @@ impl Default for AppConfig {
             ssh_known_host_keys: std::collections::BTreeMap::new(),
             config_path: None,
             trusted_ca: None,
+            lldpd_socket: None,
         }
     }
 }
@@ -1023,6 +1028,8 @@ impl AppConfig {
             .transpose()?
             .map(Arc::new);
 
+        config.lldpd_socket = settings.var("SCANOPY_LLDPD_SOCKET").map(PathBuf::from);
+
         // Record the resolved path so the runtime read/write side uses it verbatim instead of
         // re-deriving (which would re-read `$HOME`/`--config-dir` and could diverge).
         config.config_path = Some(config_path);
@@ -1052,6 +1059,7 @@ impl AppConfig {
 
         #[cfg(target_os = "macos")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             if let Some(home) = std::env::var_os("HOME") {
                 PathBuf::from(home)
                     .join("Library/Logs/scanopy")
@@ -1274,6 +1282,10 @@ impl ConfigStore {
 
     pub async fn get_trusted_ca(&self) -> Option<Arc<TrustedCaBundle>> {
         self.config.read().await.trusted_ca.clone()
+    }
+
+    pub async fn get_lldpd_socket(&self) -> Option<PathBuf> {
+        self.config.read().await.lldpd_socket.clone()
     }
 
     pub async fn get_api_key(&self) -> Result<Option<String>> {
@@ -2050,6 +2062,7 @@ mod tests {
                 ("MODE", "server_poll".to_string()),
                 ("SERVER_URL", "https://scanopy.example".to_string()),
                 ("NETWORK_ID", site_id.to_string()),
+                ("LLDPD_SOCKET", "/run/other/lldpd.socket".to_string()),
             ] {
                 jail.create_file(name, &format!("{value}\n"))?;
                 jail.set_env(format!("SCANOPY_{name}_FILE"), name);
@@ -2064,6 +2077,10 @@ mod tests {
             // A server URL alone would mean `DaemonPoll`.
             assert_eq!(config.mode, DaemonMode::ServerPoll);
             assert_eq!(config.site_id, Some(site_id));
+            assert_eq!(
+                config.lldpd_socket.as_deref(),
+                Some(Path::new("/run/other/lldpd.socket"))
+            );
             Ok(())
         });
     }
