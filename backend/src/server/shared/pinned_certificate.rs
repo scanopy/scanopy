@@ -16,7 +16,7 @@ use rustls::{
 use sha2::{Digest, Sha256};
 
 use crate::server::shared::outbound::local_client;
-use crate::server::shared::tls_provider::{preferring_hybrid, requiring_hybrid};
+use crate::server::shared::tls_provider::requiring_hybrid;
 
 /// What a server's certificate has to match.
 #[derive(Debug)]
@@ -25,8 +25,6 @@ enum Accepted {
     Certificate(String),
     /// Any certificate for this public key.
     PublicKey(SubjectPublicKeyInfoDer<'static>),
-    /// Any certificate at all, readable or not.
-    Anything,
 }
 
 impl Accepted {
@@ -36,7 +34,6 @@ impl Accepted {
             Self::PublicKey(accepted) => {
                 *accepted == ParsedCertificate::try_from(certificate)?.subject_public_key_info()
             }
-            Self::Anything => true,
         })
     }
 }
@@ -75,9 +72,6 @@ impl ServerCertVerifier for OnlyAccepted {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        if matches!(self.accepted, Some(Accepted::Anything)) {
-            return Ok(HandshakeSignatureValid::assertion());
-        }
         let algorithms = &self.provider.signature_verification_algorithms;
         verify_tls12_signature(message, certificate, signature, algorithms)
     }
@@ -88,29 +82,14 @@ impl ServerCertVerifier for OnlyAccepted {
         certificate: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        if matches!(self.accepted, Some(Accepted::Anything)) {
-            return Ok(HandshakeSignatureValid::assertion());
-        }
         let algorithms = &self.provider.signature_verification_algorithms;
         verify_tls13_signature(message, certificate, signature, algorithms)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        let mut schemes = self
-            .provider
+        self.provider
             .signature_verification_algorithms
-            .supported_schemes();
-        // A server whose key `ring` can't verify is still any server. Without its scheme on offer
-        // it would end the connection itself.
-        if matches!(self.accepted, Some(Accepted::Anything)) {
-            schemes.extend([
-                SignatureScheme::ECDSA_NISTP521_SHA512,
-                SignatureScheme::ED448,
-                SignatureScheme::ECDSA_SHA1_Legacy,
-                SignatureScheme::RSA_PKCS1_SHA1,
-            ]);
-        }
-        schemes
+            .supported_schemes()
     }
 }
 
@@ -156,17 +135,6 @@ pub fn accepting_key(public_key: SubjectPublicKeyInfoDer<'static>) -> Result<Cli
         Arc::default(),
         requiring_hybrid(),
         &[&rustls::version::TLS13],
-    )
-}
-
-/// Connects to any server, for a daemon whose user turned certificate checks off
-/// (`allow_self_signed_certs`). Uses the hybrid key exchange when the server has it.
-pub fn accepting_anything() -> Result<ClientConfig, Error> {
-    config(
-        Some(Accepted::Anything),
-        Arc::default(),
-        preferring_hybrid(),
-        rustls::DEFAULT_VERSIONS,
     )
 }
 

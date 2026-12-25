@@ -1071,21 +1071,40 @@ pub struct ProvisionDaemonResponse {
 /// Request to test reachability of a daemon URL.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TestReachabilityRequest {
-    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Ignored when `daemon_id`
-    /// is set.
+    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Send this or `daemon_id`.
     #[serde(default)]
-    pub url: String,
-    /// Test this daemon at its stored address. Over `https://` that the daemon itself serves, the
-    /// health check then also verifies that its certificate matches its API key.
+    pub url: Option<String>,
+    /// Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon
+    /// itself serves, the health check then also verifies that its certificate matches its API key.
     #[serde(default)]
     pub daemon_id: Option<Uuid>,
     /// If true, also perform an HTTP GET to {url}/health after the TCP check
     #[serde(default)]
     pub check_health: bool,
-    /// A reverse proxy answers at `url`, so also check its certificate. Ignored when `daemon_id` is
-    /// set: the stored daemon says who answers.
+    /// A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the
+    /// stored daemon says who answers.
     #[serde(default)]
     pub behind_proxy: bool,
+}
+
+/// What a reachability test connects to.
+pub enum ReachabilityTarget {
+    Stored(Uuid),
+    Address { url: String, behind_proxy: bool },
+}
+
+impl TestReachabilityRequest {
+    /// The one target the request names, or `None` when it names none or both.
+    pub fn target(self) -> Option<ReachabilityTarget> {
+        match (self.daemon_id, self.url) {
+            (Some(id), None) if !self.behind_proxy => Some(ReachabilityTarget::Stored(id)),
+            (None, Some(url)) => Some(ReachabilityTarget::Address {
+                url,
+                behind_proxy: self.behind_proxy,
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// Whether provisioning another daemon would be refused for the caller's organization. Both
@@ -1165,7 +1184,7 @@ pub enum DaemonReachProblem {
     NotScanopy,
     /// The port answers over HTTPS with a certificate that doesn't match the daemon's API key.
     OtherCertificate,
-    /// The address is `https://`, and the port answers without HTTPS.
+    /// The address is `https://`, and the daemon's port answers without HTTPS.
     NoHttps,
     /// The proxy's certificate comes from an authority the server doesn't trust.
     ProxyCertificateUntrusted,
@@ -1173,6 +1192,10 @@ pub enum DaemonReachProblem {
     ProxyCertificateNotCurrent,
     /// The proxy's certificate doesn't cover the host in the daemon's URL.
     ProxyCertificateOtherName,
+    /// The address is `https://`, and the proxy answers without HTTPS.
+    ProxyNoHttps,
+    /// The connection to the proxy ended before its certificate was checked.
+    ProxyHandshakeFailed,
     /// Any other connection failure.
     Other,
 }
@@ -1192,33 +1215,9 @@ impl DaemonReachProblem {
             | Self::NotScanopy
             | Self::OtherCertificate
             | Self::NoHttps
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed
             | Self::Other => false,
-        }
-    }
-}
-
-/// Why the certificate of the proxy in front of a daemon was refused.
-impl From<&rustls::CertificateError> for DaemonReachProblem {
-    fn from(error: &rustls::CertificateError) -> Self {
-        use rustls::CertificateError::*;
-        match error {
-            Expired | ExpiredContext { .. } | NotValidYet | NotValidYetContext { .. } => {
-                Self::ProxyCertificateNotCurrent
-            }
-            NotValidForName | NotValidForNameContext { .. } => Self::ProxyCertificateOtherName,
-            _ => Self::ProxyCertificateUntrusted,
-        }
-    }
-}
-
-/// Why a TLS connection to a daemon that serves its own HTTPS failed.
-impl From<&rustls::Error> for DaemonReachProblem {
-    fn from(error: &rustls::Error) -> Self {
-        match error {
-            // The answer wasn't TLS.
-            rustls::Error::InvalidMessage(_) => Self::NoHttps,
-            // Another certificate, or a service without the key exchange every such daemon has.
-            _ => Self::OtherCertificate,
         }
     }
 }
@@ -1252,6 +1251,8 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::ProxyCertificateUntrusted => "The server doesn't trust the proxy's certificate",
             Self::ProxyCertificateNotCurrent => "The proxy's certificate isn't valid today",
             Self::ProxyCertificateOtherName => "The proxy's certificate is for another name",
+            Self::ProxyNoHttps => "The proxy doesn't answer over HTTPS",
+            Self::ProxyHandshakeFailed => "The HTTPS connection to the proxy failed",
             Self::Other => "The server couldn't connect to the daemon",
         }
     }
@@ -1274,7 +1275,7 @@ impl TypeMetadataProvider for DaemonReachProblem {
                 "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
             }
             Self::OtherCertificate => {
-                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, turn on \"A reverse proxy answers at this address\" in the daemon's settings. Otherwise another service uses that port."
+                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, turn on the proxy setting. Otherwise another service uses that port."
             }
             Self::NoHttps => {
                 "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."
@@ -1287,6 +1288,12 @@ impl TypeMetadataProvider for DaemonReachProblem {
             }
             Self::ProxyCertificateOtherName => {
                 "Use a name from the certificate in the daemon URL, or give the proxy a certificate for this address."
+            }
+            Self::ProxyNoHttps => {
+                "The daemon URL starts with https://, but the proxy answers there without HTTPS. Turn on HTTPS in the proxy, or correct the port in the daemon URL."
+            }
+            Self::ProxyHandshakeFailed => {
+                "The proxy accepted the connection and ended it before the server could check its certificate. Check the proxy's HTTPS settings and its log."
             }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }

@@ -156,6 +156,38 @@ mod tests {
         assert_eq!(secret.secret_bytes().len(), 64);
     }
 
+    /// Each half against the crates themselves, laid out as the draft says: ML-KEM first, then
+    /// X25519, in both shares and in the secret.
+    #[test]
+    fn shares_and_secret_follow_the_drafts_layout() {
+        // As the server, to a client built here.
+        let post_quantum = DecapsulationKey::from_seed([7u8; 64].into());
+        let classical = X25519.start().unwrap();
+        let encapsulation_key = post_quantum.encapsulation_key().to_bytes();
+        let client_share = [encapsulation_key.as_slice(), classical.pub_key()].concat();
+        assert_eq!(client_share.len(), 1184 + 32);
+        let server = X25519MlKem768.start_and_complete(&client_share).unwrap();
+        assert_eq!(server.pub_key.len(), 1088 + 32);
+        let (ciphertext, server_classical) = server.pub_key.split_at(1088);
+        let secret = post_quantum.decapsulate_slice(ciphertext).unwrap();
+        let classical_secret = classical.complete(server_classical).unwrap();
+        let expected = [secret.as_slice(), classical_secret.secret_bytes()].concat();
+        assert_eq!(server.secret.secret_bytes(), expected);
+
+        // As the client, to a server built here.
+        let client = X25519MlKem768.start().unwrap();
+        let (encapsulation_key, client_classical) = client.pub_key().split_at(1184);
+        let encapsulation_key = EncapsulationKey::new_from_slice(encapsulation_key).unwrap();
+        let (ciphertext, secret) = encapsulation_key.encapsulate();
+        let classical = X25519.start_and_complete(client_classical).unwrap();
+        let server_share = [ciphertext.as_slice(), &classical.pub_key].concat();
+        let expected = [secret.as_slice(), classical.secret.secret_bytes()].concat();
+        assert_eq!(
+            client.complete(&server_share).unwrap().secret_bytes(),
+            expected
+        );
+    }
+
     #[test]
     fn a_share_of_the_wrong_length_is_refused() {
         let share = X25519MlKem768.start().unwrap().pub_key().to_vec();

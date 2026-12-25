@@ -125,18 +125,34 @@ impl Daemon {
 }
 
 impl DaemonService {
-    /// The client for requests to `daemon`. When the daemon serves its own HTTPS, the client
-    /// connects only to the holder of `api_key` and follows no redirect.
-    fn client_for(&self, daemon: &Daemon, api_key: Option<&str>) -> Result<reqwest::Client> {
+    /// What a connection to `daemon` has to verify when the daemon serves its own HTTPS: that the
+    /// other end holds its API key. `None` when a public certificate answers, or none. Reads the
+    /// stored key when `api_key` isn't given.
+    pub(crate) async fn pinned_tls(
+        &self,
+        daemon: &Daemon,
+        api_key: Option<&str>,
+    ) -> Result<Option<rustls::ClientConfig>> {
         if !daemon.serves_own_https() {
-            return Ok(self.client.clone());
+            return Ok(None);
         }
-        let api_key = api_key
-            .ok_or_else(|| anyhow::anyhow!("Daemon {} has no key to verify it by", daemon.id))?;
+        let key = match api_key {
+            Some(key) => DaemonTlsKey::from_api_key(key),
+            None => DaemonTlsKey::from_api_key(&self.get_daemon_api_key(daemon).await?),
+        };
+        key.client_config().map(Some)
+    }
+
+    /// The client for requests to `daemon`. One that connects to a daemon's own HTTPS follows no
+    /// redirect.
+    async fn client_for(&self, daemon: &Daemon, api_key: Option<&str>) -> Result<reqwest::Client> {
+        let Some(tls) = self.pinned_tls(daemon, api_key).await? else {
+            return Ok(self.client.clone());
+        };
         let builder = crate::server::shared::outbound::local_client().timeout(DAEMON_TIMEOUT);
         Ok(
             crate::server::daemons::ssrf::daemon_client_builder(builder, self.daemon_urls)
-                .use_preconfigured_tls(DaemonTlsKey::from_api_key(api_key).client_config()?)
+                .use_preconfigured_tls(tls)
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
         )
@@ -144,14 +160,15 @@ impl DaemonService {
 
     /// The daemon to poll: `daemon`, moved from `http://` to `https://` on the same port once it
     /// serves HTTPS there. The check sends no key. An `https://` address never moves back.
-    pub(crate) async fn moved_to_https(&self, daemon: &Daemon, api_key: &str) -> Daemon {
+    pub(crate) async fn move_to_https(&self, daemon: &Daemon, api_key: &str) -> Daemon {
         let unchanged = || daemon.clone();
         let Some(url) = daemon.own_https_url() else {
             return unchanged();
         };
         let mut candidate = daemon.clone();
         candidate.base.url = url;
-        if !self.answers_as_itself(&candidate, api_key).await {
+        if let Err(e) = self.check_answers_as_itself(&candidate, api_key).await {
+            tracing::debug!(daemon_id = %daemon.id, error = %e, "The daemon's address stays on HTTP");
             return unchanged();
         }
         // The record may have changed since this poll read it.
@@ -175,22 +192,25 @@ impl DaemonService {
                     }
                 }
             }
-            _ => unchanged(),
+            Ok(_) => unchanged(),
+            Err(e) => {
+                tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't read the daemon to move its address to HTTPS");
+                unchanged()
+            }
         }
     }
 
-    /// Whether the holder of `api_key` answers at the daemon's `https://` address.
-    async fn answers_as_itself(&self, daemon: &Daemon, api_key: &str) -> bool {
-        let check = async {
-            guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
-            self.client_for(daemon, Some(api_key))?
-                .get(format!("{}/api/health", daemon.base.url))
-                .timeout(HTTPS_CHECK_TIMEOUT)
-                .send()
-                .await
-                .map_err(Error::from)
-        };
-        check.await.is_ok()
+    /// Fails unless the holder of `api_key` answers at the daemon's `https://` address.
+    async fn check_answers_as_itself(&self, daemon: &Daemon, api_key: &str) -> Result<()> {
+        guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+        self.client_for(daemon, Some(api_key))
+            .await?
+            .get(format!("{}/api/health", daemon.base.url))
+            .timeout(HTTPS_CHECK_TIMEOUT)
+            .send()
+            .await
+            .map_err(|e| daemon.request_error(e))?;
+        Ok(())
     }
 
     // ========================================================================
@@ -224,7 +244,8 @@ impl DaemonService {
         guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
         let response = self
-            .client_for(daemon, Some(api_key))?
+            .client_for(daemon, Some(api_key))
+            .await?
             .get(&url)
             .header("Authorization", format!("Bearer {}", api_key))
             .send()
@@ -284,7 +305,7 @@ impl DaemonService {
         // address (no-op for self-hosted LAN deployments).
         guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
-        let client = self.client_for(daemon, api_key)?;
+        let client = self.client_for(daemon, api_key).await?;
 
         (|| async {
             let mut request = client.post(&url).json(&body_json);

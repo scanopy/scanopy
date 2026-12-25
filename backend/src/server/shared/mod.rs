@@ -26,5 +26,6 @@ pub mod telemetry;
 pub mod tls_provider;
 pub mod trusted_ca;
 pub mod types;
+pub mod unverified_certificate;
 pub mod validation;
 pub mod web_assets;

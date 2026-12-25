@@ -162,8 +162,12 @@ impl DaemonService {
             .into_iter()
             .filter(Daemon::serves_own_https)
             .map(|daemon| async move {
-                let Ok(api_key) = self.get_daemon_api_key(&daemon).await else {
-                    return;
+                let api_key = match self.get_daemon_api_key(&daemon).await {
+                    Ok(api_key) => api_key,
+                    Err(e) => {
+                        tracing::warn!(daemon_id = %daemon.id, error = %e, "No API key to check an unreachable daemon with");
+                        return;
+                    }
                 };
                 // The same request the poll starts with, so a daemon that would fail it stays
                 // unreachable.
@@ -184,18 +188,12 @@ impl DaemonService {
     }
 
     async fn mark_daemon_reachable(&self, daemon_id: Uuid) -> Result<()> {
-        if let Some(mut daemon) = self.get_by_id(&daemon_id).await?
-            && daemon.base.is_unreachable
-        {
-            daemon.base.is_unreachable = false;
-            self.update(
-                &mut daemon,
-                AuthenticatedEntity::System,
-                UpdateReason::DaemonReachedAgain,
-            )
-            .await?;
-        }
-        Ok(())
+        let Some(mut daemon) = self.get_by_id(&daemon_id).await? else {
+            return Ok(());
+        };
+        let reason = UpdateReason::DaemonReachedAgain;
+        self.retry_connection(&mut daemon, AuthenticatedEntity::System, reason)
+            .await
     }
 
     /// Get all daemons in ServerPoll mode that are reachable
@@ -391,7 +389,7 @@ impl DaemonService {
                 return Err(e);
             }
         };
-        let daemon = &self.moved_to_https(daemon, &api_key).await;
+        let daemon = &self.move_to_https(daemon, &api_key).await;
         self.warn_if_insecure_daemon_url(daemon).await;
 
         // Check if this is first contact (last_seen was None)

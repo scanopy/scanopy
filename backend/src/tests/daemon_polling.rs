@@ -188,13 +188,13 @@ async fn a_daemon_is_reached_only_over_its_own_https() {
 
     // An http:// address moves once the daemon serves HTTPS there, and only then.
     let unmoved = store(format!("http://127.0.0.1:{plain}"), false).await;
-    let polled = daemons.moved_to_https(&unmoved, &key).await;
+    let polled = daemons.move_to_https(&unmoved, &key).await;
     assert_eq!(polled.base.url, unmoved.base.url);
     let unmoved = store(format!("http://127.0.0.1:{other}"), false).await;
-    let polled = daemons.moved_to_https(&unmoved, &key).await;
+    let polled = daemons.move_to_https(&unmoved, &key).await;
     assert_eq!(polled.base.url, unmoved.base.url);
     let moving = store(format!("http://127.0.0.1:{own}"), false).await;
-    let polled = daemons.moved_to_https(&moving, &key).await;
+    let polled = daemons.move_to_https(&moving, &key).await;
     assert_eq!(polled.base.url, format!("https://127.0.0.1:{own}"));
     assert_eq!(stored().await.base.url, polled.base.url);
 

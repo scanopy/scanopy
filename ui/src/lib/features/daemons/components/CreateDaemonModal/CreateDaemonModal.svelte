@@ -66,6 +66,7 @@
 		buildDefaultValues,
 		buildInstallConfig,
 		daemonAddress,
+		DEFAULT_DAEMON_PORT,
 		detectOS,
 		slugifySiteName,
 		type DaemonOS
@@ -463,7 +464,7 @@
 	let serverPollAddress = $derived(
 		daemonAddress(
 			String(formValues.daemonUrl ?? ''),
-			Number(formValues.daemonPort) || 60073,
+			Number(formValues.daemonPort) || DEFAULT_DAEMON_PORT,
 			formValues.behindProxy === true
 		)
 	);
@@ -557,11 +558,6 @@
 
 		const daemonName = (form.state.values['name'] as string) ?? 'daemon';
 		const mode = (form.state.values['mode'] as DaemonMode) ?? 'daemon_poll';
-		const daemonUrlBase = (form.state.values['daemonUrl'] as string) ?? '';
-		const daemonPort = (() => {
-			const port = form.state.values['daemonPort'];
-			return typeof port === 'number' ? port : 60073;
-		})();
 
 		// Both modes provision a record bound 1:1 to a fresh key. ServerPoll also
 		// captures the reachable URL the server dials; DaemonPoll dials out, so it
@@ -573,9 +569,7 @@
 				name: daemonName,
 				site_id: selectedSiteId,
 				mode,
-				...(isServerPoll
-					? daemonAddress(daemonUrlBase, daemonPort, form.state.values['behindProxy'] === true)
-					: { url: null }),
+				...(isServerPoll ? serverPollAddress : { url: null }),
 				seed_credential_refs: seedCredentialRefs,
 				os: selectedOS
 			});
@@ -1028,7 +1022,7 @@
 					label: isTestingReachability
 						? daemons_testingConnectionTo({
 								url: String(formValues.daemonUrl ?? ''),
-								port: String(formValues.daemonPort || 60073)
+								port: String(formValues.daemonPort || DEFAULT_DAEMON_PORT)
 							})
 						: common_next(),
 					onClick: handleNext,

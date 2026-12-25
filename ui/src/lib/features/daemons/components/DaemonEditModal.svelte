@@ -43,6 +43,7 @@
 	import DaemonKeyAssociation from './DaemonKeyAssociation.svelte';
 	import {
 		daemonAddress,
+		DEFAULT_DAEMON_PORT,
 		isHttpUrl,
 		isHttpsUrl,
 		type DaemonOS
@@ -150,8 +151,6 @@
 	);
 	let syncDockerEnv = $derived(installCommandQuery.data?.docker.env ?? []);
 	let syncLanguage = $derived(syncOs === 'windows' ? 'powershell' : 'bash');
-
-	const DEFAULT_DAEMON_PORT = 60073;
 
 	// ServerPoll without a proxy stores one url; the form edits host and port separately (as the
 	// create modal does) and recombines them on submit.

@@ -174,6 +174,9 @@ export function isHttpUrl(url: string): boolean {
 	return url.trim().toLowerCase().startsWith('http://');
 }
 
+/** The port a ServerPoll daemon listens on unless the user sets another. */
+export const DEFAULT_DAEMON_PORT = 60073;
+
 /**
  * Where the server connects and where the daemon listens. The two differ only behind a reverse
  * proxy, whose address is used as entered. Over plain HTTP the proxy has no certificate to check,

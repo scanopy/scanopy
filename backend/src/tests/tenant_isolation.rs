@@ -580,6 +580,26 @@ async fn reachability_of_a_stored_daemon_takes_write_on_its_site() {
     }
 }
 
+/// A test names a stored daemon or an address. One that names both or neither says what to send.
+#[tokio::test]
+async fn a_reachability_test_names_one_target() {
+    let (state, _container) = test_state_from(ServerConfig::default()).await;
+    let mine = tenant(&state, "mine@example.com").await;
+    let daemon = stored_daemon(&state, &mine).await;
+    let url = "http://127.0.0.1:1";
+    for (body, expected) in [
+        (json!({ "url": url, "check_health": true }), 200),
+        (json!({ "url": url, "daemon_id": daemon.id }), 400),
+        (json!({ "daemon_id": daemon.id, "behind_proxy": true }), 400),
+        (json!({ "check_health": true }), 400),
+    ] {
+        let (status, answer) = post(mine.addr, "/api/v1/daemons/test-reachability", &body).await;
+        assert_eq!(status, expected, "{answer}");
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(status == 200 || error.contains("daemon_id"), "{answer}");
+    }
+}
+
 #[tokio::test]
 async fn a_daemon_key_cannot_bind_itself_to_a_daemon() {
     let (state, _container) = cloud_test_state().await;

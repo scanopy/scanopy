@@ -416,6 +416,7 @@ impl DaemonService {
         &self,
         daemon: &mut Daemon,
         authentication: AuthenticatedEntity,
+        reason: UpdateReason,
     ) -> Result<(), anyhow::Error> {
         if daemon.base.last_seen.is_none() {
             self.install_watch.write().await.insert(
@@ -427,8 +428,7 @@ impl DaemonService {
             return Ok(());
         }
         daemon.base.is_unreachable = false;
-        self.update(daemon, authentication, UpdateReason::DaemonRetryRequested)
-            .await?;
+        self.update(daemon, authentication, reason).await?;
         Ok(())
     }
 }

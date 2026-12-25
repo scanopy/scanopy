@@ -19,7 +19,7 @@ use crate::server::shared::events::{
     log::{EntityLog, EventLog, changes_log},
     types::{EventLogLevel, UpdateReason},
 };
-use crate::server::shared::trusted_ca::{certificate_error, tls_error};
+use crate::server::shared::trusted_ca::tls_error;
 use crate::server::shared::types::{
     Color, Icon,
     api::ApiError,
@@ -548,12 +548,33 @@ impl HttpsPeer {
     /// What is wrong at the address, when `error` says that its HTTPS failed.
     pub fn problem(self, error: &(dyn std::error::Error + 'static)) -> Option<DaemonReachProblem> {
         match self {
-            Self::Daemon => tls_error(error).map(Into::into),
-            Self::Proxy => certificate_error(error).map(Into::into).or_else(|| {
-                let problem = tls_error(error)?.into();
-                (problem == DaemonReachProblem::NoHttps).then_some(problem)
+            Self::Daemon => tls_error(error).map(|error| match error {
+                // The answer wasn't TLS.
+                rustls::Error::InvalidMessage(_) => DaemonReachProblem::NoHttps,
+                // Another certificate, or a service without the key exchange every such daemon has.
+                _ => DaemonReachProblem::OtherCertificate,
+            }),
+            Self::Proxy => tls_error(error).map(|error| match error {
+                rustls::Error::InvalidMessage(_) => DaemonReachProblem::ProxyNoHttps,
+                rustls::Error::InvalidCertificate(certificate) => {
+                    proxy_certificate_problem(certificate)
+                }
+                _ => DaemonReachProblem::ProxyHandshakeFailed,
             }),
         }
+    }
+}
+
+fn proxy_certificate_problem(error: &rustls::CertificateError) -> DaemonReachProblem {
+    use rustls::CertificateError::*;
+    match error {
+        Expired | ExpiredContext { .. } | NotValidYet | NotValidYetContext { .. } => {
+            DaemonReachProblem::ProxyCertificateNotCurrent
+        }
+        NotValidForName | NotValidForNameContext { .. } => {
+            DaemonReachProblem::ProxyCertificateOtherName
+        }
+        _ => DaemonReachProblem::ProxyCertificateUntrusted,
     }
 }
 

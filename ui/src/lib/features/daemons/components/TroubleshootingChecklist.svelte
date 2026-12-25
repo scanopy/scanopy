@@ -80,12 +80,7 @@
 		logFilePath?: string;
 		onHealthCheck?: () => void;
 		isCheckingHealth?: boolean;
-		healthResult?: {
-			reachable: boolean;
-			health?: boolean;
-			error?: string;
-			problem?: components['schemas']['DaemonReachProblem'];
-		} | null;
+		healthResult?: components['schemas']['TestReachabilityResponse'] | null;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		/** The daemon, once it exists, so a bug report names it. */

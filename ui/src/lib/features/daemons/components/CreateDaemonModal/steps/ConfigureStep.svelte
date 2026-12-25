@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { AnyFormApi } from '@tanstack/form-core';
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import type { FormValue } from '#lib/shared/components/forms/validators.ts';
 	import { url, urlWithoutPort } from '#lib/shared/components/forms/validators.ts';
@@ -12,7 +13,7 @@
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import OsSelector from '../../OsSelector.svelte';
-	import { isHttpUrl, isHttpsUrl, type DaemonOS } from '../../../utils';
+	import { DEFAULT_DAEMON_PORT, isHttpUrl, isHttpsUrl, type DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
 	import type { components } from '#lib/api/schema';
 	import { daemonReachProblems } from '#lib/shared/stores/metadata.ts';
@@ -51,9 +52,11 @@
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
-		/* eslint-disable @typescript-eslint/no-explicit-any */
-		form: { Field: any; setFieldValue: any; getFieldMeta: any; validateField: any };
-		/* eslint-enable @typescript-eslint/no-explicit-any */
+		form: Pick<AnyFormApi, 'setFieldValue' | 'getFieldMeta' | 'validateField'> & {
+			// The component's type depends on the form's values, which this step doesn't know.
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			Field: any;
+		};
 		formValues: Record<string, string | number | boolean>;
 		selectedSiteId: string;
 		onSiteChange: (id: string) => void;
@@ -140,7 +143,7 @@
 		}
 	});
 	let daemonUrl = $derived(String(formValues.daemonUrl ?? ''));
-	let daemonPort = $derived(Number(formValues.daemonPort) || 60073);
+	let daemonPort = $derived(Number(formValues.daemonPort) || DEFAULT_DAEMON_PORT);
 	let showHttpWarning = $derived.by(() => {
 		if (requiresHttps) return false;
 		try {
