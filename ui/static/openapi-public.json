@@ -16847,19 +16847,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T00:36:20.066271Z",
+              "created_at": "2026-12-25T02:49:02.572176Z",
               "first_discovery_id": null,
-              "id": "479048bb-f33c-4c4d-b70a-87f7ab426193",
+              "id": "a5de82ff-77fd-428a-9ca4-82f6e0de42df",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T00:36:20.066271Z",
+              "last_seen_at": "2026-12-25T02:49:02.572176Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T00:36:20.066271Z",
-              "valid_from": "2026-12-25T00:36:20.066271Z",
+              "updated_at": "2026-12-25T02:49:02.572176Z",
+              "valid_from": "2026-12-25T02:49:02.572176Z",
               "valid_to": null
             }
           },
@@ -18644,7 +18644,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "AccessPoint",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18777,19 +18777,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T00:36:20.025812Z",
+                      "created_at": "2026-12-25T02:49:02.534199Z",
                       "first_discovery_id": null,
-                      "id": "7b325eeb-e357-4a54-8afc-8b6569aa4b65",
+                      "id": "a741d46c-cd67-4e4a-9673-e271595474a4",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T00:36:20.025812Z",
+                      "last_seen_at": "2026-12-25T02:49:02.534199Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T00:36:20.025812Z",
-                      "valid_from": "2026-12-25T00:36:20.025812Z",
+                      "updated_at": "2026-12-25T02:49:02.534199Z",
+                      "valid_from": "2026-12-25T02:49:02.534199Z",
                       "valid_to": null
                     }
                   ],
@@ -18803,7 +18803,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "TeamCity",
+                  "service_definition": "Unifi Access Point",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20879,19 +20879,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T00:36:20.058339Z",
+                  "created_at": "2026-12-25T02:49:02.564761Z",
                   "first_discovery_id": null,
-                  "id": "8761c86d-3cd4-4e9e-9640-fc3311c6721b",
+                  "id": "dd78dd60-5136-4baa-9558-1258c5d49e33",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T00:36:20.058339Z",
+                  "last_seen_at": "2026-12-25T02:49:02.564761Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T00:36:20.058339Z",
-                  "valid_from": "2026-12-25T00:36:20.058339Z",
+                  "updated_at": "2026-12-25T02:49:02.564761Z",
+                  "valid_from": "2026-12-25T02:49:02.564761Z",
                   "valid_to": null
                 }
               ],
@@ -20905,7 +20905,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "TeamCity",
+              "service_definition": "Unifi Access Point",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24346,7 +24346,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "AccessPoint",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24479,19 +24479,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T00:36:20.022365Z",
+                        "created_at": "2026-12-25T02:49:02.530917Z",
                         "first_discovery_id": null,
-                        "id": "9e1a0df9-d21b-4ca2-840b-b9a66464e9dd",
+                        "id": "2840b0d0-24b0-4b96-bb60-7ec3089fd3b3",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T00:36:20.022365Z",
+                        "last_seen_at": "2026-12-25T02:49:02.530917Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T00:36:20.022365Z",
-                        "valid_from": "2026-12-25T00:36:20.022365Z",
+                        "updated_at": "2026-12-25T02:49:02.530917Z",
+                        "valid_from": "2026-12-25T02:49:02.530917Z",
                         "valid_to": null
                       }
                     ],
@@ -24505,7 +24505,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "TeamCity",
+                    "service_definition": "Unifi Access Point",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25807,19 +25807,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T00:36:20.026616Z",
+          "created_at": "2026-12-25T02:49:02.534957Z",
           "first_discovery_id": null,
-          "id": "df1fac21-72c0-4cb5-9cb5-10808505d91b",
+          "id": "973351d1-e5e5-4b27-964e-1c83c2dfb6e1",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T00:36:20.026616Z",
+          "last_seen_at": "2026-12-25T02:49:02.534957Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T00:36:20.026616Z",
-          "valid_from": "2026-12-25T00:36:20.026616Z",
+          "updated_at": "2026-12-25T02:49:02.534957Z",
+          "valid_from": "2026-12-25T02:49:02.534957Z",
           "valid_to": null
         }
       },
@@ -27017,7 +27017,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "TeamCity",
+              "service_definition": "Unifi Access Point",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28738,6 +28738,8 @@
           "proxy_certificate_untrusted",
           "proxy_certificate_not_current",
           "proxy_certificate_other_name",
+          "proxy_no_https",
+          "proxy_handshake_failed",
           "other"
         ]
       },
@@ -36268,7 +36270,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "AccessPoint",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36401,19 +36403,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T00:36:20.024861Z",
+                  "created_at": "2026-12-25T02:49:02.533305Z",
                   "first_discovery_id": null,
-                  "id": "f9a10e8d-dc74-4c2b-8db4-2d95f8a6a407",
+                  "id": "dac6ae32-72ec-43a2-a7e2-2af66d56c019",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T00:36:20.024861Z",
+                  "last_seen_at": "2026-12-25T02:49:02.533305Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T00:36:20.024861Z",
-                  "valid_from": "2026-12-25T00:36:20.024861Z",
+                  "updated_at": "2026-12-25T02:49:02.533305Z",
+                  "valid_from": "2026-12-25T02:49:02.533305Z",
                   "valid_to": null
                 }
               ],
@@ -36427,7 +36429,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "TeamCity",
+              "service_definition": "Unifi Access Point",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44071,7 +44073,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "AccessPoint",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44204,19 +44206,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T00:36:20.000984Z",
+                        "created_at": "2026-12-25T02:49:02.510532Z",
                         "first_discovery_id": null,
-                        "id": "63c0c7d7-26f7-472c-baa3-d5125a89e4c9",
+                        "id": "c02397f3-a069-4b32-83f1-9f8b747e9036",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T00:36:20.000984Z",
+                        "last_seen_at": "2026-12-25T02:49:02.510532Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T00:36:20.000984Z",
-                        "valid_from": "2026-12-25T00:36:20.000984Z",
+                        "updated_at": "2026-12-25T02:49:02.510532Z",
+                        "valid_from": "2026-12-25T02:49:02.510532Z",
                         "valid_to": null
                       }
                     ],
@@ -44230,7 +44232,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "TeamCity",
+                    "service_definition": "Unifi Access Point",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44567,19 +44569,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T00:36:20.057320Z",
+                    "created_at": "2026-12-25T02:49:02.563817Z",
                     "first_discovery_id": null,
-                    "id": "0b656cac-4b9c-41b0-9931-282cfec6e980",
+                    "id": "89765ca1-7278-483e-8936-8b840238d096",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T00:36:20.057320Z",
+                    "last_seen_at": "2026-12-25T02:49:02.563817Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T00:36:20.057320Z",
-                    "valid_from": "2026-12-25T00:36:20.057320Z",
+                    "updated_at": "2026-12-25T02:49:02.563817Z",
+                    "valid_from": "2026-12-25T02:49:02.563817Z",
                     "valid_to": null
                   }
                 ],
@@ -44593,7 +44595,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "TeamCity",
+                "service_definition": "Unifi Access Point",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -48013,19 +48015,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T00:36:20.026309Z",
+              "created_at": "2026-12-25T02:49:02.534656Z",
               "first_discovery_id": null,
-              "id": "f594492d-b4c9-40cc-be32-050f4278c431",
+              "id": "02bc5450-2bdf-4629-8681-c87f33664806",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T00:36:20.026309Z",
+              "last_seen_at": "2026-12-25T02:49:02.534656Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T00:36:20.026309Z",
-              "valid_from": "2026-12-25T00:36:20.026309Z",
+              "updated_at": "2026-12-25T02:49:02.534656Z",
+              "valid_from": "2026-12-25T02:49:02.534656Z",
               "valid_to": null
             }
           ],
@@ -48039,7 +48041,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "TeamCity",
+          "service_definition": "Unifi Access Point",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50490,7 +50492,7 @@
         "properties": {
           "behind_proxy": {
             "type": "boolean",
-            "description": "A reverse proxy answers at `url`, so also check its certificate. Ignored when `daemon_id` is\nset: the stored daemon says who answers."
+            "description": "A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the\nstored daemon says who answers."
           },
           "check_health": {
             "type": "boolean",
@@ -50502,11 +50504,14 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Test this daemon at its stored address. Over `https://` that the daemon itself serves, the\nhealth check then also verifies that its certificate matches its API key."
+            "description": "Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon\nitself serves, the health check then also verifies that its certificate matches its API key."
           },
           "url": {
-            "type": "string",
-            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\"). Ignored when `daemon_id`\nis set."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\"). Send this or `daemon_id`."
           }
         }
       },
@@ -51267,7 +51272,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "0a23fb70-5ae5-4ee1-960a-b871f2f306a6",
+                  "id": "6180e526-79eb-4a0a-a947-ef2e4ca83b9a",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51277,23 +51282,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "259b8d41-57de-4049-8fb7-07e90922dbe1",
+                  "id": "9a103464-0e9c-4192-b4e6-fcd9cf159329",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "a1c0f6af-32f7-4c6c-92a2-f265030ae494",
+                  "id": "172fc850-bb2d-49ab-9cfe-0854cb275bc9",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "bb18305e-0148-49f2-8120-2afdedaf6358",
+                  "id": "b31bb55f-d70f-4aac-abfb-d08d22884221",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "259b8d41-57de-4049-8fb7-07e90922dbe1",
+                  "id": "9a103464-0e9c-4192-b4e6-fcd9cf159329",
                   "rule": "ByHost"
                 }
               ]
@@ -51323,19 +51328,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "4c1def53-89a0-4452-920d-8b208dd1e929",
+                "id": "376b5e2b-7fc4-4708-a9e8-6993249c6275",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "c0f8880e-544f-4b8b-98b8-d9c8a79c4096",
+                "id": "f8e2baa3-ef67-4dc3-98c4-b0717fd2b95e",
                 "rule": "ByVLAN"
               },
               {
-                "id": "f130332d-875c-486c-a973-5140b1a31ec8",
+                "id": "fc6bbfda-831a-437a-bc21-0a76604ca27e",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "731e9ca9-9648-4485-b8d4-72bf60cf05ee",
+                "id": "a2b6c6cc-fdaa-4392-86af-92d8695832aa",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51356,7 +51361,7 @@
                 }
               },
               {
-                "id": "afeba461-dcbf-4982-a77b-255abd4e44f1",
+                "id": "51a7be6a-c4ae-4f65-a65f-2071c26bd892",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51365,19 +51370,19 @@
                 }
               },
               {
-                "id": "ac78827a-1f07-483a-b4a0-02106c7bb53d",
+                "id": "8ce49905-fed8-46b3-a632-782bb1469de9",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "04d5df7b-15c5-4fc3-be74-bab3bb4de9a0",
+                "id": "0fbf9722-55a9-4b79-8039-3ba3fdbe958a",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "c417dbcd-1cd5-45da-9394-216a122e556a",
+                "id": "dd90657e-1cf9-4bc5-8de0-29036e8deee4",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "ee6891dc-36b8-4bbc-a27e-7405b4fe5d8c",
+                "id": "f28f15b2-ffb1-4118-94c8-a9dbae7b1df9",
                 "rule": "ByStack"
               }
             ]
