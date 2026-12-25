@@ -327,9 +327,19 @@ impl Issue {
     /// failed scan.
     fn scan_id(&self) -> Option<Uuid> {
         match self {
-            Self::RunWarnings { scan_id, .. } => *scan_id,
+            Self::RunWarnings { scan_ids, .. } => scan_ids.first().copied(),
             Self::FailedScans { scans, .. } => scans.first().map(|s| s.scan_id),
             _ => None,
+        }
+    }
+
+    /// The scans whose next finished run clears this Issue, once its cause is fixed. Empty when no
+    /// scan is known to, as for a warning whose scan was deleted.
+    pub fn cleared_by_scans(&self) -> Vec<Uuid> {
+        match self {
+            Self::RunWarnings { scan_ids, .. } => scan_ids.clone(),
+            Self::FailedScans { scans, .. } => scans.iter().map(|s| s.scan_id).collect(),
+            _ => Vec::new(),
         }
     }
 }

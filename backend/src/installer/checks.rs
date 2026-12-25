@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
 use utoipa::ToSchema;
 
+use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, WINDOWS_VERIFY_COMMAND, verify_command,
 };
@@ -119,9 +120,12 @@ pub enum CheckStepType {
 pub struct CheckStep {
     #[serde(rename = "type")]
     pub r#type: CheckStepType,
+    /// The hosts the step is for.
     pub on: Vec<CheckHost>,
+    /// What to do, or what the command's output means.
     #[schema(value_type = Option<String>, required)]
     pub text: Option<&'static str>,
+    /// The command to run on the host.
     #[schema(value_type = Option<String>, required)]
     pub command: Option<Cow<'static, str>>,
 }
@@ -165,10 +169,13 @@ pub enum DaemonLogError {
 pub struct CheckError {
     #[serde(rename = "type")]
     pub r#type: DaemonLogError,
+    /// What the error is called.
     #[schema(value_type = String)]
     pub name: &'static str,
+    /// What usually causes it.
     #[schema(value_type = String)]
     pub cause: &'static str,
+    /// How to fix it.
     #[schema(value_type = String)]
     pub fix: &'static str,
 }
@@ -224,6 +231,8 @@ impl DaemonLogError {
     PartialEq,
     Eq,
     Hash,
+    PartialOrd,
+    Ord,
     Serialize,
     Deserialize,
     ToSchema,
@@ -352,6 +361,39 @@ impl TroubleshootingCheck {
         }
     }
 
+    /// The checks for a daemon that doesn't answer. Each applies to the mode it names, or to both.
+    pub const DAEMON: &[Self] = &[
+        Self::DaemonRunning,
+        Self::DaemonListening,
+        Self::DaemonFirewall,
+        Self::ServerReachesDaemon,
+        Self::DaemonReachesServer,
+        Self::DaemonLogs,
+    ];
+
+    /// The checks for a self-hosted server that doesn't check in.
+    pub const SERVER: &[Self] = &[
+        Self::ServerEdition,
+        Self::ServerKey,
+        Self::ServerReachesCloud,
+        Self::ServerLogs,
+    ];
+
+    /// The daemon mode the check is for. `None` for a check that fits both, or a server's.
+    pub fn daemon_mode(self) -> Option<DaemonMode> {
+        match self {
+            Self::DaemonRunning | Self::DaemonReachesServer => Some(DaemonMode::DaemonPoll),
+            Self::DaemonListening | Self::DaemonFirewall | Self::ServerReachesDaemon => {
+                Some(DaemonMode::ServerPoll)
+            }
+            Self::DaemonLogs
+            | Self::ServerEdition
+            | Self::ServerKey
+            | Self::ServerReachesCloud
+            | Self::ServerLogs => None,
+        }
+    }
+
     /// A last remark on the check.
     pub fn note(self) -> Option<&'static str> {
         matches!(self, Self::DaemonFirewall | Self::DaemonReachesServer).then_some(FIREWALL_NOTE)
@@ -473,6 +515,19 @@ mod tests {
             for slot in texts.flat_map(slots) {
                 assert!(known.contains(&slot), "{check:?}: {slot}");
             }
+        }
+    }
+
+    /// A check in neither list would never reach an agent.
+    #[test]
+    fn a_check_is_for_a_daemon_or_a_server() {
+        for check in TroubleshootingCheck::iter() {
+            let lists = [TroubleshootingCheck::DAEMON, TroubleshootingCheck::SERVER];
+            assert_eq!(
+                lists.iter().filter(|list| list.contains(&check)).count(),
+                1,
+                "{check:?}"
+            );
         }
     }
 

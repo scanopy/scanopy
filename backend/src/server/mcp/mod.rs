@@ -7,8 +7,8 @@
 pub mod api;
 pub mod catalog;
 pub mod install_command;
-pub mod setup_routes;
 pub mod shape;
+pub mod tool_routes;
 pub mod tools;
 
 use std::sync::Arc;

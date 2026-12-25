@@ -2,8 +2,8 @@
 //! file here and never into the AI agent's chat. Each calls the REST API with the MCP key, which
 //! the API holds to its owner's permission level and sites.
 
-mod credential;
-mod daemon;
+pub mod credential;
+pub mod daemon;
 mod dialog;
 pub mod key_file;
 mod server;
@@ -34,7 +34,7 @@ use self::server::Progress;
 use super::connection::Server;
 use super::proxy::Proxy;
 use crate::installer::report::SetupTarget;
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 
 pub const INSTRUCTIONS: &str = "\n\n\
 Setting up daemons and servers:\n\
@@ -65,10 +65,10 @@ pub struct CreateSiteArgs {
 }
 
 impl SetupTarget {
-    fn route(self) -> SetupRoute {
+    fn route(self) -> ToolRoute {
         match self {
-            Self::Daemon => SetupRoute::Daemon,
-            Self::Server => SetupRoute::Server,
+            Self::Daemon => ToolRoute::Daemon,
+            Self::Server => ToolRoute::Server,
         }
     }
 
@@ -105,7 +105,7 @@ async fn save_until_seen(
     })
 }
 
-fn reply(result: anyhow::Result<Value>) -> CallToolResult {
+pub fn reply(result: anyhow::Result<Value>) -> CallToolResult {
     match result {
         Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
         Err(e) => CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]),
@@ -128,7 +128,7 @@ impl Proxy {
             let site: Value = self
                 .server
                 .api(
-                    SetupRoute::CreateSite,
+                    ToolRoute::CreateSite,
                     None,
                     &[],
                     Some(&json!({ "name": args.name })),

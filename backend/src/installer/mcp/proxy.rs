@@ -18,6 +18,7 @@ use rmcp::{
 use serde_json::{Value, json};
 
 use super::connection::{Connection, Server};
+use super::fix::{self, Fixes};
 use super::setup;
 use crate::server::mcp::tools::{EXPORT_TOOL, INSTRUCTIONS};
 
@@ -32,17 +33,22 @@ pub async fn run() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Answers the setup tools here, and forwards every other tool to the server.
+/// Answers the setup and fix tools here, and forwards every other tool to the server.
 pub struct Proxy {
     pub(super) server: Arc<Server>,
-    setup_tools: ToolRouter<Self>,
+    pub(super) fixes: Fixes,
+    own_tools: ToolRouter<Self>,
 }
 
 impl ServerHandler for Proxy {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("scanopy", env!("CARGO_PKG_VERSION")))
-            .with_instructions(format!("{INSTRUCTIONS}{}", setup::INSTRUCTIONS))
+            .with_instructions(format!(
+                "{INSTRUCTIONS}{}{}",
+                setup::INSTRUCTIONS,
+                fix::INSTRUCTIONS
+            ))
     }
 
     async fn list_tools(
@@ -55,7 +61,7 @@ impl ServerHandler for Proxy {
             .call("tools/list", json!({}))
             .await
             .map_err(|e| ErrorData::internal_error(format!("{e:#}"), None))?;
-        list.tools.extend(self.setup_tools.list_all());
+        list.tools.extend(self.own_tools.list_all());
         Ok(list)
     }
 
@@ -65,9 +71,9 @@ impl ServerHandler for Proxy {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if self.setup_tools.has_route(&request.name) {
+        if self.own_tools.has_route(&request.name) {
             let call = ToolCallContext::new(self, request, context);
-            return self.setup_tools.call(call).await;
+            return self.own_tools.call(call).await;
         }
         let result = self
             .forward(request)
@@ -81,7 +87,8 @@ impl Proxy {
     pub(super) fn new(server: Arc<Server>) -> Self {
         Self {
             server,
-            setup_tools: Self::setup_tools(),
+            fixes: Fixes::default(),
+            own_tools: Self::setup_tools() + Self::fix_tools(),
         }
     }
 

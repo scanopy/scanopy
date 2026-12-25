@@ -21,10 +21,10 @@ use crate::server::daemons::r#impl::base::{DaemonMode, DaemonOs};
 use crate::server::daemons::r#impl::install_artifacts::{
     API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
 };
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::id_schema;
 
-fn os_schema(_: &mut SchemaGenerator) -> Schema {
+pub fn os_schema(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "string", "enum": DaemonOs::VARIANTS })
 }
 
@@ -132,12 +132,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
         daemon_id: args.daemon_id,
     };
     let created: ProvisionDaemonResponse = server
-        .api(
-            SetupRoute::ProvisionDaemon,
-            None,
-            &[],
-            Some(&json!(request)),
-        )
+        .api(ToolRoute::ProvisionDaemon, None, &[], Some(&json!(request)))
         .await?;
     let id = created.daemon.id;
     let key = created.daemon_api_key;
@@ -145,7 +140,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
     let install = async {
         let query = [("purpose", "install".to_string())];
         let artifacts: InstallArtifacts = server
-            .api(SetupRoute::DaemonInstallCommand, Some(id), &query, None)
+            .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
             .await?;
         if args.docker {
             let compose = artifacts.docker.compose;
@@ -166,6 +161,50 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
         "command": command,
         "runs_on": ssh_host.unwrap_or("this machine"),
         "next": format!("Run the command. Then call scanopy_get for daemon {id} until last_seen has a value: the daemon is connected and its first scan starts. {}", super::WHAT_ELSE),
+    }))
+}
+
+/// Gives a daemon a new key and returns the command that installs it on the daemon's host.
+pub async fn replace_key(
+    server: Arc<Server>,
+    id: Uuid,
+    os: Option<DaemonOs>,
+    ssh_host: Option<&str>,
+    docker: bool,
+) -> anyhow::Result<Value> {
+    let os = target_os(os, ssh_host)?;
+    let daemon: Value = server.api(ToolRoute::Daemon, Some(id), &[], None).await?;
+    let own_key: Option<Uuid> = serde_json::from_value(daemon["api_key_id"].clone())?;
+    let query = [("purpose", "rekey".to_string())];
+    let artifacts: InstallArtifacts = server
+        .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
+        .await?;
+    // Last, since the old key of a daemon with its own stops working at once.
+    let key = match own_key {
+        Some(own_key) => {
+            server
+                .api(ToolRoute::RotateDaemonKey, Some(own_key), &[], None)
+                .await?
+        }
+        // An older daemon shares its site's key, which stays valid. This gives it one of its own.
+        None => {
+            let body = json!({ "daemon_id": id });
+            let provisioned: ProvisionDaemonResponse = server
+                .api(ToolRoute::ProvisionDaemon, None, &[], Some(&body))
+                .await?;
+            provisioned.daemon_api_key
+        }
+    };
+    let command = if docker {
+        compose_command(server, id, &key, artifacts.docker.compose, ssh_host).await?
+    } else {
+        service_command(server, id, &key, artifacts.command(os, false), ssh_host).await?
+    };
+    Ok(json!({
+        "needs": key_file::needs(ssh_host, docker),
+        "command": command,
+        "runs_on": ssh_host.unwrap_or("this machine"),
+        "next": format!("Run the command now. A daemon that had its own key can't connect until it has the new one. Then call scanopy_get for daemon {id} until last_seen moves on."),
     }))
 }
 

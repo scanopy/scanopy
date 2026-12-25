@@ -922,9 +922,13 @@ pub struct UpgradeArtifacts {
 /// The command that restarts a daemon, per way it can be installed.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct RestartCommands {
+    /// For a systemd service.
     pub linux: String,
+    /// For a launchd service.
     pub macos: String,
+    /// For an rc.d service.
     pub freebsd: String,
+    /// For a Windows service, in PowerShell.
     pub windows: String,
     /// Run in the folder that holds the compose file.
     pub docker: String,
