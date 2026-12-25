@@ -706,3 +706,4 @@
 <!-- Outside the chain above: the verification step and the terms screen
      replace the app, and their Resend, email change and accept still toast. -->
 <Toast />
+<!-- CI check -->
