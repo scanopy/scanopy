@@ -583,8 +583,24 @@ async fn a_deleted_tag_stays_through_a_save_and_cannot_be_assigned() {
         "tags": [],
         "services": [{ "id": service_id, "name": "Service", "tags": [tag_id] }],
     });
-    let (status, body) = send(Method::PUT, &format!("hosts/{host_id}"), unchanged).await;
+    let mut on_another = unchanged.clone();
+    let host = format!("hosts/{host_id}");
+    let (status, body) = send(Method::PUT, &host, unchanged).await;
     assert_eq!(status, 200, "{body}");
+    let held = async || {
+        let service = state.services.service_service.get_by_id(&service_id).await;
+        service.unwrap().unwrap().base.tags
+    };
+    assert_eq!(held().await, [tag_id]);
+
+    on_another["name"] = json!("not saved");
+    let another = json!({ "id": Uuid::new_v4(), "name": "Another", "tags": [tag_id] });
+    on_another["services"].as_array_mut().unwrap().push(another);
+    let (status, body) = send(Method::PUT, &host, on_another).await;
+    assert_eq!(status, 403, "{body}");
+    let stored = state.services.host_service.get_by_id(&host_id).await;
+    assert_eq!(stored.unwrap().unwrap().base.name.to_string(), "renamed");
+    assert_eq!(held().await, [tag_id]);
 
     let add = async |tag_id: Uuid| {
         let body = json!({ "entity_type": "Host", "entity_ids": [host_id], "tag_id": tag_id });

@@ -726,14 +726,22 @@ async fn validate_host_request(
         .validate_ids_in_sites(&named_services, &[site_id])
         .await?;
 
-    let held_tags: HashSet<Uuid> = stored_services
+    // Each service against its own tags, as the save compares them.
+    let held_tags: HashSet<(Uuid, Uuid)> = stored_services
         .into_iter()
-        .flat_map(|service| service.base.tags)
+        .flat_map(|service| {
+            service
+                .base
+                .tags
+                .into_iter()
+                .map(move |tag| (service.id, tag))
+        })
         .collect();
     let service_tags: Vec<Uuid> = services
         .iter()
-        .flat_map(|service| service.tags.clone())
-        .filter(|id| !held_tags.contains(id))
+        .flat_map(|service| service.tags.iter().map(|tag| (service.id, *tag)))
+        .filter(|held| !held_tags.contains(held))
+        .map(|(_, tag)| tag)
         .collect();
     state
         .services
