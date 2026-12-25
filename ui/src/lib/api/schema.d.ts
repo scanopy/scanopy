@@ -1088,8 +1088,9 @@ export interface paths {
         /**
          * Bulk create credentials
          * @description Creates multiple credentials in one request. Validation is atomic — if any
-         *     credential has an invalid type, none are created. Individual creates are
-         *     sequential, so a mid-batch DB error leaves earlier credentials committed.
+         *     credential has an invalid type or assignment, none are created. Credentials are then created one at
+         *     a time. One refused for its login, for being a second default, for a conflict with another member,
+         *     or by a database error leaves the earlier ones created.
          */
         post: operations["bulk_create_credentials"];
         delete?: never;
@@ -1959,7 +1960,13 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
+         *
+         *     ### Subnets
+         *
+         *     - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+         *     - Any other subnet must exist on the host's site
          */
         post: operations["create_host"];
         delete?: never;
@@ -2166,7 +2173,8 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
          */
         put: operations["update_host"];
         post?: never;
@@ -2424,8 +2432,9 @@ export interface paths {
         put?: never;
         /**
          * Revoke invites
-         * @description Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-         *     nothing is revoked, if any invite is invalid or one the caller can't revoke.
+         * @description Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+         *     organization is skipped. The request is refused, and nothing is revoked, if any invite is
+         *     expired or one the caller can't revoke.
          */
         post: operations["bulk_delete_invites"];
         delete?: never;
@@ -4759,19 +4768,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-25T02:49:02.457097Z",
+             *       "created_at": "2026-12-25T06:00:12.706392Z",
              *       "first_discovery_id": null,
-             *       "id": "c6ccb87b-7376-40b5-aee7-58ea77a8e9f8",
+             *       "id": "c56245b7-186c-487e-8371-cef2f570dfe6",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-25T02:49:02.457097Z",
+             *       "last_seen_at": "2026-12-25T06:00:12.706392Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-25T02:49:02.457097Z",
-             *       "valid_from": "2026-12-25T02:49:02.457097Z",
+             *       "updated_at": "2026-12-25T06:00:12.706392Z",
+             *       "valid_from": "2026-12-25T06:00:12.706392Z",
              *       "valid_to": null
              *     }
              */
@@ -4839,7 +4848,10 @@ export interface components {
         ApiResponse_BulkDeleteResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
-                /** @description How many records were actually deleted. */
+                /**
+                 * @description How many records were actually deleted. An ID that names no record the caller can access is
+                 *     skipped.
+                 */
                 deleted_count: number;
                 /** @description How many IDs the request asked to delete. */
                 requested_count: number;
@@ -5566,7 +5578,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "AccessPoint",
+             *       "device_type": "Printer",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5699,19 +5711,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-25T02:49:02.413339Z",
+             *               "created_at": "2026-12-25T06:00:12.623630Z",
              *               "first_discovery_id": null,
-             *               "id": "acad1e09-3bcd-4601-b2e5-d3c6c53bce39",
+             *               "id": "b119f549-2f6f-4735-b13d-5680a3e89e53",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-25T02:49:02.413339Z",
+             *               "last_seen_at": "2026-12-25T06:00:12.623630Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-25T02:49:02.413339Z",
-             *               "valid_from": "2026-12-25T02:49:02.413339Z",
+             *               "updated_at": "2026-12-25T06:00:12.623630Z",
+             *               "valid_from": "2026-12-25T06:00:12.623630Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5725,7 +5737,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Unifi Access Point",
+             *           "service_definition": "JetDirect",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7059,19 +7071,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-25T02:49:02.448918Z",
+             *           "created_at": "2026-12-25T06:00:12.696344Z",
              *           "first_discovery_id": null,
-             *           "id": "fd1be8f0-6f9f-4dce-85eb-69e07a32fde4",
+             *           "id": "ca4e3742-91ce-4a7b-b7df-094e8c7856d5",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-25T02:49:02.448918Z",
+             *           "last_seen_at": "2026-12-25T06:00:12.696344Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-25T02:49:02.448918Z",
-             *           "valid_from": "2026-12-25T02:49:02.448918Z",
+             *           "updated_at": "2026-12-25T06:00:12.696344Z",
+             *           "valid_from": "2026-12-25T06:00:12.696344Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7085,7 +7097,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Unifi Access Point",
+             *       "service_definition": "JetDirect",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9180,19 +9192,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-25T02:49:02.414204Z",
+         *       "created_at": "2026-12-25T06:00:12.624884Z",
          *       "first_discovery_id": null,
-         *       "id": "bf722144-854c-4f7a-aa37-7370adef927c",
+         *       "id": "b5e15549-5d4e-4bbb-a479-2e63db93226a",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-25T02:49:02.414204Z",
+         *       "last_seen_at": "2026-12-25T06:00:12.624884Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-25T02:49:02.414204Z",
-         *       "valid_from": "2026-12-25T02:49:02.414204Z",
+         *       "updated_at": "2026-12-25T06:00:12.624884Z",
+         *       "valid_from": "2026-12-25T06:00:12.624884Z",
          *       "valid_to": null
          *     }
          */
@@ -9341,7 +9353,10 @@ export interface components {
             priority: number;
         };
         BulkDeleteResponse: {
-            /** @description How many records were actually deleted. */
+            /**
+             * @description How many records were actually deleted. An ID that names no record the caller can access is
+             *     skipped.
+             */
             deleted_count: number;
             /** @description How many IDs the request asked to delete. */
             requested_count: number;
@@ -9693,7 +9708,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Unifi Access Point",
+         *           "service_definition": "JetDirect",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13142,7 +13157,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "AccessPoint",
+         *       "device_type": "Printer",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13275,19 +13290,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-25T02:49:02.412278Z",
+         *               "created_at": "2026-12-25T06:00:12.622176Z",
          *               "first_discovery_id": null,
-         *               "id": "99f49f4c-e5e0-46c9-8439-06716d87fc69",
+         *               "id": "301c8628-59ce-4a0e-a24f-d7dbe0817cbb",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-25T02:49:02.412278Z",
+         *               "last_seen_at": "2026-12-25T06:00:12.622176Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-25T02:49:02.412278Z",
-         *               "valid_from": "2026-12-25T02:49:02.412278Z",
+         *               "updated_at": "2026-12-25T06:00:12.622176Z",
+         *               "valid_from": "2026-12-25T06:00:12.622176Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13301,7 +13316,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Unifi Access Point",
+         *           "service_definition": "JetDirect",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18375,19 +18390,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-25T02:49:02.413869Z",
+         *           "created_at": "2026-12-25T06:00:12.624272Z",
          *           "first_discovery_id": null,
-         *           "id": "ab234501-0c71-4e60-82de-59066461b6ab",
+         *           "id": "6502c590-8adf-43bd-be80-ac79fa408f29",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-25T02:49:02.413869Z",
+         *           "last_seen_at": "2026-12-25T06:00:12.624272Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-25T02:49:02.413869Z",
-         *           "valid_from": "2026-12-25T02:49:02.413869Z",
+         *           "updated_at": "2026-12-25T06:00:12.624272Z",
+         *           "valid_from": "2026-12-25T06:00:12.624272Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18401,7 +18416,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Unifi Access Point",
+         *       "service_definition": "JetDirect",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19911,7 +19926,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "b1ed9d9a-29e7-41a5-85b5-952784b37e7c",
+             *           "id": "774f549d-ae86-4303-8fcc-39111420b271",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19921,23 +19936,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "88a5751f-4530-4a99-b08b-4ebc855b3819",
+             *           "id": "41ea4dcf-a3e7-4a2d-8884-7fea0d54ae25",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "ea402ee7-224a-459f-9c2d-d3d49a4a8fbd",
+             *           "id": "973dce23-3c0b-47cb-8e90-e3068732d5bb",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "abd5c2fe-5b8e-48be-91b4-a7e5ac427744",
+             *           "id": "098ee341-8da5-4e1a-9918-6b79ac46f754",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "88a5751f-4530-4a99-b08b-4ebc855b3819",
+             *           "id": "41ea4dcf-a3e7-4a2d-8884-7fea0d54ae25",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19951,19 +19966,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "160f28bf-98d3-45b1-8e2b-e233a63dfe62",
+             *         "id": "169b6503-8903-47f8-800e-ada6aa831e4e",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "2a1b0bd4-9183-430b-996f-a4843b824752",
+             *         "id": "83df99b6-cda4-4f97-ac76-e28f7f506d40",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f1c6b45e-93c8-4e45-ac2f-94aa414f41cb",
+             *         "id": "20f32323-6ebd-42bc-b37f-c5f4ab8c65b9",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "8aac1392-cb19-4926-af8a-a5037017f5c9",
+             *         "id": "5554fd3f-b187-48b6-a6de-5cab289266da",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19984,7 +19999,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "0bad8769-1d73-40ab-bcaa-83af585ef6ba",
+             *         "id": "a26854d9-dfa7-43c4-88bf-cbba43cb277d",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19993,19 +20008,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a5be5fbe-69ad-4689-9b94-2595e122ed6d",
+             *         "id": "80402d67-8404-4e33-b07d-074caba7c1d9",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "76837c71-7fe3-495d-801c-795b24a63ea9",
+             *         "id": "21011b60-5ad6-49f6-83b4-69c0eec20cb4",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "9133500e-a04d-4e53-8ef0-295928f7c212",
+             *         "id": "0667c75b-09f9-451b-9a37-95067c706cca",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "27af5cc9-b3f6-4836-ad2a-057972c5c07c",
+             *         "id": "b4fd4e03-8eaf-48b8-a86e-9e87794ed826",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22819,6 +22834,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description An assigned site or host doesn't exist or you can't access it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_create_credentials: {
@@ -22845,6 +22869,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description An assigned site or host doesn't exist or you can't access it; none of the credentials is created */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23014,6 +23047,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request assigns or unassigns a site or host that doesn't exist or that you can't access */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24304,6 +24346,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_delete_dependencies: {
@@ -24428,6 +24479,15 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25325,7 +25385,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_HostResponse"];
                 };
             };
-            /** @description Validation error: site not found, subnet mismatch, or invalid tags */
+            /** @description Validation error: site not found or invalid tags */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25336,6 +25396,15 @@ export interface operations {
             };
             /** @description No access to the specified site */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25993,6 +26062,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Host not found */
             404: {
                 headers: {
@@ -26591,7 +26669,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_BulkDeleteResponse"];
                 };
             };
             /** @description An invite is invalid */
@@ -26687,6 +26765,15 @@ export interface operations {
             };
             /** @description Cannot revoke this invite */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Invite not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31029,7 +31116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type, or tags that can't be set together */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31038,8 +31125,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31071,7 +31158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_BulkTagResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31080,8 +31167,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

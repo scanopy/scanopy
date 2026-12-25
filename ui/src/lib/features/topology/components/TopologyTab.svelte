@@ -176,7 +176,8 @@
 
 	// Auto-open wizard when entering a view with app picker and no app tags.
 	// Never on a read-only view — the wizard creates tags.
-	let tagsLoaded = $derived(!tagsQuery.isLoading && !tagsQuery.isPending);
+	// Which tags are application tags depends on their groups, so both have to be loaded.
+	let tagsLoaded = $derived(tagsQuery.isSuccess && tagGroupsQuery.isSuccess);
 	$effect(() => {
 		if (
 			isActive &&

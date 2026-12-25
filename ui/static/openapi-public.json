@@ -905,6 +905,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -923,7 +933,7 @@
           "Credentials"
         ],
         "summary": "Bulk create credentials",
-        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type, none are created. Individual creates are\nsequential, so a mid-batch DB error leaves earlier credentials committed.",
+        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type or assignment, none are created. Credentials are then created one at\na time. One refused for its login, for being a second default, for a conflict with another member,\nor by a database error leaves the earlier ones created.",
         "operationId": "bulk_create_credentials",
         "requestBody": {
           "content": {
@@ -951,6 +961,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it; none of the credentials is created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1399,6 +1419,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request assigns or unassigns a site or host that doesn't exist or that you can't access",
             "content": {
               "application/json": {
                 "schema": {
@@ -3785,6 +3815,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4067,6 +4107,16 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
             "content": {
               "application/json": {
                 "schema": {
@@ -5833,7 +5883,7 @@
           "Hosts"
         ],
         "summary": "Create host",
-        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error\n\n",
+        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services\n\n### Subnets\n\n- An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it\n- Any other subnet must exist on the host's site\n\n",
         "operationId": "create_host",
         "requestBody": {
           "content": {
@@ -5857,7 +5907,7 @@
             }
           },
           "400": {
-            "description": "Validation error: site not found, subnet mismatch, or invalid tags",
+            "description": "Validation error: site not found or invalid tags",
             "content": {
               "application/json": {
                 "schema": {
@@ -5868,6 +5918,16 @@
           },
           "401": {
             "description": "No access to the specified site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -7082,7 +7142,7 @@
           "Hosts"
         ],
         "summary": "Update host",
-        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error",
+        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services",
         "operationId": "update_host",
         "parameters": [
           {
@@ -7119,6 +7179,16 @@
           },
           "400": {
             "description": "Validation error: invalid tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -8158,7 +8228,7 @@
           "Invites"
         ],
         "summary": "Revoke invites",
-        "description": "Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and\nnothing is revoked, if any invite is invalid or one the caller can't revoke.",
+        "description": "Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the\norganization is skipped. The request is refused, and nothing is revoked, if any invite is\nexpired or one the caller can't revoke.",
         "operationId": "bulk_delete_invites",
         "requestBody": {
           "description": "IDs of the invites to revoke",
@@ -8181,7 +8251,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
+                  "$ref": "#/components/schemas/ApiResponse_BulkDeleteResponse"
                 }
               }
             }
@@ -8319,6 +8389,16 @@
           },
           "403": {
             "description": "Cannot revoke this invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invite not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -14361,7 +14441,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type, or tags that can't be set together",
             "content": {
               "application/json": {
                 "schema": {
@@ -14370,8 +14450,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -14421,7 +14501,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type",
             "content": {
               "application/json": {
                 "schema": {
@@ -14430,8 +14510,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -16847,19 +16927,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T02:49:02.572176Z",
+              "created_at": "2026-12-25T06:00:12.848281Z",
               "first_discovery_id": null,
-              "id": "a5de82ff-77fd-428a-9ca4-82f6e0de42df",
+              "id": "f0203d42-ca4f-444a-8e0a-8c9852514403",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T02:49:02.572176Z",
+              "last_seen_at": "2026-12-25T06:00:12.848281Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T02:49:02.572176Z",
-              "valid_from": "2026-12-25T02:49:02.572176Z",
+              "updated_at": "2026-12-25T06:00:12.848281Z",
+              "valid_from": "2026-12-25T06:00:12.848281Z",
               "valid_to": null
             }
           },
@@ -16898,7 +16978,7 @@
             "properties": {
               "deleted_count": {
                 "type": "integer",
-                "description": "How many records were actually deleted.",
+                "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
                 "minimum": 0
               },
               "requested_count": {
@@ -18644,7 +18724,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "AccessPoint",
+              "device_type": "Printer",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18777,19 +18857,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T02:49:02.534199Z",
+                      "created_at": "2026-12-25T06:00:12.799312Z",
                       "first_discovery_id": null,
-                      "id": "a741d46c-cd67-4e4a-9673-e271595474a4",
+                      "id": "074d5c96-d017-4639-a1a2-1db18163d3a3",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T02:49:02.534199Z",
+                      "last_seen_at": "2026-12-25T06:00:12.799312Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T02:49:02.534199Z",
-                      "valid_from": "2026-12-25T02:49:02.534199Z",
+                      "updated_at": "2026-12-25T06:00:12.799312Z",
+                      "valid_from": "2026-12-25T06:00:12.799312Z",
                       "valid_to": null
                     }
                   ],
@@ -18803,7 +18883,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Unifi Access Point",
+                  "service_definition": "JetDirect",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20879,19 +20959,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T02:49:02.564761Z",
+                  "created_at": "2026-12-25T06:00:12.840317Z",
                   "first_discovery_id": null,
-                  "id": "dd78dd60-5136-4baa-9558-1258c5d49e33",
+                  "id": "0b15f7d3-a084-49db-9bca-7ed46fca8344",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T02:49:02.564761Z",
+                  "last_seen_at": "2026-12-25T06:00:12.840317Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T02:49:02.564761Z",
-                  "valid_from": "2026-12-25T02:49:02.564761Z",
+                  "updated_at": "2026-12-25T06:00:12.840317Z",
+                  "valid_from": "2026-12-25T06:00:12.840317Z",
                   "valid_to": null
                 }
               ],
@@ -20905,7 +20985,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Unifi Access Point",
+              "service_definition": "JetDirect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24346,7 +24426,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "AccessPoint",
+                "device_type": "Printer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24479,19 +24559,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T02:49:02.530917Z",
+                        "created_at": "2026-12-25T06:00:12.794760Z",
                         "first_discovery_id": null,
-                        "id": "2840b0d0-24b0-4b96-bb60-7ec3089fd3b3",
+                        "id": "060ef28c-58ad-492e-abfd-cb403d2957f2",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T02:49:02.530917Z",
+                        "last_seen_at": "2026-12-25T06:00:12.794760Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T02:49:02.530917Z",
-                        "valid_from": "2026-12-25T02:49:02.530917Z",
+                        "updated_at": "2026-12-25T06:00:12.794760Z",
+                        "valid_from": "2026-12-25T06:00:12.794760Z",
                         "valid_to": null
                       }
                     ],
@@ -24505,7 +24585,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Unifi Access Point",
+                    "service_definition": "JetDirect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25807,19 +25887,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T02:49:02.534957Z",
+          "created_at": "2026-12-25T06:00:12.800768Z",
           "first_discovery_id": null,
-          "id": "973351d1-e5e5-4b27-964e-1c83c2dfb6e1",
+          "id": "cea3593f-c822-4510-80c9-d54c6caa43e4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T02:49:02.534957Z",
+          "last_seen_at": "2026-12-25T06:00:12.800768Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T02:49:02.534957Z",
-          "valid_from": "2026-12-25T02:49:02.534957Z",
+          "updated_at": "2026-12-25T06:00:12.800768Z",
+          "valid_from": "2026-12-25T06:00:12.800768Z",
           "valid_to": null
         }
       },
@@ -26007,7 +26087,7 @@
         "properties": {
           "deleted_count": {
             "type": "integer",
-            "description": "How many records were actually deleted.",
+            "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
             "minimum": 0
           },
           "requested_count": {
@@ -27017,7 +27097,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Unifi Access Point",
+              "service_definition": "JetDirect",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36270,7 +36350,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "AccessPoint",
+          "device_type": "Printer",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36403,19 +36483,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T02:49:02.533305Z",
+                  "created_at": "2026-12-25T06:00:12.797526Z",
                   "first_discovery_id": null,
-                  "id": "dac6ae32-72ec-43a2-a7e2-2af66d56c019",
+                  "id": "88e4f794-f153-4fa6-82eb-3075fb0a6adf",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T02:49:02.533305Z",
+                  "last_seen_at": "2026-12-25T06:00:12.797526Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T02:49:02.533305Z",
-                  "valid_from": "2026-12-25T02:49:02.533305Z",
+                  "updated_at": "2026-12-25T06:00:12.797526Z",
+                  "valid_from": "2026-12-25T06:00:12.797526Z",
                   "valid_to": null
                 }
               ],
@@ -36429,7 +36509,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Unifi Access Point",
+              "service_definition": "JetDirect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44073,7 +44153,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "AccessPoint",
+                "device_type": "Printer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44206,19 +44286,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T02:49:02.510532Z",
+                        "created_at": "2026-12-25T06:00:12.769128Z",
                         "first_discovery_id": null,
-                        "id": "c02397f3-a069-4b32-83f1-9f8b747e9036",
+                        "id": "aea12912-1d64-480d-90f4-4c6992c9d016",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T02:49:02.510532Z",
+                        "last_seen_at": "2026-12-25T06:00:12.769128Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T02:49:02.510532Z",
-                        "valid_from": "2026-12-25T02:49:02.510532Z",
+                        "updated_at": "2026-12-25T06:00:12.769128Z",
+                        "valid_from": "2026-12-25T06:00:12.769128Z",
                         "valid_to": null
                       }
                     ],
@@ -44232,7 +44312,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Unifi Access Point",
+                    "service_definition": "JetDirect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44569,19 +44649,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T02:49:02.563817Z",
+                    "created_at": "2026-12-25T06:00:12.839229Z",
                     "first_discovery_id": null,
-                    "id": "89765ca1-7278-483e-8936-8b840238d096",
+                    "id": "2dd10880-a0c0-43e4-9f36-dae213f69ce0",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T02:49:02.563817Z",
+                    "last_seen_at": "2026-12-25T06:00:12.839229Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T02:49:02.563817Z",
-                    "valid_from": "2026-12-25T02:49:02.563817Z",
+                    "updated_at": "2026-12-25T06:00:12.839229Z",
+                    "valid_from": "2026-12-25T06:00:12.839229Z",
                     "valid_to": null
                   }
                 ],
@@ -44595,7 +44675,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Unifi Access Point",
+                "service_definition": "JetDirect",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -48015,19 +48095,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T02:49:02.534656Z",
+              "created_at": "2026-12-25T06:00:12.800011Z",
               "first_discovery_id": null,
-              "id": "02bc5450-2bdf-4629-8681-c87f33664806",
+              "id": "00e156c8-60d2-48a8-854d-db08c8d66abd",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T02:49:02.534656Z",
+              "last_seen_at": "2026-12-25T06:00:12.800011Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T02:49:02.534656Z",
-              "valid_from": "2026-12-25T02:49:02.534656Z",
+              "updated_at": "2026-12-25T06:00:12.800011Z",
+              "valid_from": "2026-12-25T06:00:12.800011Z",
               "valid_to": null
             }
           ],
@@ -48041,7 +48121,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Unifi Access Point",
+          "service_definition": "JetDirect",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51272,7 +51352,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "6180e526-79eb-4a0a-a947-ef2e4ca83b9a",
+                  "id": "cc15ad69-1a77-457d-b9be-cef966b78b58",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51282,23 +51362,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "9a103464-0e9c-4192-b4e6-fcd9cf159329",
+                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "172fc850-bb2d-49ab-9cfe-0854cb275bc9",
+                  "id": "319ecd9c-644f-4ca6-a149-098e9c99c814",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b31bb55f-d70f-4aac-abfb-d08d22884221",
+                  "id": "eb930e88-f687-443b-b064-207a2045c4d3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "9a103464-0e9c-4192-b4e6-fcd9cf159329",
+                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
                   "rule": "ByHost"
                 }
               ]
@@ -51328,19 +51408,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "376b5e2b-7fc4-4708-a9e8-6993249c6275",
+                "id": "d60a1c55-ba4f-44cb-a0da-78b0aafa9ed8",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "f8e2baa3-ef67-4dc3-98c4-b0717fd2b95e",
+                "id": "a01b07cf-5e1d-474f-8178-f79cf5adf8e7",
                 "rule": "ByVLAN"
               },
               {
-                "id": "fc6bbfda-831a-437a-bc21-0a76604ca27e",
+                "id": "d04de31d-534e-4991-815b-587ba11b8509",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "a2b6c6cc-fdaa-4392-86af-92d8695832aa",
+                "id": "83e7f57b-0457-424e-aae1-cb23022be5f0",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51361,7 +51441,7 @@
                 }
               },
               {
-                "id": "51a7be6a-c4ae-4f65-a65f-2071c26bd892",
+                "id": "e9519658-6d86-4cdd-985e-03ca96a19486",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51370,19 +51450,19 @@
                 }
               },
               {
-                "id": "8ce49905-fed8-46b3-a632-782bb1469de9",
+                "id": "479cda30-acf0-46f8-ae58-eb04b9b841a7",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "0fbf9722-55a9-4b79-8039-3ba3fdbe958a",
+                "id": "9304ed77-11cb-4e00-94f2-3bb4b4265d11",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "dd90657e-1cf9-4bc5-8de0-29036e8deee4",
+                "id": "08d759bd-d711-437d-a42c-df7be991152c",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "f28f15b2-ffb1-4118-94c8-a9dbae7b1df9",
+                "id": "e3f471ad-b36f-49fe-baa3-b06bd8a40b8f",
                 "rule": "ByStack"
               }
             ]
