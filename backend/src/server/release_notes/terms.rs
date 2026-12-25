@@ -251,8 +251,7 @@ impl TermsCatalog {
 fn embedded_files() -> impl Iterator<Item = (String, String)> {
     EmbeddedNotes::iter().filter_map(|name| {
         let stem = file_stem(&name)?.to_string();
-        let file = EmbeddedNotes::get(&name)?;
-        Some((stem, String::from_utf8_lossy(&file.data).into_owned()))
+        Some((stem, EmbeddedNotes::text(&name)?))
     })
 }
 

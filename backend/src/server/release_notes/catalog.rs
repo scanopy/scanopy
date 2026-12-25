@@ -25,6 +25,18 @@ pub const CHANGELOG_URL: &str = "https://scanopy.net/changelog";
 #[folder = "release-notes/"]
 pub(crate) struct EmbeddedNotes;
 
+impl EmbeddedNotes {
+    pub(crate) fn text(name: &str) -> Option<String> {
+        Self::get(name).map(|file| text_of(&file.data))
+    }
+}
+
+/// A file's text with `\n` line endings. Git checks the files out with `\r\n` on Windows, so a
+/// Windows build embeds them that way.
+fn text_of(data: &[u8]) -> String {
+    String::from_utf8_lossy(data).replace("\r\n", "\n")
+}
+
 /// The `key: value` lines between a file's `---` fences.
 pub(crate) struct Frontmatter<'a>(&'a str);
 
@@ -238,11 +250,7 @@ impl Catalog {
                 if !is_notes_file(&name) {
                     return None;
                 }
-                let file = EmbeddedNotes::get(&name)?;
-                Some((
-                    name.to_string(),
-                    String::from_utf8_lossy(&file.data).into_owned(),
-                ))
+                Some((name.to_string(), EmbeddedNotes::text(&name)?))
             }))
         })
     }
@@ -311,6 +319,14 @@ pub(crate) mod tests {
         assert!(note.email);
         assert!(note.html.contains("<h2>Fixes</h2>"));
         assert!(!note.html.contains("<script>"));
+    }
+
+    #[test]
+    fn a_file_with_windows_line_endings_reads_the_same() {
+        let (_, source) = note_file("0.18.0", true);
+        let on_windows = source.replace('\n', "\r\n");
+        assert!(ReleaseNote::parse(&on_windows).is_err());
+        assert_eq!(text_of(on_windows.as_bytes()), source);
     }
 
     /// Notes written before the `modal` flag existed open the modal, as they did.
@@ -482,8 +498,7 @@ pub(crate) mod tests {
     #[test]
     fn every_embedded_file_parses() {
         for name in EmbeddedNotes::iter().filter(|name| is_notes_file(name)) {
-            let file = EmbeddedNotes::get(&name).unwrap();
-            let source = String::from_utf8_lossy(&file.data);
+            let source = EmbeddedNotes::text(&name).unwrap();
             if let Err(e) = ReleaseNote::parse(&source) {
                 panic!("{name}: {e}");
             }
