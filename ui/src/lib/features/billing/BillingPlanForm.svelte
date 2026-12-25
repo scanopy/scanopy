@@ -140,7 +140,7 @@
 		 */
 		airGappedLockedUntil?: string | null;
 		/** Until then no plan can be picked: what a pick does depends on the org. */
-		isOrgLoaded?: boolean;
+		isOrgLoaded: boolean;
 	}
 
 	// eslint-disable-next-line svelte/no-unused-props
@@ -160,7 +160,7 @@
 		currentPlanType = null,
 		currentPlanLapsed = false,
 		airGappedLockedUntil = null,
-		isOrgLoaded = true,
+		isOrgLoaded,
 		recommendation = null
 	}: Props = $props();
 
