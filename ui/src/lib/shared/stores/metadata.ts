@@ -794,6 +794,10 @@ export const installFailures = createTypeMetadataHelpers<
 /** Why an install couldn't reach something, keyed by `NetworkProblem`: the fix an install view shows. */
 export const networkProblems = createTypeMetadataHelpers<'network_problems'>('network_problems');
 export interface TroubleshootingCheckMetadata {
+	/** What the check is about. */
+	target: components['schemas']['InstallTarget'];
+	/** The daemon mode the check is for, or null when it fits both. */
+	daemon_mode: components['schemas']['DaemonMode'] | null;
 	steps: components['schemas']['CheckStep'][];
 	/** A last remark on the check. */
 	note: string | null;

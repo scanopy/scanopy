@@ -8,6 +8,17 @@ export type CheckError = components['schemas']['CheckError'];
 /** What the checks' `{slots}` are filled with. A step with a slot missing here is left out. */
 export type CheckSlots = Partial<Record<components['schemas']['CheckSlot'], string>>;
 
+/** The checks for a daemon or a server, in the order the checklists show them. */
+export const checksFor = (
+	target: components['schemas']['InstallTarget'],
+	daemonMode: components['schemas']['DaemonMode'] | null = null
+): TroubleshootingCheck[] =>
+	troubleshootingChecks
+		.getItems()
+		.filter(({ metadata }) => metadata.target === target)
+		.filter(({ metadata }) => !metadata.daemon_mode || metadata.daemon_mode === daemonMode)
+		.map(({ id }) => id as TroubleshootingCheck);
+
 const SLOT = /\{([a-z_]+)\}/g;
 
 /** `text` with its slots filled, or null when one has no value. */

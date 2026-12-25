@@ -1,10 +1,11 @@
 <script lang="ts">
 	import TroubleshootingCheckRow from '#lib/shared/components/setup/TroubleshootingCheckRow.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
-	import type {
-		CheckHost,
-		CheckSlots,
-		TroubleshootingCheck
+	import {
+		checksFor,
+		type CheckHost,
+		type CheckSlots,
+		type TroubleshootingCheck
 	} from '#lib/shared/components/setup/troubleshooting-checks.ts';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
@@ -82,16 +83,14 @@
 	let isDocker = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
 	let host = $derived<CheckHost>(isDocker ? 'docker' : selectedOS);
 
-	let checks = $derived.by((): TroubleshootingCheck[] => {
-		const logs: TroubleshootingCheck[] = scope === 'all' ? ['daemon_logs'] : [];
-		if (mode === 'server_poll') {
-			return ['daemon_listening', 'daemon_firewall', 'server_reaches_daemon', ...logs];
-		}
-		// A daemon that started and timed out already printed its log.
-		return scope === 'all'
-			? ['daemon_running', 'daemon_reaches_server', ...logs]
-			: ['daemon_reaches_server'];
-	});
+	// A daemon that started and timed out already printed its log.
+	let checks = $derived(
+		checksFor('daemon', mode).filter(
+			(check) =>
+				scope === 'all' ||
+				(mode === 'server_poll' ? check !== 'daemon_logs' : check === 'daemon_reaches_server')
+		)
+	);
 
 	// Checklist state (local, not persisted)
 	let checked = $state<Partial<Record<TroubleshootingCheck, boolean>>>({});

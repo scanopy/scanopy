@@ -2,9 +2,10 @@
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import TroubleshootingCheckRow from '#lib/shared/components/setup/TroubleshootingCheckRow.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
-	import type {
-		CheckHost,
-		TroubleshootingCheck
+	import {
+		checksFor,
+		type CheckHost,
+		type TroubleshootingCheck
 	} from '#lib/shared/components/setup/troubleshooting-checks.ts';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import {
@@ -42,19 +43,22 @@
 
 	const COMPOSE = 'docker compose -f docker-compose.commercial.yml';
 
-	/** Each check with the name its analytics event has always used. */
-	const ITEMS = {
+	/** The name each check's analytics event has always used. The daemon's checks send none. */
+	const ANALYTICS_ITEMS = {
+		daemon_running: null,
+		daemon_listening: null,
+		daemon_firewall: null,
+		server_reaches_daemon: null,
+		daemon_reaches_server: null,
+		daemon_logs: null,
 		server_edition: 'edition',
 		server_key: 'key',
 		server_reaches_cloud: 'reach',
 		server_logs: 'logs'
-	} as const satisfies Partial<Record<TroubleshootingCheck, string>>;
-	type ServerCheck = keyof typeof ITEMS;
+	} as const satisfies Record<TroubleshootingCheck, string | null>;
 
 	let checks = $derived(
-		(Object.keys(ITEMS) as ServerCheck[]).filter(
-			(check) => !(airGapped && check === 'server_reaches_cloud')
-		)
+		checksFor('server').filter((check) => !(airGapped && check === 'server_reaches_cloud'))
 	);
 	let host = $derived<CheckHost>(
 		method !== 'compose' ? os : os === 'windows' ? 'docker_windows' : 'docker'
@@ -70,13 +74,13 @@
 	);
 	let reportingBug = $state(false);
 
-	let checked = $state<Partial<Record<ServerCheck, boolean>>>({});
+	let checked = $state<Partial<Record<TroubleshootingCheck, boolean>>>({});
 	// Which checks people tick shows where a server that never checked in got stuck.
-	function toggle(check: ServerCheck) {
+	function toggle(check: TroubleshootingCheck) {
 		checked[check] = !checked[check];
 		if (checked[check]) {
 			trackEvent('server_setup_troubleshooting_checked', {
-				item: ITEMS[check],
+				item: ANALYTICS_ITEMS[check],
 				method,
 				os,
 				air_gapped: airGapped

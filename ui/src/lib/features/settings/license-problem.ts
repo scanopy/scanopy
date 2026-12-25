@@ -13,9 +13,13 @@ import { LICENSE_PORTAL_URL, PLAN_PICKER_PORTAL_URL } from '#lib/shared/utils/si
 
 export type LicenseProblem = components['schemas']['LicenseProblem'];
 
-const LINK_SLOTS = Object.fromEntries(
-	['proxy', 'ca_bundle', 'email', 'license', 'plans'].map((key) => [key, slot(key)])
-);
+const LINK_SLOTS: Record<components['schemas']['LicenseProblemSlot'], string> = {
+	proxy: slot('proxy'),
+	ca_bundle: slot('ca_bundle'),
+	email: slot('email'),
+	license: slot('license'),
+	plans: slot('plans')
+};
 
 /** The cause and next step, with `slot()` markers for its links. Render it with
  *  `licenseBannerLinks`, or with in-app actions for the `license` and `plans` slots. */
