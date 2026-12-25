@@ -138,7 +138,11 @@ export function renewalSummary(
 
 	// The paid subscription the purchase changes. An invoice ends a trial, so none is left to change.
 	const changed = org && hasLiveSubscription(org) && !isInTrial(org, now) ? org : null;
-	const keyKeepsTerm = changed?.air_gapped_key_current_until != null && !isLicensed(plan.type);
+	// Once the org is on a cloud plan, the key it left with no longer holds a term of this subscription.
+	const keyKeepsTerm =
+		changed?.air_gapped_key_current_until != null &&
+		isLicensed(changed.plan.type) &&
+		!isLicensed(plan.type);
 	// No time is left to credit: the current term was never paid, or the key keeps it.
 	const creditsNothing = changed?.plan_status === 'past_due' || termUnpaid || keyKeepsTerm;
 	const keptRenewal =

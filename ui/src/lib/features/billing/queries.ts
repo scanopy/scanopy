@@ -367,10 +367,12 @@ export function useInvoiceBillingStatusQuery(enabled: () => boolean = () => true
 	return createQuery(() => ({
 		queryKey: queryKeys.billing.invoiceBilling(),
 		enabled: (configQuery.data ? isCloud(configQuery.data) : false) && enabled(),
-		queryFn: async (): Promise<InvoiceBillingStatus> => {
-			return unwrapData(await apiClient.GET('/api/billing/invoice-billing', {}));
-		}
+		queryFn: fetchInvoiceBillingStatus
 	}));
+}
+
+async function fetchInvoiceBillingStatus(): Promise<InvoiceBillingStatus> {
+	return unwrapData(await apiClient.GET('/api/billing/invoice-billing', {}));
 }
 
 /** The invoice-billing state, read only where the endpoint allows it: an Owner of a licensed org. */
@@ -435,17 +437,18 @@ export function useWrittenOffInvoice(): { current: InvoiceSummary | null } {
 
 /**
  * Whether an org that pays by invoice still owes the one for its current term. A plan change then
- * voids that invoice and credits nothing.
- *
- * Gated and cached like {@link useHasPendingQuote}.
+ * voids that invoice and credits nothing. Asked anew each time, because the customer pays on
+ * Stripe's own page. Throws when the state can't be read, so no caller takes that for "paid". The
+ * endpoint answers only for a licensed plan.
  */
-export function useInvoicedTermUnpaid(): { current: boolean } {
-	const query = useOwnerInvoiceBillingStatusQuery();
-	return {
-		get current() {
-			return query.data?.bills_by_invoice === true && query.data.open_invoice != null;
-		}
-	};
+export async function isInvoicedTermUnpaid(org: Organization): Promise<boolean> {
+	if (!org.bills_by_invoice || !hasLicensedPlan(org)) return false;
+	const status = await queryClient.fetchQuery({
+		queryKey: queryKeys.billing.invoiceBilling(),
+		queryFn: fetchInvoiceBillingStatus,
+		staleTime: 0
+	});
+	return status.open_invoice != null;
 }
 
 /**

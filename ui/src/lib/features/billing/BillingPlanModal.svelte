@@ -12,7 +12,7 @@
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
-	import { useCheckoutMutation, useInvoicedTermUnpaid } from '#lib/features/billing/queries.ts';
+	import { isInvoicedTermUnpaid, useCheckoutMutation } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -88,7 +88,6 @@
 
 	// Mutations
 	const checkoutMutation = useCheckoutMutation();
-	const invoicedTermUnpaid = useInvoicedTermUnpaid();
 
 	function pickerTab(hosting: string | undefined): PlanPickerHosting | null {
 		return hosting === 'SelfHosted' ? 'self_hosted' : hosting === 'Cloud' ? 'cloud' : null;
@@ -156,8 +155,17 @@
 		// A paid plan is bought from the confirm step, which shows what renews. Free commits no
 		// charge and is applied at once.
 		if (plan.base_cents > 0 && confirming == null) {
+			let termUnpaid: boolean;
+			try {
+				termUnpaid = organization != null && (await isInvoicedTermUnpaid(organization));
+			} catch {
+				// The API client toasts the failure. No confirm step: its terms could be wrong.
+				return;
+			}
+			// Closed while the invoice was being read.
+			if (!isOpen) return;
 			confirming = {
-				summary: renewalSummary(plan, organization, 'card', invoicedTermUnpaid.current),
+				summary: renewalSummary(plan, organization, 'card', termUnpaid),
 				warning: planMoveWarning(organization, plan)
 			};
 			return;

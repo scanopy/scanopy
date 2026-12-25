@@ -109,6 +109,18 @@ describe('renewalSummary', () => {
 		}
 	);
 
+	it('credits a cloud plan as usual after a move that left an air-gapped key running', () => {
+		const moved = org({
+			plan_status: 'active',
+			trial_available: false,
+			next_renewal_at: '2026-11-15T00:00:00Z',
+			air_gapped_key_current_until: '2027-05-01T00:00:00Z'
+		});
+		const summary = renewalSummary(plan('Month', { type: 'Business' }), moved, 'card', false, now);
+		expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
+		expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
+	});
+
 	it('credits nothing when a current air-gapped key keeps the license term', () => {
 		const holdsKey = org({
 			plan: plan('Year', { type: 'SelfHostedPlus' }),
