@@ -33,7 +33,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::ToSchema;
 
 use crate::server::billing::service::BillingService;
-use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings};
+use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings, config_error};
 use crate::server::shared::storage::factory::StorageFactory;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
@@ -836,9 +836,7 @@ impl ServerConfig {
             ));
         }
 
-        let mut config: ServerConfig = figment
-            .extract()
-            .map_err(|e| Error::msg(format!("Configuration error: {}", e)))?;
+        let mut config: ServerConfig = figment.extract().map_err(config_error)?;
 
         // Parse external service IP restrictions from env vars
         // Format: SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS=192.168.1.0/24,10.0.0.1

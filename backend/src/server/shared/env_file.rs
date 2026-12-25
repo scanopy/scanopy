@@ -7,9 +7,10 @@
 
 use anyhow::{Result, anyhow};
 use figment::{
-    Figment, Metadata, Profile, Provider,
+    Figment, Metadata, Profile, Provider, Source,
+    error::{Actual, Kind},
     providers::Env,
-    value::{Dict, Map},
+    value::{Dict, Map, Value},
 };
 use serde::Serialize;
 use std::collections::HashSet;
@@ -62,33 +63,84 @@ impl EnvSettings {
     pub fn layer(&self, field: fn(&str) -> Option<&str>) -> Figment {
         let env = Env::prefixed(ENV_PREFIX)
             .filter_map(move |key| Some(field(&key.as_str().to_lowercase())?.to_string().into()));
-        let files = self
-            .files
-            .iter()
-            .filter_map(|(key, value)| {
-                let name = key.strip_prefix(ENV_PREFIX)?.to_lowercase();
-                let value = value.parse().expect("parsing a value can't fail");
-                Some((field(&name)?.to_string(), value))
-            })
-            .collect();
-        Figment::from(env).merge(FileLayer(files))
+        let mut layer = Figment::from(env);
+        for (key, value) in &self.files {
+            let name = key.strip_prefix(ENV_PREFIX).map(str::to_lowercase);
+            if let Some(field) = name.as_deref().and_then(field) {
+                layer = layer.merge(FileSetting {
+                    variable: format!("{key}{SUFFIX}"),
+                    field: field.to_string(),
+                    value: value.parse().expect("parsing a value can't fail"),
+                });
+            }
+        }
+        layer
     }
 }
 
-/// The settings from files, under the name errors give the environment.
-struct FileLayer(Dict);
+/// A setting from a file. An error about it names the variable that holds the file's path.
+struct FileSetting {
+    variable: String,
+    field: String,
+    value: Value,
+}
 
-impl Provider for FileLayer {
+const FILE_SOURCE: &str = "the file named by";
+
+impl Provider for FileSetting {
     fn metadata(&self) -> Metadata {
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "Takes the provider's name and reads no setting"
-        )]
-        Env::prefixed(ENV_PREFIX).metadata()
+        Metadata::from(
+            self.variable.clone(),
+            Source::Custom(FILE_SOURCE.to_string()),
+        )
+        .interpolater(|_, keys| keys.join(".").to_uppercase())
     }
 
     fn data(&self) -> figment::Result<Map<Profile, Dict>> {
-        Ok(Profile::Default.collect(self.0.clone()))
+        let setting = Dict::from([(self.field.clone(), self.value.clone())]);
+        Ok(Profile::Default.collect(setting))
+    }
+}
+
+/// The error for a config that can't be loaded. Leaves out a value that came from a file, which can
+/// be a secret.
+pub fn config_error(error: figment::Error) -> anyhow::Error {
+    let causes: Vec<String> = error
+        .into_iter()
+        .map(|mut cause| {
+            let source = cause.metadata.as_ref().and_then(|m| m.source.as_ref());
+            if matches!(source, Some(Source::Custom(source)) if source == FILE_SOURCE) {
+                cause.kind = without_value(cause.kind);
+            }
+            cause.to_string()
+        })
+        .collect();
+    anyhow!("Configuration error: {}", causes.join("\n"))
+}
+
+/// `kind` with the type of the value it found instead of the value.
+fn without_value(kind: Kind) -> Kind {
+    let type_of = |found: Actual| match found {
+        Actual::Str(text) if text.is_empty() => Actual::Str(text),
+        Actual::Str(_) | Actual::Char(_) | Actual::Other(_) => Actual::Other("string".into()),
+        Actual::Bool(_) => Actual::Other("bool".into()),
+        Actual::Unsigned(_) | Actual::Signed(_) | Actual::Float(_) => {
+            Actual::Other("number".into())
+        }
+        Actual::Bytes(_) => Actual::Other("bytes".into()),
+        shape => shape,
+    };
+    match kind {
+        Kind::InvalidType(found, expected) => Kind::InvalidType(type_of(found), expected),
+        Kind::InvalidValue(found, expected) => Kind::InvalidValue(type_of(found), expected),
+        Kind::Unsupported(found) => Kind::Unsupported(type_of(found)),
+        Kind::UnsupportedKey(found, expected) => Kind::UnsupportedKey(type_of(found), expected),
+        Kind::UnknownVariant(_, expected) => Kind::UnknownVariant("string".into(), expected),
+        Kind::UnknownField(_, expected) => Kind::UnknownField("string".into(), expected),
+        Kind::Message(_) | Kind::ISizeOutOfRange(_) | Kind::USizeOutOfRange(_) => {
+            Kind::Message("invalid value".into())
+        }
+        Kind::InvalidLength(..) | Kind::MissingField(_) | Kind::DuplicateField(_) => kind,
     }
 }
 
@@ -178,6 +230,50 @@ mod tests {
                     settings.var("SCANOPY_SECRET"),
                     settings.var("SCANOPY_DIRECT")
                 );
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn an_error_about_a_file_names_its_variable_and_not_its_content() {
+        #[derive(Serialize, serde::Deserialize, Default, Debug)]
+        struct Config {
+            number: u16,
+            id: uuid::Uuid,
+            log_type: LogType,
+        }
+        #[derive(Serialize, serde::Deserialize, Default, Debug)]
+        enum LogType {
+            #[default]
+            Plain,
+        }
+        for (name, content) in [
+            ("ID", "90210"),
+            ("NUMBER", "hunter2"),
+            ("NUMBER", "90210"),
+            ("NUMBER", "-90210"),
+            ("ID", "hunter2"),
+            ("LOG_TYPE", "hunter2"),
+        ] {
+            figment::Jail::expect_with(|jail| {
+                let variable = format!("SCANOPY_{name}_FILE");
+                jail.create_file("value", content)?;
+                jail.set_env(&variable, "value");
+                let layer = EnvSettings::read::<Config>()
+                    .unwrap()
+                    .layer(|name| Some(name));
+                let error =
+                    Figment::from(figment::providers::Serialized::defaults(Config::default()))
+                        .merge(layer)
+                        .extract::<Config>()
+                        .unwrap_err();
+                let error = config_error(error).to_string();
+                assert!(error.contains(&variable), "{error}");
+                for part in [content, content.trim_start_matches('-')] {
+                    assert!(!error.contains(part), "{error}");
+                }
                 Ok(())
             });
         }

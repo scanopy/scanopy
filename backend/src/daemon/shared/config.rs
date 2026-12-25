@@ -1,4 +1,4 @@
-use anyhow::{Context, Error, Result};
+use anyhow::{Context, Result};
 use async_fs;
 use clap::{Args, Parser, Subcommand, arg, command};
 use directories_next::ProjectDirs;
@@ -18,7 +18,7 @@ use std::net::IpAddr;
 
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::{api::LegacyCapabilities, base::DaemonMode};
-use crate::server::shared::env_file::EnvSettings;
+use crate::server::shared::env_file::{EnvSettings, config_error};
 use crate::server::shared::legacy::rewrite_from_network_wire;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
@@ -998,9 +998,7 @@ impl AppConfig {
             let interfaces: Vec<String> = lists.iter().flat_map(|l| split_interfaces(l)).collect();
             figment = figment.merge(("interfaces", interfaces));
         }
-        let mut config: AppConfig = figment
-            .extract()
-            .map_err(|e| Error::msg(format!("Configuration error: {}", e)))?;
+        let mut config: AppConfig = figment.extract().map_err(config_error)?;
 
         // Infer mode from server_url when it was not explicitly set: DaemonPoll
         // dials the server (needs a server_url), ServerPoll is dialed by the
