@@ -1088,8 +1088,9 @@ export interface paths {
         /**
          * Bulk create credentials
          * @description Creates multiple credentials in one request. Validation is atomic — if any
-         *     credential has an invalid type, none are created. Individual creates are
-         *     sequential, so a mid-batch DB error leaves earlier credentials committed.
+         *     credential has an invalid type or assignment, none are created. Credentials are then created one at
+         *     a time. One refused for its login, for being a second default, for a conflict with another member,
+         *     or by a database error leaves the earlier ones created.
          */
         post: operations["bulk_create_credentials"];
         delete?: never;
@@ -4766,19 +4767,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-25T03:12:41.162878Z",
+             *       "created_at": "2026-12-25T04:51:03.465076Z",
              *       "first_discovery_id": null,
-             *       "id": "d0d1e2cb-ba8a-4031-8585-48f5b45573e3",
+             *       "id": "e52a4236-2461-40e4-88f5-027363e21a37",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-25T03:12:41.162878Z",
+             *       "last_seen_at": "2026-12-25T04:51:03.465076Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-25T03:12:41.162878Z",
-             *       "valid_from": "2026-12-25T03:12:41.162878Z",
+             *       "updated_at": "2026-12-25T04:51:03.465076Z",
+             *       "valid_from": "2026-12-25T04:51:03.465076Z",
              *       "valid_to": null
              *     }
              */
@@ -5576,7 +5577,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Firewall",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5709,19 +5710,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-25T03:12:41.112370Z",
+             *               "created_at": "2026-12-25T04:51:03.411129Z",
              *               "first_discovery_id": null,
-             *               "id": "9dc2dfe1-dabe-4e31-990f-5c690160ed8a",
+             *               "id": "dc3f2170-2f27-4966-9e31-8b59a826eadb",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-25T03:12:41.112370Z",
+             *               "last_seen_at": "2026-12-25T04:51:03.411129Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-25T03:12:41.112370Z",
-             *               "valid_from": "2026-12-25T03:12:41.112370Z",
+             *               "updated_at": "2026-12-25T04:51:03.411129Z",
+             *               "valid_from": "2026-12-25T04:51:03.411129Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5735,7 +5736,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Samba",
+             *           "service_definition": "Check Point Gateway",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7069,19 +7070,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-25T03:12:41.154102Z",
+             *           "created_at": "2026-12-25T04:51:03.456731Z",
              *           "first_discovery_id": null,
-             *           "id": "9b1bd61a-406c-4560-ab87-74d9f39f6d5e",
+             *           "id": "f5187d90-2d14-48df-b52a-7d3e0a71274b",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-25T03:12:41.154102Z",
+             *           "last_seen_at": "2026-12-25T04:51:03.456731Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-25T03:12:41.154102Z",
-             *           "valid_from": "2026-12-25T03:12:41.154102Z",
+             *           "updated_at": "2026-12-25T04:51:03.456731Z",
+             *           "valid_from": "2026-12-25T04:51:03.456731Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7095,7 +7096,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Samba",
+             *       "service_definition": "Check Point Gateway",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9190,19 +9191,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-25T03:12:41.113198Z",
+         *       "created_at": "2026-12-25T04:51:03.416390Z",
          *       "first_discovery_id": null,
-         *       "id": "c9f70be5-2678-4279-b0ea-c234bd8ed739",
+         *       "id": "0f5d101b-4b7e-4976-9acc-8a435fd54fff",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-25T03:12:41.113198Z",
+         *       "last_seen_at": "2026-12-25T04:51:03.416390Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-25T03:12:41.113198Z",
-         *       "valid_from": "2026-12-25T03:12:41.113198Z",
+         *       "updated_at": "2026-12-25T04:51:03.416390Z",
+         *       "valid_from": "2026-12-25T04:51:03.416390Z",
          *       "valid_to": null
          *     }
          */
@@ -9706,7 +9707,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Samba",
+         *           "service_definition": "Check Point Gateway",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13147,7 +13148,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Firewall",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13280,19 +13281,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-25T03:12:41.111368Z",
+         *               "created_at": "2026-12-25T04:51:03.409422Z",
          *               "first_discovery_id": null,
-         *               "id": "2375bb78-2a5f-44c6-9503-d92a92063b7f",
+         *               "id": "3af91702-e993-4be9-b4a3-a8b1b4d14320",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-25T03:12:41.111368Z",
+         *               "last_seen_at": "2026-12-25T04:51:03.409422Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-25T03:12:41.111368Z",
-         *               "valid_from": "2026-12-25T03:12:41.111368Z",
+         *               "updated_at": "2026-12-25T04:51:03.409422Z",
+         *               "valid_from": "2026-12-25T04:51:03.409422Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13306,7 +13307,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Samba",
+         *           "service_definition": "Check Point Gateway",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18374,19 +18375,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-25T03:12:41.112891Z",
+         *           "created_at": "2026-12-25T04:51:03.415597Z",
          *           "first_discovery_id": null,
-         *           "id": "9815f731-9611-4657-9a9d-0f56978cc0c9",
+         *           "id": "36c58cf0-4c80-43bb-99ca-0130e6c53db1",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-25T03:12:41.112891Z",
+         *           "last_seen_at": "2026-12-25T04:51:03.415597Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-25T03:12:41.112891Z",
-         *           "valid_from": "2026-12-25T03:12:41.112891Z",
+         *           "updated_at": "2026-12-25T04:51:03.415597Z",
+         *           "valid_from": "2026-12-25T04:51:03.415597Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18400,7 +18401,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Samba",
+         *       "service_definition": "Check Point Gateway",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19899,7 +19900,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "b18a344b-a70c-41b4-b2a5-0c72f28a9629",
+             *           "id": "b045ba33-9430-40e2-8c61-9ab9dff1a770",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19909,23 +19910,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "0fccbb6d-7bf4-454e-a9d5-329a32e1332c",
+             *           "id": "cd47b672-740d-46f8-ab43-c089d6ad847f",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "536d8d2c-e3c3-43ee-8e25-f59971b6a882",
+             *           "id": "faeec5bd-3d32-4d75-8655-c79809f0a01c",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "916230ef-cb46-49e0-9b67-3acd54dbb325",
+             *           "id": "0c6401da-835e-46d5-83aa-c1cb2f8e3921",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "0fccbb6d-7bf4-454e-a9d5-329a32e1332c",
+             *           "id": "cd47b672-740d-46f8-ab43-c089d6ad847f",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19939,19 +19940,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "cddf7571-8133-47c4-be0a-01e8f7b6f8a8",
+             *         "id": "b9a56b99-efaf-4afe-86bd-ea5b8294290d",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "f701331b-76d3-4fd3-9251-e58465ee5c52",
+             *         "id": "7204e381-20c5-455b-84a4-b02fae21a0dc",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8130e12b-79c3-436e-bc3f-7b3c30ee50da",
+             *         "id": "52bd3190-902f-4e80-bae6-601ad57e7dd8",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "48ad5dce-f049-45dd-b638-1feef1b95271",
+             *         "id": "0ead13a8-5927-4282-9f12-5d138b0db1bf",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19972,7 +19973,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "03a2d870-b77a-44e6-878e-7ddff2f1ac74",
+             *         "id": "6a665284-119f-4a98-b2ce-128b2f8274c7",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19981,19 +19982,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "49718a86-ad0f-4668-9882-d1dd456b81b4",
+             *         "id": "4b5ec604-63c4-4051-8862-2f3d0161b2b1",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "4f6769b5-6cff-470e-b728-a6aa386239cf",
+             *         "id": "b06b0e35-64b2-4f7d-b209-d15155ec04b5",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "e821b9ad-24bd-45f4-9d45-f99b917fc572",
+             *         "id": "325d5c8d-e759-4a0f-b3da-79eb21ef2ff7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "33fafec1-b024-45ac-a106-42c6df68e0d3",
+             *         "id": "87893689-1c09-4611-b083-cf76374f6485",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22807,6 +22808,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description An assigned site or host doesn't exist or you can't access it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_create_credentials: {
@@ -22833,6 +22843,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description An assigned site or host doesn't exist or you can't access it; none of the credentials is created */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23002,6 +23021,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request assigns or unassigns a site or host that doesn't exist or that you can't access */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

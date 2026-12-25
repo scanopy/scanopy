@@ -905,6 +905,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -923,7 +933,7 @@
           "Credentials"
         ],
         "summary": "Bulk create credentials",
-        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type, none are created. Individual creates are\nsequential, so a mid-batch DB error leaves earlier credentials committed.",
+        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type or assignment, none are created. Credentials are then created one at\na time. One refused for its login, for being a second default, for a conflict with another member,\nor by a database error leaves the earlier ones created.",
         "operationId": "bulk_create_credentials",
         "requestBody": {
           "content": {
@@ -951,6 +961,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it; none of the credentials is created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1399,6 +1419,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request assigns or unassigns a site or host that doesn't exist or that you can't access",
             "content": {
               "application/json": {
                 "schema": {
@@ -16897,19 +16927,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T03:12:41.306629Z",
+              "created_at": "2026-12-25T04:51:03.580435Z",
               "first_discovery_id": null,
-              "id": "70f96518-d69c-42ce-8058-f8ecdf6c05e2",
+              "id": "af1adee4-70cd-4f63-916a-b1971c917bb7",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T03:12:41.306629Z",
+              "last_seen_at": "2026-12-25T04:51:03.580435Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T03:12:41.306629Z",
-              "valid_from": "2026-12-25T03:12:41.306629Z",
+              "updated_at": "2026-12-25T04:51:03.580435Z",
+              "valid_from": "2026-12-25T04:51:03.580435Z",
               "valid_to": null
             }
           },
@@ -18694,7 +18724,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "Firewall",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18827,19 +18857,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T03:12:41.250747Z",
+                      "created_at": "2026-12-25T04:51:03.542037Z",
                       "first_discovery_id": null,
-                      "id": "60477d94-a3e1-4141-a0c5-20ae84a8a8ba",
+                      "id": "95b0f6f2-0bbc-4ad5-9dd9-50e8b9cb7d63",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T03:12:41.250747Z",
+                      "last_seen_at": "2026-12-25T04:51:03.542037Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T03:12:41.250747Z",
-                      "valid_from": "2026-12-25T03:12:41.250747Z",
+                      "updated_at": "2026-12-25T04:51:03.542037Z",
+                      "valid_from": "2026-12-25T04:51:03.542037Z",
                       "valid_to": null
                     }
                   ],
@@ -18853,7 +18883,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Samba",
+                  "service_definition": "Check Point Gateway",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20929,19 +20959,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T03:12:41.292908Z",
+                  "created_at": "2026-12-25T04:51:03.572937Z",
                   "first_discovery_id": null,
-                  "id": "e435ac77-8ada-4e8f-a126-beb7b8df36e5",
+                  "id": "c2dfa473-23db-4c18-a4aa-2ebb09367c11",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T03:12:41.292908Z",
+                  "last_seen_at": "2026-12-25T04:51:03.572937Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T03:12:41.292908Z",
-                  "valid_from": "2026-12-25T03:12:41.292908Z",
+                  "updated_at": "2026-12-25T04:51:03.572937Z",
+                  "valid_from": "2026-12-25T04:51:03.572937Z",
                   "valid_to": null
                 }
               ],
@@ -20955,7 +20985,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Samba",
+              "service_definition": "Check Point Gateway",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24396,7 +24426,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24529,19 +24559,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T03:12:41.247121Z",
+                        "created_at": "2026-12-25T04:51:03.538815Z",
                         "first_discovery_id": null,
-                        "id": "525b6c64-5966-4a05-86e1-2d4f5670ed26",
+                        "id": "8662f19f-d825-4d50-a4a6-869a822d83ab",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T03:12:41.247121Z",
+                        "last_seen_at": "2026-12-25T04:51:03.538815Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T03:12:41.247121Z",
-                        "valid_from": "2026-12-25T03:12:41.247121Z",
+                        "updated_at": "2026-12-25T04:51:03.538815Z",
+                        "valid_from": "2026-12-25T04:51:03.538815Z",
                         "valid_to": null
                       }
                     ],
@@ -24555,7 +24585,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Samba",
+                    "service_definition": "Check Point Gateway",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25857,19 +25887,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T03:12:41.251601Z",
+          "created_at": "2026-12-25T04:51:03.542817Z",
           "first_discovery_id": null,
-          "id": "2d2ebe81-8e5a-4262-a0b6-f73de30e4632",
+          "id": "5c2a4f16-d147-4f16-af56-a9a144dec104",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T03:12:41.251601Z",
+          "last_seen_at": "2026-12-25T04:51:03.542817Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T03:12:41.251601Z",
-          "valid_from": "2026-12-25T03:12:41.251601Z",
+          "updated_at": "2026-12-25T04:51:03.542817Z",
+          "valid_from": "2026-12-25T04:51:03.542817Z",
           "valid_to": null
         }
       },
@@ -27067,7 +27097,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Samba",
+              "service_definition": "Check Point Gateway",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36303,7 +36333,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "Firewall",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36436,19 +36466,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T03:12:41.249707Z",
+                  "created_at": "2026-12-25T04:51:03.541149Z",
                   "first_discovery_id": null,
-                  "id": "66edd329-316c-4809-a249-bd4878cf0594",
+                  "id": "3fa2795a-3764-4d45-a619-0372df281235",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T03:12:41.249707Z",
+                  "last_seen_at": "2026-12-25T04:51:03.541149Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T03:12:41.249707Z",
-                  "valid_from": "2026-12-25T03:12:41.249707Z",
+                  "updated_at": "2026-12-25T04:51:03.541149Z",
+                  "valid_from": "2026-12-25T04:51:03.541149Z",
                   "valid_to": null
                 }
               ],
@@ -36462,7 +36492,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Samba",
+              "service_definition": "Check Point Gateway",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44106,7 +44136,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44239,19 +44269,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T03:12:41.223301Z",
+                        "created_at": "2026-12-25T04:51:03.517777Z",
                         "first_discovery_id": null,
-                        "id": "75675847-cb63-49f2-8403-57443cbcb1ec",
+                        "id": "3c4a081f-110d-4c94-a455-65f8a6832022",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T03:12:41.223301Z",
+                        "last_seen_at": "2026-12-25T04:51:03.517777Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T03:12:41.223301Z",
-                        "valid_from": "2026-12-25T03:12:41.223301Z",
+                        "updated_at": "2026-12-25T04:51:03.517777Z",
+                        "valid_from": "2026-12-25T04:51:03.517777Z",
                         "valid_to": null
                       }
                     ],
@@ -44265,7 +44295,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Samba",
+                    "service_definition": "Check Point Gateway",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44602,19 +44632,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T03:12:41.291597Z",
+                    "created_at": "2026-12-25T04:51:03.571961Z",
                     "first_discovery_id": null,
-                    "id": "b3752e57-c590-48f3-8390-400075ac7611",
+                    "id": "c4cce31b-b0dd-4d29-896c-d8d2a108de19",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T03:12:41.291597Z",
+                    "last_seen_at": "2026-12-25T04:51:03.571961Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T03:12:41.291597Z",
-                    "valid_from": "2026-12-25T03:12:41.291597Z",
+                    "updated_at": "2026-12-25T04:51:03.571961Z",
+                    "valid_from": "2026-12-25T04:51:03.571961Z",
                     "valid_to": null
                   }
                 ],
@@ -44628,7 +44658,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Samba",
+                "service_definition": "Check Point Gateway",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -48039,19 +48069,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T03:12:41.251298Z",
+              "created_at": "2026-12-25T04:51:03.542527Z",
               "first_discovery_id": null,
-              "id": "a0d47859-8a84-480b-97ec-11e883e0b57a",
+              "id": "e2d4ac0c-2b8b-472b-905e-ecd53048374b",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T03:12:41.251298Z",
+              "last_seen_at": "2026-12-25T04:51:03.542527Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T03:12:41.251298Z",
-              "valid_from": "2026-12-25T03:12:41.251298Z",
+              "updated_at": "2026-12-25T04:51:03.542527Z",
+              "valid_from": "2026-12-25T04:51:03.542527Z",
               "valid_to": null
             }
           ],
@@ -48065,7 +48095,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Samba",
+          "service_definition": "Check Point Gateway",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51284,7 +51314,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "28e61c0c-a814-45c1-a13c-0a034e333e9a",
+                  "id": "826ad2e7-009e-418a-9a36-57b5925b1e1c",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51294,23 +51324,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "699da4d2-c1c2-4c27-b594-0bfecab7ccb5",
+                  "id": "7f62eda8-c54e-464b-bffc-2de225f45f3a",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "0dc05318-436b-497f-9166-8e86f5276b59",
+                  "id": "b209d1be-1079-4fee-8bcf-63c6c2457a93",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "d60f4b5a-a5f4-451f-a114-bbcc3247b182",
+                  "id": "11cdf289-52d1-405d-965e-2d5a09e7a766",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "699da4d2-c1c2-4c27-b594-0bfecab7ccb5",
+                  "id": "7f62eda8-c54e-464b-bffc-2de225f45f3a",
                   "rule": "ByHost"
                 }
               ]
@@ -51340,19 +51370,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "e0346c0d-0c32-48cb-90eb-3ba357800305",
+                "id": "3f72fc89-b4eb-4562-aab8-ca6b7db6b9a7",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "17aefa92-db19-4338-8f1a-cd3ce3c6ecfb",
+                "id": "e5610c8c-c155-48df-95e5-14cd0badc6f2",
                 "rule": "ByVLAN"
               },
               {
-                "id": "43f0397b-bd67-4428-879e-fb01e5709e26",
+                "id": "3128f6f6-4cd1-442f-bced-874534d11261",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "083e4810-b67d-4993-a36c-11e63576d9d3",
+                "id": "af0d82f1-435b-470e-a2e5-36683bf672c5",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51373,7 +51403,7 @@
                 }
               },
               {
-                "id": "3388c8b1-5bc5-41eb-92ca-9295b0468a6d",
+                "id": "86784c73-f033-493e-b2ed-926bc4a7dc21",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51382,19 +51412,19 @@
                 }
               },
               {
-                "id": "677e9a61-5ab7-44a6-8096-d3e81488e504",
+                "id": "924fafc6-49c3-48fb-9be3-c3510a37d5f3",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "7f57e799-c2c4-4a9f-b4ec-f0429f5b57b2",
+                "id": "85cfa9bd-dca3-4e75-9d1f-091ff6d4fa0d",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "2291b501-400b-48b5-8567-e13d2cb02ff2",
+                "id": "c7fddc7b-1d6a-4640-840b-60b8091354b9",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "35126ed6-1cf6-4e74-82c5-a593805d5da1",
+                "id": "956fa28d-50c0-48c4-b2aa-0e3493ff7cd7",
                 "rule": "ByStack"
               }
             ]

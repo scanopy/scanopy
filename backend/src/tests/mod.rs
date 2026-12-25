@@ -54,6 +54,7 @@ pub mod billing_period;
 pub mod bulk_settle;
 pub mod charge_notices;
 pub mod cloud_setup;
+pub mod credential_assignments;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
 pub mod daemon_install_reports;
