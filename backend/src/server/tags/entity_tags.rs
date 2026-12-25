@@ -463,8 +463,8 @@ impl EntityTagService {
     // Validation Helpers
     // =========================================================================
 
-    /// Validate that a tag exists and belongs to the specified organization.
-    /// Returns the full Tag for further checks.
+    /// The tag, if it belongs to the organization. A missing one and another organization's are
+    /// refused alike.
     async fn validate_tag_full(
         &self,
         tag_id: Uuid,
@@ -472,19 +472,9 @@ impl EntityTagService {
     ) -> Result<super::r#impl::base::Tag, Error> {
         use crate::server::shared::services::traits::CrudService;
 
-        match self.tag_service.get_by_id(&tag_id).await {
-            Ok(Some(tag)) => {
-                if tag.base.organization_id != organization_id {
-                    return Err(anyhow!(
-                        "Tag {} does not belong to this organization",
-                        tag_id
-                    ));
-                }
-                Ok(tag)
-            }
-            Ok(None) => Err(anyhow!("Tag {} not found", tag_id)),
-            Err(e) => Err(anyhow!("Failed to validate tag {}: {}", tag_id, e)),
-        }
+        let tag = self.tag_service.get_by_id(&tag_id).await?;
+        tag.filter(|tag| tag.base.organization_id == organization_id)
+            .ok_or_else(|| ApiError::entity_access_denied::<Tag>(tag_id).into())
     }
 
     /// Refuse when a tag group of one of `tags` doesn't allow `entity_type`.

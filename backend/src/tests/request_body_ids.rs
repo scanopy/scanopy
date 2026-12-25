@@ -1,6 +1,7 @@
 //! Requests whose body names a record, through the real router. A record the caller can't access
 //! answers exactly as one that doesn't exist.
 
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -13,14 +14,19 @@ use super::self_hosted_licensing::cloud_test_state;
 use super::tenant_isolation::{
     Tenant, serve_as_daemon, stored_daemon, stored_site, stored_user, tenant,
 };
-use super::{host, ip_address, subnet};
+use super::{dependency, host, ip_address, port, service, subnet};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::bindings::r#impl::base::{Binding, BindingBase, BindingType};
 use crate::server::config::AppState;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
 use crate::server::credentials::r#impl::types::{
     CredentialHostAssignment, CredentialTypeDiscriminants,
 };
+use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
+use crate::server::ports::r#impl::base::{Port, PortBase, PortType};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::traits::Storable;
+use crate::server::tags::r#impl::base::{Tag, TagBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 const ROLES: [UserOrgPermissions; 3] = [
@@ -240,4 +246,318 @@ async fn a_credential_for_another_organization_answers_like_one_for_a_missing_or
     }
     let told_apart = told_apart(answers);
     assert!(told_apart.is_empty(), "{}", told_apart.join("\n"));
+}
+
+/// Rows of one site, by the key a request names them under.
+async fn rows_on(
+    state: &AppState,
+    site_id: Uuid,
+    organization_id: Uuid,
+) -> HashMap<&'static str, Uuid> {
+    let services = &state.services;
+    let system = || AuthenticatedEntity::System;
+    let owner = services
+        .host_service
+        .create(host(&site_id), system())
+        .await
+        .unwrap();
+    let subnet_id = stored_subnet(state, site_id).await;
+    let mut row = ip_address(&site_id, &subnet_id);
+    row.base.host_id = owner.id;
+    let address = services
+        .ip_address_service
+        .create(row, system())
+        .await
+        .unwrap();
+    let stored_service = services
+        .service_service
+        .create(service(&site_id, &owner.id), system())
+        .await
+        .unwrap();
+    let ip_address_id = address.id;
+    let binding = services
+        .binding_service
+        .create(
+            Binding::new(BindingBase::new(
+                stored_service.id,
+                site_id,
+                BindingType::IPAddress { ip_address_id },
+            )),
+            system(),
+        )
+        .await
+        .unwrap();
+    let tag = services
+        .tag_service
+        .create(
+            Tag::new(TagBase {
+                name: format!("tag {site_id}"),
+                organization_id,
+                ..Default::default()
+            }),
+            system(),
+        )
+        .await
+        .unwrap();
+    HashMap::from([
+        ("host", owner.id),
+        ("subnet", subnet_id),
+        ("ip_address", ip_address_id),
+        ("service", stored_service.id),
+        ("binding", binding.id),
+        ("tag", tag.id),
+    ])
+}
+
+const ID: &str = "the id under test";
+const SITE: &str = "the site of the body";
+
+#[tokio::test]
+async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
+    let (state, _container) = cloud_test_state().await;
+    let own = tenant(&state, "own@example.com").await;
+    let other = tenant(&state, "other@example.com").await;
+    let sibling = stored_site(&state, own.org.id).await;
+    let mine = rows_on(&state, own.site.id, own.org.id).await;
+    let elsewhere = [
+        (sibling.id, rows_on(&state, sibling.id, own.org.id).await),
+        (
+            other.site.id,
+            rows_on(&state, other.site.id, other.org.id).await,
+        ),
+    ];
+    let services = &state.services;
+    let system = || AuthenticatedEntity::System;
+    let (host_id, site_id) = (mine["host"], own.site.id);
+
+    let saved_service = services.service_service.get_by_id(&mine["service"]).await;
+    let mut saved_service = json!(saved_service.unwrap().unwrap());
+    saved_service["host_id"] = json!(ID);
+    let saved_address = services
+        .ip_address_service
+        .get_by_id(&mine["ip_address"])
+        .await;
+    let saved_address = json!(saved_address.unwrap().unwrap());
+    let address = |key: &str, id: &str, ip: &str, position: i32| {
+        let mut body = saved_address.clone();
+        body[key] = json!(id);
+        body["ip_address"] = json!(ip);
+        body["position"] = json!(position);
+        body
+    };
+    let new_address = |key: &str, ip: &str| {
+        let mut body = address(key, ID, ip, 0);
+        body["id"] = json!(Uuid::new_v4());
+        body
+    };
+    let own_port = services
+        .port_service
+        .create(port(&site_id, &host_id), system())
+        .await
+        .unwrap();
+    let mut saved_port = json!(own_port);
+    saved_port["host_id"] = json!(ID);
+    let mut new_port = json!(Port::new(PortBase::new(
+        host_id,
+        site_id,
+        PortType::new_tcp(8443)
+    )));
+    new_port["host_id"] = json!(ID);
+    let new_interface = |if_index: i32| {
+        Interface::new(InterfaceBase {
+            host_id,
+            site_id,
+            if_index: Some(if_index),
+            ..Default::default()
+        })
+    };
+    let own_interface = services
+        .interface_service
+        .create(new_interface(1), system())
+        .await
+        .unwrap();
+    let own_dependency = services
+        .dependency_service
+        .create(dependency(&site_id), system())
+        .await
+        .unwrap();
+    let members = |members: Value| {
+        let mut body = json!(own_dependency);
+        body["members"] = members;
+        body
+    };
+    let of_services = members(json!({ "type": "Services", "service_ids": [ID] }));
+    let of_bindings = members(json!({ "type": "Bindings", "binding_ids": [ID] }));
+
+    let (post, put) = (Method::POST, Method::PUT);
+    let path = |collection: &str, id: Uuid| format!("/api/v1/{collection}/{id}");
+    let create = |collection: &str| format!("/api/v1/{collection}");
+    let a_dependency = path("dependencies", own_dependency.id);
+    let an_address = path("ip-addresses", mine["ip_address"]);
+    let an_interface = path("interfaces", own_interface.id);
+    let on_host = |if_index: i32| json!({ "host_id": ID, "site_id": SITE, "if_index": if_index });
+    let on_address = |host_id: &str, if_index: i32| json!({ "host_id": host_id, "site_id": SITE, "if_index": if_index, "ip_address_id": ID });
+    let own_host = host_id.to_string();
+    let requests: Vec<(&str, Method, String, Value)> = vec![
+        (
+            "service",
+            post.clone(),
+            create("dependencies"),
+            of_services.clone(),
+        ),
+        (
+            "binding",
+            post.clone(),
+            create("dependencies"),
+            of_bindings.clone(),
+        ),
+        ("service", put.clone(), a_dependency.clone(), of_services),
+        ("binding", put.clone(), a_dependency, of_bindings),
+        (
+            "host",
+            put.clone(),
+            path("services", mine["service"]),
+            saved_service,
+        ),
+        ("host", post.clone(), create("ports"), new_port),
+        ("host", put.clone(), path("ports", own_port.id), saved_port),
+        ("host", post.clone(), create("interfaces"), on_host(2)),
+        ("host", put.clone(), an_interface.clone(), on_host(1)),
+        (
+            "ip_address",
+            post.clone(),
+            create("interfaces"),
+            on_address(&own_host, 3),
+        ),
+        (
+            "ip_address",
+            put.clone(),
+            an_interface,
+            on_address(&own_host, 1),
+        ),
+        (
+            "host",
+            post.clone(),
+            create("ip-addresses"),
+            new_address("host_id", "192.168.1.151"),
+        ),
+        (
+            "subnet",
+            post.clone(),
+            create("ip-addresses"),
+            new_address("subnet_id", "192.168.1.152"),
+        ),
+        (
+            "host",
+            put.clone(),
+            an_address.clone(),
+            address("host_id", ID, "192.168.1.100", 0),
+        ),
+        (
+            "subnet",
+            put.clone(),
+            an_address.clone(),
+            address("subnet_id", ID, "192.168.1.100", 0),
+        ),
+        (
+            "tag",
+            post,
+            create("tags/assign/bulk-add"),
+            json!({ "entity_type": "Host", "entity_ids": [host_id], "tag_id": ID }),
+        ),
+        (
+            "tag",
+            put.clone(),
+            create("tags/assign"),
+            json!({ "entity_type": "Host", "entity_id": host_id, "tag_ids": [ID] }),
+        ),
+    ];
+    // Answered by a check on the named row's own values, once the row is known to be in reach.
+    let mut refused = requests.clone();
+    refused.push((
+        "subnet",
+        put.clone(),
+        an_address.clone(),
+        address("subnet_id", ID, "10.0.0.9", 0),
+    ));
+    refused.push((
+        "host",
+        put,
+        an_address,
+        address("host_id", ID, "192.168.1.100", 7),
+    ));
+
+    let addr = serve(&state).await;
+    let key = key_with(&state, &own, UserOrgPermissions::Member).await;
+    let ask = async |method: &Method, path: &str, body: &Value, id: Uuid, body_site: Uuid| {
+        let mut body = body.clone();
+        if body.get("site_id").is_some() {
+            body["site_id"] = json!(body_site);
+        }
+        if *method == Method::POST && body.get("id").is_some() {
+            body["id"] = json!(Uuid::new_v4());
+        }
+        let body = body.to_string().replace(ID, &id.to_string());
+        let body: Value = serde_json::from_str(&body).unwrap();
+        without(
+            id,
+            send(addr, method.clone(), path, &key, Some(&body)).await,
+        )
+    };
+
+    let mut told_apart = Vec::new();
+    for (row, method, path, body) in &refused {
+        for (elsewhere_site, rows) in &elsewhere {
+            // A tag belongs to the organization, so the other site's is in reach.
+            if *row == "tag" && *elsewhere_site == sibling.id {
+                continue;
+            }
+            for body_site in [site_id, *elsewhere_site] {
+                let foreign = ask(method, path, body, rows[row], body_site).await;
+                let missing = ask(method, path, body, Uuid::new_v4(), body_site).await;
+                if foreign != missing || foreign.0 >= 500 || foreign.0 < 400 {
+                    told_apart.push(format!(
+                        "{method} {path} {row}:\n  foreign {foreign:?}\n  missing {missing:?}"
+                    ));
+                }
+            }
+        }
+    }
+    let mut unusable = Vec::new();
+    for (row, method, path, body) in &requests {
+        let (status, answer) = ask(method, path, body, mine[row], site_id).await;
+        if status != 200 {
+            unusable.push(format!("{method} {path} {row}: {status} {answer}"));
+        }
+    }
+    assert!(told_apart.is_empty(), "{}", told_apart.join("\n"));
+    assert!(
+        unusable.is_empty(),
+        "own rows refused:\n{}",
+        unusable.join("\n")
+    );
+}
+
+#[tokio::test]
+async fn a_row_cannot_move_to_another_site_without_its_host() {
+    let (state, _container) = cloud_test_state().await;
+    let own = tenant(&state, "own@example.com").await;
+    let second = stored_site(&state, own.org.id).await;
+    let mine = rows_on(&state, own.site.id, own.org.id).await;
+    let row = port(&own.site.id, &mine["host"]);
+    let service = &state.services.port_service;
+    let stored = service.create(row, AuthenticatedEntity::System).await;
+    let stored = stored.unwrap();
+    let addr = serve(&state).await;
+    let sites = Some(vec![own.site.id, second.id]);
+    let role = UserOrgPermissions::Member;
+    let holder = stored_user(&state, own.org.id, "second@example.com").await;
+    set_user_access(&state, holder.id, UserOrgPermissions::Owner, &[]).await;
+    let (_, key) = user_key_of(&state, holder.id, own.org.id, role, sites).await;
+
+    let mut body = json!(stored);
+    body["site_id"] = json!(second.id);
+    let path = format!("/api/v1/ports/{}", stored.id);
+    let (status, answer) = send(addr, Method::PUT, &path, &key, Some(&body)).await;
+    assert_eq!(status, 400, "{answer}");
 }

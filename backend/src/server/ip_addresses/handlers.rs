@@ -1,13 +1,12 @@
 use crate::server::auth::middleware::permissions::{Authorized, Can, Delete, Write};
 use crate::server::config::AppState;
-use crate::server::hosts::r#impl::base::Host;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ip_addresses::service::IPAddressService;
 use crate::server::shared::events::types::DeletionReason;
 use crate::server::shared::handlers::query::IPAddressQuery;
 use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, create_handler, load_accessible, load_for_bulk_delete,
-    update_handler,
+    update_handler, validate_entity_references,
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Entity;
@@ -15,7 +14,6 @@ use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
 };
-use crate::server::subnets::r#impl::base::Subnet;
 use axum::Json;
 use axum::extract::{Path, State};
 use std::collections::HashSet;
@@ -52,43 +50,22 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(generated::export_csv))
 }
 
-/// Validate that the IP address's host and subnet are on the same site as the IP address,
-/// and that the IP value falls within the subnet's CIDR range.
-async fn validate_ip_address_consistency(
+/// Refuses an address outside the range of its subnet.
+async fn validate_subnet_holds_address(
     state: &AppState,
     ip_address: &IPAddress,
 ) -> Result<(), ApiError> {
-    // Validate host is on the same site
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&ip_address.base.host_id)
-        .await?
-        && host.base.site_id != ip_address.base.site_id
+    let subnet_id = &ip_address.base.subnet_id;
+    let subnet = state.services.subnet_service.get_by_id(subnet_id).await?;
+    if let Some(subnet) = subnet
+        && subnet.base.site_id == ip_address.base.site_id
+        && !subnet.base.cidr.contains(&ip_address.base.ip_address)
     {
-        return Err(ApiError::entity_site_mismatch::<Host>());
+        return Err(ApiError::ip_address_out_of_range(
+            &ip_address.base.ip_address.to_string(),
+            subnet.base.name(),
+        ));
     }
-
-    // Validate subnet is on the same site AND IP is within CIDR
-    if let Some(subnet) = state
-        .services
-        .subnet_service
-        .get_by_id(&ip_address.base.subnet_id)
-        .await?
-    {
-        if subnet.base.site_id != ip_address.base.site_id {
-            return Err(ApiError::entity_site_mismatch::<Subnet>());
-        }
-
-        // Validate IP address is within subnet CIDR
-        if !subnet.base.cidr.contains(&ip_address.base.ip_address) {
-            return Err(ApiError::ip_address_out_of_range(
-                &ip_address.base.ip_address.to_string(),
-                subnet.base.name(),
-            ));
-        }
-    }
-
     Ok(())
 }
 
@@ -111,7 +88,10 @@ async fn create_ip_address(
     auth: Authorized<Can<IPAddress, Write>>,
     ApiJson(mut ip_address): ApiJson<IPAddress>,
 ) -> ApiResult<Json<ApiResponse<IPAddress>>> {
-    validate_ip_address_consistency(&state, &ip_address).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the checks below, which read the host and subnet the body names.
+    validate_entity_references(&state, &ip_address, None, &auth.entity, organization_id).await?;
+    validate_subnet_holds_address(&state, &ip_address).await?;
 
     // Held across the position assignment and the insert. Error paths release via Drop.
     let lock_guard = state
@@ -160,8 +140,18 @@ async fn update_ip_address(
     path: Path<Uuid>,
     ApiJson(ip_address): ApiJson<IPAddress>,
 ) -> ApiResult<Json<ApiResponse<IPAddress>>> {
-    load_accessible::<IPAddress>(&state, &auth, &path).await?;
-    validate_ip_address_consistency(&state, &ip_address).await?;
+    let stored = load_accessible::<IPAddress>(&state, &auth, &path).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the checks below, which read the host and subnet the body names.
+    validate_entity_references(
+        &state,
+        &ip_address,
+        Some(&stored),
+        &auth.entity,
+        organization_id,
+    )
+    .await?;
+    validate_subnet_holds_address(&state, &ip_address).await?;
 
     // Validate position is within range and doesn't conflict
     state
