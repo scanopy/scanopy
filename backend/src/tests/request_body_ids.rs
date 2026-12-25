@@ -47,7 +47,11 @@ fn without(id: Uuid, (status, body): (u16, Value)) -> Answer {
 }
 
 /// An API key with `role` on the tenant's site, held by a user of its own.
-async fn key_with(state: &AppState, tenant: &Tenant, role: UserOrgPermissions) -> String {
+pub(super) async fn key_with(
+    state: &AppState,
+    tenant: &Tenant,
+    role: UserOrgPermissions,
+) -> String {
     let email = format!("{}@example.com", Uuid::new_v4());
     let holder = stored_user(state, tenant.org.id, &email).await;
     set_user_access(state, holder.id, UserOrgPermissions::Owner, &[]).await;

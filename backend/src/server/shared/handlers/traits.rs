@@ -395,23 +395,38 @@ pub async fn update_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Write>>,
     Path(id): Path<Uuid>,
-    ApiJson(mut entity): ApiJson<T>,
+    ApiJson(entity): ApiJson<T>,
 ) -> ApiResult<Json<ApiResponse<T>>>
 where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
+    // Fetch existing entity and verify ownership BEFORE any updates
+    // The path ID is canonical - we use it to find the existing entity
+    let existing = load_accessible::<T>(&state, &auth, &id).await?;
+    update_loaded(&state, auth, existing, entity).await
+}
+
+/// [`update_handler`] for a handler that has loaded `existing` with [`load_accessible`]. One whose
+/// references are stored in other tables fills them in first, so the ones it holds pass.
+pub(crate) async fn update_loaded<T>(
+    state: &AppState,
+    auth: Authorized<impl Proves<T, Write>>,
+    existing: T,
+    mut entity: T,
+) -> ApiResult<Json<ApiResponse<T>>>
+where
+    T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
+    EntityEnum: From<T>,
+{
+    let id = existing.id();
     let site_ids = auth.site_ids();
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
 
-    let service = T::get_service(&state);
-
-    // Fetch existing entity and verify ownership BEFORE any updates
-    // The path ID is canonical - we use it to find the existing entity
-    let existing = load_accessible::<T>(&state, &auth, &id).await?;
+    let service = T::get_service(state);
 
     // Preserve immutable fields from existing entity.
     // These fields cannot be changed via the API - the existing values are authoritative.
@@ -433,7 +448,7 @@ where
     )?;
 
     validate_entity_references::<T>(
-        &state,
+        state,
         &entity,
         Some(&existing),
         &auth.entity,
@@ -442,7 +457,7 @@ where
     .await?;
 
     if tags_changed(existing.get_tags(), entity.get_tags()) {
-        ensure_tagging_allowed(&state, &organization_id).await?;
+        ensure_tagging_allowed(state, &organization_id).await?;
     }
 
     let updated = service

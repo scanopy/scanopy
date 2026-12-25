@@ -1,10 +1,11 @@
 use crate::server::auth::access::{Action, Resource};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Delete, Read, Write};
-use crate::server::credentials::r#impl::base::Credential;
+use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
 use crate::server::credentials::r#impl::mapping::Target;
 use crate::server::credentials::r#impl::types::{
-    CredentialIntegration, CredentialTypeDiscriminants, OsFamily, UpstreamSupport,
+    CredentialHostAssignment, CredentialIntegration, CredentialTypeDiscriminants, OsFamily,
+    UpstreamSupport,
 };
 use crate::server::credentials::service::{CredentialService, check_type_in_plan};
 use crate::server::daemons::r#impl::base::Daemon;
@@ -17,7 +18,8 @@ use crate::server::shared::handlers::query::{
 };
 use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, ListScope, base_list_filter, bulk_delete_handler,
-    create_handler, delete_handler, get_by_id_handler, update_handler,
+    create_handler, delete_handler, get_by_id_handler, load_accessible, update_loaded,
+    validate_entity_references,
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
@@ -40,6 +42,8 @@ use axum::{
     response::Json,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::hash::Hash;
 use std::sync::{Arc, LazyLock};
 use strum::{IntoDiscriminant, IntoEnumIterator};
 use utoipa::IntoParams;
@@ -398,8 +402,6 @@ async fn hydrate_assignments(
     Ok(())
 }
 
-/// Persist a credential's assignments to the junction tables and reflect them on
-/// the response entity.
 /// Reject a create/update that would give a single-endpoint integration (e.g.
 /// Docker) two credentials targeting the same host/site/IP. Call before
 /// persisting; `credential` must carry its intended assignments in `base`, and `organization_id` is
@@ -437,10 +439,11 @@ async fn enforce_single_endpoint(
 /// a daemon: a local socket is reachable over the daemon's own loopback and nowhere else, so an
 /// assignment to an ordinary host would be dispatched as a 127.0.0.1 override on a machine with no
 /// daemon to serve it — a probe that can only ever fail.
+///
+/// Call after `check_assignments`.
 async fn enforce_supported_targets(
     state: &AppState,
     credential: &Credential,
-    user_site_ids: &[Uuid],
 ) -> Result<(), ApiError> {
     let permitted = credential.base.credential_type.targets();
     let integration =
@@ -477,10 +480,16 @@ async fn enforce_supported_targets(
             )));
         }
 
-        // Daemon-host-only: every assignment must name a host that runs a daemon. Read through
-        // the daemon service (never its storage), scoped to the caller's sites so this can't
-        // be used to probe for daemons in another tenant.
-        let daemon_filter = StorableFilter::<Daemon>::new_from_site_ids(user_site_ids);
+        // Daemon-host-only: every assignment must name a host that runs a daemon.
+        // `check_assignments` has refused a host the caller can't assign to, so this tells nobody
+        // where a daemon runs.
+        let host_ids: Vec<Uuid> = credential
+            .base
+            .host_assignments
+            .iter()
+            .map(|assignment| assignment.host_id)
+            .collect();
+        let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&host_ids);
         let daemon_host_ids: Vec<Uuid> = state
             .services
             .daemon_service
@@ -511,25 +520,52 @@ fn assignable_site_ids(entity: &AuthenticatedEntity) -> Vec<Uuid> {
     entity.site_ids_for(Resource::Site, Action::Read)
 }
 
+/// Refuses to add, change or remove an assignment on a site outside `user_site_ids`: a daemon there
+/// receives the credential's secret. One that stays as `stored` has it passes. Call before anything
+/// is saved.
+async fn check_assignments(
+    state: &AppState,
+    credential: &Credential,
+    stored: Option<&Credential>,
+    user_site_ids: &[Uuid],
+) -> Result<(), ApiError> {
+    let unassigned = CredentialBase::default();
+    let stored = stored.map_or(&unassigned, |stored| &stored.base);
+    let changed_sites = changed(
+        &credential.base.assigned_site_ids,
+        &stored.assigned_site_ids,
+    );
+    validate_site_ids_access(&changed_sites, user_site_ids)?;
+
+    let changed_hosts: Vec<Uuid> =
+        changed(&credential.base.host_assignments, &stored.host_assignments)
+            .into_iter()
+            .map(|assignment| assignment.host_id)
+            .collect();
+    state
+        .services
+        .host_service
+        .validate_ids_in_sites(&changed_hosts, user_site_ids)
+        .await
+}
+
+/// The items only one of the two lists has.
+fn changed<T: Eq + Hash + Clone>(new: &[T], stored: &[T]) -> Vec<T> {
+    let new: HashSet<&T> = new.iter().collect();
+    let stored: HashSet<&T> = stored.iter().collect();
+    new.symmetric_difference(&stored)
+        .map(|item| (*item).clone())
+        .collect()
+}
+
+/// Persist a credential's assignments to the junction tables and reflect them on
+/// the response entity. Call `check_assignments` before.
 async fn save_assignments(
     state: &AppState,
     credential: &mut Credential,
     assigned_site_ids: Vec<Uuid>,
-    host_assignments: Vec<crate::server::credentials::r#impl::types::CredentialHostAssignment>,
-    user_site_ids: &[Uuid],
+    host_assignments: Vec<CredentialHostAssignment>,
 ) -> Result<(), ApiError> {
-    // Validate caller-supplied references before writing the assignment
-    // junction rows: a credential must not be assignable to a site or host
-    // outside the caller's tenant (else a foreign daemon would receive this
-    // credential's endpoint/secret during discovery).
-    validate_site_ids_access(&assigned_site_ids, user_site_ids)?;
-    let host_ids: Vec<Uuid> = host_assignments.iter().map(|a| a.host_id).collect();
-    state
-        .services
-        .host_service
-        .validate_ids_in_sites(&host_ids, user_site_ids)
-        .await?;
-
     state
         .services
         .credential_service
@@ -587,6 +623,7 @@ async fn get_by_id_credential(
     responses(
         (status = 200, description = "Credential updated successfully", body = ApiResponse<Credential>),
         (status = 400, description = "Validation error", body = ApiErrorResponse),
+        (status = 403, description = "The request assigns or unassigns a site or host that doesn't exist or that you can't access", body = ApiErrorResponse),
         (status = 404, description = "Credential not found", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -605,23 +642,18 @@ async fn update_credential(
 
     let assigned_site_ids = entity.base.assigned_site_ids.clone();
     let host_assignments = entity.base.host_assignments.clone();
-    let site_ids = assignable_site_ids(&auth.entity);
 
-    enforce_supported_targets(&state, &entity, &site_ids).await?;
+    let mut stored = load_accessible::<Credential>(&state, &auth, &id).await?;
+    hydrate_assignments(&state, std::slice::from_mut(&mut stored)).await?;
+    let site_ids = assignable_site_ids(&auth.entity);
+    check_assignments(&state, &entity, Some(&stored), &site_ids).await?;
+    enforce_supported_targets(&state, &entity).await?;
     enforce_single_endpoint(&state, &entity, auth.require_organization_id()?).await?;
 
-    let mut response =
-        update_handler::<Credential>(State(state.clone()), auth, Path(id), ApiJson(entity)).await?;
+    let mut response = update_loaded::<Credential>(&state, auth, stored, entity).await?;
 
     if let Some(credential) = response.data_mut() {
-        save_assignments(
-            &state,
-            credential,
-            assigned_site_ids,
-            host_assignments,
-            &site_ids,
-        )
-        .await?;
+        save_assignments(&state, credential, assigned_site_ids, host_assignments).await?;
     }
 
     Ok(response)
@@ -706,6 +738,7 @@ async fn get_all_credentials(
     responses(
         (status = 200, description = "Credential created successfully", body = ApiResponse<Credential>),
         (status = 400, description = "Validation error", body = ApiErrorResponse),
+        (status = 403, description = "An assigned site or host doesn't exist or you can't access it", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -721,21 +754,15 @@ pub async fn create_credential(
     let host_assignments = credential.base.host_assignments.clone();
     let site_ids = assignable_site_ids(&auth.entity);
 
-    enforce_supported_targets(&state, &credential, &site_ids).await?;
+    check_assignments(&state, &credential, None, &site_ids).await?;
+    enforce_supported_targets(&state, &credential).await?;
     enforce_single_endpoint(&state, &credential, auth.require_organization_id()?).await?;
 
     let mut response =
         create_handler::<Credential>(State(state.clone()), auth, ApiJson(credential)).await?;
 
     if let Some(created) = response.data_mut() {
-        save_assignments(
-            &state,
-            created,
-            assigned_site_ids,
-            host_assignments,
-            &site_ids,
-        )
-        .await?;
+        save_assignments(&state, created, assigned_site_ids, host_assignments).await?;
     }
 
     Ok(response)
@@ -767,13 +794,14 @@ fn check_bulk_create_size(len: usize) -> Result<(), ApiError> {
     responses(
         (status = 200, description = "Credentials created successfully", body = ApiResponse<Vec<Credential>>),
         (status = 400, description = "Validation error", body = ApiErrorResponse),
+        (status = 403, description = "An assigned site or host doesn't exist or you can't access it; none of the credentials is created", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
 async fn bulk_create_credentials(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Credential, Write>>,
-    ApiJson(credentials): ApiJson<Vec<Credential>>,
+    ApiJson(mut credentials): ApiJson<Vec<Credential>>,
 ) -> ApiResult<Json<ApiResponse<Vec<Credential>>>> {
     if credentials.is_empty() {
         return Ok(Json(ApiResponse::success(vec![])));
@@ -783,7 +811,7 @@ async fn bulk_create_credentials(
     // This path calls credential_service.create directly (bypassing the generic
     // create_handler's validate_access), so enforce tenancy here: force
     // each credential's org to the caller's rather than trusting the body, and
-    // validate assignment references (inside save_assignments).
+    // validate assignment references (check_assignments).
     let org_id = auth.require_organization_id()?;
     let site_ids = assignable_site_ids(&auth.entity);
 
@@ -797,20 +825,22 @@ async fn bulk_create_credentials(
         .ok_or_else(ApiError::organization_required)?
         .base
         .plan;
-    for credential in &credentials {
+    for credential in &mut credentials {
+        credential.base.organization_id = org_id;
+        credential.base.source = EntitySource::Manual;
         check_type_in_plan(None, credential.base.credential_type.discriminant(), &plan)?;
         credential
             .base
             .validate_settings()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-        enforce_supported_targets(&state, credential, &site_ids).await?;
+        check_assignments(&state, credential, None, &site_ids).await?;
+        enforce_supported_targets(&state, credential).await?;
+        validate_entity_references(&state, credential, None, &auth.entity, org_id).await?;
     }
 
     let auth_entity = auth.into_entity();
     let mut created = Vec::new();
-    for mut credential in credentials {
-        credential.base.organization_id = org_id;
-        credential.base.source = EntitySource::Manual;
+    for credential in credentials {
         let assigned_site_ids = credential.base.assigned_site_ids.clone();
         let host_assignments = credential.base.host_assignments.clone();
         // Checked sequentially, so each credential also sees earlier batch members
@@ -821,14 +851,7 @@ async fn bulk_create_credentials(
             .credential_service
             .create(credential, auth_entity.clone())
             .await?;
-        save_assignments(
-            &state,
-            &mut result,
-            assigned_site_ids,
-            host_assignments,
-            &site_ids,
-        )
-        .await?;
+        save_assignments(&state, &mut result, assigned_site_ids, host_assignments).await?;
         created.push(result);
     }
 
