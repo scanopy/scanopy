@@ -595,6 +595,8 @@ impl UpdateReason {
             | Self::DaemonReregistered
             | Self::DaemonPollFailed { .. }
             | Self::DaemonRetryRequested
+            | Self::DaemonReachedAgain
+            | Self::DaemonMovedToHttps
             | Self::DaemonStandbyChanged
             | Self::HostRediscovered { .. }
             | Self::ServiceContainerDetailsRejected
