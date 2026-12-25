@@ -1,7 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
-import { isPlanLapsed } from '#lib/features/organizations/types.ts';
+import { hasLiveSubscription, isPlanLapsed } from '#lib/features/organizations/types.ts';
 import { formatDate, formatLongDate } from '#lib/shared/utils/formatting.ts';
 import { billingPlans } from '#lib/shared/stores/metadata.ts';
 import { isInTrial, trialChargeDate } from '#lib/shared/utils/trial.ts';
@@ -45,10 +45,28 @@ export function periodPriceLabel(cents: number, rate: BillingPlan['rate']): stri
 }
 
 /**
- * How a purchase is paid: by card, by an invoice sent from the payment dialog, or later, when the
- * air-gapped key the card is for is issued.
+ * How a purchase is paid: by the method the org has on file or is adding (a card, or our invoices
+ * for an org that already pays by them), by an invoice it asks for in the payment dialog, or later,
+ * when the air-gapped key the card is for is issued.
  */
-export type PurchasePayment = 'card' | 'invoice' | 'air_gapped_key';
+export type PurchasePayment = 'method_on_file' | 'new_invoice' | 'air_gapped_key';
+
+/** What the caller has established about a purchase. Neither fact has a safe default. */
+export interface PurchaseTerms {
+	payment: PurchasePayment;
+	/** The invoice for the org's current term is unpaid (`isInvoicedTermUnpaid`). */
+	termUnpaid: boolean;
+}
+
+/** Whether a plan change at the same rate keeps the running billing period. */
+const KEEPS_BILLING_PERIOD: Record<components['schemas']['PlanStatus'], boolean> = {
+	active: true,
+	pending_cancellation: true,
+	paused: true,
+	past_due: false,
+	trialing: false,
+	cancelled: false
+};
 
 /**
  * What a purchase bills today. A change to a paid subscription credits the unused time on
@@ -88,20 +106,15 @@ export interface RenewalSummary {
 	/** The price for one billing period, in cents. */
 	periodCents: number;
 	rate: BillingPlan['rate'];
-	/** When the card is next charged: the trial's end, or the next renewal. */
+	/** When the next payment is billed: the trial's end, or the next renewal. */
 	nextChargeAt: Date;
 	/** The next charge ends a trial rather than renewing a paid period. */
 	trialEnds: boolean;
-	/** Null when a trial defers the charge, or when saving the card buys nothing by itself. */
+	/**
+	 * Null when a trial defers the charge, when the card is for an air-gapped key and is charged as
+	 * the key is issued, and when an invoice only changes how a paid subscription's next period is paid.
+	 */
 	today: TodaysCharge | null;
-}
-
-/**
- * Whether the org holds a paid subscription, which a purchase changes in place. Mirrors
- * `Organization::has_live_subscription`.
- */
-function hasLiveSubscription(org: Organization): boolean {
-	return org.plan_status != null && org.plan.base_cents > 0 && !isPlanLapsed(org);
 }
 
 /**
@@ -128,12 +141,11 @@ function periodEnd(from: number, rate: BillingPlan['rate']): Date {
 export function renewalSummary(
 	plan: BillingPlan,
 	org: Organization | null | undefined,
-	payment: PurchasePayment = 'card',
-	termUnpaid: boolean = false,
+	{ payment, termUnpaid }: PurchaseTerms,
 	now: number = Date.now()
 ): RenewalSummary {
 	const base = { plan, periodCents: plan.base_cents, rate: plan.rate };
-	const trialEnd = payment === 'card' ? trialChargeDate(org, plan, now) : null;
+	const trialEnd = payment === 'method_on_file' ? trialChargeDate(org, plan, now) : null;
 	if (trialEnd != null) return { ...base, nextChargeAt: trialEnd, trialEnds: true, today: null };
 
 	// The paid subscription the purchase changes. An invoice ends a trial, so none is left to change.
@@ -146,7 +158,8 @@ export function renewalSummary(
 	// No time is left to credit: the current term was never paid, or the key keeps it.
 	const creditsNothing = changed?.plan_status === 'past_due' || termUnpaid || keyKeepsTerm;
 	const keptRenewal =
-		(changed?.plan_status === 'active' || changed?.plan_status === 'pending_cancellation') &&
+		changed?.plan_status != null &&
+		KEEPS_BILLING_PERIOD[changed.plan_status] &&
 		changed.plan.rate === plan.rate &&
 		!creditsNothing
 			? changed.next_renewal_at
@@ -155,7 +168,7 @@ export function renewalSummary(
 	function billedToday(): TodaysCharge | null {
 		if (payment === 'air_gapped_key') return null;
 		// On a paid subscription an invoice only changes how the next period is paid.
-		if (payment === 'invoice') return changed ? null : { type: 'invoice_on_send' };
+		if (payment === 'new_invoice') return changed ? null : { type: 'invoice_on_send' };
 		if (!changed) return { type: 'charge' };
 		if (creditsNothing) return { type: changed.bills_by_invoice ? 'invoice' : 'charge' };
 		const creditedPlan = changed.plan.type;

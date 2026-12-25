@@ -436,10 +436,16 @@ export function useWrittenOffInvoice(): { current: InvoiceSummary | null } {
 }
 
 /**
- * Whether an org that pays by invoice still owes the one for its current term. A plan change then
- * voids that invoice and credits nothing. Asked anew each time, because the customer pays on
- * Stripe's own page. Throws when the state can't be read, so no caller takes that for "paid". The
- * endpoint answers only for a licensed plan.
+ * Whether an org that pays by invoice has one open, taken as the one for its current term: a plan
+ * change voids that invoice and credits nothing. Asked anew each time, because the customer pays on
+ * Stripe's own page. Throws when the state can't be read, so no caller takes that for "paid".
+ *
+ * The server decides from more than the response carries (`drop_unpaid_term`), so this is wrong for:
+ * - An open invoice for the difference after an earlier plan change. The server refuses the next
+ *   change until it is paid.
+ * - An open invoice of a subscription that ended. The server voids it and credits the current plan.
+ * - An org that moved to a cloud plan with its invoice open. The endpoint answers only for a
+ *   licensed plan, so this says false.
  */
 export async function isInvoicedTermUnpaid(org: Organization): Promise<boolean> {
 	if (!org.bills_by_invoice || !hasLicensedPlan(org)) return false;

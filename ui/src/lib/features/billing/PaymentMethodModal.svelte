@@ -92,8 +92,10 @@
 		const forAirGapped = entityData?.forAirGapped === true;
 		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
 		if (!plan) return null;
-		if (method === 'invoice') return renewalSummary(plan, org, 'invoice');
-		return renewalSummary(plan, org, forAirGapped ? 'air_gapped_key' : 'card');
+		const cardPayment = forAirGapped ? 'air_gapped_key' : 'method_on_file';
+		const payment = method === 'invoice' ? 'new_invoice' : cardPayment;
+		// An org that already pays by invoice changes its plan in the picker, not here.
+		return renewalSummary(plan, org, { payment, termUnpaid: false });
 	});
 	// Buying a plan with a new card skips the plan picker's confirm step, which says this too.
 	let moveWarning = $derived(planMoveWarning(org, pendingPlan));

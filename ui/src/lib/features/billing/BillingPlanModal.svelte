@@ -154,23 +154,29 @@
 
 		// A paid plan is bought from the confirm step, which shows what renews. Free commits no
 		// charge and is applied at once.
-		if (plan.base_cents > 0 && confirming == null) {
-			let termUnpaid: boolean;
-			try {
-				termUnpaid = organization != null && (await isInvoicedTermUnpaid(organization));
-			} catch {
-				// The API client toasts the failure. No confirm step: its terms could be wrong.
-				return;
-			}
-			// Closed while the invoice was being read.
-			if (!isOpen) return;
-			confirming = {
-				summary: renewalSummary(plan, organization, 'card', termUnpaid),
-				warning: planMoveWarning(organization, plan)
-			};
+		if (plan.base_cents > 0) await openConfirmStep(plan);
+		else await buyPlan(plan);
+	}
+
+	async function openConfirmStep(plan: BillingPlan) {
+		let termUnpaid: boolean;
+		try {
+			termUnpaid = organization != null && (await isInvoicedTermUnpaid(organization));
+		} catch {
+			// The API client toasts the failure. No confirm step: its terms could be wrong.
 			return;
 		}
+		// Closed while the invoice was being read.
+		if (!isOpen) return;
+		confirming = {
+			summary: renewalSummary(plan, organization, { payment: 'method_on_file', termUnpaid }),
+			warning: planMoveWarning(organization, plan)
+		};
+	}
 
+	/** Buys `plan` with the payment method on file. A failure leaves the confirm step open to try
+	 *  again. */
+	async function buyPlan(plan: BillingPlan) {
 		// Poll until the selected plan lands, not just any active plan: a switch between
 		// two active plans (e.g. self-hosted ↔ cloud) would otherwise stop on the old one.
 		const planApplied = (org: Parameters<typeof isBillingPlanActive>[0]) =>
@@ -205,7 +211,7 @@
 			// 2000 ms leaves it standing too long.
 			void waitForOrgUpdate(planApplied, { intervalMs: 500 });
 		} catch {
-			// The mutation toasts the failure. The confirm step stays open to try again.
+			// The mutation toasts the failure.
 		}
 	}
 
@@ -272,6 +278,6 @@
 	warning={confirming?.warning}
 	listsFeatures={false}
 	busy={checkoutMutation.isPending}
-	onConfirm={() => confirming && handlePlanSelect(confirming.summary.plan)}
+	onConfirm={() => confirming && buyPlan(confirming.summary.plan)}
 	onClose={() => (confirming = null)}
 />
