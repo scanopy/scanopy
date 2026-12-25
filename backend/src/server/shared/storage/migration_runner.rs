@@ -414,13 +414,14 @@ mod tests {
             .collect();
         embedded.sort();
 
-        // `cargo test` runs with the crate root as the working directory.
-        let mut on_disk: Vec<String> = std::fs::read_dir("migrations")
-            .expect("migrations directory should exist at the crate root")
-            .filter_map(|entry| entry.ok())
-            .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
-            .filter(|name| parse_migration_name(name).is_some())
-            .collect();
+        // Absolute, since a test in a `figment::Jail` moves the whole process to another folder.
+        let mut on_disk: Vec<String> =
+            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations"))
+                .expect("migrations directory should exist at the crate root")
+                .filter_map(|entry| entry.ok())
+                .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+                .filter(|name| parse_migration_name(name).is_some())
+                .collect();
         on_disk.sort();
 
         assert!(!embedded.is_empty(), "no migrations were embedded");

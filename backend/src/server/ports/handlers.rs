@@ -7,13 +7,11 @@ use uuid::Uuid;
 
 use crate::server::auth::middleware::permissions::{Authorized, Can, Write};
 use crate::server::config::AppState;
-use crate::server::hosts::r#impl::base::Host;
 use crate::server::ports::{r#impl::base::Port, service::PortService};
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
-use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Entity;
-use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
+use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, ApiResult};
 
 impl CrudHandlers for Port {
     type Service = PortService;
@@ -46,21 +44,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(generated::export_csv))
 }
 
-/// Validate that port's host is on the same site as the port
-async fn validate_port_site_consistency(state: &AppState, port: &Port) -> Result<(), ApiError> {
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&port.base.host_id)
-        .await?
-        && host.base.site_id != port.base.site_id
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
-    Ok(())
-}
-
 /// Create port
 #[utoipa::path(
     post,
@@ -78,7 +61,6 @@ async fn create_port(
     auth: Authorized<Can<Port, Write>>,
     ApiJson(port): ApiJson<Port>,
 ) -> ApiResult<Json<ApiResponse<Port>>> {
-    validate_port_site_consistency(&state, &port).await?;
     create_handler::<Port>(State(state), auth, ApiJson(port)).await
 }
 
@@ -102,6 +84,5 @@ async fn update_port(
     path: Path<Uuid>,
     ApiJson(port): ApiJson<Port>,
 ) -> ApiResult<Json<ApiResponse<Port>>> {
-    validate_port_site_consistency(&state, &port).await?;
     update_handler::<Port>(State(state), auth, path, ApiJson(port)).await
 }

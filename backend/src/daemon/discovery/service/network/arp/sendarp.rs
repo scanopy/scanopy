@@ -6,8 +6,6 @@ use std::net::Ipv4Addr;
 
 #[cfg(target_family = "windows")]
 use anyhow::Result;
-#[cfg(target_family = "windows")]
-use mac_address::MacAddress;
 
 #[cfg(target_family = "windows")]
 use super::types::ArpScanResult;
@@ -44,31 +42,19 @@ pub fn scan_subnet_streaming(
 
 #[cfg(target_family = "windows")]
 fn send_arp_single(target_ip: Ipv4Addr) -> Option<ArpScanResult> {
-    use windows::Win32::NetworkManagement::IpHelper::SendARP;
-
-    // Convert IP to the format expected by SendARP (network byte order u32)
-    let dest_ip = u32::from_ne_bytes(target_ip.octets());
-    let mut mac_addr: [u8; 8] = [0; 8];
-    let mut mac_len: u32 = 6;
-
-    // SAFETY: SendARP is a well-defined Windows API function.
-    // We pass valid pointers and sizes.
-    let result = unsafe { SendARP(dest_ip, 0, mac_addr.as_mut_ptr() as *mut _, &mut mac_len) };
-
-    if result == 0 && mac_len >= 6 {
-        tracing::trace!(ip = %target_ip, "SendARP success");
-        let mac = MacAddress::new([
-            mac_addr[0],
-            mac_addr[1],
-            mac_addr[2],
-            mac_addr[3],
-            mac_addr[4],
-            mac_addr[5],
-        ]);
-        Some(ArpScanResult { ip: target_ip, mac })
-    } else {
-        tracing::trace!(ip = %target_ip, result = result, "SendARP failed or no response");
-        None
+    match crate::daemon::utils::windows_ip_helper::send_arp(target_ip) {
+        Ok(Some(mac)) => {
+            tracing::trace!(ip = %target_ip, "SendARP success");
+            Some(ArpScanResult { ip: target_ip, mac })
+        }
+        Ok(None) => {
+            tracing::trace!(ip = %target_ip, "SendARP returned no full MAC address");
+            None
+        }
+        Err(error) => {
+            tracing::trace!(ip = %target_ip, %error, "SendARP failed or no response");
+            None
+        }
     }
 }
 

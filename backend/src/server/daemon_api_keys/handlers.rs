@@ -359,9 +359,10 @@ pub async fn bulk_delete_daemon_api_keys(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
-    load_for_bulk_delete::<DaemonApiKey>(&state, &auth, &ids).await?;
+    let keys = load_for_bulk_delete::<DaemonApiKey>(&state, &auth, &ids).await?;
+    let key_ids: Vec<Uuid> = keys.iter().map(|key| key.id).collect();
 
-    let filter = StorableFilter::<Daemon>::new_from_uuids_column("api_key_id", &ids);
+    let filter = StorableFilter::<Daemon>::new_from_uuids_column("api_key_id", &key_ids);
     let daemons = state
         .services
         .daemon_service

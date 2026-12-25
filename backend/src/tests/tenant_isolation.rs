@@ -74,7 +74,7 @@ pub(super) async fn stored_user(state: &AppState, organization_id: Uuid, email: 
         .unwrap()
 }
 
-async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
+pub(super) async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
     state
         .services
         .site_service
@@ -1002,7 +1002,7 @@ async fn saving_a_host_cannot_name_rows_from_another_organization() {
         "ip_address": "192.168.1.9",
     }]);
     let (status, _) = put(mine.addr, &path, &addressed).await;
-    assert_eq!(status, 400, "update ip_addresses subnet_id");
+    assert_eq!(status, 403, "update ip_addresses subnet_id");
 }
 
 fn theirs_cidr() -> crate::server::subnets::r#impl::base::SubnetCidr {

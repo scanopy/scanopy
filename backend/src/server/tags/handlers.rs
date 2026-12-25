@@ -299,6 +299,7 @@ where
         .await
         .ok()
         .flatten()
+        .filter(|e| e.is_live_row())
         .map(|e| (e.site_id(), e.organization_id()))
         .unwrap_or((None, None))
 }
@@ -494,8 +495,8 @@ pub struct SetTagsRequest {
     request_body = BulkTagRequest,
     responses(
         (status = 200, description = "Tag added successfully", body = ApiResponse<BulkTagResponse>),
-        (status = 400, description = "Invalid entity type or tag", body = ApiErrorResponse),
-        (status = 404, description = "Tag not found", body = ApiErrorResponse),
+        (status = 400, description = "Invalid entity type", body = ApiErrorResponse),
+        (status = 403, description = "A tag or a target doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -631,8 +632,8 @@ pub async fn bulk_remove_tag(
     request_body = SetTagsRequest,
     responses(
         (status = 200, description = "Tags set successfully", body = EmptyApiResponse),
-        (status = 400, description = "Invalid entity type or tag", body = ApiErrorResponse),
-        (status = 404, description = "Tag not found", body = ApiErrorResponse),
+        (status = 400, description = "Invalid entity type, or tags that can't be set together", body = ApiErrorResponse),
+        (status = 403, description = "A tag or a target doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]

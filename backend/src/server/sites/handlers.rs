@@ -6,7 +6,7 @@ use crate::server::shared::handlers::query::{
 };
 use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, ListScope, bulk_delete_handler, create_handler,
-    delete_handler, update_handler,
+    delete_handler, load_for_bulk_delete, update_handler,
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
@@ -375,7 +375,7 @@ async fn delete_site(
 async fn bulk_delete_sites(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Site, Delete>>,
-    json: ApiJson<Vec<Uuid>>,
+    ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     let organization_id = auth
         .organization_id()
@@ -385,11 +385,12 @@ async fn bulk_delete_sites(
     let site_filter = StorableFilter::<Site>::new_from_org_id(&organization_id);
     let site_count = service.get_all(site_filter).await.unwrap_or_default().len();
 
-    if json.0.len() >= site_count {
+    let sites = load_for_bulk_delete::<Site>(&state, &auth, &ids).await?;
+    if sites.len() >= site_count {
         return Err(ApiError::entity_delete_forbidden::<Site>(Some(
             "Organizations must have at least one site.",
         )));
     }
 
-    bulk_delete_handler::<Site>(State(state), auth, json).await
+    bulk_delete_handler::<Site>(State(state), auth, ApiJson(ids)).await
 }

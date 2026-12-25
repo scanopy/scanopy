@@ -19,6 +19,7 @@ use crate::server::shared::storage::traits::{Entity, Storable};
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, PaginatedApiResponse,
 };
+use crate::server::shared::validation::validate_site_access;
 use std::sync::Arc;
 use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -207,6 +208,7 @@ async fn get_all_dependencies(
     responses(
         (status = 200, description = "Dependency created successfully", body = ApiResponse<Dependency>),
         (status = 400, description = "Invalid request", body = ApiErrorResponse),
+        (status = 403, description = "A member doesn't exist or isn't on the dependency's site", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -216,7 +218,7 @@ async fn create_dependency(
     ApiJson(dependency): ApiJson<Dependency>,
 ) -> ApiResult<Json<ApiResponse<Dependency>>> {
     // Validate members based on variant
-    validate_dependency_members(&state, &dependency).await?;
+    validate_dependency_members(&state, &dependency, &auth.site_ids()).await?;
 
     // Delegate to generic handler (handles validation, auth checks, creation)
     create_handler::<Dependency>(State(state), auth, ApiJson(dependency)).await
@@ -232,6 +234,7 @@ async fn create_dependency(
     responses(
         (status = 200, description = "Dependency updated successfully", body = ApiResponse<Dependency>),
         (status = 400, description = "Invalid request", body = ApiErrorResponse),
+        (status = 403, description = "A member doesn't exist or isn't on the dependency's site", body = ApiErrorResponse),
         (status = 404, description = "Dependency not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
@@ -242,52 +245,27 @@ async fn update_dependency(
     path: Path<Uuid>,
     ApiJson(dependency): ApiJson<Dependency>,
 ) -> ApiResult<Json<ApiResponse<Dependency>>> {
-    validate_dependency_members(&state, &dependency).await?;
+    validate_dependency_members(&state, &dependency, &auth.site_ids()).await?;
     update_handler::<Dependency>(State(state), auth, path, ApiJson(dependency)).await
 }
 
-/// Validate dependency members based on the variant.
-async fn validate_dependency_members(state: &AppState, dependency: &Dependency) -> ApiResult<()> {
+/// Refuses a site the caller can't use, and members that aren't on it.
+async fn validate_dependency_members(
+    state: &AppState,
+    dependency: &Dependency,
+    user_site_ids: &[Uuid],
+) -> ApiResult<()> {
+    let site_id = dependency.base.site_id;
+    validate_site_access(Some(site_id), user_site_ids, "save")?;
+    let services = &state.services;
     match &dependency.base.members {
         DependencyMembers::Services { service_ids } => {
-            for service_id in service_ids {
-                let service = state
-                    .services
-                    .service_service
-                    .get_by_id(service_id)
-                    .await?
-                    .ok_or_else(|| {
-                        ApiError::bad_request(&format!("Service {} not found", service_id))
-                    })?;
-                if service.base.site_id != dependency.base.site_id {
-                    return Err(ApiError::bad_request(&format!(
-                        "Dependency is on site {}, can't add service on site {}",
-                        dependency.base.site_id, service.base.site_id
-                    )));
-                }
-            }
+            let service = &services.service_service;
+            service.validate_ids_in_sites(service_ids, &[site_id]).await
         }
         DependencyMembers::Bindings { binding_ids } => {
-            for binding_id in binding_ids {
-                let binding_filter =
-                    StorableFilter::<crate::server::bindings::r#impl::base::Binding>::new_from_entity_id(binding_id);
-                let binding = state
-                    .services
-                    .binding_service
-                    .get_unique(binding_filter)
-                    .await?
-                    .at_most_one()?
-                    .ok_or_else(|| {
-                        ApiError::bad_request(&format!("Binding {} not found", binding_id))
-                    })?;
-                if binding.base.site_id != dependency.base.site_id {
-                    return Err(ApiError::bad_request(&format!(
-                        "Dependency is on site {}, can't add binding on site {}",
-                        dependency.base.site_id, binding.base.site_id
-                    )));
-                }
-            }
+            let service = &services.binding_service;
+            service.validate_ids_in_sites(binding_ids, &[site_id]).await
         }
     }
-    Ok(())
 }
