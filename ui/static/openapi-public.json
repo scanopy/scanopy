@@ -905,6 +905,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -923,7 +933,7 @@
           "Credentials"
         ],
         "summary": "Bulk create credentials",
-        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type, none are created. Individual creates are\nsequential, so a mid-batch DB error leaves earlier credentials committed.",
+        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type or assignment, none are created. Credentials are then created one at\na time. One refused for its login, for being a second default, for a conflict with another member,\nor by a database error leaves the earlier ones created.",
         "operationId": "bulk_create_credentials",
         "requestBody": {
           "content": {
@@ -951,6 +961,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it; none of the credentials is created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1399,6 +1419,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request assigns or unassigns a site or host that doesn't exist or that you can't access",
             "content": {
               "application/json": {
                 "schema": {
@@ -3190,7 +3220,7 @@
           "Daemons"
         ],
         "summary": "Update daemon",
-        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials. Identity and server-managed fields (site, mode, host, key\nbinding, version, liveness) are restored from the existing record by\n`preserve_immutable_fields`.",
+        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials and the port the daemon listens on behind a reverse proxy.\nIdentity and server-managed fields (site, mode, host, key binding, version, liveness) are\nrestored from the existing record by `preserve_immutable_fields`.",
         "operationId": "update_daemon",
         "parameters": [
           {
@@ -3785,6 +3815,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4067,6 +4107,16 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
             "content": {
               "application/json": {
                 "schema": {
@@ -4739,7 +4789,7 @@
           "Discoveries"
         ],
         "summary": "Start discovery sessions",
-        "description": "Starts a session for each discovery, as `POST /start-session` does for one. Sessions start\nin turn: on a daemon running several, the first is dispatched and the rest queue behind it.\nThe request is refused, and nothing starts, if any discovery is a past run, a rescan, or\nalready running.",
+        "description": "Starts a session for each discovery, as `POST /start-session` does for one. Sessions start\nin turn: on a daemon running several, the first is dispatched and the rest queue behind it.\nThe request is refused, and nothing starts, if any discovery is a past run, a rescan, or\nalready running, or if its daemon is on standby and needs a restart.",
         "operationId": "bulk_start_discovery_sessions",
         "requestBody": {
           "description": "IDs of the discoveries to start",
@@ -4788,7 +4838,7 @@
             }
           },
           "409": {
-            "description": "A discovery is already running",
+            "description": "A discovery is already running, or its daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -5161,7 +5211,7 @@
             }
           },
           "409": {
-            "description": "A session is already running for this discovery",
+            "description": "A session is already running for this discovery, or its daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -5833,7 +5883,7 @@
           "Hosts"
         ],
         "summary": "Create host",
-        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error\n\n",
+        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services\n\n### Subnets\n\n- An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it\n- Any other subnet must exist on the host's site\n\n",
         "operationId": "create_host",
         "requestBody": {
           "content": {
@@ -5857,7 +5907,7 @@
             }
           },
           "400": {
-            "description": "Validation error: site not found, subnet mismatch, or invalid tags",
+            "description": "Validation error: site not found or invalid tags",
             "content": {
               "application/json": {
                 "schema": {
@@ -5868,6 +5918,16 @@
           },
           "401": {
             "description": "No access to the specified site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -6121,6 +6181,16 @@
           },
           "404": {
             "description": "A host was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A host's daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -7072,7 +7142,7 @@
           "Hosts"
         ],
         "summary": "Update host",
-        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error",
+        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services",
         "operationId": "update_host",
         "parameters": [
           {
@@ -7109,6 +7179,16 @@
           },
           "400": {
             "description": "Validation error: invalid tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -7437,6 +7517,16 @@
           },
           "404": {
             "description": "Host not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The host's daemon is on standby and needs a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -8138,7 +8228,7 @@
           "Invites"
         ],
         "summary": "Revoke invites",
-        "description": "Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and\nnothing is revoked, if any invite is invalid or one the caller can't revoke.",
+        "description": "Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the\norganization is skipped. The request is refused, and nothing is revoked, if any invite is\nexpired or one the caller can't revoke.",
         "operationId": "bulk_delete_invites",
         "requestBody": {
           "description": "IDs of the invites to revoke",
@@ -8161,7 +8251,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
+                  "$ref": "#/components/schemas/ApiResponse_BulkDeleteResponse"
                 }
               }
             }
@@ -8299,6 +8389,16 @@
           },
           "403": {
             "description": "Cannot revoke this invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invite not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -14341,7 +14441,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type, or tags that can't be set together",
             "content": {
               "application/json": {
                 "schema": {
@@ -14350,8 +14450,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -14401,7 +14501,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type",
             "content": {
               "application/json": {
                 "schema": {
@@ -14410,8 +14510,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -16827,19 +16927,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T03:02:06.961672Z",
+              "created_at": "2026-12-25T06:37:12.552612Z",
               "first_discovery_id": null,
-              "id": "c3a3a152-bf09-47e9-949d-142f2036fdd4",
+              "id": "849aec8c-f46a-4be2-96b0-78cb9050ca47",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T03:02:06.961672Z",
+              "last_seen_at": "2026-12-25T06:37:12.552612Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T03:02:06.961672Z",
-              "valid_from": "2026-12-25T03:02:06.961672Z",
+              "updated_at": "2026-12-25T06:37:12.552612Z",
+              "valid_from": "2026-12-25T06:37:12.552612Z",
               "valid_to": null
             }
           },
@@ -16878,7 +16978,7 @@
             "properties": {
               "deleted_count": {
                 "type": "integer",
-                "description": "How many records were actually deleted.",
+                "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
                 "minimum": 0
               },
               "requested_count": {
@@ -18757,23 +18857,24 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T03:02:06.924212Z",
+                      "created_at": "2026-12-25T06:37:12.513833Z",
                       "first_discovery_id": null,
-                      "id": "2a3b0f45-1ac0-4c22-ac70-f1f250e311f8",
+                      "id": "49769ee8-95ea-40a2-be90-0be47b4c7251",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T03:02:06.924212Z",
+                      "last_seen_at": "2026-12-25T06:37:12.513833Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T03:02:06.924212Z",
-                      "valid_from": "2026-12-25T03:02:06.924212Z",
+                      "updated_at": "2026-12-25T06:37:12.513833Z",
+                      "valid_from": "2026-12-25T06:37:12.513833Z",
                       "valid_to": null
                     }
                   ],
                   "created_at": "2026-01-15T10:30:00Z",
+                  "detected_definition": null,
                   "first_discovery_id": null,
                   "host_id": "550e8400-e29b-41d4-a716-446655440003",
                   "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18782,7 +18883,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "ManageEngine PAM360",
+                  "service_definition": "LinkStack",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20858,23 +20959,24 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T03:02:06.954188Z",
+                  "created_at": "2026-12-25T06:37:12.544774Z",
                   "first_discovery_id": null,
-                  "id": "b544e03c-a9dd-4705-a514-048aa8cc1ba8",
+                  "id": "0005430d-2571-45b8-b935-0f588cd1825b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T03:02:06.954188Z",
+                  "last_seen_at": "2026-12-25T06:37:12.544774Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T03:02:06.954188Z",
-                  "valid_from": "2026-12-25T03:02:06.954188Z",
+                  "updated_at": "2026-12-25T06:37:12.544774Z",
+                  "valid_from": "2026-12-25T06:37:12.544774Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -20883,7 +20985,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine PAM360",
+              "service_definition": "LinkStack",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24462,23 +24564,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T03:02:06.920944Z",
+                        "created_at": "2026-12-25T06:37:12.510321Z",
                         "first_discovery_id": null,
-                        "id": "f5916f3a-95a2-49d6-b91f-17be76a4569b",
+                        "id": "fc69a63e-55b3-4987-90e2-915a26c745e4",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T03:02:06.920944Z",
+                        "last_seen_at": "2026-12-25T06:37:12.510321Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T03:02:06.920944Z",
-                        "valid_from": "2026-12-25T03:02:06.920944Z",
+                        "updated_at": "2026-12-25T06:37:12.510321Z",
+                        "valid_from": "2026-12-25T06:37:12.510321Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -24487,7 +24590,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "ManageEngine PAM360",
+                    "service_definition": "LinkStack",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25789,19 +25892,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T03:02:06.924947Z",
+          "created_at": "2026-12-25T06:37:12.514610Z",
           "first_discovery_id": null,
-          "id": "7eb5f1e7-5764-4b3e-b089-0f7a81aaca19",
+          "id": "08030a56-3313-483a-8bbe-7da805214ef4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T03:02:06.924947Z",
+          "last_seen_at": "2026-12-25T06:37:12.514610Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T03:02:06.924947Z",
-          "valid_from": "2026-12-25T03:02:06.924947Z",
+          "updated_at": "2026-12-25T06:37:12.514610Z",
+          "valid_from": "2026-12-25T06:37:12.514610Z",
           "valid_to": null
         }
       },
@@ -25989,7 +26092,7 @@
         "properties": {
           "deleted_count": {
             "type": "integer",
-            "description": "How many records were actually deleted.",
+            "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
             "minimum": 0
           },
           "requested_count": {
@@ -27114,7 +27217,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine PAM360",
+              "service_definition": "LinkStack",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28525,6 +28628,7 @@
           "host_id",
           "site_id",
           "url",
+          "listen_port",
           "mode",
           "name",
           "tags",
@@ -28571,6 +28675,15 @@
             "description": "Timestamp of last successful contact with daemon.\nNULL for provisioned ServerPoll daemons that haven't been contacted yet.",
             "readOnly": true
           },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. The server then\nchecks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens\non that port, and over `https://` the server accepts only the certificate derived from the\ndaemon's API key.",
+            "minimum": 1
+          },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
             "description": "How the daemon connects: it polls the server, or the server polls it."
@@ -28606,7 +28719,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Timestamp of the most recent standby → active transition. Set by\n`process_startup` when a restarted daemon is un-standby'd, and by\nthe discovery auto-wake path. The nightly inactivity check skips\ndaemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)\nto prevent the \"restart → cleared → re-standby'd before discovery\nruns\" race.",
+            "description": "Timestamp of the most recent standby → active transition. Set by\n`process_startup` when a restarted daemon is un-standby'd, and by\nthe discovery auto-wake path. The nightly inactivity check skips\ndaemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)\nto prevent the \"restart → cleared → re-standby'd before discovery\nruns\" race. `is_parked` compares it with `last_seen`.",
             "readOnly": true
           },
           "tags": {
@@ -28710,10 +28823,11 @@
       },
       "DaemonHealth": {
         "type": "string",
-        "description": "A daemon's status, the most severe that applies, in that order.\n\nUnsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a\nsymptom and the version is the actionable cause. The daemons list sorts and groups by it, and\nfilters on its value, which reads the same in every language.",
+        "description": "A daemon's status, the most severe that applies, in that order.\n\nUnsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a\nsymptom and the version is the actionable cause. Restart needed ranks above Not checking in for the\nsame reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and\nfilters on its value, which reads the same in every language.",
         "enum": [
           "unsupported",
           "unreachable",
+          "restart_needed",
           "not_checking_in",
           "install_failed",
           "standby",
@@ -28831,6 +28945,13 @@
           "timed_out",
           "address_unavailable",
           "not_scanopy",
+          "other_certificate",
+          "no_https",
+          "proxy_certificate_untrusted",
+          "proxy_certificate_not_current",
+          "proxy_certificate_other_name",
+          "proxy_no_https",
+          "proxy_handshake_failed",
           "other"
         ]
       },
@@ -36494,23 +36615,24 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T03:02:06.923314Z",
+                  "created_at": "2026-12-25T06:37:12.512875Z",
                   "first_discovery_id": null,
-                  "id": "7a5ebc8b-d5a2-4b6c-946d-750416f9870b",
+                  "id": "bd1095a4-df53-4bcc-a367-f727f1f39278",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T03:02:06.923314Z",
+                  "last_seen_at": "2026-12-25T06:37:12.512875Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T03:02:06.923314Z",
-                  "valid_from": "2026-12-25T03:02:06.923314Z",
+                  "updated_at": "2026-12-25T06:37:12.512875Z",
+                  "valid_from": "2026-12-25T06:37:12.512875Z",
                   "valid_to": null
                 }
               ],
               "created_at": "2026-01-15T10:30:00Z",
+              "detected_definition": null,
               "first_discovery_id": null,
               "host_id": "550e8400-e29b-41d4-a716-446655440003",
               "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -36519,7 +36641,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "ManageEngine PAM360",
+              "service_definition": "LinkStack",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44308,23 +44430,24 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T03:02:06.901093Z",
+                        "created_at": "2026-12-25T06:37:12.488717Z",
                         "first_discovery_id": null,
-                        "id": "a72bb44a-87e4-414b-b436-da65dc9376df",
+                        "id": "6b57eea8-8fdb-48b8-8569-b3688832fe01",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T03:02:06.901093Z",
+                        "last_seen_at": "2026-12-25T06:37:12.488717Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T03:02:06.901093Z",
-                        "valid_from": "2026-12-25T03:02:06.901093Z",
+                        "updated_at": "2026-12-25T06:37:12.488717Z",
+                        "valid_from": "2026-12-25T06:37:12.488717Z",
                         "valid_to": null
                       }
                     ],
                     "created_at": "2026-01-15T10:30:00Z",
+                    "detected_definition": null,
                     "first_discovery_id": null,
                     "host_id": "550e8400-e29b-41d4-a716-446655440003",
                     "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44333,7 +44456,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "ManageEngine PAM360",
+                    "service_definition": "LinkStack",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44670,23 +44793,24 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T03:02:06.953234Z",
+                    "created_at": "2026-12-25T06:37:12.543767Z",
                     "first_discovery_id": null,
-                    "id": "bb6063b7-0ced-446b-bfed-1493d9cdfd2a",
+                    "id": "bf4bd3b6-eb71-4967-ae27-23be4503b9d8",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T03:02:06.953234Z",
+                    "last_seen_at": "2026-12-25T06:37:12.543767Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T03:02:06.953234Z",
-                    "valid_from": "2026-12-25T03:02:06.953234Z",
+                    "updated_at": "2026-12-25T06:37:12.543767Z",
+                    "valid_from": "2026-12-25T06:37:12.543767Z",
                     "valid_to": null
                   }
                 ],
                 "created_at": "2026-01-15T10:30:00Z",
+                "detected_definition": null,
                 "first_discovery_id": null,
                 "host_id": "550e8400-e29b-41d4-a716-446655440003",
                 "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -44695,7 +44819,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "ManageEngine PAM360",
+                "service_definition": "LinkStack",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45941,6 +46065,15 @@
             ],
             "format": "uuid",
             "description": "Mint a fresh 1:1 key for this existing daemon instead of creating a new record,\nkeeping its host, discovery jobs and history. Used to give a legacy daemon (no bound\nkey) a dedicated one. When set, `name`/`site_id`/`mode`/`url` are ignored — those\ncome from the existing record.\n\nOnly accepted for a daemon that has never checked in or has no bound key; a live\nprovisioned daemon is refused, since it has no way to learn the new key.\n\nNote: install commands are not generated here — call the install-command endpoint,\nwhich builds them idempotently and fills in the key this response returns."
+          },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon\nitself answers at `url` and listens on that port. ServerPoll only.",
+            "minimum": 1
           },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
@@ -48139,23 +48272,24 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T03:02:06.924669Z",
+              "created_at": "2026-12-25T06:37:12.514318Z",
               "first_discovery_id": null,
-              "id": "1aff476c-b40f-4308-9c2e-94aeeec0c469",
+              "id": "b0c5c42b-4fbe-4862-9b10-bf7caf969328",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T03:02:06.924669Z",
+              "last_seen_at": "2026-12-25T06:37:12.514318Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T03:02:06.924669Z",
-              "valid_from": "2026-12-25T03:02:06.924669Z",
+              "updated_at": "2026-12-25T06:37:12.514318Z",
+              "valid_from": "2026-12-25T06:37:12.514318Z",
               "valid_to": null
             }
           ],
           "created_at": "2026-01-15T10:30:00Z",
+          "detected_definition": null,
           "first_discovery_id": null,
           "host_id": "550e8400-e29b-41d4-a716-446655440003",
           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -48164,7 +48298,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "ManageEngine PAM360",
+          "service_definition": "LinkStack",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48183,6 +48317,7 @@
           "host_id",
           "site_id",
           "service_definition",
+          "detected_definition",
           "name",
           "bindings",
           "virtualization_service_id",
@@ -48197,6 +48332,14 @@
               "$ref": "#/components/schemas/Binding"
             },
             "description": "Ports and IP addresses this service is reachable on."
+          },
+          "detected_definition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type scans detect, set only while a person's choice of `service_definition` is in effect.\nSetting `service_definition` to this type hands it back to scans.",
+            "readOnly": true
           },
           "host_id": {
             "type": "string",
@@ -48305,7 +48448,6 @@
         "description": "Input for creating or updating a service.\nUsed in both CreateHostRequest and UpdateHostRequest.\nClient must provide a UUID for the service.",
         "required": [
           "id",
-          "service_definition",
           "name"
         ],
         "properties": {
@@ -48334,8 +48476,11 @@
             "description": "Position in the host's service list (for ordering).\nIf omitted on create: appends to end of list.\nIf omitted on update: existing services keep their positions; new services append.\nMust be all specified or all omitted across all services in the request."
           },
           "service_definition": {
-            "type": "string",
-            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\")"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Service definition ID (e.g., \"Nginx\", \"PostgreSQL\"). Required for a new service. For an\nexisting one, send it only to change the type, which then stays whatever scans detect."
           },
           "tags": {
             "type": "array",
@@ -50601,17 +50746,29 @@
       "TestReachabilityRequest": {
         "type": "object",
         "description": "Request to test reachability of a daemon URL.",
-        "required": [
-          "url"
-        ],
         "properties": {
+          "behind_proxy": {
+            "type": "boolean",
+            "description": "A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the\nstored daemon says who answers."
+          },
           "check_health": {
             "type": "boolean",
             "description": "If true, also perform an HTTP GET to {url}/health after the TCP check"
           },
+          "daemon_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon\nitself serves, the health check then also verifies that its certificate matches its API key."
+          },
           "url": {
-            "type": "string",
-            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\")"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\"). Send this or `daemon_id`."
           }
         }
       },
@@ -51372,7 +51529,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b8e68efe-7bb3-4493-a6d8-d08af5de7f85",
+                  "id": "834a4bbb-4d8b-46d8-97cf-29afb9f4e2d0",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51382,23 +51539,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "1dd6e067-0f9b-41ad-94bb-048be7132cc2",
+                  "id": "31883764-7422-4287-baeb-02d3f4cc9fe7",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "4fa23f83-39cc-4a35-9f85-c65b22eb6029",
+                  "id": "78bbe6ac-9b62-4e6a-806e-fd6675aa462e",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "950a753a-86c5-40a6-94ac-f82f57b5c6e5",
+                  "id": "11bdd72f-1209-4a12-8024-869758b2f418",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "1dd6e067-0f9b-41ad-94bb-048be7132cc2",
+                  "id": "31883764-7422-4287-baeb-02d3f4cc9fe7",
                   "rule": "ByHost"
                 }
               ]
@@ -51428,19 +51585,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "94db1c40-40ce-490e-8803-19709428e62d",
+                "id": "d0dddf84-b975-42ba-84a3-46c0b775ff41",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "1fe8b0a9-7f93-47dd-ad9b-aeb43eb08a53",
+                "id": "48e6df9b-c1ed-4496-a869-e1a8d540a061",
                 "rule": "ByVLAN"
               },
               {
-                "id": "ae74b417-84c0-4d2f-92b2-e0c2e6fd1d89",
+                "id": "2fa8b7c6-db18-4af7-a1a2-12d41855c1cd",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "6a272054-9439-4dfc-a664-42b6c7c76d73",
+                "id": "2b960c51-12bd-4841-b92e-df85f48e1b8f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51461,7 +51618,7 @@
                 }
               },
               {
-                "id": "e72c4f09-5f65-4da3-a1c3-7048eb838755",
+                "id": "050a633d-a8cb-4b88-ade7-ee13c0ff4660",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51470,19 +51627,19 @@
                 }
               },
               {
-                "id": "3776f0fc-6d7c-4bc3-9301-0ae7e627bd81",
+                "id": "9df39541-c667-462d-8963-f3b226cf21ab",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "c6f63bca-e363-4823-90aa-b7c2e6003a08",
+                "id": "b5784b13-98a7-444f-b3b4-5617b12f6240",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "62b7c696-7941-4e3b-a1e3-aa54e2646f98",
+                "id": "a10f23cb-291f-4da6-aeef-84da22f84b18",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e06a09ef-c877-4520-a6d0-dc12570a1ce4",
+                "id": "015d810f-f0a4-4ee3-ae78-213a00ce2854",
                 "rule": "ByStack"
               }
             ]

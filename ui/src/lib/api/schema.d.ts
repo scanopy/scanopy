@@ -1088,8 +1088,9 @@ export interface paths {
         /**
          * Bulk create credentials
          * @description Creates multiple credentials in one request. Validation is atomic — if any
-         *     credential has an invalid type, none are created. Individual creates are
-         *     sequential, so a mid-batch DB error leaves earlier credentials committed.
+         *     credential has an invalid type or assignment, none are created. Credentials are then created one at
+         *     a time. One refused for its login, for being a second default, for a conflict with another member,
+         *     or by a database error leaves the earlier ones created.
          */
         post: operations["bulk_create_credentials"];
         delete?: never;
@@ -1485,7 +1486,8 @@ export interface paths {
         /**
          * Test reachability of a daemon URL
          * @description Performs a TCP connection test and optionally an HTTP health check
-         *     to verify that a daemon URL is reachable from the server.
+         *     to verify that a daemon URL is reachable from the server. With `daemon_id` it tests that daemon's
+         *     stored address, and checks its certificate the way the server's polls do.
          */
         post: operations["test_daemon_reachability"];
         delete?: never;
@@ -1509,9 +1511,9 @@ export interface paths {
         /**
          * Update daemon
          * @description Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
-         *     the url the server dials. Identity and server-managed fields (site, mode, host, key
-         *     binding, version, liveness) are restored from the existing record by
-         *     `preserve_immutable_fields`.
+         *     the url the server dials and the port the daemon listens on behind a reverse proxy.
+         *     Identity and server-managed fields (site, mode, host, key binding, version, liveness) are
+         *     restored from the existing record by `preserve_immutable_fields`.
          */
         put: operations["update_daemon"];
         post?: never;
@@ -1809,7 +1811,7 @@ export interface paths {
          * @description Starts a session for each discovery, as `POST /start-session` does for one. Sessions start
          *     in turn: on a daemon running several, the first is dispatched and the rest queue behind it.
          *     The request is refused, and nothing starts, if any discovery is a past run, a rescan, or
-         *     already running.
+         *     already running, or if its daemon is on standby and needs a restart.
          */
         post: operations["bulk_start_discovery_sessions"];
         delete?: never;
@@ -1958,7 +1960,13 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
+         *
+         *     ### Subnets
+         *
+         *     - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+         *     - Any other subnet must exist on the host's site
          */
         post: operations["create_host"];
         delete?: never;
@@ -2165,7 +2173,8 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
          */
         put: operations["update_host"];
         post?: never;
@@ -2423,8 +2432,9 @@ export interface paths {
         put?: never;
         /**
          * Revoke invites
-         * @description Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-         *     nothing is revoked, if any invite is invalid or one the caller can't revoke.
+         * @description Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+         *     organization is skipped. The request is refused, and nothing is revoked, if any invite is
+         *     expired or one the caller can't revoke.
          */
         post: operations["bulk_delete_invites"];
         delete?: never;
@@ -4758,19 +4768,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-25T03:02:06.847627Z",
+             *       "created_at": "2026-12-25T06:37:12.434733Z",
              *       "first_discovery_id": null,
-             *       "id": "9b0634a5-c4aa-4f43-a854-a66c3395471d",
+             *       "id": "a7397830-d348-4844-8bbc-72899808b007",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-25T03:02:06.847627Z",
+             *       "last_seen_at": "2026-12-25T06:37:12.434733Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-25T03:02:06.847627Z",
-             *       "valid_from": "2026-12-25T03:02:06.847627Z",
+             *       "updated_at": "2026-12-25T06:37:12.434733Z",
+             *       "valid_from": "2026-12-25T06:37:12.434733Z",
              *       "valid_to": null
              *     }
              */
@@ -4838,7 +4848,10 @@ export interface components {
         ApiResponse_BulkDeleteResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
-                /** @description How many records were actually deleted. */
+                /**
+                 * @description How many records were actually deleted. An ID that names no record the caller can access is
+                 *     skipped.
+                 */
                 deleted_count: number;
                 /** @description How many IDs the request asked to delete. */
                 requested_count: number;
@@ -5698,23 +5711,24 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-25T03:02:06.804553Z",
+             *               "created_at": "2026-12-25T06:37:12.390581Z",
              *               "first_discovery_id": null,
-             *               "id": "4fe05b92-a35d-4c75-8ef4-82bd50556271",
+             *               "id": "38322c46-8160-47b7-a545-6fd301d54aba",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-25T03:02:06.804553Z",
+             *               "last_seen_at": "2026-12-25T06:37:12.390581Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-25T03:02:06.804553Z",
-             *               "valid_from": "2026-12-25T03:02:06.804553Z",
+             *               "updated_at": "2026-12-25T06:37:12.390581Z",
+             *               "valid_from": "2026-12-25T06:37:12.390581Z",
              *               "valid_to": null
              *             }
              *           ],
              *           "created_at": "2026-01-15T10:30:00Z",
+             *           "detected_definition": null,
              *           "first_discovery_id": null,
              *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -5723,7 +5737,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "ManageEngine PAM360",
+             *           "service_definition": "LinkStack",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7057,23 +7071,24 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-25T03:02:06.839014Z",
+             *           "created_at": "2026-12-25T06:37:12.426201Z",
              *           "first_discovery_id": null,
-             *           "id": "590093d6-8f92-48e0-9df4-17700bbb33e5",
+             *           "id": "cd20b9b2-90b7-4277-a1e5-1336ed5c4d3f",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-25T03:02:06.839014Z",
+             *           "last_seen_at": "2026-12-25T06:37:12.426201Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-25T03:02:06.839014Z",
-             *           "valid_from": "2026-12-25T03:02:06.839014Z",
+             *           "updated_at": "2026-12-25T06:37:12.426201Z",
+             *           "valid_from": "2026-12-25T06:37:12.426201Z",
              *           "valid_to": null
              *         }
              *       ],
              *       "created_at": "2026-01-15T10:30:00Z",
+             *       "detected_definition": null,
              *       "first_discovery_id": null,
              *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -7082,7 +7097,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "ManageEngine PAM360",
+             *       "service_definition": "LinkStack",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9194,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-25T03:02:06.805324Z",
+         *       "created_at": "2026-12-25T06:37:12.391388Z",
          *       "first_discovery_id": null,
-         *       "id": "c2efded5-582d-4587-84b6-0f9a21705b0b",
+         *       "id": "c353d9a9-82cb-466a-aaf8-a304f9c5fbba",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-25T03:02:06.805324Z",
+         *       "last_seen_at": "2026-12-25T06:37:12.391388Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-25T03:02:06.805324Z",
-         *       "valid_from": "2026-12-25T03:02:06.805324Z",
+         *       "updated_at": "2026-12-25T06:37:12.391388Z",
+         *       "valid_from": "2026-12-25T06:37:12.391388Z",
          *       "valid_to": null
          *     }
          */
@@ -9340,7 +9355,10 @@ export interface components {
             priority: number;
         };
         BulkDeleteResponse: {
-            /** @description How many records were actually deleted. */
+            /**
+             * @description How many records were actually deleted. An ID that names no record the caller can access is
+             *     skipped.
+             */
             deleted_count: number;
             /** @description How many IDs the request asked to delete. */
             requested_count: number;
@@ -9727,7 +9745,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "ManageEngine PAM360",
+         *           "service_definition": "LinkStack",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -10343,6 +10361,14 @@ export interface components {
              *     NULL for provisioned ServerPoll daemons that haven't been contacted yet.
              */
             readonly last_seen?: string | null;
+            /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. The server then
+             *     checks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens
+             *     on that port, and over `https://` the server accepts only the certificate derived from the
+             *     daemon's API key.
+             */
+            listen_port: number | null;
             /** @description How the daemon connects: it polls the server, or the server polls it. */
             mode: components["schemas"]["DaemonMode"];
             /** @description Human-facing name for this daemon. */
@@ -10362,7 +10388,7 @@ export interface components {
              *     the discovery auto-wake path. The nightly inactivity check skips
              *     daemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)
              *     to prevent the "restart → cleared → re-standby'd before discovery
-             *     runs" race.
+             *     runs" race. `is_parked` compares it with `last_seen`.
              */
             readonly standby_cleared_at?: string | null;
             /** @description Tags assigned to this entity. */
@@ -10416,11 +10442,12 @@ export interface components {
          * @description A daemon's status, the most severe that applies, in that order.
          *
          *     Unsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a
-         *     symptom and the version is the actionable cause. The daemons list sorts and groups by it, and
+         *     symptom and the version is the actionable cause. Restart needed ranks above Not checking in for the
+         *     same reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and
          *     filters on its value, which reads the same in every language.
          * @enum {string}
          */
-        DaemonHealth: "unsupported" | "unreachable" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
+        DaemonHealth: "unsupported" | "unreachable" | "restart_needed" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
         /**
          * @description Legacy heartbeat payload for backwards compatibility with pre-v0.14.0 daemons.
          *     Old daemons call POST /api/daemons/{id}/heartbeat with this payload.
@@ -10476,7 +10503,7 @@ export interface components {
          *     daemon's port, so when the server can't reach it, this is what the setup wizard shows.
          * @enum {string}
          */
-        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other";
+        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other_certificate" | "no_https" | "proxy_certificate_untrusted" | "proxy_certificate_not_current" | "proxy_certificate_other_name" | "proxy_no_https" | "proxy_handshake_failed" | "other";
         /** @description Daemon registration request from daemon to server */
         DaemonRegistrationRequest: {
             /**
@@ -13305,23 +13332,24 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-25T03:02:06.803628Z",
+         *               "created_at": "2026-12-25T06:37:12.389589Z",
          *               "first_discovery_id": null,
-         *               "id": "a462b72e-a71a-41d2-9598-430ea2c72a84",
+         *               "id": "4b78383d-9735-45a0-8e40-0a899ae74ecf",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-25T03:02:06.803628Z",
+         *               "last_seen_at": "2026-12-25T06:37:12.389589Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-25T03:02:06.803628Z",
-         *               "valid_from": "2026-12-25T03:02:06.803628Z",
+         *               "updated_at": "2026-12-25T06:37:12.389589Z",
+         *               "valid_from": "2026-12-25T06:37:12.389589Z",
          *               "valid_to": null
          *             }
          *           ],
          *           "created_at": "2026-01-15T10:30:00Z",
+         *           "detected_definition": null,
          *           "first_discovery_id": null,
          *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -13330,7 +13358,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "ManageEngine PAM360",
+         *           "service_definition": "LinkStack",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17405,6 +17433,12 @@ export interface components {
              */
             daemon_id?: string | null;
             /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+             *     itself answers at `url` and listens on that port. ServerPoll only.
+             */
+            listen_port?: number | null;
+            /**
              * @description How the daemon communicates with the server. Defaults to DaemonPoll
              *     (the daemon dials out) for forward-compat with older clients.
              */
@@ -18415,23 +18449,24 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-25T03:02:06.805026Z",
+         *           "created_at": "2026-12-25T06:37:12.391081Z",
          *           "first_discovery_id": null,
-         *           "id": "2f6d87d3-1e25-4663-8119-819a0ad48445",
+         *           "id": "16d95d53-9cca-4a50-85f9-49338c229ca2",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-25T03:02:06.805026Z",
+         *           "last_seen_at": "2026-12-25T06:37:12.391081Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-25T03:02:06.805026Z",
-         *           "valid_from": "2026-12-25T03:02:06.805026Z",
+         *           "updated_at": "2026-12-25T06:37:12.391081Z",
+         *           "valid_from": "2026-12-25T06:37:12.391081Z",
          *           "valid_to": null
          *         }
          *       ],
          *       "created_at": "2026-01-15T10:30:00Z",
+         *       "detected_definition": null,
          *       "first_discovery_id": null,
          *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18440,7 +18475,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "ManageEngine PAM360",
+         *       "service_definition": "LinkStack",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18504,6 +18539,11 @@ export interface components {
             /** @description Ports and IP addresses this service is reachable on. */
             bindings: components["schemas"]["Binding"][];
             /**
+             * @description The type scans detect, set only while a person's choice of `service_definition` is in effect.
+             *     Setting `service_definition` to this type hands it back to scans.
+             */
+            readonly detected_definition: string | null;
+            /**
              * Format: uuid
              * @description The host this entity belongs to.
              */
@@ -18559,8 +18599,11 @@ export interface components {
              *     Must be all specified or all omitted across all services in the request.
              */
             position?: number | null;
-            /** @description Service definition ID (e.g., "Nginx", "PostgreSQL") */
-            service_definition: string;
+            /**
+             * @description Service definition ID (e.g., "Nginx", "PostgreSQL"). Required for a new service. For an
+             *     existing one, send it only to change the type, which then stays whatever scans detect.
+             */
+            service_definition?: string | null;
             /** @description Tags for categorization */
             tags?: string[];
             virtualization_metadata?: components["schemas"]["ServiceVirtualization"] | null;
@@ -19587,10 +19630,21 @@ export interface components {
         Target: "DaemonHost" | "Site" | "Hosts";
         /** @description Request to test reachability of a daemon URL. */
         TestReachabilityRequest: {
+            /**
+             * @description A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the
+             *     stored daemon says who answers.
+             */
+            behind_proxy?: boolean;
             /** @description If true, also perform an HTTP GET to {url}/health after the TCP check */
             check_health?: boolean;
-            /** @description Full URL of the daemon (e.g. "https://daemon.example.com:60073") */
-            url: string;
+            /**
+             * Format: uuid
+             * @description Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon
+             *     itself serves, the health check then also verifies that its certificate matches its API key.
+             */
+            daemon_id?: string | null;
+            /** @description Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Send this or `daemon_id`. */
+            url?: string | null;
         };
         /** @description Response from a reachability test. */
         TestReachabilityResponse: {
@@ -19931,7 +19985,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "133d3f2c-a8bd-412a-b7e7-4f1de3317593",
+             *           "id": "5648f44f-00a8-4834-8c22-fe244179bd1c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19941,23 +19995,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "ae545145-836b-4bbf-a4b2-d47048fe56fc",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "d55df6e8-2a96-4f1e-b71f-7fcb9cc378f3",
+             *           "id": "f928008c-7a26-4016-8b22-ef958131b6b5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "eb0612af-d258-4e34-a82d-cb3730b6e44f",
+             *           "id": "1174ef34-3e4a-4759-8186-676715d9304c",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "ae545145-836b-4bbf-a4b2-d47048fe56fc",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19971,19 +20025,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "1be89e96-921e-4ea8-9a5d-f9bbfc8d08c2",
+             *         "id": "cebb28f4-41e8-4ee5-8ee6-18ea2a732d73",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "a6c216a8-c8c8-42f7-a0d9-3029c912a8d2",
+             *         "id": "566401d1-2659-4fa2-8be3-093c7130a984",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "3d69866f-7e7b-4d46-b3c7-315cc0842654",
+             *         "id": "0d45066c-7e68-44f6-bfe9-45cf32ab7bc3",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "18afa567-80e5-4c68-83d8-ccb876bbe099",
+             *         "id": "b6434273-24a5-4705-8172-4b082465bc25",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -20004,7 +20058,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "75980fcb-d079-45f9-922d-0b5bc1089632",
+             *         "id": "cca61df2-a230-430b-90a5-c4e2d0d4b64e",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -20013,19 +20067,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "b0d03aaf-39c0-42d4-925e-7cc8b63632e0",
+             *         "id": "bbd33db6-12fa-4f9d-9c94-e17645ee92bd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "a4951957-f34c-4127-8a06-2656206d745d",
+             *         "id": "9ac50621-960b-4172-9681-36eb690dda87",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "58eb1e86-5d0e-45bd-9682-f4dda911385a",
+             *         "id": "6d02ba55-3103-47ff-9169-5b5100ae3851",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "15a970a2-4eef-4f2e-b71e-c9608aae9c04",
+             *         "id": "002a6a76-2bd9-4ba7-b4c1-029421170180",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22846,6 +22900,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description An assigned site or host doesn't exist or you can't access it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_create_credentials: {
@@ -22872,6 +22935,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description An assigned site or host doesn't exist or you can't access it; none of the credentials is created */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23041,6 +23113,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request assigns or unassigns a site or host that doesn't exist or that you can't access */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24331,6 +24412,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_delete_dependencies: {
@@ -24455,6 +24545,15 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24819,7 +24918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A discovery is already running */
+            /** @description A discovery is already running, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25038,7 +25137,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A session is already running for this discovery */
+            /** @description A session is already running for this discovery, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25352,7 +25451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_HostResponse"];
                 };
             };
-            /** @description Validation error: site not found, subnet mismatch, or invalid tags */
+            /** @description Validation error: site not found or invalid tags */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25363,6 +25462,15 @@ export interface operations {
             };
             /** @description No access to the specified site */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25526,6 +25634,15 @@ export interface operations {
             };
             /** @description A host was not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host's daemon is on standby and needs a restart */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26011,6 +26128,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Host not found */
             404: {
                 headers: {
@@ -26220,6 +26346,15 @@ export interface operations {
             };
             /** @description Host not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The host's daemon is on standby and needs a restart */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26600,7 +26735,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_BulkDeleteResponse"];
                 };
             };
             /** @description An invite is invalid */
@@ -26696,6 +26831,15 @@ export interface operations {
             };
             /** @description Cannot revoke this invite */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Invite not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31038,7 +31182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type, or tags that can't be set together */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31047,8 +31191,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31080,7 +31224,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_BulkTagResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31089,8 +31233,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
