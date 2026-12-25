@@ -460,11 +460,13 @@ async fn a_scan_that_cant_start_waits_for_another_done() {
         .until("the refusal", |s| s.calls.contains(&ToolRoute::StartScan))
         .await;
     session.settle().await;
-    let state = session.list().await["scans"][0]["state"].clone();
+    let list = session.list().await;
+    let state = &list["scans"][0]["state"];
     assert!(
         state.as_str().unwrap().starts_with("couldn't run"),
         "{state}"
     );
+    assert!(!list.to_string().contains("waits for its scan"), "{list}");
     session.settle().await;
     assert_eq!(attempts(), 1, "reading the list starts nothing");
 

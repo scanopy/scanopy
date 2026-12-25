@@ -141,7 +141,9 @@ pub enum Change {
         /// The daemon's host, as host or user@host. Leave it out when it is this machine.
         #[serde(default)]
         ssh_host: Option<String>,
-        /// The daemon runs in Docker.
+        /// The daemon runs in Docker. Its host must have scanopy-daemon/docker-compose.yml in the
+        /// home folder. If the first line of that file doesn't name this daemon's id, ask the user
+        /// whether it is this daemon's before you call this. Never print the file: it holds the key.
         #[serde(default)]
         docker: bool,
     },

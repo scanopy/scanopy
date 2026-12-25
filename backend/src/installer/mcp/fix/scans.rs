@@ -269,6 +269,12 @@ impl Fixes {
         if scans.iter().any(in_run) {
             return "done, and its scan is running".to_string();
         }
+        if scans
+            .iter()
+            .any(|scan_id| record.is_done(key, *scan_id) && record.could_not_run(*scan_id))
+        {
+            return "done, but its scan couldn't run. Fix what the scan's state names, then pass the Issue in done again".to_string();
+        }
         if scans.iter().any(|scan_id| record.is_done(key, *scan_id)) {
             return "done, and waits for its scan".to_string();
         }

@@ -1,29 +1,36 @@
-//! That what an agent changes in Scanopy clears the Issue it was made for, through the real
-//! router and a real MCP key.
+//! What an agent's fixes clear and which records they reach, through the real router and a real MCP
+//! key.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use chrono::Duration;
+use reqwest::Method;
 use serde_json::{Value, json};
+use strum::IntoEnumIterator;
 use uuid::Uuid;
 
-use super::api_key_site_access::{serve, set_user_access, user_key_of};
+use super::api_key_site_access::{send, serve, set_user_access, user_key_of};
 use super::bulk_settle::{assumed_subnet, unconfirmed_host};
-use super::mcp_keys::{call, call_on, retype};
+use super::mcp_keys::{call, retype};
 use super::self_hosted_licensing::cloud_test_state;
-use super::tenant_isolation::{Tenant, scan, stored_credential, stored_daemon, tenant};
+use super::subnet;
+use super::tenant_isolation::{
+    Tenant, scan, stored_credential, stored_daemon, stored_site, tenant,
+};
 use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::config::AppState;
 use crate::server::credentials::r#impl::base::Credential;
+use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
 use crate::server::discovery::r#impl::base::Discovery;
 use crate::server::issues::types::IssueActionDiscriminants as Fix;
 use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, generate_api_key_for_storage};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::entities::EntitySource;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
@@ -183,5 +190,201 @@ async fn a_scans_next_run_clears_its_issue() {
 
         finish_run(&state, &scan, DiscoveryPhase::Complete, None, vec![]).await;
         assert_eq!(agent.issues(action).await, [] as [Value; 0], "{action:?}");
+    }
+}
+
+/// The routes that change a record, its id, and the body that saves it unchanged.
+type Fixable = (&'static [ToolRoute], Uuid, Value);
+
+/// The records an agent changes to fix an Issue.
+async fn fixable_records(state: &AppState, tenant: &Tenant) -> [Fixable; 6] {
+    let services = &state.services;
+    let system = || AuthenticatedEntity::System;
+    let site_id = tenant.site.id;
+    let daemon = stored_daemon(state, tenant).await;
+    let discovery = services
+        .discovery_service
+        .create(scan(&daemon, vec![]), system())
+        .await
+        .unwrap();
+    let subnet = services
+        .subnet_service
+        .create(subnet(&site_id), system())
+        .await
+        .unwrap();
+    let key = services
+        .daemon_api_key_service
+        .create(
+            DaemonApiKey::new(DaemonApiKeyBase {
+                key: format!("hash of {site_id}"),
+                name: "key".to_string(),
+                site_id,
+                is_enabled: true,
+                ..Default::default()
+            }),
+            system(),
+        )
+        .await
+        .unwrap();
+    let credential = stored_credential(state, tenant.org.id).await;
+    [
+        (
+            &[ToolRoute::Scan, ToolRoute::SaveScan, ToolRoute::StartScan],
+            discovery.id,
+            json!(discovery),
+        ),
+        (
+            &[
+                ToolRoute::Subnet,
+                ToolRoute::SaveSubnet,
+                ToolRoute::ConfirmSubnets,
+            ],
+            subnet.id,
+            json!(subnet),
+        ),
+        (
+            &[ToolRoute::ConfirmHosts, ToolRoute::DismissHosts],
+            daemon.base.host_id,
+            Value::Null,
+        ),
+        (
+            &[
+                ToolRoute::Daemon,
+                ToolRoute::DaemonInstallCommand,
+                ToolRoute::DaemonUpgradeCommand,
+                ToolRoute::ProvisionDaemon,
+            ],
+            daemon.id,
+            Value::Null,
+        ),
+        (&[ToolRoute::RotateDaemonKey], key.id, Value::Null),
+        (
+            &[ToolRoute::Credential, ToolRoute::SaveCredential],
+            credential.id,
+            json!(credential),
+        ),
+    ]
+}
+
+/// Whether a fix calls `route` for one record. The scan lists hold only the caller's own.
+fn fixes_a_record(route: ToolRoute) -> bool {
+    match route {
+        ToolRoute::ProvisionDaemon
+        | ToolRoute::Daemon
+        | ToolRoute::DaemonInstallCommand
+        | ToolRoute::DaemonUpgradeCommand
+        | ToolRoute::RotateDaemonKey
+        | ToolRoute::Scan
+        | ToolRoute::SaveScan
+        | ToolRoute::StartScan
+        | ToolRoute::Credential
+        | ToolRoute::SaveCredential
+        | ToolRoute::ConfirmHosts
+        | ToolRoute::DismissHosts
+        | ToolRoute::Subnet
+        | ToolRoute::SaveSubnet
+        | ToolRoute::ConfirmSubnets => true,
+        ToolRoute::Scans
+        | ToolRoute::RunningScans
+        | ToolRoute::PreviewServerSetup
+        | ToolRoute::ChoosePlan
+        | ToolRoute::CreateLicenseKey
+        | ToolRoute::ServerInstallCommand
+        | ToolRoute::Server
+        | ToolRoute::SaveServerSetup
+        | ToolRoute::CreateSite
+        | ToolRoute::CreateCredential => false,
+    }
+}
+
+/// Calls `route` on the record `id`. Returns the answer with the id taken out.
+async fn call_on(
+    addr: SocketAddr,
+    key: &str,
+    route: ToolRoute,
+    id: Uuid,
+    saved: &Value,
+) -> (u16, String) {
+    let body = match route {
+        ToolRoute::StartScan => json!(id),
+        ToolRoute::ProvisionDaemon => json!({ "daemon_id": id }),
+        ToolRoute::ConfirmHosts | ToolRoute::DismissHosts | ToolRoute::ConfirmSubnets => {
+            json!([id])
+        }
+        _ => {
+            let mut body = saved.clone();
+            if body.is_object() {
+                body["id"] = json!(id);
+            }
+            body
+        }
+    };
+    let method = route.method();
+    let body = (method != Method::GET && !body.is_null()).then_some(&body);
+    let mut path = route.path(Some(id));
+    if route == ToolRoute::DaemonInstallCommand {
+        path.push_str("?purpose=rekey");
+    }
+    let (status, answer) = send(addr, method, &path, key, body).await;
+    (status, answer.to_string().replace(&id.to_string(), "{id}"))
+}
+
+/// A record of another site or organization answers the agent as one that doesn't exist, and a key
+/// that may only read changes none of its own.
+#[tokio::test]
+async fn a_fix_reaches_only_the_keys_own_records() {
+    let (state, _container) = cloud_test_state().await;
+    let mut mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    // A key reaches no more than its owner does.
+    set_user_access(&state, mine.owner.id, UserOrgPermissions::Owner, &[]).await;
+    let own = fixable_records(&state, &mine).await;
+    for route in ToolRoute::iter().filter(|route| fixes_a_record(*route)) {
+        let is_called = own.iter().any(|(routes, _, _)| routes.contains(&route));
+        assert!(is_called, "{route:?}");
+    }
+    let another_organizations = fixable_records(&state, &theirs).await;
+
+    let mut keys = Vec::new();
+    for level in [UserOrgPermissions::Admin, UserOrgPermissions::Viewer] {
+        let sites = Some(vec![mine.site.id]);
+        let (id, _) = user_key_of(&state, mine.owner.id, mine.org.id, level, sites).await;
+        let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
+        retype(&state, id, ApiKeyType::Mcp, &key).await;
+        keys.push(key);
+    }
+    let [admin, viewer] = &keys[..] else {
+        panic!("two keys");
+    };
+    mine.site = stored_site(&state, mine.org.id).await;
+    let another_sites = fixable_records(&state, &mine).await;
+    let addr = serve(&state).await;
+
+    for (foreign, is_same_organization) in [(&another_sites, true), (&another_organizations, false)]
+    {
+        for ((routes, foreign_id, _), (_, _, saved)) in foreign.iter().zip(&own) {
+            // An organization's credential belongs to no site.
+            if is_same_organization && routes.contains(&ToolRoute::Credential) {
+                continue;
+            }
+            for route in *routes {
+                let refused = call_on(addr, admin, *route, *foreign_id, saved).await;
+                let missing = call_on(addr, admin, *route, Uuid::new_v4(), saved).await;
+                assert_eq!(refused, missing, "{route:?}");
+                assert!((400..500).contains(&refused.0), "{route:?}: {refused:?}");
+            }
+        }
+    }
+    for (routes, id, saved) in &own {
+        for route in *routes {
+            if route.method() != Method::GET {
+                let (status, answer) = call_on(addr, viewer, *route, *id, saved).await;
+                assert_eq!(status, 403, "{route:?}: {answer}");
+            }
+            let missing = call_on(addr, admin, *route, Uuid::new_v4(), saved).await;
+            let answer = call_on(addr, admin, *route, *id, saved).await;
+            assert!(answer.0 < 500, "{route:?}: {answer:?}");
+            assert_ne!(answer, missing, "{route:?}");
+        }
     }
 }

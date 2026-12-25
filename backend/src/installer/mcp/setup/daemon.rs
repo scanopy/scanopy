@@ -181,7 +181,8 @@ pub async fn replace_key(
         .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
         .await?;
     let command = artifacts.command(os, false);
-    // Whatever can fail comes first: the old key of a daemon with its own stops working at once.
+    // The old key of a daemon with its own stops working at once, so what this machine can check comes
+    // first. Over SSH the command checks the compose file, and can run again within the hour.
     let compose = match (docker, ssh_host) {
         (true, None) => {
             let file = compose_file()?;
@@ -324,7 +325,7 @@ fn compose_marker(id: Uuid) -> String {
 }
 
 /// `compose` with the daemon's key replaced and the rest as the user left it. Refuses another
-/// daemon's file, and one that doesn't hold the key itself.
+/// daemon's file, and one that doesn't hold exactly one key.
 fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
     let marker = compose_marker(id);
     if compose
@@ -333,23 +334,26 @@ fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
     {
         bail!("The compose file is another daemon's");
     }
-    let mut found = false;
+    let mut found = 0;
     let replaced = compose
         .split_inclusive('\n')
         .map(|line| match key_in(line) {
             Some(old) => {
-                found = true;
+                found += 1;
                 format!("{}{key}{}", &line[..old.start], &line[old.end..])
             }
             None => line.to_string(),
         })
         .collect();
-    if !found {
-        bail!(
+    match found {
+        0 => bail!(
             "The compose file doesn't hold the daemon's key in {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
-        );
+        ),
+        1 => Ok(replaced),
+        _ => bail!(
+            "The compose file holds more than one daemon key. The user puts the new key in the right place, from the app"
+        ),
     }
-    Ok(replaced)
 }
 
 /// Where a compose file's line holds the daemon's key itself. A comment, a `${VARIABLE}` and
@@ -382,7 +386,7 @@ fn replace_compose_key(id: Uuid) -> String {
     // `\047` is a single quote.
     let set_key = format!("{KEY_VARIABLE}[\"\\047 ]*[=:][\"\\047 ]*");
     format!(
-        "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && umask 077 && if ! awk 'NR == FNR {{ key = $0; next }} !/^[ \\t]*#/ && match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); if (sub(/^[A-Za-z0-9_-]+/, key, rest)) {{ found = 1; $0 = substr($0, 1, end - 1) rest }} }} {{ print }} END {{ exit !found }}' - docker-compose.yml > docker-compose.yml.new; then rm -f docker-compose.yml.new; echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold the daemon key.' >&2; exit 1; fi && mv docker-compose.yml.new docker-compose.yml"
+        "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && umask 077 && if ! awk 'NR == FNR {{ key = $0; next }} !/^[ \\t]*#/ && match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); if (sub(/^[A-Za-z0-9_-]+/, key, rest)) {{ found++; $0 = substr($0, 1, end - 1) rest }} }} {{ print }} END {{ exit found != 1 }}' - docker-compose.yml > docker-compose.yml.new; then rm -f docker-compose.yml.new; echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold exactly one daemon key.' >&2; exit 1; fi && mv docker-compose.yml.new docker-compose.yml"
     )
 }
 
@@ -472,6 +476,10 @@ mod tests {
                 Some("  SCANOPY_DAEMON_API_KEY: 'scp_d_new' # mine\n".to_string()),
             ),
             ("services:\n".to_string(), None),
+            (
+                "- SCANOPY_DAEMON_API_KEY=one\n- SCANOPY_DAEMON_API_KEY=two\n".to_string(),
+                None,
+            ),
         ] {
             assert_eq!(
                 with_key(&compose, id, "scp_d_new").ok(),

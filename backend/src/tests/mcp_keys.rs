@@ -10,9 +10,6 @@ use uuid::Uuid;
 use super::api_key_site_access::{send, serve, set_user_access, user_key, user_key_of};
 use super::cross_tenant_probe::serve_as;
 use super::self_hosted_licensing::{cloud_test_state, create_org, test_state_from};
-use super::tenant_isolation::{
-    Tenant, scan, stored_credential, stored_daemon, stored_site, tenant,
-};
 use super::tier_search::link;
 use super::{access_on, host, ip_address, port, service, site, subnet, user};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
@@ -20,10 +17,8 @@ use crate::server::auth::middleware::demo_mode::demo_mode_middleware;
 use crate::server::billing::plans::{get_enterprise_plan, get_purchasable_plans};
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::{AppState, ServerConfig};
-use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
 use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
-use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::KEY_LEVEL;
 use crate::server::shared::api_key_common::{
     ApiKeyType, generate_api_key_for_storage, hash_api_key,
@@ -32,10 +27,7 @@ use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::handlers::factory::create_router;
 use crate::server::shared::outbound::local_client;
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::{
-    filter::StorableFilter,
-    traits::{Storable, Storage},
-};
+use crate::server::shared::storage::{filter::StorableFilter, traits::Storage};
 use crate::server::shared::types::metadata::HasId;
 use crate::server::user_api_keys::r#impl::base::UserApiKey;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -899,151 +891,4 @@ async fn an_mcp_answer_gives_the_reason_for_a_refusal() {
     let query = json!({ "record_type": "Host", "filters": { "site_ids": ["Boston"] } });
     let (ok, text) = call(addr, &key, "scanopy_query", query).await;
     assert!(!ok && text.contains("UUID"), "{text}");
-}
-
-/// The routes that change a record, its id, and the body that saves it unchanged.
-type Fixable = (&'static [ToolRoute], Uuid, Value);
-
-/// The records an agent changes to fix an Issue.
-async fn fixable_records(state: &AppState, tenant: &Tenant) -> [Fixable; 6] {
-    let services = &state.services;
-    let system = || AuthenticatedEntity::System;
-    let site_id = tenant.site.id;
-    let daemon = stored_daemon(state, tenant).await;
-    let discovery = services
-        .discovery_service
-        .create(scan(&daemon, vec![]), system())
-        .await
-        .unwrap();
-    let subnet = services
-        .subnet_service
-        .create(subnet(&site_id), system())
-        .await
-        .unwrap();
-    let key = services
-        .daemon_api_key_service
-        .create(
-            DaemonApiKey::new(DaemonApiKeyBase {
-                key: format!("hash of {site_id}"),
-                name: "key".to_string(),
-                site_id,
-                is_enabled: true,
-                ..Default::default()
-            }),
-            system(),
-        )
-        .await
-        .unwrap();
-    let credential = stored_credential(state, tenant.org.id).await;
-    [
-        (
-            &[ToolRoute::Scan, ToolRoute::SaveScan, ToolRoute::StartScan],
-            discovery.id,
-            json!(discovery),
-        ),
-        (
-            &[
-                ToolRoute::Subnet,
-                ToolRoute::SaveSubnet,
-                ToolRoute::ConfirmSubnets,
-            ],
-            subnet.id,
-            json!(subnet),
-        ),
-        (
-            &[ToolRoute::ConfirmHosts, ToolRoute::DismissHosts],
-            daemon.base.host_id,
-            Value::Null,
-        ),
-        (
-            &[ToolRoute::Daemon, ToolRoute::DaemonUpgradeCommand],
-            daemon.id,
-            Value::Null,
-        ),
-        (&[ToolRoute::RotateDaemonKey], key.id, Value::Null),
-        // An organization's credential belongs to no site, so it comes last.
-        (
-            &[ToolRoute::Credential, ToolRoute::SaveCredential],
-            credential.id,
-            json!(credential),
-        ),
-    ]
-}
-
-/// Calls `route` on the record `id`. Returns the answer with the id taken out.
-pub(super) async fn call_on(
-    addr: SocketAddr,
-    key: &str,
-    route: ToolRoute,
-    id: Uuid,
-    saved: &Value,
-) -> (u16, String) {
-    let body = match route {
-        ToolRoute::StartScan => json!(id),
-        ToolRoute::ConfirmHosts | ToolRoute::DismissHosts | ToolRoute::ConfirmSubnets => {
-            json!([id])
-        }
-        _ => {
-            let mut body = saved.clone();
-            if body.is_object() {
-                body["id"] = json!(id);
-            }
-            body
-        }
-    };
-    let method = route.method();
-    let body = (method != Method::GET && !body.is_null()).then_some(&body);
-    let (status, answer) = send(addr, method, &route.path(Some(id)), key, body).await;
-    (status, answer.to_string().replace(&id.to_string(), "{id}"))
-}
-
-/// A record of another site or organization answers the agent as one that doesn't exist, and a key
-/// that may only read changes none of its own.
-#[tokio::test]
-async fn a_fix_reaches_only_the_keys_own_records() {
-    let (state, _container) = cloud_test_state().await;
-    let mut mine = tenant(&state, "a@example.com").await;
-    let theirs = tenant(&state, "b@example.com").await;
-    // A key reaches no more than its owner does.
-    set_user_access(&state, mine.owner.id, UserOrgPermissions::Owner, &[]).await;
-    let own = fixable_records(&state, &mine).await;
-    let another_organizations = fixable_records(&state, &theirs).await;
-
-    let mut keys = Vec::new();
-    for level in [UserOrgPermissions::Admin, UserOrgPermissions::Viewer] {
-        let sites = Some(vec![mine.site.id]);
-        let (id, _) = user_key_of(&state, mine.owner.id, mine.org.id, level, sites).await;
-        let (key, _) = generate_api_key_for_storage(ApiKeyType::Mcp);
-        retype(&state, id, ApiKeyType::Mcp, &key).await;
-        keys.push(key);
-    }
-    let [admin, viewer] = &keys[..] else {
-        panic!("two keys");
-    };
-    mine.site = stored_site(&state, mine.org.id).await;
-    let another_sites = fixable_records(&state, &mine).await;
-    let addr = serve(&state).await;
-
-    for foreign in [&another_sites[..5], &another_organizations] {
-        for ((routes, foreign_id, _), (_, _, saved)) in foreign.iter().zip(&own) {
-            for route in *routes {
-                let refused = call_on(addr, admin, *route, *foreign_id, saved).await;
-                let missing = call_on(addr, admin, *route, Uuid::new_v4(), saved).await;
-                assert_eq!(refused, missing, "{route:?}");
-                assert!((400..500).contains(&refused.0), "{route:?}: {refused:?}");
-            }
-        }
-    }
-    for (routes, id, saved) in &own {
-        for route in *routes {
-            if route.method() != Method::GET {
-                let (status, answer) = call_on(addr, viewer, *route, *id, saved).await;
-                assert_eq!(status, 403, "{route:?}: {answer}");
-            }
-            let missing = call_on(addr, admin, *route, Uuid::new_v4(), saved).await;
-            let answer = call_on(addr, admin, *route, *id, saved).await;
-            assert!(answer.0 < 500, "{route:?}: {answer:?}");
-            assert_ne!(answer, missing, "{route:?}");
-        }
-    }
 }
