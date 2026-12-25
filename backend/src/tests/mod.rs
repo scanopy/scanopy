@@ -115,6 +115,7 @@ pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
 pub mod record_access;
+pub mod request_body_ids;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;

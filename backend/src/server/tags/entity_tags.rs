@@ -307,7 +307,7 @@ impl EntityTagService {
     ) -> Result<(), Error> {
         // Validate tag exists, belongs to organization, and may go on this entity type
         let tag = self.validate_tag_full(tag_id, organization_id).await?;
-        self.refuse_out_of_scope(std::slice::from_ref(&tag), entity_type)
+        self.refuse_unassignable(std::slice::from_ref(&tag), entity_type)
             .await?;
 
         // A tag from a tag group replaces the one of that group the entity already holds.
@@ -367,7 +367,7 @@ impl EntityTagService {
         // given before its group's scope narrowed doesn't block every later save.
         let held = self.held_tag_ids(&entity_id, &entity_type).await?;
         let added: Vec<Tag> = tags.into_iter().filter(|t| !held.contains(&t.id)).collect();
-        self.refuse_out_of_scope(&added, entity_type).await?;
+        self.refuse_unassignable(&added, entity_type).await?;
 
         // Replace tags
         self.sync_tags(entity_id, entity_type, tag_ids)
@@ -422,7 +422,7 @@ impl EntityTagService {
             .validate_tag_full(tag_id, organization_id)
             .await
             .map_err(ApiError::from)?;
-        self.refuse_out_of_scope(std::slice::from_ref(&tag), entity_type)
+        self.refuse_unassignable(std::slice::from_ref(&tag), entity_type)
             .await
             .map_err(ApiError::from)?;
 
@@ -463,8 +463,8 @@ impl EntityTagService {
     // Validation Helpers
     // =========================================================================
 
-    /// Validate that a tag exists and belongs to the specified organization.
-    /// Returns the full Tag for further checks.
+    /// The tag, if it belongs to the organization. A missing one and another organization's are
+    /// refused alike.
     async fn validate_tag_full(
         &self,
         tag_id: Uuid,
@@ -472,27 +472,21 @@ impl EntityTagService {
     ) -> Result<super::r#impl::base::Tag, Error> {
         use crate::server::shared::services::traits::CrudService;
 
-        match self.tag_service.get_by_id(&tag_id).await {
-            Ok(Some(tag)) => {
-                if tag.base.organization_id != organization_id {
-                    return Err(anyhow!(
-                        "Tag {} does not belong to this organization",
-                        tag_id
-                    ));
-                }
-                Ok(tag)
-            }
-            Ok(None) => Err(anyhow!("Tag {} not found", tag_id)),
-            Err(e) => Err(anyhow!("Failed to validate tag {}: {}", tag_id, e)),
-        }
+        let tag = self.tag_service.get_by_id(&tag_id).await?;
+        tag.filter(|tag| tag.base.organization_id == organization_id)
+            .ok_or_else(|| ApiError::entity_access_denied::<Tag>(tag_id).into())
     }
 
-    /// Refuse when a tag group of one of `tags` doesn't allow `entity_type`.
-    async fn refuse_out_of_scope(
+    /// Refuse a deleted tag, as a missing one is, and one whose tag group doesn't allow
+    /// `entity_type`. Only for tags an entity is about to get: one it holds stays through a save.
+    async fn refuse_unassignable(
         &self,
         tags: &[Tag],
         entity_type: EntityDiscriminants,
     ) -> Result<()> {
+        if let Some(deleted) = tags.iter().find(|tag| !tag.is_live_row()) {
+            return Err(ApiError::entity_access_denied::<Tag>(deleted.id).into());
+        }
         self.tag_service
             .tag_group_service()
             .refuse_out_of_scope(tags, entity_type)

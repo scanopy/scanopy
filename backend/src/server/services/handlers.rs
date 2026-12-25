@@ -1,6 +1,6 @@
 use crate::server::auth::middleware::features::ensure_tagging_allowed;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
-use crate::server::hosts::r#impl::base::{Host, host_primary_address_join};
+use crate::server::hosts::r#impl::base::host_primary_address_join;
 use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::patterns::MatchConfidence;
@@ -485,17 +485,6 @@ pub async fn create_service(
     )
     .await?;
 
-    // Custom validation: Check host site matches service site
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&request.host_id())
-        .await?
-        && host.base.site_id != request.site_id()
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
     if !request.tags.is_empty() {
         let organization_id = auth
             .organization_id()
@@ -547,17 +536,5 @@ pub async fn update_service(
     Path(id): Path<Uuid>,
     ApiJson(service): ApiJson<Service>,
 ) -> ApiResult<Json<ApiResponse<Service>>> {
-    // Custom validation: Check host site matches service site
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&service.base.host_id)
-        .await?
-        && host.base.site_id != service.base.site_id
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
-    // Delegate to generic handler (handles validation, auth checks, update)
     update_handler::<Service>(State(state), auth, Path(id), ApiJson(service)).await
 }
