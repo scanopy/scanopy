@@ -3785,6 +3785,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4067,6 +4077,16 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
             "content": {
               "application/json": {
                 "schema": {
@@ -5857,7 +5877,7 @@
             }
           },
           "400": {
-            "description": "Validation error: site not found, subnet mismatch, or invalid tags",
+            "description": "Validation error: site not found or invalid tags",
             "content": {
               "application/json": {
                 "schema": {
@@ -14391,7 +14411,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type",
+            "description": "Invalid entity type, or tags that can't be set together",
             "content": {
               "application/json": {
                 "schema": {
@@ -16877,19 +16897,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T01:36:28.118971Z",
+              "created_at": "2026-12-25T02:45:17.269759Z",
               "first_discovery_id": null,
-              "id": "712441a4-f0e5-4de8-b178-61c866dfd02f",
+              "id": "51e9999e-35b8-4d04-8f37-3688559e9d1b",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T01:36:28.118971Z",
+              "last_seen_at": "2026-12-25T02:45:17.269759Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T01:36:28.118971Z",
-              "valid_from": "2026-12-25T01:36:28.118971Z",
+              "updated_at": "2026-12-25T02:45:17.269759Z",
+              "valid_from": "2026-12-25T02:45:17.269759Z",
               "valid_to": null
             }
           },
@@ -18807,19 +18827,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T01:36:28.058002Z",
+                      "created_at": "2026-12-25T02:45:17.232569Z",
                       "first_discovery_id": null,
-                      "id": "5ae7b749-3d40-4adb-9bd4-999338f0da6a",
+                      "id": "1d803976-99fd-4e30-b342-22b89ab92c66",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T01:36:28.058002Z",
+                      "last_seen_at": "2026-12-25T02:45:17.232569Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T01:36:28.058002Z",
-                      "valid_from": "2026-12-25T01:36:28.058002Z",
+                      "updated_at": "2026-12-25T02:45:17.232569Z",
+                      "valid_from": "2026-12-25T02:45:17.232569Z",
                       "valid_to": null
                     }
                   ],
@@ -18833,7 +18853,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Homarr",
+                  "service_definition": "ManageEngine AssetExplorer",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20909,19 +20929,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T01:36:28.111285Z",
+                  "created_at": "2026-12-25T02:45:17.262412Z",
                   "first_discovery_id": null,
-                  "id": "9a30b174-5824-48fc-aaf2-07e8f2bd8fea",
+                  "id": "c7bc4992-c48a-43a3-bddb-3297f8968fbe",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T01:36:28.111285Z",
+                  "last_seen_at": "2026-12-25T02:45:17.262412Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T01:36:28.111285Z",
-                  "valid_from": "2026-12-25T01:36:28.111285Z",
+                  "updated_at": "2026-12-25T02:45:17.262412Z",
+                  "valid_from": "2026-12-25T02:45:17.262412Z",
                   "valid_to": null
                 }
               ],
@@ -20935,7 +20955,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Homarr",
+              "service_definition": "ManageEngine AssetExplorer",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24509,19 +24529,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T01:36:28.050966Z",
+                        "created_at": "2026-12-25T02:45:17.229352Z",
                         "first_discovery_id": null,
-                        "id": "99c070f3-e6bf-48c0-9072-4a0c3eefac55",
+                        "id": "35f141c9-1dcf-40f5-876d-3db50a7156f0",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T01:36:28.050966Z",
+                        "last_seen_at": "2026-12-25T02:45:17.229352Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T01:36:28.050966Z",
-                        "valid_from": "2026-12-25T01:36:28.050966Z",
+                        "updated_at": "2026-12-25T02:45:17.229352Z",
+                        "valid_from": "2026-12-25T02:45:17.229352Z",
                         "valid_to": null
                       }
                     ],
@@ -24535,7 +24555,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Homarr",
+                    "service_definition": "ManageEngine AssetExplorer",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25837,19 +25857,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T01:36:28.059815Z",
+          "created_at": "2026-12-25T02:45:17.233299Z",
           "first_discovery_id": null,
-          "id": "b608a885-b57d-489b-b923-9eb923b0a0e0",
+          "id": "1c3f9933-acf7-4bbd-8ba7-e4a81979bbe1",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T01:36:28.059815Z",
+          "last_seen_at": "2026-12-25T02:45:17.233299Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T01:36:28.059815Z",
-          "valid_from": "2026-12-25T01:36:28.059815Z",
+          "updated_at": "2026-12-25T02:45:17.233299Z",
+          "valid_from": "2026-12-25T02:45:17.233299Z",
           "valid_to": null
         }
       },
@@ -27047,7 +27067,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Homarr",
+              "service_definition": "ManageEngine AssetExplorer",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36416,19 +36436,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T01:36:28.056311Z",
+                  "created_at": "2026-12-25T02:45:17.231668Z",
                   "first_discovery_id": null,
-                  "id": "c7083e10-9ea5-4231-a689-7912b1a16c4e",
+                  "id": "1a23deaa-8cb6-412f-b9fd-e11a024d47f5",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T01:36:28.056311Z",
+                  "last_seen_at": "2026-12-25T02:45:17.231668Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T01:36:28.056311Z",
-                  "valid_from": "2026-12-25T01:36:28.056311Z",
+                  "updated_at": "2026-12-25T02:45:17.231668Z",
+                  "valid_from": "2026-12-25T02:45:17.231668Z",
                   "valid_to": null
                 }
               ],
@@ -36442,7 +36462,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Homarr",
+              "service_definition": "ManageEngine AssetExplorer",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44219,19 +44239,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T01:36:28.026840Z",
+                        "created_at": "2026-12-25T02:45:17.209434Z",
                         "first_discovery_id": null,
-                        "id": "f18c4f10-1026-42b6-8a86-8cc4b09ac107",
+                        "id": "e56de46f-7319-4923-8e9a-e72dd36ad6b7",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T01:36:28.026840Z",
+                        "last_seen_at": "2026-12-25T02:45:17.209434Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T01:36:28.026840Z",
-                        "valid_from": "2026-12-25T01:36:28.026840Z",
+                        "updated_at": "2026-12-25T02:45:17.209434Z",
+                        "valid_from": "2026-12-25T02:45:17.209434Z",
                         "valid_to": null
                       }
                     ],
@@ -44245,7 +44265,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Homarr",
+                    "service_definition": "ManageEngine AssetExplorer",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44582,19 +44602,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T01:36:28.110176Z",
+                    "created_at": "2026-12-25T02:45:17.261454Z",
                     "first_discovery_id": null,
-                    "id": "8182bb64-a49c-477b-a791-6ba6c271d62a",
+                    "id": "c237f99a-dc80-4b2a-b105-1288d4f8265b",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T01:36:28.110176Z",
+                    "last_seen_at": "2026-12-25T02:45:17.261454Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T01:36:28.110176Z",
-                    "valid_from": "2026-12-25T01:36:28.110176Z",
+                    "updated_at": "2026-12-25T02:45:17.261454Z",
+                    "valid_from": "2026-12-25T02:45:17.261454Z",
                     "valid_to": null
                   }
                 ],
@@ -44608,7 +44628,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Homarr",
+                "service_definition": "ManageEngine AssetExplorer",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -48019,19 +48039,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T01:36:28.059065Z",
+              "created_at": "2026-12-25T02:45:17.233018Z",
               "first_discovery_id": null,
-              "id": "8ad6f58f-3576-4d20-959a-eb83b01b0334",
+              "id": "8311fd35-a3fb-45fe-8ead-862515c92660",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T01:36:28.059065Z",
+              "last_seen_at": "2026-12-25T02:45:17.233018Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T01:36:28.059065Z",
-              "valid_from": "2026-12-25T01:36:28.059065Z",
+              "updated_at": "2026-12-25T02:45:17.233018Z",
+              "valid_from": "2026-12-25T02:45:17.233018Z",
               "valid_to": null
             }
           ],
@@ -48045,7 +48065,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Homarr",
+          "service_definition": "ManageEngine AssetExplorer",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51264,7 +51284,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "113e23ce-8cdd-4e65-82e2-da6375f0ce93",
+                  "id": "a0382665-578a-48e3-9b8e-6015e537671f",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51274,23 +51294,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "050fe748-5a2e-49b9-ae35-e71524e51b1b",
+                  "id": "66c73d9a-2707-400a-8f7c-b5086f0bf793",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "27e38992-628c-46c3-a559-d7430b599214",
+                  "id": "bff52093-9c56-4532-8173-dbb1c9ba233d",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "a808bfa3-7970-48ae-9cbf-f368c27ffe80",
+                  "id": "4e3ced5a-9d1b-4ae7-9b36-7874b3272578",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "050fe748-5a2e-49b9-ae35-e71524e51b1b",
+                  "id": "66c73d9a-2707-400a-8f7c-b5086f0bf793",
                   "rule": "ByHost"
                 }
               ]
@@ -51320,19 +51340,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "e3c98bda-1e6f-4ed2-b5cf-1c7cec3d2954",
+                "id": "5c71a216-e06b-40f6-9410-4ef18193a464",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "2d4e77b1-5ba8-49b7-b848-8f9be6ecefc5",
+                "id": "29be5281-edcd-46eb-9afa-efe230c973f0",
                 "rule": "ByVLAN"
               },
               {
-                "id": "015fc413-a89e-4054-bd3a-367215d81ec3",
+                "id": "ae574613-f94f-4e2b-887c-4ec5c29b7897",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "ad2f2eb1-fe45-4324-8be4-e53e942d8f39",
+                "id": "6e33dd6c-354b-4e0b-ace6-49dd21c01300",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51353,7 +51373,7 @@
                 }
               },
               {
-                "id": "85c3ef0b-5ba8-41b0-a6cb-5fdcc01cfb1b",
+                "id": "0e6cf545-f333-4ffd-9b4d-26926ce0be5d",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51362,19 +51382,19 @@
                 }
               },
               {
-                "id": "95fe8dfb-0b2f-400e-9921-bd3e7a259694",
+                "id": "1be96bad-08ba-467b-b254-f8a02ac6ad61",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "53ad9b2b-8a02-4443-bbd7-b0a57767f310",
+                "id": "6c1a3f86-c6a3-4577-ad84-a535a630c23a",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "d6ced390-aae6-4116-a21d-ab7284158e23",
+                "id": "16bdc0f6-b71d-4b87-baf6-46c7cea7a858",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "d3b62d17-06d5-4688-96da-0641401ae397",
+                "id": "68dc9e92-e4c9-43ea-ba30-85b9aeeba361",
                 "rule": "ByStack"
               }
             ]

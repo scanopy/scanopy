@@ -4766,19 +4766,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-25T01:36:27.953155Z",
+             *       "created_at": "2026-12-25T02:45:17.153952Z",
              *       "first_discovery_id": null,
-             *       "id": "319e473c-c943-4dcd-913e-5e1e928a4f49",
+             *       "id": "84846499-49ab-484c-9691-333fd413d53a",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-25T01:36:27.953155Z",
+             *       "last_seen_at": "2026-12-25T02:45:17.153952Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-25T01:36:27.953155Z",
-             *       "valid_from": "2026-12-25T01:36:27.953155Z",
+             *       "updated_at": "2026-12-25T02:45:17.153952Z",
+             *       "valid_from": "2026-12-25T02:45:17.153952Z",
              *       "valid_to": null
              *     }
              */
@@ -5709,19 +5709,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-25T01:36:27.887416Z",
+             *               "created_at": "2026-12-25T02:45:17.108589Z",
              *               "first_discovery_id": null,
-             *               "id": "3fd7af3f-b24e-4f25-90ec-d54f2b7b6b40",
+             *               "id": "ea68ed62-1013-40d7-8025-8c57860b09d1",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-25T01:36:27.887416Z",
+             *               "last_seen_at": "2026-12-25T02:45:17.108589Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-25T01:36:27.887416Z",
-             *               "valid_from": "2026-12-25T01:36:27.887416Z",
+             *               "updated_at": "2026-12-25T02:45:17.108589Z",
+             *               "valid_from": "2026-12-25T02:45:17.108589Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5735,7 +5735,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Homarr",
+             *           "service_definition": "ManageEngine AssetExplorer",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7069,19 +7069,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-25T01:36:27.941198Z",
+             *           "created_at": "2026-12-25T02:45:17.144562Z",
              *           "first_discovery_id": null,
-             *           "id": "4ff8e0b4-f400-43f4-8945-d19be5dd7aca",
+             *           "id": "7364d13d-1e75-4e45-8135-626be640d6a6",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-25T01:36:27.941198Z",
+             *           "last_seen_at": "2026-12-25T02:45:17.144562Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-25T01:36:27.941198Z",
-             *           "valid_from": "2026-12-25T01:36:27.941198Z",
+             *           "updated_at": "2026-12-25T02:45:17.144562Z",
+             *           "valid_from": "2026-12-25T02:45:17.144562Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7095,7 +7095,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Homarr",
+             *       "service_definition": "ManageEngine AssetExplorer",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9190,19 +9190,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-25T01:36:27.888427Z",
+         *       "created_at": "2026-12-25T02:45:17.109440Z",
          *       "first_discovery_id": null,
-         *       "id": "1495685a-4b13-4411-9f5e-1efc7733c78b",
+         *       "id": "a8ba2ec7-81a7-4553-be83-6421229de148",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-25T01:36:27.888427Z",
+         *       "last_seen_at": "2026-12-25T02:45:17.109440Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-25T01:36:27.888427Z",
-         *       "valid_from": "2026-12-25T01:36:27.888427Z",
+         *       "updated_at": "2026-12-25T02:45:17.109440Z",
+         *       "valid_from": "2026-12-25T02:45:17.109440Z",
          *       "valid_to": null
          *     }
          */
@@ -9706,7 +9706,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Homarr",
+         *           "service_definition": "ManageEngine AssetExplorer",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13279,19 +13279,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-25T01:36:27.886116Z",
+         *               "created_at": "2026-12-25T02:45:17.107669Z",
          *               "first_discovery_id": null,
-         *               "id": "d32cde4e-9150-4f07-82d1-6f1c4df71cc8",
+         *               "id": "51c55e68-1964-44b0-bd78-1fe81d1270ab",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-25T01:36:27.886116Z",
+         *               "last_seen_at": "2026-12-25T02:45:17.107669Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-25T01:36:27.886116Z",
-         *               "valid_from": "2026-12-25T01:36:27.886116Z",
+         *               "updated_at": "2026-12-25T02:45:17.107669Z",
+         *               "valid_from": "2026-12-25T02:45:17.107669Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13305,7 +13305,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Homarr",
+         *           "service_definition": "ManageEngine AssetExplorer",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18373,19 +18373,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-25T01:36:27.888104Z",
+         *           "created_at": "2026-12-25T02:45:17.109104Z",
          *           "first_discovery_id": null,
-         *           "id": "940f7b2e-ffd4-4c0d-b361-72ddab1f63ec",
+         *           "id": "e6faf972-467e-4d60-a8e2-b450705e3880",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-25T01:36:27.888104Z",
+         *           "last_seen_at": "2026-12-25T02:45:17.109104Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-25T01:36:27.888104Z",
-         *           "valid_from": "2026-12-25T01:36:27.888104Z",
+         *           "updated_at": "2026-12-25T02:45:17.109104Z",
+         *           "valid_from": "2026-12-25T02:45:17.109104Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18399,7 +18399,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Homarr",
+         *       "service_definition": "ManageEngine AssetExplorer",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19898,7 +19898,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "32673978-beed-490f-9cbe-d4eb3ad11ecf",
+             *           "id": "a8af7b40-882c-43c5-8019-4e15da843d61",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19908,23 +19908,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "81a7e0c9-3a39-4980-addc-9a8caa20876e",
+             *           "id": "e4f8fd5a-38d2-418b-82ba-3f85b0f6f9df",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "9182658b-8e2e-4008-b07b-8ac137c51bcd",
+             *           "id": "db9236a2-b38c-4cb3-8e6b-6e8a0c184a7a",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "e859dcd6-c413-46b2-8940-eb72504fc41f",
+             *           "id": "d35c1ad3-4842-4d0c-84d2-c0011130d9f5",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "81a7e0c9-3a39-4980-addc-9a8caa20876e",
+             *           "id": "e4f8fd5a-38d2-418b-82ba-3f85b0f6f9df",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19938,19 +19938,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "a60a0f08-2fba-4d3f-a8b5-ad89c04b93b2",
+             *         "id": "ff7fe0d5-ea74-4e71-8ff0-3595a4daca2d",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "c5edcc8a-a40d-4dd9-8a95-b2cb5c313a71",
+             *         "id": "851c9a68-0376-41fd-90de-4949b171e3e0",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8f3a74a5-53e1-41bc-9430-db5523e1b00e",
+             *         "id": "93d44ba4-4be1-467f-a38d-136d7c6c23b9",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "c062b026-0133-4bb6-8155-515f4f5fdfa2",
+             *         "id": "c2f1e2d3-19df-4484-8299-47d66019b8be",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19971,7 +19971,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "45bae15a-0304-4875-993a-421562ca8866",
+             *         "id": "103f08bf-b3c3-4731-8df8-10b6eb3313ff",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19980,19 +19980,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "1a2c5d85-d048-44d6-9ac3-c1479721179c",
+             *         "id": "625bbe10-8443-4b4d-915e-7813ac23aa1f",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "bcbd8180-965c-4b05-88c6-1137a31608b4",
+             *         "id": "5ecf7c3e-473c-4fbb-bcc7-e1edd9dcf88e",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "7a832266-070b-47f0-8645-dde837928d59",
+             *         "id": "236434e0-5819-4a66-9e33-a4ce2fa87ba5",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "0e40d7e3-50e1-4b9c-a462-d22d4d378b39",
+             *         "id": "b521b951-fd11-4888-b100-685390ae64a5",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -24291,6 +24291,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_delete_dependencies: {
@@ -24415,6 +24424,15 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25312,7 +25330,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_HostResponse"];
                 };
             };
-            /** @description Validation error: site not found, subnet mismatch, or invalid tags */
+            /** @description Validation error: site not found or invalid tags */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31043,7 +31061,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type */
+            /** @description Invalid entity type, or tags that can't be set together */
             400: {
                 headers: {
                     [name: string]: unknown;
