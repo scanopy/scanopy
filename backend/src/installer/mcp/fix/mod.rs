@@ -34,8 +34,8 @@ Fixing Issues:\n\
 - Start with scanopy_fix_issues and no action. Find the cause of each Issue you can fix, tell the \
 user in one message what you will change, then fix them all before you report.\n\
 - fixed_by says who makes the fix. agent_in_scanopy: use the change action, scanopy_create_credential or \
-scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host and repair what they \
-show. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
+scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host, tell the user the \
+repair, then make it. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
 user the link.\n\
 - A check's steps name the hosts they are for in on, and its {slots} stand for the daemon's name, \
 address and the like. The daemon_commands action returns, for each way a daemon can be installed, the \
@@ -83,7 +83,8 @@ pub enum Action {
         #[schemars(schema_with = "id_schema")]
         daemon_id: Uuid,
     },
-    /// Make one change in Scanopy.
+    /// Make one change in Scanopy. Before the first one, write the user a message that names every
+    /// change you will make.
     Change { change: change::Change },
     /// Record Issues as fixed.
     Done {
