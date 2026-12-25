@@ -1485,7 +1485,8 @@ export interface paths {
         /**
          * Test reachability of a daemon URL
          * @description Performs a TCP connection test and optionally an HTTP health check
-         *     to verify that a daemon URL is reachable from the server.
+         *     to verify that a daemon URL is reachable from the server. With `daemon_id` it tests that daemon's
+         *     stored address, and checks its certificate the way the server's polls do.
          */
         post: operations["test_daemon_reachability"];
         delete?: never;
@@ -1509,9 +1510,9 @@ export interface paths {
         /**
          * Update daemon
          * @description Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
-         *     the url the server dials. Identity and server-managed fields (site, mode, host, key
-         *     binding, version, liveness) are restored from the existing record by
-         *     `preserve_immutable_fields`.
+         *     the url the server dials and the port the daemon listens on behind a reverse proxy.
+         *     Identity and server-managed fields (site, mode, host, key binding, version, liveness) are
+         *     restored from the existing record by `preserve_immutable_fields`.
          */
         put: operations["update_daemon"];
         post?: never;
@@ -4758,19 +4759,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T23:32:27.259912Z",
+             *       "created_at": "2026-12-25T00:36:19.945817Z",
              *       "first_discovery_id": null,
-             *       "id": "8daeb29e-bb20-4487-8f47-a03e175908f6",
+             *       "id": "f7482346-2c96-46ab-8ac3-f5defc94f6fa",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T23:32:27.259912Z",
+             *       "last_seen_at": "2026-12-25T00:36:19.945817Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T23:32:27.259912Z",
-             *       "valid_from": "2026-12-24T23:32:27.259912Z",
+             *       "updated_at": "2026-12-25T00:36:19.945817Z",
+             *       "valid_from": "2026-12-25T00:36:19.945817Z",
              *       "valid_to": null
              *     }
              */
@@ -5698,19 +5699,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T23:32:27.215981Z",
+             *               "created_at": "2026-12-25T00:36:19.900199Z",
              *               "first_discovery_id": null,
-             *               "id": "46311d54-51e8-453e-8904-5640ca3de2fc",
+             *               "id": "fa52c099-2f09-409c-ac62-b6d04fe9b65f",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T23:32:27.215981Z",
+             *               "last_seen_at": "2026-12-25T00:36:19.900199Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T23:32:27.215981Z",
-             *               "valid_from": "2026-12-24T23:32:27.215981Z",
+             *               "updated_at": "2026-12-25T00:36:19.900199Z",
+             *               "valid_from": "2026-12-25T00:36:19.900199Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5724,7 +5725,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Docmost",
+             *           "service_definition": "TeamCity",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7058,19 +7059,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T23:32:27.251542Z",
+             *           "created_at": "2026-12-25T00:36:19.937036Z",
              *           "first_discovery_id": null,
-             *           "id": "8802c6db-6acb-499c-b5c6-f705ec1bc4e9",
+             *           "id": "e6de4368-bd26-4fc7-b541-5c2aa759e300",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T23:32:27.251542Z",
+             *           "last_seen_at": "2026-12-25T00:36:19.937036Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T23:32:27.251542Z",
-             *           "valid_from": "2026-12-24T23:32:27.251542Z",
+             *           "updated_at": "2026-12-25T00:36:19.937036Z",
+             *           "valid_from": "2026-12-25T00:36:19.937036Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7084,7 +7085,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Docmost",
+             *       "service_definition": "TeamCity",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9180,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T23:32:27.216770Z",
+         *       "created_at": "2026-12-25T00:36:19.901017Z",
          *       "first_discovery_id": null,
-         *       "id": "318f5bf3-742b-4c8c-ac2e-d1069696c986",
+         *       "id": "e5028c07-fe5a-41ad-b68e-1bcb70f5e138",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T23:32:27.216770Z",
+         *       "last_seen_at": "2026-12-25T00:36:19.901017Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T23:32:27.216770Z",
-         *       "valid_from": "2026-12-24T23:32:27.216770Z",
+         *       "updated_at": "2026-12-25T00:36:19.901017Z",
+         *       "valid_from": "2026-12-25T00:36:19.901017Z",
          *       "valid_to": null
          *     }
          */
@@ -9692,7 +9693,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "TeamCity",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -10308,6 +10309,14 @@ export interface components {
              *     NULL for provisioned ServerPoll daemons that haven't been contacted yet.
              */
             readonly last_seen?: string | null;
+            /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. The server then
+             *     checks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens
+             *     on that port, and over `https://` the server accepts only the certificate derived from the
+             *     daemon's API key.
+             */
+            listen_port: number | null;
             /** @description How the daemon connects: it polls the server, or the server polls it. */
             mode: components["schemas"]["DaemonMode"];
             /** @description Human-facing name for this daemon. */
@@ -10437,7 +10446,7 @@ export interface components {
          *     daemon's port, so when the server can't reach it, this is what the setup wizard shows.
          * @enum {string}
          */
-        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other";
+        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other_certificate" | "no_https" | "proxy_certificate_untrusted" | "proxy_certificate_not_current" | "proxy_certificate_other_name" | "other";
         /** @description Daemon registration request from daemon to server */
         DaemonRegistrationRequest: {
             /**
@@ -13266,19 +13275,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T23:32:27.215047Z",
+         *               "created_at": "2026-12-25T00:36:19.899206Z",
          *               "first_discovery_id": null,
-         *               "id": "76e061ca-e952-4691-b431-450bb6e6a27d",
+         *               "id": "9a1593c9-63f6-411e-94c1-010779de20a1",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T23:32:27.215047Z",
+         *               "last_seen_at": "2026-12-25T00:36:19.899206Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T23:32:27.215047Z",
-         *               "valid_from": "2026-12-24T23:32:27.215047Z",
+         *               "updated_at": "2026-12-25T00:36:19.899206Z",
+         *               "valid_from": "2026-12-25T00:36:19.899206Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13292,7 +13301,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "TeamCity",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17363,6 +17372,12 @@ export interface components {
              */
             daemon_id?: string | null;
             /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+             *     itself answers at `url` and listens on that port. ServerPoll only.
+             */
+            listen_port?: number | null;
+            /**
              * @description How the daemon communicates with the server. Defaults to DaemonPoll
              *     (the daemon dials out) for forward-compat with older clients.
              */
@@ -18360,19 +18375,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T23:32:27.216463Z",
+         *           "created_at": "2026-12-25T00:36:19.900708Z",
          *           "first_discovery_id": null,
-         *           "id": "43d05e23-a662-4c53-af49-670800446933",
+         *           "id": "34a0a03b-776c-453c-8936-e15401bbb4a8",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T23:32:27.216463Z",
+         *           "last_seen_at": "2026-12-25T00:36:19.900708Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T23:32:27.216463Z",
-         *           "valid_from": "2026-12-24T23:32:27.216463Z",
+         *           "updated_at": "2026-12-25T00:36:19.900708Z",
+         *           "valid_from": "2026-12-25T00:36:19.900708Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18386,7 +18401,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Docmost",
+         *       "service_definition": "TeamCity",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19541,10 +19556,24 @@ export interface components {
         Target: "DaemonHost" | "Site" | "Hosts";
         /** @description Request to test reachability of a daemon URL. */
         TestReachabilityRequest: {
+            /**
+             * @description A reverse proxy answers at `url`, so also check its certificate. Ignored when `daemon_id` is
+             *     set: the stored daemon says who answers.
+             */
+            behind_proxy?: boolean;
             /** @description If true, also perform an HTTP GET to {url}/health after the TCP check */
             check_health?: boolean;
-            /** @description Full URL of the daemon (e.g. "https://daemon.example.com:60073") */
-            url: string;
+            /**
+             * Format: uuid
+             * @description Test this daemon at its stored address. Over `https://` that the daemon itself serves, the
+             *     health check then also verifies that its certificate matches its API key.
+             */
+            daemon_id?: string | null;
+            /**
+             * @description Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Ignored when `daemon_id`
+             *     is set.
+             */
+            url?: string;
         };
         /** @description Response from a reachability test. */
         TestReachabilityResponse: {
@@ -19885,7 +19914,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "44d20b81-7abc-4099-aea2-6a40acaa6d4d",
+             *           "id": "5051d4f9-f52e-4c8c-a6ef-b665c93d50d3",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19895,23 +19924,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "35131345-0aab-4aa6-a412-0110be74151a",
+             *           "id": "ee948170-264a-4a67-8c4e-26bb21eb4728",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "c127d72b-06e5-4991-afdc-07595a8a3573",
+             *           "id": "72958ac4-efd3-4fcd-9c3e-ba7e6e701f5d",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "69ea168d-6d32-4d77-a3c1-a87fb46c10e9",
+             *           "id": "dcf8be26-072f-458a-b4fc-73e798054a39",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "35131345-0aab-4aa6-a412-0110be74151a",
+             *           "id": "ee948170-264a-4a67-8c4e-26bb21eb4728",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19925,19 +19954,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "72c8e2ad-19bb-4cf2-9fb6-5350addd3074",
+             *         "id": "06613290-8de2-46ec-afaf-1083cb2dc827",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "c8e58fc4-c658-4a96-b828-e40c67d46393",
+             *         "id": "b8679eae-e73c-4a32-938b-f361b83127e3",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "9a072996-28c4-46ef-841e-704d23cfbd25",
+             *         "id": "d3639885-37a0-4215-a3fd-af89a9d7dfd1",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "f9b39859-b9af-4d92-b43c-be280039477c",
+             *         "id": "8c7a4f2e-dcde-4e69-9ad3-db01860208db",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19958,7 +19987,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "61d7a2ae-43c6-4747-be8c-aa263dfb36b5",
+             *         "id": "acc0c7a2-abe8-483a-b366-4611c754fa8d",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19967,19 +19996,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "d324285b-aac2-45be-8623-c4719e71236c",
+             *         "id": "2bb126a3-22ad-4674-8fee-06a737435ef9",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "5cc9642d-9d81-4dee-b84a-5a0b1f25498c",
+             *         "id": "f01f83ed-0a2b-4f12-b6ba-34411a9d5f5d",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "01c7fab2-d42b-4e66-acd6-5dd33f0c1478",
+             *         "id": "0f73bd10-71e9-42ed-9965-da6e3390aeb2",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "6c45822c-7b34-4b9b-8c73-8422e23a29c3",
+             *         "id": "865d38e5-6b64-44c8-8e30-6832561a61fb",
              *         "rule": "ByStack"
              *       }
              *     ]

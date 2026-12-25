@@ -3190,7 +3190,7 @@
           "Daemons"
         ],
         "summary": "Update daemon",
-        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials. Identity and server-managed fields (site, mode, host, key\nbinding, version, liveness) are restored from the existing record by\n`preserve_immutable_fields`.",
+        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials and the port the daemon listens on behind a reverse proxy.\nIdentity and server-managed fields (site, mode, host, key binding, version, liveness) are\nrestored from the existing record by `preserve_immutable_fields`.",
         "operationId": "update_daemon",
         "parameters": [
           {
@@ -16847,19 +16847,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T23:32:27.388416Z",
+              "created_at": "2026-12-25T00:36:20.066271Z",
               "first_discovery_id": null,
-              "id": "c3c7fe70-0323-47ca-a299-0e8ee14a9f3a",
+              "id": "479048bb-f33c-4c4d-b70a-87f7ab426193",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:32:27.388416Z",
+              "last_seen_at": "2026-12-25T00:36:20.066271Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:32:27.388416Z",
-              "valid_from": "2026-12-24T23:32:27.388416Z",
+              "updated_at": "2026-12-25T00:36:20.066271Z",
+              "valid_from": "2026-12-25T00:36:20.066271Z",
               "valid_to": null
             }
           },
@@ -18777,19 +18777,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T23:32:27.342267Z",
+                      "created_at": "2026-12-25T00:36:20.025812Z",
                       "first_discovery_id": null,
-                      "id": "999fd7ed-2a25-4b2c-8b97-eb5f59ca3730",
+                      "id": "7b325eeb-e357-4a54-8afc-8b6569aa4b65",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T23:32:27.342267Z",
+                      "last_seen_at": "2026-12-25T00:36:20.025812Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T23:32:27.342267Z",
-                      "valid_from": "2026-12-24T23:32:27.342267Z",
+                      "updated_at": "2026-12-25T00:36:20.025812Z",
+                      "valid_from": "2026-12-25T00:36:20.025812Z",
                       "valid_to": null
                     }
                   ],
@@ -18803,7 +18803,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Docmost",
+                  "service_definition": "TeamCity",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20879,19 +20879,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:32:27.375559Z",
+                  "created_at": "2026-12-25T00:36:20.058339Z",
                   "first_discovery_id": null,
-                  "id": "528e0f72-aa36-4b8e-be34-31dbe8810541",
+                  "id": "8761c86d-3cd4-4e9e-9640-fc3311c6721b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:32:27.375559Z",
+                  "last_seen_at": "2026-12-25T00:36:20.058339Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:32:27.375559Z",
-                  "valid_from": "2026-12-24T23:32:27.375559Z",
+                  "updated_at": "2026-12-25T00:36:20.058339Z",
+                  "valid_from": "2026-12-25T00:36:20.058339Z",
                   "valid_to": null
                 }
               ],
@@ -20905,7 +20905,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "TeamCity",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24479,19 +24479,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:32:27.338873Z",
+                        "created_at": "2026-12-25T00:36:20.022365Z",
                         "first_discovery_id": null,
-                        "id": "25136d49-08fd-4dd5-925a-2cb72f9638c4",
+                        "id": "9e1a0df9-d21b-4ca2-840b-b9a66464e9dd",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:32:27.338873Z",
+                        "last_seen_at": "2026-12-25T00:36:20.022365Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:32:27.338873Z",
-                        "valid_from": "2026-12-24T23:32:27.338873Z",
+                        "updated_at": "2026-12-25T00:36:20.022365Z",
+                        "valid_from": "2026-12-25T00:36:20.022365Z",
                         "valid_to": null
                       }
                     ],
@@ -24505,7 +24505,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "TeamCity",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25807,19 +25807,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T23:32:27.343123Z",
+          "created_at": "2026-12-25T00:36:20.026616Z",
           "first_discovery_id": null,
-          "id": "95489d1a-7eb7-491d-a19e-9ae447751b6f",
+          "id": "df1fac21-72c0-4cb5-9cb5-10808505d91b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T23:32:27.343123Z",
+          "last_seen_at": "2026-12-25T00:36:20.026616Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T23:32:27.343123Z",
-          "valid_from": "2026-12-24T23:32:27.343123Z",
+          "updated_at": "2026-12-25T00:36:20.026616Z",
+          "valid_from": "2026-12-25T00:36:20.026616Z",
           "valid_to": null
         }
       },
@@ -27017,7 +27017,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "TeamCity",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28428,6 +28428,7 @@
           "host_id",
           "site_id",
           "url",
+          "listen_port",
           "mode",
           "name",
           "tags",
@@ -28473,6 +28474,15 @@
             "format": "date-time",
             "description": "Timestamp of last successful contact with daemon.\nNULL for provisioned ServerPoll daemons that haven't been contacted yet.",
             "readOnly": true
+          },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. The server then\nchecks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens\non that port, and over `https://` the server accepts only the certificate derived from the\ndaemon's API key.",
+            "minimum": 1
           },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
@@ -28723,6 +28733,11 @@
           "timed_out",
           "address_unavailable",
           "not_scanopy",
+          "other_certificate",
+          "no_https",
+          "proxy_certificate_untrusted",
+          "proxy_certificate_not_current",
+          "proxy_certificate_other_name",
           "other"
         ]
       },
@@ -36386,19 +36401,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:32:27.341338Z",
+                  "created_at": "2026-12-25T00:36:20.024861Z",
                   "first_discovery_id": null,
-                  "id": "8fd684a9-d6f7-470b-9198-5af3084b1d22",
+                  "id": "f9a10e8d-dc74-4c2b-8db4-2d95f8a6a407",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:32:27.341338Z",
+                  "last_seen_at": "2026-12-25T00:36:20.024861Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:32:27.341338Z",
-                  "valid_from": "2026-12-24T23:32:27.341338Z",
+                  "updated_at": "2026-12-25T00:36:20.024861Z",
+                  "valid_from": "2026-12-25T00:36:20.024861Z",
                   "valid_to": null
                 }
               ],
@@ -36412,7 +36427,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "TeamCity",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44189,19 +44204,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:32:27.314974Z",
+                        "created_at": "2026-12-25T00:36:20.000984Z",
                         "first_discovery_id": null,
-                        "id": "83341a09-e6c9-45d7-a572-2c8e24eff848",
+                        "id": "63c0c7d7-26f7-472c-baa3-d5125a89e4c9",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:32:27.314974Z",
+                        "last_seen_at": "2026-12-25T00:36:20.000984Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:32:27.314974Z",
-                        "valid_from": "2026-12-24T23:32:27.314974Z",
+                        "updated_at": "2026-12-25T00:36:20.000984Z",
+                        "valid_from": "2026-12-25T00:36:20.000984Z",
                         "valid_to": null
                       }
                     ],
@@ -44215,7 +44230,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "TeamCity",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44552,19 +44567,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T23:32:27.374315Z",
+                    "created_at": "2026-12-25T00:36:20.057320Z",
                     "first_discovery_id": null,
-                    "id": "28631258-c0e0-45a4-b58b-be77238fdd7e",
+                    "id": "0b656cac-4b9c-41b0-9931-282cfec6e980",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T23:32:27.374315Z",
+                    "last_seen_at": "2026-12-25T00:36:20.057320Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T23:32:27.374315Z",
-                    "valid_from": "2026-12-24T23:32:27.374315Z",
+                    "updated_at": "2026-12-25T00:36:20.057320Z",
+                    "valid_from": "2026-12-25T00:36:20.057320Z",
                     "valid_to": null
                   }
                 ],
@@ -44578,7 +44593,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Docmost",
+                "service_definition": "TeamCity",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45824,6 +45839,15 @@
             ],
             "format": "uuid",
             "description": "Mint a fresh 1:1 key for this existing daemon instead of creating a new record,\nkeeping its host, discovery jobs and history. Used to give a legacy daemon (no bound\nkey) a dedicated one. When set, `name`/`site_id`/`mode`/`url` are ignored — those\ncome from the existing record.\n\nOnly accepted for a daemon that has never checked in or has no bound key; a live\nprovisioned daemon is refused, since it has no way to learn the new key.\n\nNote: install commands are not generated here — call the install-command endpoint,\nwhich builds them idempotently and fills in the key this response returns."
+          },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon\nitself answers at `url` and listens on that port. ServerPoll only.",
+            "minimum": 1
           },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
@@ -47989,19 +48013,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T23:32:27.342824Z",
+              "created_at": "2026-12-25T00:36:20.026309Z",
               "first_discovery_id": null,
-              "id": "1b75cc53-74b3-434a-89aa-efcb6d49bdc4",
+              "id": "f594492d-b4c9-40cc-be32-050f4278c431",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:32:27.342824Z",
+              "last_seen_at": "2026-12-25T00:36:20.026309Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:32:27.342824Z",
-              "valid_from": "2026-12-24T23:32:27.342824Z",
+              "updated_at": "2026-12-25T00:36:20.026309Z",
+              "valid_from": "2026-12-25T00:36:20.026309Z",
               "valid_to": null
             }
           ],
@@ -48015,7 +48039,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Docmost",
+          "service_definition": "TeamCity",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50463,17 +50487,26 @@
       "TestReachabilityRequest": {
         "type": "object",
         "description": "Request to test reachability of a daemon URL.",
-        "required": [
-          "url"
-        ],
         "properties": {
+          "behind_proxy": {
+            "type": "boolean",
+            "description": "A reverse proxy answers at `url`, so also check its certificate. Ignored when `daemon_id` is\nset: the stored daemon says who answers."
+          },
           "check_health": {
             "type": "boolean",
             "description": "If true, also perform an HTTP GET to {url}/health after the TCP check"
           },
+          "daemon_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Test this daemon at its stored address. Over `https://` that the daemon itself serves, the\nhealth check then also verifies that its certificate matches its API key."
+          },
           "url": {
             "type": "string",
-            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\")"
+            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\"). Ignored when `daemon_id`\nis set."
           }
         }
       },
@@ -51234,7 +51267,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "a7c475dd-cf6a-458c-ac2a-cccee2303af9",
+                  "id": "0a23fb70-5ae5-4ee1-960a-b871f2f306a6",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51244,23 +51277,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "bebda3fe-5902-496e-8a2c-72164e833632",
+                  "id": "259b8d41-57de-4049-8fb7-07e90922dbe1",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "c07a7de0-62c2-47aa-808f-45822e5d0396",
+                  "id": "a1c0f6af-32f7-4c6c-92a2-f265030ae494",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "e85831cc-2cf6-4c75-9fd9-fc56c6eb0b97",
+                  "id": "bb18305e-0148-49f2-8120-2afdedaf6358",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "bebda3fe-5902-496e-8a2c-72164e833632",
+                  "id": "259b8d41-57de-4049-8fb7-07e90922dbe1",
                   "rule": "ByHost"
                 }
               ]
@@ -51290,19 +51323,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "1d32aa6f-8b18-4271-9b9a-40dbc78c9600",
+                "id": "4c1def53-89a0-4452-920d-8b208dd1e929",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "8b44828c-b74b-4c17-8a5d-f08be7bd9918",
+                "id": "c0f8880e-544f-4b8b-98b8-d9c8a79c4096",
                 "rule": "ByVLAN"
               },
               {
-                "id": "a073cbd6-fddc-4ad9-a63a-7057a462ae73",
+                "id": "f130332d-875c-486c-a973-5140b1a31ec8",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "f4888d2b-24b2-415e-a86a-d337d3ea0625",
+                "id": "731e9ca9-9648-4485-b8d4-72bf60cf05ee",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51323,7 +51356,7 @@
                 }
               },
               {
-                "id": "ef3f6f56-f376-441c-a543-1e98039ba02a",
+                "id": "afeba461-dcbf-4982-a77b-255abd4e44f1",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51332,19 +51365,19 @@
                 }
               },
               {
-                "id": "44fa112c-4d86-4664-ade7-c59780dcf113",
+                "id": "ac78827a-1f07-483a-b4a0-02106c7bb53d",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ddd23984-1618-4ce2-bee7-6433da157dc9",
+                "id": "04d5df7b-15c5-4fc3-be74-bab3bb4de9a0",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "b25eb412-0759-42a0-86e6-0dbc8356d272",
+                "id": "c417dbcd-1cd5-45da-9394-216a122e556a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "23823b01-c897-44ec-a68a-d639f7133a46",
+                "id": "ee6891dc-36b8-4bbc-a27e-7405b4fe5d8c",
                 "rule": "ByStack"
               }
             ]
