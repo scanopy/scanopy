@@ -299,16 +299,16 @@ impl CredentialService {
     pub async fn find_single_endpoint_conflict(
         &self,
         candidate: &Credential,
+        organization_id: Uuid,
     ) -> Result<Option<String>, Error> {
         let ct = &candidate.base.credential_type;
         if !ct.single_endpoint_per_host() {
             return Ok(None);
         }
         let integration = ServiceDefinition::name(&*ct.associated_service());
-        let org_id = candidate.base.organization_id;
 
         // Other credentials of the same integration in this org.
-        let filter = StorableFilter::<Credential>::new_from_org_id(&org_id);
+        let filter = StorableFilter::<Credential>::new_from_org_id(&organization_id);
         let others: Vec<Credential> = self
             .get_all(filter)
             .await?

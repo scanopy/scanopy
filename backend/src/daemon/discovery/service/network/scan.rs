@@ -19,7 +19,7 @@ use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::daemon::utils::app_probe::tls::scan_certificates;
 use crate::daemon::utils::app_probe::{ProbeContext, scan_app_probes, spotify_connect};
 use crate::daemon::utils::base::{
-    DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_warning,
+    DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_warning, fd_limit,
     filtered_own_nics,
 };
 use crate::daemon::utils::scanner::{
@@ -232,7 +232,7 @@ impl NetworkScan {
         let effective_batch_size = port_scan_batch_size;
 
         // Calculate deep scan concurrency based on FDs available after ARP
-        let fd_limit = PlatformDaemonUtils::get_fd_limit()?;
+        let fd_limit = fd_limit();
         let mut deep_scan_concurrency =
             utils.deep_scan_concurrency_at(fd_limit, effective_batch_size, arp_subnet_count);
         session.push_warnings(deep_scan_concurrency_warning(
@@ -1115,10 +1115,11 @@ impl NetworkScan {
 
                             // ARP complete - recalculate concurrency without ARP FD reservation
                             // Those FDs (2 per subnet) are now available for deep scanning
-                            if let Ok(new_concurrency) = utils.get_optimal_deep_scan_concurrency(
+                            let new_concurrency = utils.get_optimal_deep_scan_concurrency(
                                 effective_batch_size,
                                 0, // No more ARP channels open
-                            ) && new_concurrency > deep_scan_concurrency {
+                            );
+                            if new_concurrency > deep_scan_concurrency {
                                 tracing::info!(
                                     old = deep_scan_concurrency,
                                     new = new_concurrency,

@@ -318,7 +318,10 @@ where
         if unique.is_empty() {
             return Ok(());
         }
-        let filter = StorableFilter::<T>::new_from_entity_ids(&unique);
+        let mut filter = StorableFilter::<T>::new_from_entity_ids(&unique);
+        if T::HAS_SCD2 {
+            filter = filter.live();
+        }
         let entities = self.get_all(filter).await.map_err(ApiError::from)?;
         let owned: std::collections::HashSet<Uuid> = entities
             .iter()
@@ -348,7 +351,10 @@ where
         if unique.is_empty() {
             return Ok(());
         }
-        let filter = StorableFilter::<T>::new_from_entity_ids(&unique);
+        let mut filter = StorableFilter::<T>::new_from_entity_ids(&unique);
+        if T::HAS_SCD2 {
+            filter = filter.live();
+        }
         let entities = self.get_all(filter).await.map_err(ApiError::from)?;
         let accessible: std::collections::HashSet<Uuid> = entities
             .iter()

@@ -405,12 +405,11 @@ async fn bulk_delete_discoveries(
     auth: Authorized<Can<Discovery, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await?;
-    for id in &ids {
+    for discovery in load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await? {
         if state
             .services
             .discovery_service
-            .has_active_session_for_discovery(id)
+            .has_active_session_for_discovery(&discovery.id)
             .await
         {
             return Err(active_session_error());
