@@ -98,6 +98,7 @@ pub enum Action {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FixIssuesArgs {
     /// Leave it out to list every open Issue.
     #[serde(default)]
@@ -203,13 +204,22 @@ impl Proxy {
             Action::Change { change } => change.apply(self.server.clone(), &self.fixes).await,
             Action::Done { keys } => {
                 let open = open_issues(&self.server, &[]).await?.issues;
-                let done: Vec<&ListedIssue> = keys
-                    .iter()
-                    .map(|key| find(&open, key))
-                    .collect::<anyhow::Result<_>>()?;
-                done.into_iter()
-                    .for_each(|issue| self.fixes.mark_done(issue));
-                self.start_scans(&open)
+                let mut not_open = Vec::new();
+                for key in keys {
+                    match open.iter().find(|issue| *issue.key() == key) {
+                        Some(issue) => self.fixes.mark_done(issue),
+                        None => not_open.push(key),
+                    }
+                }
+                let mut answer = self.start_scans(&open)?;
+                // A fix on a host can clear its Issue before the agent records it.
+                if !not_open.is_empty() {
+                    answer["not_open"] = json!(not_open);
+                    answer["note"] = json!(
+                        "No open Issue has the keys in not_open. One the list showed before has cleared."
+                    );
+                }
+                Ok(answer)
             }
             Action::SetAside { key, reason } => {
                 let open = open_issues(&self.server, &[]).await?.issues;

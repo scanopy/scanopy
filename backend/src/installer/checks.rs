@@ -349,9 +349,13 @@ impl TroubleshootingCheck {
                 CheckStep::new(ReadKey, &[Linux]).run("sudo grep -o \"^SCANOPY_LICENSE_KEY=.\\{12\\}\" /etc/scanopy/server.env"),
             ],
             Self::ServerReachesCloud => vec![
-                CheckStep::new(CallCloud, &[Linux, Docker])
+                CheckStep::new(CallCloud, &[Linux])
                     .run(format!("curl -sI {CLOUD_BASE_URL}/api/health")),
-                CheckStep::new(CallCloud, &[Windows, DockerWindows]).run(format!("Invoke-WebRequest -UseBasicParsing -Method Head -Uri {CLOUD_BASE_URL}/api/health")),
+                // From inside the container: a firewall can block it and not its host.
+                CheckStep::new(CallCloud, &[Docker, DockerWindows]).run(format!(
+                    "docker compose -f {COMPOSE_FILE} exec server curl -sI {CLOUD_BASE_URL}/api/health"
+                )),
+                CheckStep::new(CallCloud, &[Windows]).run(format!("Invoke-WebRequest -UseBasicParsing -Method Head -Uri {CLOUD_BASE_URL}/api/health")),
             ],
             Self::ServerLogs => vec![
                 CheckStep::new(ReadServerLog, &[Docker, DockerWindows])

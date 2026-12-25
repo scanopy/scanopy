@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
 
-use super::{Action, change::Change};
+use super::{Action, FixIssuesArgs, change::Change};
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
@@ -258,6 +258,31 @@ async fn a_scan_starts_once_after_its_last_issue_is_handled() {
     assert_eq!(cleared("B"), None, "set aside, so no fix to judge");
     assert_eq!(cleared("C"), Some(json!(false)));
     assert_eq!(session.starts(), [scan]);
+}
+
+/// A fix on a host can clear its Issue before the agent records it, so recording it is no error and
+/// the other Issues of the call still count.
+#[tokio::test]
+async fn an_issue_that_cleared_first_leaves_the_others_recorded() {
+    let scan = Uuid::new_v4();
+    let cleared = warning("A", &[]);
+    let fixed = warning("B", &[scan]);
+    let session = Session::open(vec![fixed.clone()]).await;
+
+    let keys = vec![cleared["key"].clone(), fixed["key"].clone()];
+    let answer = session.call(Action::Done { keys }).await;
+    assert_eq!(answer["not_open"], json!([cleared["key"]]));
+    session
+        .until("the scan starts", |s| !s.starts.is_empty())
+        .await;
+    assert_eq!(session.starts(), [scan]);
+}
+
+/// A site filter beside the action instead of in it would list every site.
+#[test]
+fn a_misplaced_argument_is_refused() {
+    let misplaced = json!({ "site_ids": [Uuid::new_v4()] });
+    assert!(serde_json::from_value::<FixIssuesArgs>(misplaced).is_err());
 }
 
 #[tokio::test]

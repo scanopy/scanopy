@@ -107,6 +107,11 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
             "A daemon in Docker can't read the files on its host that hold a credential's secrets. Leave out docker, or leave out credentials"
         );
     }
+    if args.listen_port.is_some() && args.server_calls_daemon_at.is_none() {
+        bail!(
+            "listen_port is only for a daemon behind a reverse proxy, with server_calls_daemon_at. Leave it out. When the daemon's port is taken on its host, add --daemon-port to the install command"
+        );
+    }
     // Checked before the daemon is created: its key is shown once.
     if args.docker && ssh_host.is_none() {
         let file = compose_file()?;

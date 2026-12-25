@@ -415,6 +415,25 @@ async fn the_port_behind_a_reverse_proxy_reaches_the_server() {
     }
 }
 
+#[tokio::test]
+async fn a_port_without_a_reverse_proxy_is_refused_before_the_daemon_exists() {
+    for daemon_id in [None, Some(Uuid::new_v4())] {
+        let scanopy = Arc::<Mutex<Scanopy>>::default();
+        let args = json!({
+            "site_id": Uuid::nil(),
+            "name": "edge",
+            "os": DaemonOs::Linux,
+            "ssh_host": "root@10.0.0.5",
+            "listen_port": 60074,
+            "daemon_id": daemon_id,
+        });
+        let args = serde_json::from_value(args).unwrap();
+        let refused = daemon::set_up(serve(scanopy.clone()).await, args).await;
+        assert!(refused.is_err());
+        assert!(scanopy.lock().unwrap().calls.is_empty());
+    }
+}
+
 /// Only the user's yes, in a dialog with Scanopy's own text, changes the plan. It works the same
 /// in an app that answers during the call and in one that repeats the call with the answer.
 #[tokio::test]
