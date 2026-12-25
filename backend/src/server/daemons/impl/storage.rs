@@ -62,6 +62,7 @@ impl Storable for Daemon {
                     standby_cleared_at,
                     os,
                     install_report,
+                    listen_port,
                 },
         } = self.clone();
 
@@ -84,6 +85,7 @@ impl Storable for Daemon {
                 "standby_cleared_at",
                 "os",
                 "install_report",
+                "listen_port",
             ],
             vec![
                 SqlValue::Uuid(id),
@@ -103,6 +105,7 @@ impl Storable for Daemon {
                 SqlValue::OptionTimestamp(standby_cleared_at),
                 SqlValue::OptionalDaemonOs(os),
                 SqlValue::OptionalInstallReport(install_report),
+                SqlValue::OptionalI32(listen_port.map(i32::from)),
             ],
         ))
     }
@@ -157,6 +160,10 @@ impl Storable for Daemon {
                 install_report: row
                     .get::<Option<serde_json::Value>, _>("install_report")
                     .and_then(|v| serde_json::from_value(v).ok()),
+                listen_port: row
+                    .get::<Option<i32>, _>("listen_port")
+                    .map(u16::try_from)
+                    .transpose()?,
             },
         })
     }
@@ -233,6 +240,7 @@ mod tests {
             standby_cleared_at: None,
             os: None,
             install_report: None,
+            listen_port: None,
         })
     }
 

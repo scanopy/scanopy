@@ -13,7 +13,8 @@
 	import { Loader2 } from '@lucide/svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import { metaCheckText } from '#lib/i18n/metadata.ts';
-	import { troubleshootingChecks } from '#lib/shared/stores/metadata.ts';
+	import type { components } from '#lib/api/schema';
+	import { daemonReachProblems, troubleshootingChecks } from '#lib/shared/stores/metadata.ts';
 	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
 	import type { ConnectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
@@ -48,7 +49,7 @@
 		restartCommand?: string;
 		onHealthCheck?: () => void;
 		isCheckingHealth?: boolean;
-		healthResult?: { reachable: boolean; health?: boolean; error?: string } | null;
+		healthResult?: components['schemas']['TestReachabilityResponse'] | null;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		/** The daemon, once it exists, so a bug report names it. */
@@ -169,7 +170,9 @@
 		{:else}
 			<InlineDanger
 				title={healthResult.error ?? daemons_troubleshoot_healthUnreachable()}
-				body={daemons_troubleshoot_healthUnreachableDesc()}
+				body={healthResult.problem
+					? daemonReachProblems.getDescription(healthResult.problem)
+					: daemons_troubleshoot_healthUnreachableDesc()}
 			/>
 		{/if}
 	{/if}

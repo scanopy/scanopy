@@ -216,6 +216,7 @@ pub(super) fn provision_request(site_id: Uuid, name: &str) -> ProvisionDaemonReq
         site_id: Some(site_id),
         mode: DaemonMode::DaemonPoll,
         url: None,
+        listen_port: None,
         seed_credential_refs: vec![],
         os: None,
         daemon_id: None,

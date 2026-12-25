@@ -14,6 +14,8 @@ use lettre::transport::smtp::client::{Certificate as SmtpCertificate, TlsParamet
 use rustls::RootCertStore;
 use rustls::pki_types::{CertificateDer, pem::PemObject};
 
+use crate::server::shared::tls_provider::preferring_hybrid;
+
 pub struct TrustedCaBundle {
     path: PathBuf,
     certs: Vec<CertificateDer<'static>>,
@@ -85,6 +87,23 @@ impl TrustedCaBundle {
         })
     }
 
+    /// What a connection between server and daemon verifies a public certificate with: the bundled
+    /// webpki roots plus an optional bundle, as [`Self::apply`], and the hybrid key exchange when the
+    /// other end has it.
+    pub fn daemon_client_config(bundle: Option<&Self>) -> rustls::ClientConfig {
+        let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        for cert in bundle.iter().flat_map(|bundle| &bundle.certs) {
+            roots
+                .add(cert.clone())
+                .expect("the bundle's certificates were checked when it was loaded");
+        }
+        rustls::ClientConfig::builder_with_provider(preferring_hybrid())
+            .with_safe_default_protocol_versions()
+            .expect("the provider has cipher suites for the default versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    }
+
     /// TLS parameters for an SMTP connection to `domain`: the default roots plus the bundle.
     pub fn smtp_tls_parameters(&self, domain: String) -> Result<TlsParameters> {
         self.certs
@@ -113,19 +132,25 @@ pub fn is_untrusted_certificate(err: &(dyn std::error::Error + 'static)) -> bool
 pub fn certificate_error<'a>(
     err: &'a (dyn std::error::Error + 'static),
 ) -> Option<&'a rustls::CertificateError> {
+    match tls_error(err)? {
+        rustls::Error::InvalidCertificate(certificate) => Some(certificate),
+        _ => None,
+    }
+}
+
+/// The rustls error in `err`'s source chain, if there is one.
+pub fn tls_error<'a>(err: &'a (dyn std::error::Error + 'static)) -> Option<&'a rustls::Error> {
     let mut current = Some(err);
     while let Some(e) = current {
-        if let Some(rustls::Error::InvalidCertificate(certificate)) =
-            e.downcast_ref::<rustls::Error>()
-        {
-            return Some(certificate);
+        if let Some(tls) = e.downcast_ref::<rustls::Error>() {
+            return Some(tls);
         }
-        if let Some(certificate) = e
+        if let Some(tls) = e
             .downcast_ref::<std::io::Error>()
             .and_then(|io| io.get_ref())
-            .and_then(|inner| certificate_error(inner))
+            .and_then(|inner| tls_error(inner))
         {
-            return Some(certificate);
+            return Some(tls);
         }
         current = e.source();
     }
@@ -229,9 +254,9 @@ LbeN4bBSDOO7E+6lOWKGQ9bnDM6GjNMUTmTTSNcCmVxMB+2PL+3qMxZC
             vec![CertificateDer::from_pem_slice(certificate.as_bytes()).unwrap()],
             rustls::crypto::ring::sign::any_supported_type(&key).unwrap(),
         );
-        let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
+        let server_config = rustls::ServerConfig::builder_with_provider(
+            crate::server::shared::tls_provider::preferring_hybrid(),
+        )
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()

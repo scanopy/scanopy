@@ -15,6 +15,7 @@ use async_trait::async_trait;
 use backon::{ExponentialBuilder, Retryable};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
+use futures::stream::{self, StreamExt};
 use secrecy::{ExposeSecret, SecretString};
 use semver::Version;
 use tokio::sync::Semaphore;
@@ -83,6 +84,9 @@ const DEFAULT_POLL_INTERVAL_SECS: u64 = 30;
 const INSTALL_WATCH_POLL_SECS: u64 = 5;
 /// How long a setup's request to watch an install keeps the short interval.
 const INSTALL_WATCH_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// How long one request to a daemon may take.
+const DAEMON_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Number of consecutive failures before marking daemon as unreachable
 const UNREACHABLE_THRESHOLD: usize = 5;

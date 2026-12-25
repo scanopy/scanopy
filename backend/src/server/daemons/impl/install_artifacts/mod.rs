@@ -478,17 +478,19 @@ fn install_args(
 
     // Both types carry the server-held connectivity. Only DaemonPoll dials the server, so only
     // it gets a server url; its absence is also how the daemon infers ServerPoll, which is why
-    // no command needs `--mode`. ServerPoll instead needs the port the server dials, taken from
-    // the record. `url` is empty for DaemonPoll.
+    // no command needs `--mode`. ServerPoll instead needs the port to listen on: the one the server
+    // dials, unless a reverse proxy answers there. `url` is empty for DaemonPoll.
     args.server_url = match daemon.base.mode {
         DaemonMode::DaemonPoll if !public_url.is_empty() => Some(public_url.to_string()),
         _ => None,
     };
     args.daemon_port = (daemon.base.mode == DaemonMode::ServerPoll)
         .then(|| {
-            url::Url::parse(&daemon.base.url)
-                .ok()
-                .and_then(|u| u.port_or_known_default())
+            daemon.base.listen_port.or_else(|| {
+                url::Url::parse(&daemon.base.url)
+                    .ok()
+                    .and_then(|u| u.port_or_known_default())
+            })
         })
         .flatten();
 

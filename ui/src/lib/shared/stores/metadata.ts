@@ -812,8 +812,10 @@ export const troubleshootingChecks = createTypeMetadataHelpers<
 /** Why a self-hosted server has no working license, keyed by `LicenseProblem`. */
 export const licenseProblems = createTypeMetadataHelpers<'license_problems'>('license_problems');
 /** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
-export const daemonReachProblems =
-	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');
+export const daemonReachProblems = createTypeMetadataHelpers<
+	'daemon_reach_problems',
+	{ is_proxy: boolean; is_proxy_certificate: boolean }
+>('daemon_reach_problems');
 /** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
 export const installPrerequisites = createTypeMetadataHelpers<
 	'install_prerequisites',

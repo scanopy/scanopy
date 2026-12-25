@@ -4,6 +4,8 @@
 //! address, a hostname, a path or a key, so it can travel to the daemon's server or to Scanopy
 //! Cloud and be shown on any page that may show the install.
 
+use std::path::Path;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
@@ -491,6 +493,12 @@ pub struct InstallReportRequest {
 }
 
 impl InstallReportRequest {
+    /// The report an install left in a daemon's config folder.
+    pub fn read_left_in(config_dir: &Path) -> Option<Self> {
+        let bytes = std::fs::read(config_dir.join(DAEMON_INSTALL_REPORT_FILE)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
     /// A request reporting that `failure` stopped its stage.
     pub fn failed(failure: InstallFailure) -> Self {
         Self {

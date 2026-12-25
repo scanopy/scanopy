@@ -638,6 +638,7 @@ impl DaemonService {
             standby_cleared_at: None,
             os: request.os,
             install_report: None,
+            listen_port: None,
         });
 
         daemon.id = effective_daemon_id;

@@ -209,9 +209,16 @@ typed-path = "0.12"
 # Reads the subject out of the captured certificate. Chosen over `x509-parser`, which wants
 # `asn1-rs ^0.7` against the 0.6 vendored by snmp2 and would add a second asn1-rs and a third nom;
 # this builds on `der`/`spki`/`const-oid`, already in the tree.
-x509-cert = { version = "0.3", default-features = false, features = ["std"] }
+# `builder` creates the certificate a daemon serves HTTPS with (server/daemons/impl/tls.rs).
+x509-cert = { version = "0.3", default-features = false, features = ["std", "builder"] }
+# That certificate's key. The version russh already compiles.
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "fast", "pkcs8", "zeroize"] }
+# The post-quantum half of the X25519MLKEM768 key exchange (server/shared/tls_provider.rs), which
+# rustls ships only with `aws-lc-rs`.
+ml-kem = { version = "0.3", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
 pem = "3"
-webpki-roots = "0.25"
+# The public certificate authorities, in the version reqwest compiles.
+webpki-roots = "1"
 base64ct = "1.8"
 jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto", "use_pem"] }
 # Verifies Amazon SNS message signatures (SHA256withRSA, PKCS#1 v1.5) for SES bounce and complaint

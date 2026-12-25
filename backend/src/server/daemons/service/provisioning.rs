@@ -65,6 +65,8 @@ impl DaemonService {
                 return Err(ApiError::validation(ErrorCode::DaemonUrlRequiresHttps));
             }
 
+            DaemonBase::check_listen_port(mode, &reachable_url, request.listen_port)?;
+
             // Check the daemon limit for Free and unverified orgs (allows 1st daemon). Re-provisioning an
             // existing record adds no daemons, so it is exempt.
             self.check_daemon_limit(org_id).await?;
@@ -272,6 +274,7 @@ impl DaemonService {
             standby_cleared_at: None,
             os: request.os,
             install_report: None,
+            listen_port: request.listen_port,
         });
 
         let created_daemon = self.create(daemon, auth.clone()).await.map_err(|e| {

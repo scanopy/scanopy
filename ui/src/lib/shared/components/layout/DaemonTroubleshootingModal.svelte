@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { components } from '#lib/api/schema';
 	import { connectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
@@ -37,7 +38,7 @@
 	const healthCheckMutation = useTestReachabilityMutation();
 	const retryConnectionMutation = useRetryDaemonConnectionMutation();
 
-	let healthResult = $state<{ reachable: boolean; health?: boolean; error?: string } | null>(null);
+	let healthResult = $state<components['schemas']['TestReachabilityResponse'] | null>(null);
 	let isCheckingHealth = $state(false);
 
 	// A result belongs to the daemon it was taken for.
@@ -51,15 +52,8 @@
 		const id = daemon.id;
 		isCheckingHealth = true;
 		try {
-			const result = await healthCheckMutation.mutateAsync({
-				url: daemon.url,
-				check_health: true
-			});
-			healthResult = {
-				reachable: result.reachable,
-				health: result.health ?? undefined,
-				error: result.error ?? undefined
-			};
+			const result = await healthCheckMutation.mutateAsync({ daemon_id: id, check_health: true });
+			healthResult = result;
 			// Reachable and healthy: clear the unreachable flag so the server polls it again.
 			if (result.reachable && result.health) retryConnectionMutation.mutate(id);
 		} catch {

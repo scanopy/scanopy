@@ -1,5 +1,13 @@
 //! Daemon HTTP client (GET/POST with retry) and the request wrappers built on it.
 use super::*;
+use crate::server::daemons::r#impl::api::DaemonReachProblem;
+use crate::server::daemons::r#impl::base::HttpsPeer;
+use crate::server::daemons::r#impl::tls::DaemonTlsKey;
+use crate::server::daemons::ssrf::guard_daemon_url;
+use crate::server::shared::types::metadata::TypeMetadataProvider;
+
+/// How long the check that an `http://` daemon serves HTTPS may take.
+const HTTPS_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A non-2xx HTTP response from a daemon. Carries the status code so the retry policy can
 /// tell a definitive client error (4xx — e.g. a 401 key mismatch that won't succeed on
@@ -19,12 +27,37 @@ impl std::fmt::Display for DaemonHttpError {
 
 impl std::error::Error for DaemonHttpError {}
 
+/// What answered at a daemon's `https://` address isn't that daemon or its proxy, or doesn't serve
+/// HTTPS. The connection ended before the request, so the daemon's key wasn't sent.
+#[derive(Debug)]
+pub(crate) struct DaemonTlsError {
+    pub problem: DaemonReachProblem,
+    peer: HttpsPeer,
+    source: reqwest::Error,
+}
+
+impl std::fmt::Display for DaemonTlsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.problem.name())
+    }
+}
+
+impl std::error::Error for DaemonTlsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
 /// Retry decision for daemon HTTP calls: retry transport errors and 5xx (transient), but
 /// NOT a definitive 4xx (e.g. 401 key mismatch) — retrying it just spams the log with
-/// escalating-backoff warnings before the poll loop marks the daemon unreachable anyway.
+/// escalating-backoff warnings before the poll loop marks the daemon unreachable anyway. The same
+/// goes for a certificate that isn't the daemon's. A proxy's certificate can be renewed meanwhile, and
+/// polling doesn't resume by itself behind one, so that is retried.
 pub(crate) fn should_retry_daemon_http_error(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<DaemonHttpError>()
-        .is_none_or(|h| !h.status.is_client_error())
+    e.downcast_ref::<DaemonTlsError>()
+        .is_none_or(|tls| tls.peer == HttpsPeer::Proxy)
+        && e.downcast_ref::<DaemonHttpError>()
+            .is_none_or(|h| !h.status.is_client_error())
 }
 
 /// How long a daemon request keeps retrying before it gives up.
@@ -73,7 +106,113 @@ async fn read_daemon_response<T: serde::de::DeserializeOwned>(
     Ok(serde_json::from_value(json)?)
 }
 
+impl Daemon {
+    /// Names a failed request to this daemon when its HTTPS is what failed.
+    fn request_error(&self, source: reqwest::Error) -> anyhow::Error {
+        let named = self
+            .https_peer()
+            .and_then(|peer| Some((peer, peer.problem(&source)?)));
+        match named {
+            Some((peer, problem)) => DaemonTlsError {
+                problem,
+                peer,
+                source,
+            }
+            .into(),
+            None => source.into(),
+        }
+    }
+}
+
 impl DaemonService {
+    /// What a connection to `daemon` has to verify when the daemon serves its own HTTPS: that the
+    /// other end holds its API key. `None` when a public certificate answers, or none. Reads the
+    /// stored key when `api_key` isn't given.
+    pub(crate) async fn pinned_tls(
+        &self,
+        daemon: &Daemon,
+        api_key: Option<&str>,
+    ) -> Result<Option<rustls::ClientConfig>> {
+        if !daemon.serves_own_https() {
+            return Ok(None);
+        }
+        let key = match api_key {
+            Some(key) => DaemonTlsKey::from_api_key(key),
+            None => DaemonTlsKey::from_api_key(&self.get_daemon_api_key(daemon).await?),
+        };
+        key.client_config().map(Some)
+    }
+
+    /// The client for requests to `daemon`. One that connects to a daemon's own HTTPS follows no
+    /// redirect.
+    async fn client_for(&self, daemon: &Daemon, api_key: Option<&str>) -> Result<reqwest::Client> {
+        let Some(tls) = self.pinned_tls(daemon, api_key).await? else {
+            return Ok(self.client.clone());
+        };
+        let builder = crate::server::shared::outbound::local_client().timeout(DAEMON_TIMEOUT);
+        Ok(
+            crate::server::daemons::ssrf::daemon_client_builder(builder, self.daemon_urls)
+                .use_preconfigured_tls(tls)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+        )
+    }
+
+    /// The daemon to poll: `daemon`, moved from `http://` to `https://` on the same port once it
+    /// serves HTTPS there. The check sends no key. An `https://` address never moves back.
+    pub(crate) async fn move_to_https(&self, daemon: &Daemon, api_key: &str) -> Daemon {
+        let unchanged = || daemon.clone();
+        let Some(url) = daemon.own_https_url() else {
+            return unchanged();
+        };
+        let mut candidate = daemon.clone();
+        candidate.base.url = url;
+        if let Err(e) = self.check_answers_as_itself(&candidate, api_key).await {
+            tracing::debug!(daemon_id = %daemon.id, error = format!("{e:#}"), "The daemon's address stays on HTTP");
+            return unchanged();
+        }
+        // The record may have changed since this poll read it.
+        match self.get_by_id(&daemon.id).await {
+            Ok(Some(mut stored))
+                if stored.base.url == daemon.base.url && stored.base.listen_port.is_none() =>
+            {
+                stored.base.url = candidate.base.url;
+                match self
+                    .update(
+                        &mut stored,
+                        AuthenticatedEntity::System,
+                        UpdateReason::DaemonMovedToHttps,
+                    )
+                    .await
+                {
+                    Ok(_) => stored,
+                    Err(e) => {
+                        tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't move the daemon's address to HTTPS");
+                        unchanged()
+                    }
+                }
+            }
+            Ok(_) => unchanged(),
+            Err(e) => {
+                tracing::warn!(daemon_id = %daemon.id, error = %e, "Couldn't read the daemon to move its address to HTTPS");
+                unchanged()
+            }
+        }
+    }
+
+    /// Fails unless the holder of `api_key` answers at the daemon's `https://` address.
+    async fn check_answers_as_itself(&self, daemon: &Daemon, api_key: &str) -> Result<()> {
+        guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+        self.client_for(daemon, Some(api_key))
+            .await?
+            .get(format!("{}/api/health", daemon.base.url))
+            .timeout(HTTPS_CHECK_TIMEOUT)
+            .send()
+            .await
+            .map_err(|e| daemon.request_error(e))?;
+        Ok(())
+    }
+
     // ========================================================================
     // Daemon HTTP helpers with built-in retry
     // ========================================================================
@@ -102,14 +241,16 @@ impl DaemonService {
 
         // SSRF guard: in cloud mode, refuse to call a daemon URL that resolves
         // to an internal address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+        guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
         let response = self
-            .client
+            .client_for(daemon, Some(api_key))
+            .await?
             .get(&url)
             .header("Authorization", format!("Bearer {}", api_key))
             .send()
-            .await?;
+            .await
+            .map_err(|e| daemon.request_error(e))?;
 
         if !response.status().is_success() {
             return Err(DaemonHttpError {
@@ -162,10 +303,12 @@ impl DaemonService {
         // SSRF guard: in cloud mode, refuse to POST (including credential-bearing
         // discovery payloads) to a daemon URL that resolves to an internal
         // address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+        guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
+
+        let client = self.client_for(daemon, api_key).await?;
 
         (|| async {
-            let mut request = self.client.post(&url).json(&body_json);
+            let mut request = client.post(&url).json(&body_json);
 
             // Only add auth header if API key provided (v0.14.0+ daemons)
             if let Some(ref key) = api_key_owned {
@@ -175,7 +318,7 @@ impl DaemonService {
                 request = request.timeout(timeout);
             }
 
-            let response = request.send().await?;
+            let response = request.send().await.map_err(|e| daemon.request_error(e))?;
 
             if !response.status().is_success() {
                 return Err(DaemonHttpError {

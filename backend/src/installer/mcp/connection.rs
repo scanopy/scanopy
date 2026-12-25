@@ -9,13 +9,13 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use super::certificate::accepting_only;
 use crate::installer::server::download::replace_private;
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::mcp::api::error_text;
 use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::{is_loopback, local_client};
+use crate::server::shared::pinned_certificate::accepting_only;
 use crate::server::shared::trusted_ca::certificate_error;
 
 /// The longest a call takes, and the longest a download goes without a byte.

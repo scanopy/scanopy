@@ -4,7 +4,6 @@ import {
 	max,
 	ipAddressFormat,
 	min,
-	urlWithoutPort,
 	type Validator
 } from '#lib/shared/components/forms/validators.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -93,7 +92,7 @@ export const fieldDefs: FieldDef[] = [
 		envVar: 'SCANOPY_DAEMON_URL',
 		helpText: () => m.daemons_config_daemonUrlHelpNoPort(),
 		placeholder: () => m.common_placeholderDaemonUrlNoPort(),
-		validators: [required, urlWithoutPort],
+		validators: [required],
 		required: true,
 		showWhen: (values) => values.mode === 'server_poll'
 	},

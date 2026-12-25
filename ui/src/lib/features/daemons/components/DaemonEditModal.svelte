@@ -14,6 +14,7 @@
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import EntityMetadataSection from '#lib/shared/components/forms/EntityMetadataSection.svelte';
+	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
 	import { UserDisplay } from '#lib/shared/components/forms/selection/display/UserDisplay.svelte';
@@ -40,8 +41,14 @@
 	import ApiKeyFormFields from '#lib/features/daemon_api_keys/components/ApiKeyFormFields.svelte';
 	import { createApiKeyForm } from '#lib/features/daemon_api_keys/form.ts';
 	import DaemonKeyAssociation from './DaemonKeyAssociation.svelte';
-	import { constructDaemonUrl, isHttpsUrl, type DaemonOS } from '#lib/features/daemons/utils.ts';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import {
+		daemonAddress,
+		DEFAULT_DAEMON_PORT,
+		isHttpUrl,
+		isHttpsUrl,
+		type DaemonOS
+	} from '#lib/features/daemons/utils.ts';
+	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
 	import { osInstallCommand } from '#lib/features/daemons/types/base.ts';
 	import {
 		common_apiKey,
@@ -54,6 +61,9 @@
 		common_save,
 		common_saving,
 		common_tags,
+		daemons_config_behindProxy,
+		daemons_config_behindProxyHelp,
+		daemons_config_behindProxyHelpCloud,
 		daemons_config_daemonUrl,
 		daemons_config_daemonUrlHelpNoPort,
 		daemons_config_mode,
@@ -142,10 +152,8 @@
 	let syncDockerEnv = $derived(installCommandQuery.data?.docker.env ?? []);
 	let syncLanguage = $derived(syncOs === 'windows' ? 'powershell' : 'bash');
 
-	const DEFAULT_DAEMON_PORT = 60073;
-
-	// ServerPoll stores one url; the form edits host and port separately (as the create modal
-	// does) and recombines them on submit.
+	// ServerPoll without a proxy stores one url; the form edits host and port separately (as the
+	// create modal does) and recombines them on submit.
 	function splitUrl(url: string): { base: string; port: number } {
 		try {
 			const parsed = new globalThis.URL(url);
@@ -157,14 +165,23 @@
 		}
 	}
 
+	function addressFields(daemon: Daemon): { url: string; port: number; behind_proxy: boolean } {
+		if (daemon.listen_port != null) {
+			return { url: daemon.url, port: daemon.listen_port, behind_proxy: true };
+		}
+		const { base, port } = splitUrl(daemon.url);
+		return { url: isServerPoll ? base : '', port, behind_proxy: false };
+	}
+
 	// A stored http:// address keeps working and saves unchanged. A new one has to be https://.
-	function daemonUrlError(url: string, port: number): string | undefined {
+	function daemonUrlError(url: string, port: number, behindProxy: boolean): string | undefined {
 		if (!daemon || !configQuery.data?.daemon_url_requires_https || isHttpsUrl(url)) {
 			return undefined;
 		}
-		const stored = splitUrl(daemon.url);
+		const stored = addressFields(daemon);
 		const isChanged =
-			constructDaemonUrl(url, port) !== constructDaemonUrl(stored.base, stored.port);
+			daemonAddress(url, port, behindProxy).url !==
+			daemonAddress(stored.url, stored.port, stored.behind_proxy).url;
 		return isChanged ? errors_daemon_url_requires_https() : undefined;
 	}
 
@@ -173,6 +190,7 @@
 			name: '',
 			url: '',
 			port: DEFAULT_DAEMON_PORT,
+			behind_proxy: false,
 			user_id: '',
 			tags: [] as string[]
 		},
@@ -185,8 +203,10 @@
 					name: value.name,
 					user_id: value.user_id,
 					tags: value.tags,
-					// Only ServerPoll has a meaningful url; the server rejects changing it otherwise.
-					url: isServerPoll ? constructDaemonUrl(value.url, Number(value.port)) : daemon.url
+					// Only ServerPoll has a meaningful address; the server rejects changing it otherwise.
+					...(isServerPoll
+						? daemonAddress(value.url, Number(value.port), value.behind_proxy)
+						: { url: daemon.url })
 				});
 				onClose();
 			} finally {
@@ -215,11 +235,9 @@
 		seededKeyId = null;
 		if (!daemon) return;
 
-		const { base, port } = splitUrl(daemon.url);
 		detailsForm.reset({
 			name: daemon.name,
-			url: isServerPoll ? base : '',
-			port,
+			...addressFields(daemon),
 			user_id: daemon.user_id,
 			tags: daemon.tags ?? []
 		});
@@ -349,7 +367,11 @@
 										onBlurListenTo: ['port'],
 										onBlur: ({ value, fieldApi }) =>
 											required(value) ??
-											daemonUrlError(value, Number(fieldApi.form.getFieldValue('port')))
+											daemonUrlError(
+												value,
+												Number(fieldApi.form.getFieldValue('port')),
+												fieldApi.form.getFieldValue('behind_proxy')
+											)
 									}}
 								>
 									{#snippet children(field)}
@@ -377,6 +399,28 @@
 									</detailsForm.Field>
 								</div>
 							</div>
+
+							<detailsForm.Subscribe selector={(state) => isHttpUrl(state.values.url)}>
+								{#snippet children(isHttp)}
+									{#if !isHttp}
+										<detailsForm.Field
+											name="behind_proxy"
+											listeners={{ onChange: () => detailsForm.validateField('url', 'blur') }}
+										>
+											{#snippet children(field)}
+												<Checkbox
+													label={daemons_config_behindProxy()}
+													id="daemon-behind-proxy"
+													{field}
+													helpText={configQuery.data && isCloud(configQuery.data)
+														? daemons_config_behindProxyHelpCloud()
+														: daemons_config_behindProxyHelp()}
+												/>
+											{/snippet}
+										</detailsForm.Field>
+									{/if}
+								{/snippet}
+							</detailsForm.Subscribe>
 						{/if}
 
 						<detailsForm.Field name="user_id">

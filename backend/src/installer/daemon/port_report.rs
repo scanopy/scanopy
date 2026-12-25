@@ -80,9 +80,8 @@ impl PortReport {
     /// The report the daemon's file holds, which the daemon replaces with Connect when the server
     /// first reaches it.
     pub fn file_report(&self) -> Option<InstallReportRequest> {
-        let path = self.file_path()?;
-        let bytes = std::fs::read(path).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let shared = self.shared.lock().expect("lock");
+        InstallReportRequest::read_left_in(shared.config_dir.as_ref()?)
     }
 
     /// Whether the server has reached the daemon. Only the daemon writes Connect reached: the
