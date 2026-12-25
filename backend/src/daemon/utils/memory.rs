@@ -62,7 +62,10 @@ impl CgroupVersion {
         // V2 writes "max" for no limit, which isn't a number. V1 writes one no machine has the
         // memory for, so the machine's own figure is lower.
         let limit = bytes(limit)?;
-        let usage = bytes(usage)?;
+        let usage = bytes(usage).unwrap_or_else(|| {
+            tracing::warn!(cgroup = %dir.display(), "Memory limit found, but not how much is used");
+            0
+        });
         // File cache counts as used, and the kernel drops it when the memory is needed.
         let cache = read("memory.stat")
             .and_then(|stat| {
@@ -148,6 +151,14 @@ mod tests {
             &v2(500 * MB, 200 * MB, 0),
         );
         assert_eq!(CgroupVersion::V2.left(root.path(), unit), Some(300 * MB));
+    }
+
+    #[test]
+    fn a_limit_still_counts_when_its_usage_is_unreadable() {
+        let root = tempfile::tempdir().unwrap();
+        let limit = ("memory.max", (512 * MB).to_string());
+        cgroup(root.path(), CgroupVersion::V2, "", &[limit]);
+        assert_eq!(CgroupVersion::V2.left(root.path(), "/"), Some(512 * MB));
     }
 
     #[test]

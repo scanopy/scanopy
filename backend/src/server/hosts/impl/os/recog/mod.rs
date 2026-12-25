@@ -109,24 +109,11 @@ impl RecogDatabase {
     /// Compiles every database now rather than when the first string is matched. They take about
     /// 60 MB and are kept.
     pub fn compile_all() {
-        Self::SnmpSysDescr.fingerprints();
+        LazyLock::force(&DATABASES);
     }
 
     /// The fingerprints in this database. All databases are parsed and compiled on first use.
     fn fingerprints(&self) -> &'static [Fingerprint] {
-        static DATABASES: LazyLock<HashMap<RecogDatabase, Vec<Fingerprint>>> = LazyLock::new(
-            || {
-                RecogDatabase::iter()
-                    .map(|db| {
-                        let fingerprints = parse(db.xml()).unwrap_or_else(|e| {
-                            tracing::error!(database = ?db, error = %e, "Unreadable Recog database");
-                            Vec::new()
-                        });
-                        (db, fingerprints)
-                    })
-                    .collect()
-            },
-        );
         DATABASES.get(self).map(Vec::as_slice).unwrap_or_default()
     }
 
@@ -258,11 +245,24 @@ impl RecogMatch {
     }
 }
 
+/// Every database, parsed and compiled together on first use.
+static DATABASES: LazyLock<HashMap<RecogDatabase, Vec<Fingerprint>>> = LazyLock::new(|| {
+    RecogDatabase::iter()
+        .map(|db| {
+            let fingerprints = parse(db.xml()).unwrap_or_else(|e| {
+                tracing::error!(database = ?db, error = %e, "Unreadable Recog database");
+                Vec::new()
+            });
+            (db, fingerprints)
+        })
+        .collect()
+});
+
 /// One `<fingerprint>`: a pattern and the params a match yields.
 struct Fingerprint {
     pattern: Regex,
     params: Vec<Param>,
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     examples: Vec<Example>,
 }
 
@@ -274,11 +274,12 @@ struct Param {
 }
 
 /// An `<example>`: an input, and the params it states a match yields.
-#[cfg_attr(not(test), allow(dead_code))]
 struct Example {
     input: String,
+    #[cfg(test)]
     expected: Vec<(String, String)>,
     /// Base64-encoded or file-backed examples are not run.
+    #[cfg(test)]
     runnable: bool,
 }
 
@@ -374,7 +375,6 @@ fn compile(pattern: &str, flags: Option<&str>, examples: &[Example]) -> Result<R
     }
     RegexBuilder::new(&format!("(?{inline}){pattern}"))
         .unicode(examples.iter().any(|ex| !ex.input.is_ascii()))
-        .size_limit(64 << 20)
         .build()
         .map_err(|err| format!("pattern {pattern:?} does not compile: {err}"))
 }
@@ -422,14 +422,18 @@ fn parse(xml: &str) -> Result<Vec<Fingerprint>, String> {
                 }
             }
             Event::Start(e) if e.name().as_ref() == "example" => {
+                #[cfg(test)]
                 let attrs = attributes(&e)?;
+                #[cfg(test)]
                 let runnable = !attrs.contains_key("_encoding") && !attrs.contains_key("_filename");
                 example = Some(Example {
                     input: String::new(),
+                    #[cfg(test)]
                     expected: attrs
                         .into_iter()
                         .filter(|(k, _)| !k.starts_with('_'))
                         .collect(),
+                    #[cfg(test)]
                     runnable,
                 });
             }
@@ -458,6 +462,7 @@ fn parse(xml: &str) -> Result<Vec<Fingerprint>, String> {
                     fingerprints.push(Fingerprint {
                         pattern: compile(&entry.pattern, entry.flags.as_deref(), &entry.examples)?,
                         params: entry.params,
+                        #[cfg(test)]
                         examples: entry.examples,
                     });
                 }

@@ -791,7 +791,8 @@ pub fn deep_scan_concurrency(
     }
 }
 
-/// Kernel and process memory one open probe connection takes. Measured at 38 to 1,000 hosts at once.
+/// Kernel and process memory one open probe connection takes. Measured at 38 to 1,000 hosts at once,
+/// on addresses that don't answer, so TLS and response buffers aren't in it.
 const MEMORY_PER_CONNECTION: u64 = 9 << 10;
 
 /// Memory a host being deep-scanned takes besides its connections, measured the same way.
@@ -799,6 +800,9 @@ const MEMORY_PER_HOST: u64 = 250 << 10;
 
 /// Hosts a daemon can deep-scan at once in half of `available` bytes of memory. The other half is
 /// for what runs beside the probes, on the daemon and on its machine.
+///
+/// A host counts with its port batch alone, where [`deep_scan_concurrency`] adds the endpoint
+/// requests and UDP probes: those run after the port scan, when its connections are closed.
 pub fn deep_scan_concurrency_in_memory(available: u64, port_batch_size: usize) -> usize {
     let per_host = MEMORY_PER_HOST + port_batch_size as u64 * MEMORY_PER_CONNECTION;
     usize::try_from(available / 2 / per_host)
@@ -806,9 +810,33 @@ pub fn deep_scan_concurrency_in_memory(available: u64, port_batch_size: usize) -
         .max(1)
 }
 
+/// Hosts to deep-scan at once, and the warning for a file-descriptor limit that holds them back.
+///
+/// Takes the hosts that fit under `fd_limit`, under [`TARGET_FD_LIMIT`], and in memory. Where the
+/// memory isn't known, a limit above the target gains nothing: it says how many files the daemon
+/// may open, not whether there is memory for them. Both numbers in the warning fit in memory, so
+/// it never advises a limit that wouldn't help.
+pub fn deep_scan_limits(
+    fd_limit: usize,
+    by_fd_limit: usize,
+    by_target_fd_limit: usize,
+    by_memory: Option<usize>,
+) -> (
+    usize,
+    Option<crate::daemon::discovery::types::warnings::DiscoveryWarning>,
+) {
+    let most = by_memory.unwrap_or(by_target_fd_limit);
+    let concurrency = by_fd_limit.min(most);
+    let expected = by_target_fd_limit.min(most);
+    (
+        concurrency,
+        deep_scan_concurrency_warning(fd_limit, concurrency, expected),
+    )
+}
+
 /// The warning for a file-descriptor limit that holds deep-scan concurrency below what the daemon
 /// reaches at [`TARGET_FD_LIMIT`], or `None` when the limit is not what constrains it.
-pub fn deep_scan_concurrency_warning(
+fn deep_scan_concurrency_warning(
     fd_limit: usize,
     concurrency: usize,
     expected_concurrency: usize,
@@ -870,6 +898,42 @@ mod scan_warning_tests {
         assert!(hosts(450) as u64 * (MEMORY_PER_HOST + 200 * MEMORY_PER_CONNECTION) <= 225 << 20);
         // A smaller port batch opens fewer connections per host, so more hosts fit.
         assert!(deep_scan_concurrency_in_memory(450 << 20, 50) > hosts(450));
+    }
+
+    /// The limits for a daemon with `fd_limit`, and room in memory for `by_memory` hosts.
+    fn limits(fd_limit: usize, by_memory: Option<usize>) -> (usize, Option<DiscoveryWarning>) {
+        let by_target = concurrency_at(TARGET_FD_LIMIT);
+        deep_scan_limits(fd_limit, concurrency_at(fd_limit), by_target, by_memory)
+    }
+
+    #[test]
+    fn memory_holds_a_scan_back_without_blaming_the_file_limit() {
+        assert_eq!(limits(1 << 20, Some(110)), (110, None));
+        // 1,024 files are room for three hosts, but there is memory for only two.
+        assert_eq!(limits(1024, Some(2)), (2, None));
+    }
+
+    #[test]
+    fn a_low_file_limit_warns_with_the_number_that_memory_allows() {
+        assert_eq!(
+            limits(1024, Some(20)),
+            (
+                concurrency_at(1024),
+                Some(DiscoveryWarning::DeepScanConcurrencyReduced {
+                    fd_limit: 1024,
+                    concurrency: concurrency_at(1024) as u32,
+                    expected_concurrency: 20,
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn unknown_memory_holds_a_high_file_limit_to_the_target() {
+        let target = concurrency_at(TARGET_FD_LIMIT);
+        assert_eq!(limits(1 << 20, None), (target, None));
+        assert_eq!(limits(TARGET_FD_LIMIT, None), (target, None));
+        assert!(limits(1024, None).1.is_some());
     }
 
     /// Under 512 a platform with a low default soft limit holds to two hosts however small the

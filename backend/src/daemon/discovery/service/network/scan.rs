@@ -20,7 +20,7 @@ use crate::daemon::utils::app_probe::tls::scan_certificates;
 use crate::daemon::utils::app_probe::{ProbeContext, scan_app_probes, spotify_connect};
 use crate::daemon::utils::base::{
     DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_in_memory,
-    deep_scan_concurrency_warning, fd_limit, filtered_own_nics,
+    deep_scan_limits, fd_limit, filtered_own_nics,
 };
 use crate::daemon::utils::scanner::{
     ScanConcurrencyController, can_arp_scan, scan_endpoints, scan_tcp_ports,
@@ -242,19 +242,13 @@ impl NetworkScan {
         let available_memory = utils.available_memory();
         let hosts_by_memory = available_memory
             .map(|available| deep_scan_concurrency_in_memory(available, effective_batch_size));
-        let within_memory = |hosts: usize| hosts_by_memory.map_or(hosts, |most| hosts.min(most));
-        let deep_scan_concurrency = within_memory(hosts_by_fd_limit);
-        // Both numbers stay within the memory: where that is what holds the scan back, raising the
-        // file limit gains nothing and there is no warning.
-        session.push_warnings(deep_scan_concurrency_warning(
+        let (deep_scan_concurrency, warning) = deep_scan_limits(
             fd_limit,
-            deep_scan_concurrency,
-            within_memory(utils.deep_scan_concurrency_at(
-                TARGET_FD_LIMIT,
-                effective_batch_size,
-                arp_subnet_count,
-            )),
-        ));
+            hosts_by_fd_limit,
+            utils.deep_scan_concurrency_at(TARGET_FD_LIMIT, effective_batch_size, arp_subnet_count),
+            hosts_by_memory,
+        );
+        session.push_warnings(warning);
 
         // Create shared concurrency controller for graceful degradation
         let scan_controller = ScanConcurrencyController::new(effective_batch_size);
