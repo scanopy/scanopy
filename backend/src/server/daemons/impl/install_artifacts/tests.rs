@@ -695,6 +695,34 @@ fn install_command_omits_name() {
     assert!(!a.linux.contains("--name"));
 }
 
+/// The compose files users run, by name.
+const SHIPPED_COMPOSES: [(&str, &str); 3] = [
+    (
+        "docker-compose.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.yml"
+        )),
+    ),
+    (
+        "docker-compose.commercial.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.commercial.yml"
+        )),
+    ),
+    (
+        "docker-compose.portainer.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.portainer.yml"
+        )),
+    ),
+];
+
+const DAEMON_DOCKERFILE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon"));
+
 /// Every `/root/.config…` path a file names, cut at the first character a path can't hold.
 fn root_config_paths(text: &str) -> Vec<&str> {
     text.match_indices("/root/.config")
@@ -726,28 +754,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     .compose
     .expect("an install yields a docker compose");
 
-    let composes = [
-        (
-            "docker-compose.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.yml"
-            )),
-        ),
-        (
-            "docker-compose.commercial.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.commercial.yml"
-            )),
-        ),
-        (
-            "docker-compose.portainer.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.portainer.yml"
-            )),
-        ),
+    let others = [
         (
             "docker-compose.test.yml",
             include_str!(concat!(
@@ -757,7 +764,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
         ),
         ("generated compose", generated.as_str()),
     ];
-    for (name, text) in composes {
+    for (name, text) in SHIPPED_COMPOSES.into_iter().chain(others) {
         let paths = root_config_paths(text);
         assert!(!paths.is_empty(), "{name} mounts no daemon config volume");
         for path in paths {
@@ -773,10 +780,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     // com.scanopy.daemon). Not derivable here: the test may run on macOS or Windows.
     const DEFAULT_CONFIG_DIR: &str = "/root/.config/daemon";
     let dockerfiles = [
-        (
-            "Dockerfile.daemon",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon")),
-        ),
+        ("Dockerfile.daemon", DAEMON_DOCKERFILE),
         (
             "Dockerfile.dev",
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.dev")),
@@ -794,6 +798,91 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
                  symlinked default {DEFAULT_CONFIG_DIR}"
             );
         }
+    }
+}
+
+/// The address a health check calls, found by running it with `curl` replaced by a function that
+/// prints its last argument.
+#[cfg(unix)]
+fn health_check_url(check: &str, bind_address: Option<&str>, port: Option<u16>) -> String {
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .arg("-c")
+        .arg(format!(
+            "curl() {{ shift $(($# - 1)); echo \"$1\"; }}; {check}"
+        ))
+        .env_remove("SCANOPY_BIND_ADDRESS")
+        .env_remove("SCANOPY_DAEMON_PORT");
+    if let Some(address) = bind_address {
+        shell.env("SCANOPY_BIND_ADDRESS", address);
+    }
+    if let Some(port) = port {
+        shell.env("SCANOPY_DAEMON_PORT", port.to_string());
+    }
+    String::from_utf8(shell.output().unwrap().stdout)
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
+/// A daemon on another port or bound to one address is healthy only if its container's check calls
+/// it there. A fixed address reports it unhealthy, or healthy because a second daemon on the host
+/// answers. The check sees only what the environment sets.
+#[cfg(unix)]
+#[test]
+fn the_daemon_health_check_calls_the_address_in_the_environment() {
+    let check = DAEMON_DOCKERFILE
+        .split_once("\nHEALTHCHECK ")
+        .and_then(|(_, rest)| rest.split_once("CMD "))
+        .and_then(|(_, rest)| rest.lines().next())
+        .expect("the daemon image has a health check");
+
+    let default_port = crate::daemon::shared::config::AppConfig::default().daemon_port;
+    for (address, port, listens_on) in [
+        (None, None, format!("localhost:{default_port}")),
+        (None, Some(60099), "localhost:60099".to_string()),
+        (
+            Some("192.168.1.10"),
+            Some(60099),
+            "192.168.1.10:60099".to_string(),
+        ),
+        (Some("0.0.0.0"), None, format!("0.0.0.0:{default_port}")),
+        (Some("::"), None, format!("[::]:{default_port}")),
+        (Some("::1"), None, format!("[::1]:{default_port}")),
+        (
+            Some("fd00:78::5"),
+            Some(60099),
+            "[fd00:78::5]:60099".to_string(),
+        ),
+    ] {
+        assert_eq!(
+            health_check_url(check, address, port),
+            format!("http://{listens_on}/api/health"),
+            "bind address {address:?} and port {port:?}"
+        );
+    }
+}
+
+/// A `test:` in a compose file replaces the image's health check. Someone who downloaded that file
+/// then keeps the old command when they update the image.
+#[test]
+fn shipped_composes_inherit_the_daemon_images_health_check() {
+    for (name, text) in SHIPPED_COMPOSES {
+        let daemon: Vec<_> = text
+            .lines()
+            .skip_while(|line| *line != "  daemon:")
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("    "))
+            .map(str::trim)
+            .collect();
+        assert!(
+            daemon.contains(&"healthcheck:"),
+            "{name} sets no timing for the daemon's health check"
+        );
+        assert!(
+            !daemon.iter().any(|line| line.starts_with("test:")),
+            "{name} replaces the daemon image's health check"
+        );
     }
 }
 
