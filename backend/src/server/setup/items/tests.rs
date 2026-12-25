@@ -59,7 +59,7 @@ fn state(item_type: T, ctx: &SetupContext) -> Option<SetupItemState> {
 }
 
 /// The first daemon, created and never connected, stays on the Open InstallDaemon step, which
-/// names it and leads to its troubleshooting, the DaemonHealth Issue's own fix.
+/// names it and opens its troubleshooting over the Setup tab.
 #[test]
 fn a_never_connected_first_daemon_keeps_install_daemon_open_with_its_fix() {
     let mut ctx = ctx();
@@ -71,7 +71,11 @@ fn a_never_connected_first_daemon_keeps_install_daemon_open_with_its_fix() {
         entry.item,
         SetupItem::InstallDaemon { pending_daemon_id: Some(d) } if d == daemon_id
     ));
-    assert_eq!(entry.fix_path, troubleshoot_daemon_path(daemon_id));
+    // Over Setup: the daemon has no Issue yet, so the Issues tab can be empty.
+    assert_eq!(
+        entry.fix_path,
+        format!("?modal=daemon-troubleshoot&id={daemon_id}#setup")
+    );
     assert_eq!(state(T::RunFirstScan, &ctx), Some(SetupItemState::Locked));
 }
 

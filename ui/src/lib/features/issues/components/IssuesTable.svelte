@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { ArrowRight, BookOpen, CalendarPlus, ScanSearch } from '@lucide/svelte';
+	import { ArrowRight, BookOpen, CalendarPlus, CircleCheck, ScanSearch } from '@lucide/svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
+	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
+	import PageTitle from '#lib/shared/components/layout/PageTitle.svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import ServerTroubleshootingModal from '#lib/features/settings/ServerSetupModal/ServerTroubleshootingModal.svelte';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
@@ -28,7 +30,7 @@
 		useActiveSessionsQuery,
 		useInitiateDiscoveryMutation
 	} from '#lib/features/discovery/queries.ts';
-	import { issues_retryScansNoneFailing } from '#lib/paraglide/messages.js';
+	import { issues_noneOpen, issues_retryScansNoneFailing } from '#lib/paraglide/messages.js';
 	import { useIssueSummaryQuery, useIssuesListQuery } from '../queries';
 	import { linkedScans, scansToRetry } from '../retry-scans';
 	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
@@ -199,6 +201,9 @@
 
 {#if issuesQuery.isPending && !issuesQuery.data}
 	<Loading />
+{:else if summaryQuery.data?.count === 0}
+	<PageTitle title={TAB_LABELS['issues']} />
+	<EmptyState IconComponent={CircleCheck} title={issues_noneOpen()} />
 {:else}
 	<DataControls
 		title={TAB_LABELS['issues']}

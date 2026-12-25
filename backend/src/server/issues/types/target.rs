@@ -17,10 +17,11 @@ pub enum IssueFixTarget {
     External(String),
 }
 
-/// Where a daemon that isn't connecting is fixed: its troubleshooting dialog. Its DaemonHealth
-/// Issue and, for the org's first daemon, the InstallDaemon step both lead here.
-pub fn troubleshoot_daemon_path(daemon_id: Uuid) -> String {
-    format!("?modal=daemon-troubleshoot&id={daemon_id}#issues")
+/// Where a daemon that isn't connecting is fixed: its troubleshooting dialog, over the tab that
+/// asked. That is Issues for its DaemonHealth Issue and, for the org's first daemon, Setup, which
+/// can name it before any Issue is open.
+pub fn troubleshoot_daemon_path(daemon_id: Uuid, tab: &str) -> String {
+    format!("?modal=daemon-troubleshoot&id={daemon_id}#{tab}")
 }
 
 /// Where a license-plan org's server is set up and its install read. Its ServerHealth Issue and,
@@ -64,7 +65,10 @@ impl Issue {
                 "daemons",
                 daemon.map(|id| format!("?modal=daemon-editor&id={id}#daemons")),
             ),
-            A::TroubleshootConnection => tab_or("daemons", daemon.map(troubleshoot_daemon_path)),
+            A::TroubleshootConnection => tab_or(
+                "daemons",
+                daemon.map(|id| troubleshoot_daemon_path(id, "issues")),
+            ),
             A::TroubleshootLicenseCheckIn => App("?modal=server-troubleshoot#issues".to_string()),
             A::OpenServer => App(match self {
                 Issue::ServerHealth { server_id, .. } => server_setup_path(*server_id),
