@@ -139,6 +139,8 @@
 		 * be chosen, with the date as the reason, the same refusal the server gives.
 		 */
 		airGappedLockedUntil?: string | null;
+		/** Until then no plan can be picked: what a pick does depends on the org. */
+		isOrgLoaded?: boolean;
 	}
 
 	// eslint-disable-next-line svelte/no-unused-props
@@ -158,6 +160,7 @@
 		currentPlanType = null,
 		currentPlanLapsed = false,
 		airGappedLockedUntil = null,
+		isOrgLoaded = true,
 		recommendation = null
 	}: Props = $props();
 
@@ -644,7 +647,7 @@
 										<button
 											type="button"
 											onclick={() => handlePlanSelect(plan)}
-											disabled={loadingPlanType !== null || locked != null}
+											disabled={!isOrgLoaded || loadingPlanType !== null || locked != null}
 											class="btn-primary w-full text-sm"
 										>
 											{#if loadingPlanType === plan.type}

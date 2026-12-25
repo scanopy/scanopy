@@ -91,7 +91,8 @@
 	let summary = $derived.by(() => {
 		const forAirGapped = entityData?.forAirGapped === true;
 		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
-		if (!plan) return null;
+		// What a purchase bills depends on the org, so nothing shows until it has loaded.
+		if (!org || !plan) return null;
 		const cardPayment = forAirGapped ? 'air_gapped_key' : 'method_on_file';
 		const payment = method === 'invoice' ? 'new_invoice' : cardPayment;
 		// An org that already pays by invoice changes its plan in the picker, not here.

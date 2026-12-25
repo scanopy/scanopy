@@ -18,7 +18,11 @@
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import type { PaymentFormSource } from '#lib/shared/billing/setup-payment.ts';
-	import { isPlanLapsed, isBillingPlanActive } from '#lib/features/organizations/types.ts';
+	import {
+		isPlanLapsed,
+		isBillingPlanActive,
+		type Organization
+	} from '#lib/features/organizations/types.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import { isLicenseSigningAvailable, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
@@ -132,6 +136,8 @@
 	});
 
 	async function handlePlanSelect(plan: BillingPlan) {
+		// The cards are disabled until the org is there.
+		if (organization == null) return;
 		// Every paid plan is bought in the app. The payment-method dialog collects the card
 		// first (and offers invoice billing on self-hosted plans) unless the plan starts with
 		// no card: a license trial the org can still take. A cloud trial converts on the
@@ -154,14 +160,14 @@
 
 		// A paid plan is bought from the confirm step, which shows what renews. Free commits no
 		// charge and is applied at once.
-		if (plan.base_cents > 0) await openConfirmStep(plan);
+		if (plan.base_cents > 0) await openConfirmStep(plan, organization);
 		else await buyPlan(plan);
 	}
 
-	async function openConfirmStep(plan: BillingPlan) {
+	async function openConfirmStep(plan: BillingPlan, org: Organization) {
 		let termUnpaid: boolean | null;
 		try {
-			termUnpaid = organization != null && (await fetchTermUnpaid(organization));
+			termUnpaid = await fetchTermUnpaid(org);
 		} catch {
 			// The API client toasts the failure. No confirm step: its terms could be wrong.
 			return;
@@ -169,8 +175,8 @@
 		// Closed while the invoice was being read.
 		if (!isOpen) return;
 		confirming = {
-			summary: renewalSummary(plan, organization, { payment: 'method_on_file', termUnpaid }),
-			warning: planMoveWarning(organization, plan)
+			summary: renewalSummary(plan, org, { payment: 'method_on_file', termUnpaid }),
+			warning: planMoveWarning(org, plan)
 		};
 	}
 
@@ -262,6 +268,7 @@
 			showHosting={signingAvailable}
 			{initialHosting}
 			onPlanSelect={handlePlanSelect}
+			isOrgLoaded={organization != null}
 			{isReturningCustomer}
 			{isCurrentlyTrialing}
 			{currentPlanType}

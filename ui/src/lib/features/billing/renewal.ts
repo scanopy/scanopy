@@ -169,7 +169,7 @@ export function isTermUnpaid(
  */
 export function renewalSummary(
 	plan: BillingPlan,
-	org: Organization | null | undefined,
+	org: Organization,
 	{ payment, termUnpaid }: PurchaseTerms,
 	now: number = Date.now()
 ): RenewalSummary {
@@ -178,7 +178,7 @@ export function renewalSummary(
 	if (trialEnd != null) return { ...base, nextChargeAt: trialEnd, trialEnds: true, today: null };
 
 	// The paid subscription the purchase changes. An invoice ends a trial, so none is left to change.
-	const changed = org && hasLiveSubscription(org) && !isInTrial(org, now) ? org : null;
+	const changed = hasLiveSubscription(org) && !isInTrial(org, now) ? org : null;
 	// Once the org is on a cloud plan, the key it left with no longer holds a term of this subscription.
 	const keyKeepsTerm =
 		changed?.air_gapped_key_current_until != null &&
