@@ -150,8 +150,9 @@ fn a_never_connected_daemon_is_an_issue_only_after_the_first_connection() {
     ));
 }
 
-/// The DaemonHealth Issue and the InstallDaemon step lead to the same place for the same daemon,
-/// and so do the ServerHealth Issue and the InstallServer step for the same server.
+/// The DaemonHealth Issue and the InstallDaemon step open the same dialog for the same daemon, each
+/// over its own tab: the Issues tab is empty while the step is open. The ServerHealth Issue and the
+/// InstallServer step for the same server lead to the same place.
 #[test]
 fn a_step_and_its_issue_share_a_fix_path() {
     use crate::server::issues::types::IssueFixTarget;
@@ -168,10 +169,14 @@ fn a_step_and_its_issue_share_a_fix_path() {
     let step = SetupItem::InstallDaemon {
         pending_daemon_id: Some(pending.id),
     };
-    assert_eq!(
-        issue.fix_target(true),
-        IssueFixTarget::App(step.fix_path(false))
-    );
+    let IssueFixTarget::App(issue_path) = issue.fix_target(true) else {
+        panic!("the Issue's fix opens in the app");
+    };
+    let step_path = step.fix_path(false);
+    let (issue_dialog, issue_tab) = issue_path.split_once('#').unwrap();
+    let (step_dialog, step_tab) = step_path.split_once('#').unwrap();
+    assert_eq!(issue_dialog, step_dialog);
+    assert_eq!((issue_tab, step_tab), ("issues", "setup"));
 
     let server_id = Uuid::new_v4();
     for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
