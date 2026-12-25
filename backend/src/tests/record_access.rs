@@ -644,6 +644,34 @@ async fn a_bulk_delete_skips_the_records_the_caller_cannot_access() {
     }
 }
 
+#[tokio::test]
+async fn a_closed_copy_answers_as_a_missing_record() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let service = &state.services.subnet_service;
+    let mut copy = subnet(&mine.site.id);
+    copy.valid_to = Some(clock::now());
+    let copy = service.create(copy, AuthenticatedEntity::System).await;
+    let copy = copy.unwrap();
+
+    let one = format!("/api/v1/subnets/{ID}");
+    for request in [
+        (
+            Method::POST,
+            "/api/v1/subnets/bulk-delete".to_string(),
+            json!([ID]),
+        ),
+        (Method::PUT, one.clone(), json!(copy)),
+        (Method::DELETE, one, Value::Null),
+    ] {
+        let closed = answer(&mine, &request, copy.id).await;
+        let missing = answer(&mine, &request, Uuid::new_v4()).await;
+        assert_eq!(closed, missing, "{} {}", request.0, request.1);
+    }
+    let kept = service.get_by_id(&copy.id).await.unwrap();
+    assert!(!kept.expect("the copy stays").is_live_row());
+}
+
 /// A key in use and a running scan refuse a delete with 409, which only their own site sees.
 #[tokio::test]
 async fn a_bulk_delete_is_refused_for_the_state_of_the_callers_records_only() {

@@ -299,6 +299,7 @@ where
         .await
         .ok()
         .flatten()
+        .filter(|e| e.is_live_row())
         .map(|e| (e.site_id(), e.organization_id()))
         .unwrap_or((None, None))
 }

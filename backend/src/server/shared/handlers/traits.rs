@@ -388,12 +388,6 @@ where
 {
     let entity = load_accessible::<T>(&state, &auth, &id).await?;
 
-    // SCD2: closed historical copies are not addressable from frontend-facing
-    // endpoints. Return 404 to match the live-only model.
-    if T::HAS_SCD2 && !entity.is_live_row() {
-        return Err(ApiError::entity_not_found::<T>(&id));
-    }
-
     Ok(Json(ApiResponse::success(entity)))
 }
 
@@ -510,8 +504,8 @@ where
     Ok(Json(ApiResponse::success(())))
 }
 
-/// Whether a caller with `auth` may act on `entity`. One that names neither a site nor an
-/// organization is nobody's.
+/// Whether a caller with `auth` may act on `entity`. A closed copy is history, which no request
+/// addresses by its ID. A record that names neither a site nor an organization is nobody's.
 fn is_accessible<T>(
     state: &AppState,
     auth: &Authorized<impl Scoped>,
@@ -521,6 +515,9 @@ where
     T: CrudHandlers + 'static,
     EntityEnum: From<T>,
 {
+    if !entity.is_live_row() {
+        return Ok(false);
+    }
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
