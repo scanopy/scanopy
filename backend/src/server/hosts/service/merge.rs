@@ -553,8 +553,7 @@ impl HostService {
                     && dest_svc.base.source.is_from_discovery()
                 {
                     let mut kept = dest_svc.clone();
-                    kept.keep_type_of(&service);
-                    kept.base.name = service.base.name.clone();
+                    kept.take_choice_of(&service);
                     self.service_service
                         .update(
                             &mut kept,

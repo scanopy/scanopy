@@ -601,25 +601,33 @@ async fn a_duplicate_runtimes_guests_move_to_the_surviving_runtime() {
 }
 
 /// Two hosts merge into one, and each stored the same service. A person had corrected one copy, and
-/// its name followed the type. The copy that stays has the correction, whichever it was (GH #934).
+/// its name followed the type. The copy that stays has the correction, whichever it was (GH #934),
+/// and keeps what scans detected for it.
 #[tokio::test]
 async fn a_type_a_person_chose_survives_the_merge_of_its_host() {
-    for on_kept_copy in [true, false] {
-        a_corrected_copy_merges(on_kept_copy).await;
+    for (on_kept_copy, kept_type) in [
+        (true, "Zabbix"),
+        (false, "Zabbix"),
+        (false, "AudioBookShelf"),
+    ] {
+        a_corrected_copy_merges(on_kept_copy, kept_type).await;
     }
 }
 
-async fn a_corrected_copy_merges(on_kept_copy: bool) {
+async fn a_corrected_copy_merges(on_kept_copy: bool, kept_type: &str) {
     harness!(_storage, services, lab, _container);
     let mut found = Vec::new();
-    for (ip, mac) in [("192.168.4.63", ens18()), ("192.168.4.126", ens19())] {
+    for (ip, mac, detected) in [
+        ("192.168.4.63", ens18(), kept_type),
+        ("192.168.4.126", ens19(), "Zabbix"),
+    ] {
         found.push(
             discover(
                 &services,
                 &lab,
                 HostBase::default(),
                 vec![arp(&lab, ip, mac)],
-                vec![service(&lab, "Zabbix")],
+                vec![service(&lab, detected)],
                 vec![],
             )
             .await,
@@ -669,7 +677,8 @@ async fn a_corrected_copy_merges(on_kept_copy: bool) {
         corrected.base.service_definition.id()
     );
     assert_eq!(survivor.base.name, corrected.base.name);
-    assert_eq!(survivor.scanned_definition().id(), "Zabbix");
+    assert_eq!(survivor.scanned_definition().id(), kept_type);
+    assert!(survivor.has_chosen_type());
     let on_host = services
         .service_service
         .get_all(StorableFilter::<Service>::new_from_host_ids(&[survivor.base.host_id]).live())
