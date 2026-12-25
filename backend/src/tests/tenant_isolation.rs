@@ -72,7 +72,7 @@ pub(super) async fn stored_user(state: &AppState, organization_id: Uuid, email: 
         .unwrap()
 }
 
-async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
+pub(super) async fn stored_site(state: &AppState, organization_id: Uuid) -> Site {
     state
         .services
         .site_service
