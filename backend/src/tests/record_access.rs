@@ -580,6 +580,15 @@ async fn stored_invite(state: &AppState, tenant: &Tenant) -> Uuid {
     stored.unwrap().id
 }
 
+/// An API key of the tenant's owner.
+async fn stored_user_key(state: &AppState, tenant: &Tenant) -> Uuid {
+    let role = UserOrgPermissions::Viewer;
+    set_user_access(state, tenant.owner.id, UserOrgPermissions::Owner, &[]).await;
+    user_key_of(state, tenant.owner.id, tenant.org.id, role, None)
+        .await
+        .0
+}
+
 #[tokio::test]
 async fn a_bulk_delete_skips_the_records_the_caller_cannot_access() {
     let (state, _container) = cloud_test_state().await;
@@ -593,6 +602,10 @@ async fn a_bulk_delete_skips_the_records_the_caller_cannot_access() {
         stored_invite(&state, &mine).await,
         stored_invite(&state, &theirs).await,
     );
+    let keys = (
+        stored_user_key(&state, &mine).await,
+        stored_user_key(&state, &theirs).await,
+    );
     for (path, (own, foreign)) in [
         ("bindings", of(Record::Binding)),
         ("interfaces", of(Record::Interface)),
@@ -603,6 +616,7 @@ async fn a_bulk_delete_skips_the_records_the_caller_cannot_access() {
         ("hosts", of(Record::SpareHost)),
         ("subnets", of(Record::Subnet)),
         ("invites", invites),
+        ("user-api-keys", keys),
     ] {
         let delete = async |ids: Value| {
             let request = (Method::POST, format!("/api/v1/{path}/bulk-delete"), ids);

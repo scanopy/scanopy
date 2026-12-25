@@ -631,7 +631,7 @@ pub async fn bulk_remove_tag(
     request_body = SetTagsRequest,
     responses(
         (status = 200, description = "Tags set successfully", body = EmptyApiResponse),
-        (status = 400, description = "Invalid entity type", body = ApiErrorResponse),
+        (status = 400, description = "Invalid entity type, or tags that can't be set together", body = ApiErrorResponse),
         (status = 403, description = "A tag or a target doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))

@@ -592,7 +592,7 @@ pub async fn bulk_delete(
     // Filter to only keys owned by this user
     let mut owned_ids = Vec::new();
     for id in &ids {
-        if let Ok(Some(key)) = service.get_by_id(id).await
+        if let Some(key) = service.get_by_id(id).await?
             && key.base.user_id == user_id
         {
             owned_ids.push(*id);
