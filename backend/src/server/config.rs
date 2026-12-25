@@ -1415,26 +1415,16 @@ mod deployment_tests {
             "SCANOPY_ENFORCE_PLAN_LIMITS_FOR_TESTING",
             "SCANOPY_ENFORCE_BILLING_FOR_TESTING",
         ] {
-            let original = std::env::var(name).ok();
-            // SAFETY: This test runs serially and restores the original value after
-            unsafe { std::env::set_var(name, "true") };
-
-            let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]));
-
-            // SAFETY: This test runs serially
-            unsafe {
-                match original {
-                    Some(val) => std::env::set_var(name, val),
-                    None => std::env::remove_var(name),
-                }
-            }
-
-            assert!(
-                config
-                    .expect("config loads")
-                    .enforce_plan_limits_for_testing,
-                "{name} did not set the flag"
-            );
+            figment::Jail::expect_with(|jail| {
+                jail.set_env(name, "true");
+                let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                    .expect("config loads");
+                assert!(
+                    config.enforce_plan_limits_for_testing,
+                    "{name} did not set the flag"
+                );
+                Ok(())
+            });
         }
     }
 
