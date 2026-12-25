@@ -111,7 +111,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
     }
     if args.listen_port.is_some() && args.server_calls_daemon_at.is_none() {
         let port = if args.docker {
-            "set SCANOPY_DAEMON_PORT in the compose file"
+            "add SCANOPY_DAEMON_PORT to the environment in the compose file without printing the file, since it holds the key, and run docker compose up -d again"
         } else {
             "add --daemon-port to the install command"
         };

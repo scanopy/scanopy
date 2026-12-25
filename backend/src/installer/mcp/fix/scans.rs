@@ -90,10 +90,15 @@ impl Record {
         found.next().map(|(_, reason)| reason.as_str())
     }
 
-    /// The open Issues `scan_id` clears that are neither done nor set aside.
+    /// The open Issues `scan_id` clears that are neither done, set aside nor checked by its run now.
     fn unhandled<'a>(&self, scan_id: Uuid, open: &'a [ListedIssue]) -> Vec<&'a ListedIssue> {
+        let checked_now = match self.scans.get(&scan_id).and_then(|s| s.state.as_ref()) {
+            Some(State::Running(keys)) => keys.as_slice(),
+            _ => &[],
+        };
         open.iter()
             .filter(|issue| issue.scans().contains(&scan_id))
+            .filter(|issue| !checked_now.contains(issue.key()))
             .filter(|issue| {
                 !self.is_done(issue.key(), scan_id) && self.set_aside_for(issue.key()).is_none()
             })
@@ -152,6 +157,20 @@ impl Fixes {
         record.done_without_scan.retain(|done| done != key);
         record.set_aside.retain(|(aside, _)| aside != key);
         record.set_aside.push((key.clone(), reason.to_string()));
+    }
+
+    /// Whether no Issue has been recorded as done or set aside yet.
+    pub(super) fn is_empty(&self) -> bool {
+        let record = self.lock();
+        record.scans.is_empty()
+            && record.done.is_empty()
+            && record.done_without_scan.is_empty()
+            && record.set_aside.is_empty()
+    }
+
+    /// Whether this session has queued or started `scan_id` and it hasn't finished.
+    pub(super) fn is_under_way(&self, scan_id: Uuid) -> bool {
+        self.lock().is_under_way(scan_id)
     }
 
     /// The open Issues `scan_id` clears that nobody has handled yet, by title.
@@ -322,14 +341,9 @@ impl Fixes {
                     Some(State::CouldNotRun(why)) => format!("couldn't run: {why}"),
                     None => "not started".to_string(),
                 });
-                let checked_now = match scan.and_then(|scan| scan.state.as_ref()) {
-                    Some(State::Running(keys)) => keys.as_slice(),
-                    _ => &[],
-                };
                 let waits_for: Vec<&str> = record
                     .unhandled(scan_id, open)
                     .into_iter()
-                    .filter(|issue| !checked_now.contains(issue.key()))
                     .map(ListedIssue::title)
                     .collect();
                 if !waits_for.is_empty() {

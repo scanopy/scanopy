@@ -31,8 +31,8 @@ use crate::server::mcp::tools::{id_schema, ids_schema};
 
 pub const INSTRUCTIONS: &str = "\n\n\
 Fixing Issues:\n\
-- Start with scanopy_fix_issues and no action. Tell the user in one message what you will \
-change, then fix every Issue you can before you report.\n\
+- Start with scanopy_fix_issues and no action. Find the cause of each Issue you can fix, tell the \
+user in one message what you will change, then fix them all before you report.\n\
 - fixed_by says who makes the fix. agent_in_scanopy: use the change action, scanopy_create_credential or \
 scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host and repair what they \
 show. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
@@ -274,7 +274,7 @@ impl Proxy {
             ("scans".to_string(), json!(scans)),
             ("checks".to_string(), json!(shown.checks)),
         ]);
-        if total > 0 {
+        if total > 0 && self.fixes.is_empty() {
             answer.insert("next".to_string(), json!(TELL_THE_USER));
         }
         if shown.too_large > 0 {

@@ -722,6 +722,36 @@ async fn waking_a_daemon_leaves_a_held_scan_alone() {
     assert_eq!(session.starts(), [free]);
 }
 
+/// The scan `done` queued or started takes the daemon off standby too, so waking it starts no other.
+#[tokio::test]
+async fn waking_a_daemon_starts_no_second_run() {
+    let scan = Uuid::new_v4();
+    let fixed = warning("A", &[scan]);
+    let session = Session::open(vec![fixed.clone()]).await;
+    let earlier = (scan, Uuid::new_v4());
+    {
+        let mut scanopy = session.scanopy.lock().unwrap();
+        scanopy.ended = vec![json!({ "id": scan, "name": "Scan" })];
+        scanopy.sessions.push(earlier);
+    }
+    let wake = || Action::Change {
+        change: Change::WakeDaemon {
+            daemon_id: Uuid::nil(),
+        },
+    };
+    session.done(&fixed).await;
+    session.call(wake()).await;
+    assert!(session.starts().is_empty(), "an earlier run is going");
+
+    session.scanopy.lock().unwrap().end(scan);
+    session
+        .until("the scan starts", |s| !s.starts.is_empty())
+        .await;
+    session.call(wake()).await;
+    session.settle().await;
+    assert_eq!(session.starts(), [scan]);
+}
+
 /// The old key stops working at once, so nothing that can fail comes after it is replaced.
 #[tokio::test]
 async fn a_key_stays_when_its_replacement_cant_be_installed() {
