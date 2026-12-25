@@ -61,8 +61,8 @@ impl Scan {
 
 #[derive(PartialEq)]
 enum State {
-    /// A run from before the fixes hasn't ended.
-    WaitingForEarlierRun,
+    /// Ready to run. It starts once no earlier run of it is going and its daemon takes it.
+    Queued,
     /// Its run was started after the fixes. Holds the fixed Issues' keys.
     Running(Vec<Value>),
     Finished,
@@ -106,12 +106,9 @@ impl Record {
     }
 
     fn is_under_way(&self, scan_id: Uuid) -> bool {
-        self.scans.get(&scan_id).is_some_and(|scan| {
-            matches!(
-                scan.state,
-                Some(State::WaitingForEarlierRun | State::Running(_))
-            )
-        })
+        self.scans
+            .get(&scan_id)
+            .is_some_and(|scan| matches!(scan.state, Some(State::Queued | State::Running(_))))
     }
 
     fn could_not_run(&self, scan_id: Uuid) -> bool {
@@ -177,7 +174,7 @@ impl Fixes {
             {
                 continue;
             }
-            record.set_state(scan_id, Some(State::WaitingForEarlierRun));
+            record.set_state(scan_id, Some(State::Queued));
             let (fixes, server) = (self.clone(), server.clone());
             tokio::spawn(async move {
                 if let Err(e) = fixes.run(&server, scan_id).await {
@@ -233,14 +230,14 @@ impl Fixes {
                 // The daemon turned the run away, which says nothing about the fixes.
                 let fixed = fixed.into_iter().map(|key| (scan_id, key));
                 record.done.extend(fixed);
-                record.set_state(scan_id, Some(State::WaitingForEarlierRun));
+                record.set_state(scan_id, Some(State::Queued));
                 continue;
             }
             let results = fixed.into_iter().map(|key| judge(key, &run)).collect();
             // A fix made while this ran waits for a run of its own.
             let is_ready = record.done.iter().any(|(scan, _)| *scan == scan_id);
             let state = if is_ready {
-                State::WaitingForEarlierRun
+                State::Queued
             } else {
                 State::Finished
             };
@@ -317,8 +314,9 @@ impl Fixes {
                 let scan = record.scans.get(&scan_id);
                 let mut described = json!({ "scan_id": scan_id });
                 described["state"] = json!(match scan.and_then(|scan| scan.state.as_ref()) {
-                    Some(State::WaitingForEarlierRun) =>
-                        "starting, or waiting for an earlier run of it to end".to_string(),
+                    Some(State::Queued) =>
+                        "queued, starts when no earlier run of it is going and its daemon is free"
+                            .to_string(),
                     Some(State::Running(_)) => "running".to_string(),
                     Some(State::Finished) => "finished".to_string(),
                     Some(State::CouldNotRun(why)) => format!("couldn't run: {why}"),

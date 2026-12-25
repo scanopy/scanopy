@@ -32,6 +32,7 @@ pub fn os_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateCredentialArgs {
     #[schemars(schema_with = "type_schema")]
     pub credential_type: CredentialTypeDiscriminants,
@@ -100,7 +101,7 @@ fn describe(credential_type: CredentialTypeDiscriminants) -> Value {
                 ("help", json!(field.help_text)),
                 (
                     "only_for",
-                    json!(field.field_set.map(|set| set.to_json()["Requires"].clone())),
+                    json!(field.field_set.and_then(|set| set.required_values())),
                 ),
             ];
             for (key, value) in more.into_iter().filter(|(_, value)| !value.is_null()) {

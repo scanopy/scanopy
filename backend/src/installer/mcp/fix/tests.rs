@@ -264,6 +264,10 @@ async fn a_scan_starts_once_after_its_last_issue_is_handled() {
 /// the other Issues of the call still count.
 #[tokio::test]
 async fn an_issue_that_cleared_first_leaves_the_others_recorded() {
+    let set_aside = |key| Action::SetAside {
+        key,
+        reason: "Later".to_string(),
+    };
     let scan = Uuid::new_v4();
     let cleared = warning("A", &[]);
     let fixed = warning("B", &[scan]);
@@ -276,13 +280,25 @@ async fn an_issue_that_cleared_first_leaves_the_others_recorded() {
         .until("the scan starts", |s| !s.starts.is_empty())
         .await;
     assert_eq!(session.starts(), [scan]);
+
+    let answer = session.call(set_aside(cleared["key"].clone())).await;
+    assert_eq!(answer["not_open"], json!([cleared["key"]]));
 }
 
 /// A site filter beside the action instead of in it would list every site.
 #[test]
 fn a_misplaced_argument_is_refused() {
-    let misplaced = json!({ "site_ids": [Uuid::new_v4()] });
-    assert!(serde_json::from_value::<FixIssuesArgs>(misplaced).is_err());
+    let id = Uuid::new_v4();
+    for misplaced in [
+        json!({ "site_ids": [id] }),
+        json!({ "action": { "type": "list", "site_id": id } }),
+        json!({ "action": { "type": "change", "change": {
+            "type": "credential_targets", "credential_id": id, "remove_hosts": [id],
+        } } }),
+    ] {
+        let read = serde_json::from_value::<FixIssuesArgs>(misplaced.clone());
+        assert!(read.is_err(), "{misplaced}");
+    }
 }
 
 #[tokio::test]

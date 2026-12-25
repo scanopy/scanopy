@@ -59,6 +59,7 @@ the link.";
 const WHAT_ELSE: &str = "Then tell the user in a sentence that you can now also answer questions about their network, such as what is on it and what depends on a device.";
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateSiteArgs {
     /// The site's name, such as the office or building.
     pub name: String,

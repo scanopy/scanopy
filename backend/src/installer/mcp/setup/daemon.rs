@@ -18,7 +18,7 @@ use crate::installer::mcp::connection::Server;
 use crate::installer::report::SetupTarget;
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::api::{ProvisionDaemonRequest, ProvisionDaemonResponse};
-use crate::server::daemons::r#impl::base::{DaemonMode, DaemonOs};
+use crate::server::daemons::r#impl::base::{DaemonBase, DaemonMode, DaemonOs};
 use crate::server::daemons::r#impl::install_artifacts::{
     API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
 };
@@ -31,6 +31,7 @@ pub fn os_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// Where the daemon uses a credential.
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DaemonCredential {
     #[schemars(schema_with = "id_schema")]
     pub credential_id: Uuid,
@@ -60,6 +61,7 @@ impl DaemonCredential {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetupDaemonArgs {
     /// The site the daemon scans. scanopy_query lists the sites.
     #[schemars(schema_with = "id_schema")]
@@ -108,10 +110,22 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
         );
     }
     if args.listen_port.is_some() && args.server_calls_daemon_at.is_none() {
+        let port = if args.docker {
+            "set SCANOPY_DAEMON_PORT in the compose file"
+        } else {
+            "add --daemon-port to the install command"
+        };
         bail!(
-            "listen_port is only for a daemon behind a reverse proxy, with server_calls_daemon_at. Leave it out. When the daemon's port is taken on its host, add --daemon-port to the install command"
+            "listen_port is only for a daemon behind a reverse proxy, with server_calls_daemon_at. Leave it out. When the daemon's port is taken on its host, {port}"
         );
     }
+    let mode = match args.server_calls_daemon_at {
+        Some(_) => DaemonMode::ServerPoll,
+        None => DaemonMode::DaemonPoll,
+    };
+    // The server checks this only for a new daemon, and ignores the port for one it has.
+    let url = args.server_calls_daemon_at.as_deref().unwrap_or_default();
+    DaemonBase::check_listen_port(mode, url, args.listen_port)?;
     // Checked before the daemon is created: its key is shown once.
     if args.docker && ssh_host.is_none() {
         let file = compose_file()?;
@@ -133,10 +147,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
     let request = ProvisionDaemonRequest {
         name: Some(args.name),
         site_id: Some(args.site_id),
-        mode: match args.server_calls_daemon_at {
-            Some(_) => DaemonMode::ServerPoll,
-            None => DaemonMode::DaemonPoll,
-        },
+        mode,
         url: args.server_calls_daemon_at,
         listen_port: args.listen_port,
         seed_credential_refs: credentials,

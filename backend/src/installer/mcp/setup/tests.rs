@@ -417,7 +417,9 @@ async fn the_port_behind_a_reverse_proxy_reaches_the_server() {
 
 #[tokio::test]
 async fn a_port_without_a_reverse_proxy_is_refused_before_the_daemon_exists() {
-    for daemon_id in [None, Some(Uuid::new_v4())] {
+    let no_proxy = [None, Some("http://10.0.0.5:60073")];
+    let daemons = [None, Some(Uuid::new_v4())];
+    for (address, daemon_id) in itertools::iproduct!(no_proxy, daemons) {
         let scanopy = Arc::<Mutex<Scanopy>>::default();
         let args = json!({
             "site_id": Uuid::nil(),
@@ -425,6 +427,7 @@ async fn a_port_without_a_reverse_proxy_is_refused_before_the_daemon_exists() {
             "os": DaemonOs::Linux,
             "ssh_host": "root@10.0.0.5",
             "listen_port": 60074,
+            "server_calls_daemon_at": address,
             "daemon_id": daemon_id,
         });
         let args = serde_json::from_value(args).unwrap();

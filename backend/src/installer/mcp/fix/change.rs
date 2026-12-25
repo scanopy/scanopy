@@ -30,7 +30,7 @@ fn cidr_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     /// Run a daemon's scan, which takes the daemon off standby. A scan that clears other Issues
     /// starts through done instead.

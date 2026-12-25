@@ -55,6 +55,7 @@ fn yes() -> bool {
 
 /// A PostgreSQL database the user already runs.
 #[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DatabaseArgs {
     /// Host name or IPv4 address.
     pub host: String,
@@ -67,6 +68,7 @@ pub struct DatabaseArgs {
 
 /// The mail server Scanopy sends email through.
 #[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EmailArgs {
     pub smtp_relay: String,
     /// Defaults to 465.
@@ -79,6 +81,7 @@ pub struct EmailArgs {
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetupServerArgs {
     /// compose runs the server in Docker Compose, on Linux. binary installs a system service, and
     /// PostgreSQL with it.

@@ -9,7 +9,7 @@ mod scans;
 #[cfg(all(test, unix))]
 mod tests;
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, bail};
 use rmcp::{
     handler::server::wrapper::Parameters,
     model::CallToolResult,
@@ -50,6 +50,10 @@ yourself to check a fix.\n\
 - A scan can take from minutes to hours. Call scanopy_fix_issues again later to read what each \
 scan cleared. For an Issue it didn't clear, try the next cause.";
 
+const TELL_THE_USER: &str = "Find the cause of each Issue you can fix. Then tell the user in one message what you will change, before the first change in Scanopy or on a host.";
+
+const NOT_OPEN: &str = "No open Issue has the keys in not_open. One the list showed before has cleared. For any other key, call this with no action and copy the key from the list.";
+
 /// The most Issues the server sends at once.
 const PAGE: usize = 100;
 
@@ -62,7 +66,7 @@ fn keys_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     /// List the open Issues, daemons that are down first.
     List {
@@ -206,33 +210,35 @@ impl Proxy {
                 let open = open_issues(&self.server, &[]).await?.issues;
                 let mut not_open = Vec::new();
                 for key in keys {
-                    match open.iter().find(|issue| *issue.key() == key) {
+                    match find(&open, &key) {
                         Some(issue) => self.fixes.mark_done(issue),
                         None => not_open.push(key),
                     }
                 }
-                let mut answer = self.start_scans(&open)?;
-                // A fix on a host can clear its Issue before the agent records it.
-                if !not_open.is_empty() {
-                    answer["not_open"] = json!(not_open);
-                    answer["note"] = json!(
-                        "No open Issue has the keys in not_open. One the list showed before has cleared."
-                    );
-                }
-                Ok(answer)
+                self.start_scans(&open, not_open)
             }
             Action::SetAside { key, reason } => {
                 let open = open_issues(&self.server, &[]).await?.issues;
-                self.fixes.set_aside(find(&open, &key)?, &reason);
-                self.start_scans(&open)
+                let mut not_open = Vec::new();
+                match find(&open, &key) {
+                    Some(issue) => self.fixes.set_aside(issue, &reason),
+                    None => not_open.push(key),
+                }
+                self.start_scans(&open, not_open)
             }
         }
     }
 
-    fn start_scans(&self, open: &[ListedIssue]) -> anyhow::Result<Value> {
+    /// Starts the scans that are ready. `not_open` holds the keys the call named that no open Issue
+    /// has: a fix on a host can clear its Issue before the agent records it.
+    fn start_scans(&self, open: &[ListedIssue], not_open: Vec<Value>) -> anyhow::Result<Value> {
         self.fixes.start_ready(&self.server, open);
         let scans = json!(self.fixes.describe(open));
-        let answer = Map::from_iter([("scans".to_string(), scans)]);
+        let mut answer = Map::from_iter([("scans".to_string(), scans)]);
+        if !not_open.is_empty() {
+            answer.insert("not_open".to_string(), json!(not_open));
+            answer.insert("note".to_string(), json!(NOT_OPEN));
+        }
         Ok(serde_json::from_str(&fit(answer))?)
     }
 
@@ -268,6 +274,9 @@ impl Proxy {
             ("scans".to_string(), json!(scans)),
             ("checks".to_string(), json!(shown.checks)),
         ]);
+        if total > 0 {
+            answer.insert("next".to_string(), json!(TELL_THE_USER));
+        }
         if shown.too_large > 0 {
             let note = format!(
                 "{} more, too large to list. The user finds them in Scanopy.",
@@ -279,8 +288,6 @@ impl Proxy {
     }
 }
 
-fn find<'a>(open: &'a [ListedIssue], key: &Value) -> anyhow::Result<&'a ListedIssue> {
-    open.iter().find(|issue| issue.key() == key).ok_or_else(|| {
-        anyhow!("No open Issue has the key {key}. Call this with no action to read the open ones")
-    })
+fn find<'a>(open: &'a [ListedIssue], key: &Value) -> Option<&'a ListedIssue> {
+    open.iter().find(|issue| issue.key() == key)
 }

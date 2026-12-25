@@ -91,6 +91,7 @@ pub(crate) fn ids_schema(generator: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DescribeArgs {
     /// Lists this record type's filters, with their allowed values, and its fields.
     #[serde(default)]
@@ -106,6 +107,7 @@ pub struct DescribeArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct QueryArgs {
     #[schemars(schema_with = "record_type_schema")]
     pub record_type: E,
@@ -125,6 +127,7 @@ pub struct QueryArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetArgs {
     #[schemars(schema_with = "record_type_schema")]
     pub record_type: E,
@@ -133,12 +136,14 @@ pub struct GetArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct HostArgs {
     /// The host's id, IP address, name or hostname.
     pub host: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NeighborArgs {
     /// The host's id, IP address, name or hostname.
     pub host: String,
@@ -148,6 +153,7 @@ pub struct NeighborArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ExportArgs {
     #[schemars(schema_with = "record_type_schema")]
     pub record_type: E,
@@ -161,6 +167,7 @@ pub struct ExportArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IssuesArgs {
     /// Only Issues on these sites.
     #[serde(default)]
