@@ -178,7 +178,7 @@ where
 
 /// Marks `entity` as made by a person, and checks it before it is created: its fields, that its site
 /// and organization are the caller's, what it names, and whether the plan has the tags it holds.
-pub(crate) async fn check_new<T>(
+pub(crate) async fn prepare_new<T>(
     state: &AppState,
     auth: &Authorized<impl Proves<T, Write>>,
     entity: &mut T,
@@ -226,7 +226,7 @@ where
     EntityEnum: From<T>,
 {
     let user_id = auth.user_id();
-    check_new(&state, &auth, &mut entity).await?;
+    prepare_new(&state, &auth, &mut entity).await?;
 
     let created = T::get_service(&state)
         .create(entity, auth.into_entity())

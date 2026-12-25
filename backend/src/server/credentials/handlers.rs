@@ -7,7 +7,9 @@ use crate::server::credentials::r#impl::types::{
     CredentialHostAssignment, CredentialIntegration, CredentialTypeDiscriminants, OsFamily,
     UpstreamSupport,
 };
-use crate::server::credentials::service::{CredentialService, check_type_in_plan};
+use crate::server::credentials::service::{
+    CredentialService, CredentialTargets, check_type_in_plan,
+};
 use crate::server::daemons::r#impl::base::Daemon;
 use crate::server::services::r#impl::definitions::ServiceDefinition;
 use crate::server::shared::handlers::list::{ListOrdering, ListRows, PaginatedList, list_page};
@@ -17,8 +19,8 @@ use crate::server::shared::handlers::query::{
     narrow_by_tags_and_search,
 };
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, ListScope, base_list_filter, bulk_delete_handler, check_new,
-    create_handler, delete_handler, get_by_id_handler, load_accessible, update_loaded,
+    BulkDeleteResponse, CrudHandlers, ListScope, base_list_filter, bulk_delete_handler,
+    create_handler, delete_handler, get_by_id_handler, load_accessible, prepare_new, update_loaded,
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
@@ -41,7 +43,6 @@ use axum::{
 };
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, LazyLock};
 use strum::{IntoDiscriminant, IntoEnumIterator};
 use utoipa::IntoParams;
@@ -523,11 +524,15 @@ async fn check_assignments(
     }
 
     let user_site_ids = assignable_site_ids(caller);
-    let (stored_sites, stored_hosts) = stored.map(assignments).unwrap_or_default();
-    let (sites, hosts) = assignments(credential);
-    let changed_sites: Vec<Uuid> = (&sites ^ &stored_sites).into_iter().collect();
+    let targets = |credential: &Credential| {
+        let base = &credential.base;
+        CredentialTargets::build(&base.assigned_site_ids, &base.host_assignments)
+    };
+    let stored = stored.map(targets).unwrap_or_default();
+    let new = targets(credential);
+    let changed_sites: Vec<Uuid> = (&new.sites ^ &stored.sites).into_iter().collect();
     validate_site_ids_access(&changed_sites, &user_site_ids)?;
-    let changed_hosts = (&hosts ^ &stored_hosts).into_iter();
+    let changed_hosts = (&new.hosts ^ &stored.hosts).into_iter();
     let changed_hosts: Vec<Uuid> = changed_hosts.map(|(host_id, _)| host_id).collect();
     state
         .services
@@ -538,21 +543,6 @@ async fn check_assignments(
     // These say what is on a host or site, so they come after the access checks.
     enforce_supported_targets(state, credential).await?;
     enforce_single_endpoint(state, credential, organization_id).await
-}
-
-/// A host with the addresses its assignment is limited to.
-type HostScope = (Uuid, Option<BTreeSet<Uuid>>);
-
-/// A credential's sites and hosts, to compare without regard to their order.
-fn assignments(credential: &Credential) -> (HashSet<Uuid>, HashSet<HostScope>) {
-    let sites = credential.base.assigned_site_ids.iter().copied().collect();
-    let hosts = credential.base.host_assignments.iter();
-    let scope = |assignment: &CredentialHostAssignment| {
-        let addresses = assignment.ip_address_ids.as_ref();
-        let addresses = addresses.map(|ids| ids.iter().copied().collect());
-        (assignment.host_id, addresses)
-    };
-    (sites, hosts.map(scope).collect())
 }
 
 /// Persist a credential's assignments to the junction tables and reflect them on
@@ -831,7 +821,7 @@ async fn bulk_create_credentials(
             .validate_settings()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
         check_assignments(&state, credential, None, &auth.entity, org_id).await?;
-        check_new(&state, &auth, credential).await?;
+        prepare_new(&state, &auth, credential).await?;
     }
 
     let auth_entity = auth.into_entity();

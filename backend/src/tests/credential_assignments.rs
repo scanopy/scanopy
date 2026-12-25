@@ -356,7 +356,9 @@ async fn a_batch_is_created_with_its_assignments_in_the_callers_organization() {
         (vec![admin.own.site_id], vec![]),
         (vec![], vec![admin.own.host_id]),
     ];
-    for (created, expected) in body["data"].as_array().unwrap().iter().zip(expected) {
+    let created = body["data"].as_array().unwrap();
+    assert_eq!(created.len(), expected.len());
+    for (created, expected) in created.iter().zip(expected) {
         let id = serde_json::from_value(created["id"].clone()).unwrap();
         let stored = admin.read(id).await;
         assert_eq!(stored["organization_id"], json!(admin.organization_id));

@@ -30,7 +30,7 @@ use crate::server::{
 use anyhow::Error;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, OnceLock};
 use strum::IntoDiscriminant;
@@ -51,18 +51,18 @@ pub use coverage::{FoundIntegration, IntegrationCoverage, SiteTriedAt, find_unco
 pub use targetless::find_targetless;
 
 /// The set of things a credential targets, normalized across the site and host
-/// junction tables so two credentials can be tested for overlap. Used to enforce
-/// the single-endpoint invariant — see
-/// [`CredentialService::find_single_endpoint_conflict`].
+/// junction tables. Two credentials are tested for overlap, to enforce the single-endpoint
+/// invariant (see [`CredentialService::find_single_endpoint_conflict`]), and a save is compared with
+/// what is stored.
 #[derive(Debug, Default)]
-struct CredentialTargets {
-    sites: HashSet<Uuid>,
+pub(crate) struct CredentialTargets {
+    pub(crate) sites: HashSet<Uuid>,
     /// host_id → the IPs it is scoped to (`None` = the whole host).
-    hosts: Vec<(Uuid, Option<HashSet<Uuid>>)>,
+    pub(crate) hosts: HashSet<(Uuid, Option<BTreeSet<Uuid>>)>,
 }
 
 impl CredentialTargets {
-    fn build(sites: &[Uuid], host_assignments: &[CredentialHostAssignment]) -> Self {
+    pub(crate) fn build(sites: &[Uuid], host_assignments: &[CredentialHostAssignment]) -> Self {
         Self {
             sites: sites.iter().copied().collect(),
             hosts: host_assignments
@@ -82,7 +82,7 @@ impl CredentialTargets {
     /// A credential targeting exactly one whole host (e.g. a daemon-host target).
     fn for_host(host_id: Uuid) -> Self {
         Self {
-            hosts: vec![(host_id, None)],
+            hosts: HashSet::from([(host_id, None)]),
             ..Default::default()
         }
     }
