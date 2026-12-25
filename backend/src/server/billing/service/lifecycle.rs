@@ -432,6 +432,10 @@ impl BillingService {
         &self,
         organization_id: Uuid,
     ) -> Result<Option<SaveOfferCoupon>, Error> {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "Not a config setting: it has no file form"
+        )]
         let Ok(coupon_id) = std::env::var("STRIPE_SAVE_OFFER_COUPON_ID") else {
             return Ok(None);
         };
@@ -517,6 +521,10 @@ impl BillingService {
         organization_id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<String, Error> {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "Not a config setting: it has no file form"
+        )]
         let coupon_id = std::env::var("STRIPE_SAVE_OFFER_COUPON_ID")
             .map_err(|_| anyhow!("Discount save offer is not configured"))?;
 

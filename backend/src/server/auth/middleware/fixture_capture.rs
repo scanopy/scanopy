@@ -18,6 +18,10 @@ pub const FIXTURE_REPLAY_HEADER: &str = "X-Scanopy-Fixture-Replay";
 /// Whether this process should record `request` as a fixture. The test containers are always built
 /// with `generate-fixtures`, so recording also needs `CAPTURE_COMPAT_FIXTURES=true`, which the
 /// integration suite sets only when it runs with that feature itself (the release run).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Set by the test suite, never in a release"
+)]
 #[cfg(feature = "generate-fixtures")]
 pub fn should_capture(request: &Request) -> bool {
     std::env::var("CAPTURE_COMPAT_FIXTURES").is_ok_and(|v| v == "true")

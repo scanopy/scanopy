@@ -854,6 +854,10 @@ mod os_floor {
     #[ignore = "reads release binaries from SCANOPY_RELEASE_ARTIFACTS; the release workflow runs it"]
     fn release_binaries_state_their_floor() {
         use strum::IntoEnumIterator;
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "Set by the release workflow for this test"
+        )]
         let dir = std::path::PathBuf::from(
             std::env::var("SCANOPY_RELEASE_ARTIFACTS")
                 .expect("SCANOPY_RELEASE_ARTIFACTS names the folder of release binaries"),

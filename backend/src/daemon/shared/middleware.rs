@@ -38,6 +38,10 @@ pub async fn capture_fixtures_middleware(request: Request, next: Next) -> Respon
         // Use mode-specific filenames to avoid race conditions when multiple daemon
         // containers (daemon_poll and server_poll) write to the same shared volume.
         // These are merged into server_to_daemon.json during fixture generation.
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "Set by the fixture containers, never in a release"
+        )]
         let mode = std::env::var("SCANOPY_MODE").unwrap_or_else(|_| "daemon_poll".to_string());
         let filename = format!("server_to_{}.json", mode);
         fixtures_dir().join(format!("v{}", version)).join(filename)

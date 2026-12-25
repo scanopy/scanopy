@@ -271,6 +271,7 @@ mod tests {
     async fn a_live_swarm_manager_presents_a_certificate_naming_the_swarm() {
         use crate::daemon::utils::scanner::ScanConcurrencyController;
         use cidr::{IpCidr, Ipv4Cidr};
+        #[allow(clippy::disallowed_methods, reason = "Names the swarm for this test")]
         let port: u16 = std::env::var("SCANOPY_SWARM_PORT")
             .expect("set SCANOPY_SWARM_PORT to a reachable swarm raft port")
             .parse()

@@ -663,6 +663,7 @@ mod tests {
     // ------------------------------------------------------------------------------------
 
     fn capture(var: &str) -> Value {
+        #[allow(clippy::disallowed_methods, reason = "Names the capture for this test")]
         let path = std::env::var(var)
             .unwrap_or_else(|_| panic!("{var} must name a capture file; see lldpd-live.yml"));
         let raw = std::fs::read_to_string(&path)

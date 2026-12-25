@@ -222,6 +222,7 @@ const TEST_DB_LABEL: &str = "net.scanopy.test-db";
 
 /// The label's value names the run when `SCANOPY_TEST_RUN` is set. A runner that stops its tests
 /// midway removes the containers of that run and leaves those of other test runs alone.
+#[allow(clippy::disallowed_methods, reason = "Set by the test runner")]
 fn test_run_label() -> String {
     std::env::var("SCANOPY_TEST_RUN").unwrap_or_else(|_| "true".to_string())
 }

@@ -4,7 +4,7 @@ use clap::{Args, Parser, Subcommand, arg, command};
 use directories_next::ProjectDirs;
 use figment::{
     Figment,
-    providers::{Env, Format, Json, Serialized},
+    providers::{Format, Json, Serialized},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -18,7 +18,7 @@ use std::net::IpAddr;
 
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::{api::LegacyCapabilities, base::DaemonMode};
-use crate::server::shared::env_file::apply_file_env_vars;
+use crate::server::shared::env_file::EnvSettings;
 use crate::server::shared::legacy::rewrite_from_network_wire;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
@@ -416,7 +416,7 @@ pub struct InstallConfigPair {
     /// `backend/wix/parse-filename.js`.
     pub msi_key: Option<&'static str>,
     /// Environment variable for the docker-compose install, e.g. `SCANOPY_LOG_LEVEL`. These are
-    /// the names Figment picks up via `Env::prefixed("SCANOPY_")` below.
+    /// the names [`AppConfig::load`] reads through [`EnvSettings`].
     pub env_var: Option<&'static str>,
     /// Rendered value.
     pub value: String,
@@ -833,6 +833,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("Scanopy").join("daemon")
@@ -871,7 +872,7 @@ impl AppConfig {
     }
 
     pub fn load(cli_args: DaemonArgs) -> anyhow::Result<Self> {
-        apply_file_env_vars::<AppConfig>()?;
+        let settings = EnvSettings::read::<AppConfig>()?;
 
         // Determine config path from the daemon name and any explicit --config-dir override.
         let (config_exists, config_path) = AppConfig::get_config_path_for_name(
@@ -888,7 +889,7 @@ impl AppConfig {
         }
 
         // Handle SCANOPY_INTERFACES specially - Figment doesn't auto-split comma-separated values
-        if let Ok(interfaces_str) = std::env::var("SCANOPY_INTERFACES") {
+        if let Some(interfaces_str) = settings.var("SCANOPY_INTERFACES") {
             figment = figment.merge(("interfaces", split_interfaces(&interfaces_str)));
         }
 
@@ -897,7 +898,7 @@ impl AppConfig {
         // they're parsed into `integration_targets` after extraction (below), since the typed
         // enum doesn't round-trip cleanly through Figment env merging. CLI tokens take priority.
         let env_target_tokens: Option<Vec<String>> =
-            std::env::var("SCANOPY_CREDENTIAL_IDS").ok().map(|s| {
+            settings.var("SCANOPY_CREDENTIAL_IDS").map(|s| {
                 s.split(',')
                     .map(|t| t.trim().to_string())
                     .filter(|t| !t.is_empty())
@@ -906,18 +907,12 @@ impl AppConfig {
 
         // Add environment variables (interfaces and credential_ids handled above to support
         // comma-separated values)
-        figment = figment.merge(
-            Env::prefixed("SCANOPY_")
-                .ignore(&["INTERFACES", "CREDENTIAL_IDS"])
-                // Composes written before the site rename set SCANOPY_NETWORK_ID.
-                .map(|key| {
-                    if key == "network_id" {
-                        "site_id".into()
-                    } else {
-                        key.into()
-                    }
-                }),
-        );
+        figment = figment.merge(settings.layer(|name| match name {
+            "interfaces" | "credential_ids" => None,
+            // Composes written before the site rename set SCANOPY_NETWORK_ID.
+            "network_id" => Some("site_id"),
+            name => Some(name),
+        }));
 
         // Add CLI overrides (highest priority) - only if explicitly provided
         if let Some(server_url) = cli_args.server_url {
@@ -963,7 +958,7 @@ impl AppConfig {
         // inferred from server_url presence after extraction below, so the
         // two-flag install works: `--server-url … --api-key …` => DaemonPoll,
         // `--api-key …` (no server url) => ServerPoll.
-        let mode_explicitly_set = cli_args.mode.is_some() || std::env::var("SCANOPY_MODE").is_ok();
+        let mode_explicitly_set = cli_args.mode.is_some() || settings.var("SCANOPY_MODE").is_some();
         if let Some(mode) = cli_args.mode {
             figment = figment.merge(("mode", mode));
         }
@@ -1068,6 +1063,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("scanopy").join(&filename)
@@ -1088,6 +1084,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("scanopy").join(&filename)
@@ -1483,6 +1480,7 @@ mod tests {
         parse_integration_target_tokens, split_interfaces,
     };
     use crate::server::credentials::r#impl::mapping::IntegrationTarget;
+    use crate::server::daemons::r#impl::base::DaemonMode;
     use crate::{daemon::shared::config::AppConfig, tests::DAEMON_CONFIG_FIXTURE};
     use clap::{CommandFactory, Parser};
     use std::collections::HashMap;
@@ -2035,6 +2033,37 @@ mod tests {
                 vec!["eth0", "enp6s18"],
                 "SCANOPY_INTERFACES env var should populate interfaces field"
             );
+            Ok(())
+        });
+    }
+
+    /// Every setting the loader reads on its own, and one the config layer renames, given as files.
+    #[test]
+    #[serial]
+    fn settings_from_files_reach_the_config() {
+        let credential_id = Uuid::new_v4();
+        let site_id = Uuid::new_v4();
+        figment::Jail::expect_with(|jail| {
+            for (name, value) in [
+                ("INTERFACES", "eth0,enp6s18".to_string()),
+                ("CREDENTIAL_IDS", format!("{credential_id}")),
+                ("MODE", "server_poll".to_string()),
+                ("SERVER_URL", "https://scanopy.example".to_string()),
+                ("NETWORK_ID", site_id.to_string()),
+            ] {
+                jail.create_file(name, &format!("{value}\n"))?;
+                jail.set_env(format!("SCANOPY_{name}_FILE"), name);
+            }
+            let config =
+                AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args).unwrap();
+            assert_eq!(config.interfaces, ["eth0", "enp6s18"]);
+            assert_eq!(
+                config.integration_targets,
+                [IntegrationTarget::Site { credential_id }]
+            );
+            // A server URL alone would mean `DaemonPoll`.
+            assert_eq!(config.mode, DaemonMode::ServerPoll);
+            assert_eq!(config.site_id, Some(site_id));
             Ok(())
         });
     }

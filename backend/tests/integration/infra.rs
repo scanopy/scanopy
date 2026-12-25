@@ -51,6 +51,7 @@ pub struct ContainerManager {
 fn compose() -> Command {
     let mut command = Command::new("docker");
     command.args(["compose", "-f", "docker-compose.test.yml"]);
+    #[allow(clippy::disallowed_methods, reason = "Set by the test runner")]
     if let Ok(file) = std::env::var("SCANOPY_TEST_COMPOSE_OVERRIDE") {
         command.args(["-f", &file]);
     }
@@ -135,6 +136,7 @@ impl ContainerManager {
 
 impl Drop for ContainerManager {
     fn drop(&mut self) {
+        #[allow(clippy::disallowed_methods, reason = "Set by the test runner")]
         if std::thread::panicking() && std::env::var("CI").is_ok() {
             println!("\n⚠️  Test failed in CI - leaving containers running for log collection");
             return;
