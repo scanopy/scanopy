@@ -10,7 +10,8 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
 
     if installed_daemons().is_empty() {
         anyhow::bail!(
-            "No Scanopy daemons are installed on this host. Run `scanopy daemon install` instead."
+            "No Scanopy daemons are installed on this host. Run `{}` instead.",
+            crate::installer::cli::command("daemon install")
         );
     }
     let asset = daemon_asset().map_err(|e| anyhow::anyhow!("{e}"))?;

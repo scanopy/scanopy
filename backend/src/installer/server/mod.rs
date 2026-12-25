@@ -403,8 +403,9 @@ impl ServerInstall {
             )
         } else {
             format!(
-                "run `scanopy server uninstall --purge`, then run this again. {own} Moving the file \
-                 aside instead also moves the only copy of the database's password"
+                "run `{}`, then run this again. {own} Moving the file \
+                 aside instead also moves the only copy of the database's password",
+                crate::installer::cli::command("server uninstall --purge")
             )
         }
     }
@@ -605,7 +606,10 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
             err.failure.name()
         })
     })?;
-    println!("Scanopy server installed. It answers at http://localhost:{SERVER_PORT}.");
+    println!(
+        "Scanopy server installed. {}",
+        upgrade::where_to_open(SERVER_PORT).await
+    );
     Ok(())
 }
 

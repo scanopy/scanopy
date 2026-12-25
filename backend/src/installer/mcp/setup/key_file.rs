@@ -242,7 +242,8 @@ mod tests {
     fn every_install_command_reads_its_key_from_the_file() {
         use crate::server::daemons::r#impl::base::DaemonOs;
         use crate::server::daemons::r#impl::install_artifacts::{
-            API_KEY_PLACEHOLDER, DownloadSource, InstallCommandType, build_install_artifacts,
+            API_KEY_PLACEHOLDER, CliSource, DownloadSource, InstallCommandType,
+            build_install_artifacts,
         };
         use crate::server::license::install_artifacts::{
             InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallSettings, ServerOs,
@@ -268,7 +269,7 @@ mod tests {
                     DaemonOs::Windows,
                     DaemonOs::FreeBsd,
                 ] {
-                    let command = made.command(os, false).unwrap();
+                    let command = made.command(os, false, CliSource::Script).unwrap();
                     read(command, "--daemon-api-key", API_KEY_PLACEHOLDER);
                 }
             }

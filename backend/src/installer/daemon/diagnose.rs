@@ -19,7 +19,8 @@ pub async fn run_diagnose(instance: Option<String>) -> Result<()> {
     if chosen.is_empty() {
         match instance {
             Some(selector) => anyhow::bail!(
-                "No daemon matching '{selector}' is installed here. Run `scanopy daemon list` to see them."
+                "No daemon matching '{selector}' is installed here. Run `{}` to see them.",
+                crate::installer::cli::command("daemon list")
             ),
             None => println!("No Scanopy daemon is installed here, so this saves only the host."),
         }

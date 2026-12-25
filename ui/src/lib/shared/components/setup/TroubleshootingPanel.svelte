@@ -8,6 +8,7 @@
 		daemons_troubleshoot_stillStuck,
 		daemons_troubleshoot_stillStuckDesc,
 		installCheck_diagnoseDesc,
+		installCheck_diagnoseEitherDesc,
 		installCheck_terminalDesc,
 		installCheck_terminalLabel
 	} from '#lib/paraglide/messages.js';
@@ -30,10 +31,10 @@
 		onReportBug?: () => void;
 		/**
 		 * The thing troubleshot was installed from a terminal and hasn't connected yet, so the first
-		 * row points at what that terminal printed. `diagnose` is the command that saves the host's
-		 * logs, where the host has the CLI.
+		 * row points at what that terminal printed. `diagnose` saves the host's logs, where the
+		 * install used the CLI: two commands when it isn't known which one the host can run.
 		 */
-		install?: { diagnose: string | null };
+		install?: { diagnose: string[] };
 	} = $props();
 
 	let terminalChecked = $state(false);
@@ -50,9 +51,15 @@
 		>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{installCheck_terminalDesc()}</p>
-				{#if install.diagnose}
-					<p class="mt-2 text-sm text-tertiary">{installCheck_diagnoseDesc()}</p>
-					<CopyableValue value={install.diagnose} />
+				{#if install.diagnose.length > 0}
+					<p class="mt-2 text-sm text-tertiary">
+						{install.diagnose.length > 1
+							? installCheck_diagnoseEitherDesc()
+							: installCheck_diagnoseDesc()}
+					</p>
+					{#each install.diagnose as command (command)}
+						<CopyableValue value={command} />
+					{/each}
 				{/if}
 			{/snippet}
 		</ChecklistItem>

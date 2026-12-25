@@ -7,6 +7,7 @@
 		type CheckHost,
 		type TroubleshootingCheck
 	} from '#lib/shared/components/setup/troubleshooting-checks.ts';
+	import { diagnoseCommands, type CliSource } from '#lib/shared/components/setup/setup-method.ts';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import {
 		licenseProblemExternalLinks,
@@ -38,8 +39,15 @@
 	 * check-in hit, which the table below explains.
 	 */
 	// An air-gapped server never checks in and can't reach Scanopy Cloud, so that check is left out.
-	let { method, os, airGapped }: { method: InstallMethod; os: ServerOs; airGapped: boolean } =
-		$props();
+	interface Props {
+		method: InstallMethod;
+		os: ServerOs;
+		airGapped: boolean;
+		/** Where the install got the CLI from, when that's known. */
+		cli?: CliSource | null;
+	}
+
+	let { method, os, airGapped, cli = null }: Props = $props();
 
 	const COMPOSE = 'docker compose -f docker-compose.commercial.yml';
 
@@ -95,7 +103,7 @@
 		url: docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial'),
 		description: support_serverGuideDesc()
 	}}
-	install={{ diagnose: 'scanopy server diagnose' }}
+	install={{ diagnose: diagnoseCommands('server', os, cli) }}
 >
 	{#each checks as check (check)}
 		<TroubleshootingCheckRow

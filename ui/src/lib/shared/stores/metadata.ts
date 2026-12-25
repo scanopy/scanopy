@@ -781,8 +781,6 @@ export interface InstallFailureMetadata {
 	stage: components['schemas']['InstallStage'];
 	/** The docs section with the fix, for each install that can fail this way. */
 	docs_urls: Partial<Record<components['schemas']['InstallTarget'], string>>;
-	/** The command that saves the host's records for a bug report, for a failure that is a bug. */
-	diagnose_commands: Partial<Record<components['schemas']['InstallTarget'], string>>;
 	/** The failure is Scanopy's fault, so its fix is a bug report. */
 	bug: boolean;
 }

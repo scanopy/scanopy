@@ -23,9 +23,18 @@ const ids = (method: 'ai' | 'manual' | null) =>
 function shown(command: ConnectionStatus, type: 'new' | 'saved' = 'new'): AgentSetup {
 	const key =
 		type === 'new'
-			? { type, id: 'k', commands: { unix: 'u', windows: 'w', url: 'https://s/mcp' } }
+			? {
+					type,
+					id: 'k',
+					commands: {
+						unix: 'u',
+						windows: 'w',
+						url: 'https://s/mcp',
+						npm: { unix: 'nu', windows: 'nw' }
+					}
+				}
 			: { type, id: 'k', usedBefore: '2026-12-24T10:00:00Z' };
-	return { os: 'linux', state: { type: 'ready', key, command, copied: false } };
+	return { os: 'linux', cli: 'npm', state: { type: 'ready', key, command, copied: false } };
 }
 const footer = (setup: AgentSetup, install: ConnectionStatus = 'idle') =>
 	agentActions(setup, 'daemon', install, { onBack: () => {}, onNext: () => {}, onClose: () => {} });

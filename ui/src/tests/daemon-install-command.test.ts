@@ -19,7 +19,11 @@ const artifacts: InstallArtifacts = {
 		command: `docker-cmd SCANOPY_DAEMON_API_KEY=${API_KEY_PLACEHOLDER}`,
 		env: []
 	},
-	msi: { filename: 'scanopy-daemon-x.msi', omitted_config_keys: [] }
+	msi: { filename: 'scanopy-daemon-x.msi', omitted_config_keys: [] },
+	npm: {
+		unix: `npx-cmd --daemon-api-key ${API_KEY_PLACEHOLDER}`,
+		windows: `npx-windows-cmd --daemon-api-key ${API_KEY_PLACEHOLDER}`
+	}
 };
 
 const methods: [OsInstallMethod, 'binary' | 'docker', string][] = [
@@ -35,17 +39,37 @@ describe('installStepCommand', () => {
 		for (const [os, linuxMethod] of methods) {
 			// Provisioned, install-command fetch still in flight: the state that used to flash a
 			// command built from form values.
-			expect(installStepCommand(null, KEY, os, linuxMethod)).toBeNull();
+			expect(installStepCommand(null, KEY, os, linuxMethod, 'npm')).toBeNull();
 			// Command fetched but no key: the state a reopened wizard used to get stuck in.
-			expect(installStepCommand(artifacts, null, os, linuxMethod)).toBeNull();
+			expect(installStepCommand(artifacts, null, os, linuxMethod, 'npm')).toBeNull();
 		}
 	});
 
 	it("shows the server's command for every OS and install method, key filled", () => {
 		for (const [os, linuxMethod, serverCommand] of methods) {
-			const shown = installStepCommand(artifacts, KEY, os, linuxMethod);
-			expect(shown).toBe(serverCommand.replaceAll(API_KEY_PLACEHOLDER, KEY));
-			expect(shown).not.toContain(API_KEY_PLACEHOLDER);
+			const shown = installStepCommand(artifacts, KEY, os, linuxMethod, 'script');
+			expect(shown?.command).toBe(serverCommand.replaceAll(API_KEY_PLACEHOLDER, KEY));
+			expect(shown?.command).not.toContain(API_KEY_PLACEHOLDER);
 		}
+	});
+
+	it('shows the npm command wherever it is offered, key filled, and never for Docker', () => {
+		for (const [os, linuxMethod, serverCommand] of methods) {
+			const shown = installStepCommand(artifacts, KEY, os, linuxMethod, 'npm');
+			const offered = linuxMethod !== 'docker';
+			expect(shown?.cli).toBe(offered ? 'npm' : null);
+			const npm = os === 'windows' ? artifacts.npm?.windows : artifacts.npm?.unix;
+			expect(shown?.command).toBe(
+				(offered ? npm : serverCommand)?.replaceAll(API_KEY_PLACEHOLDER, KEY)
+			);
+		}
+	});
+
+	it('keeps the server command when it has no npm one, as for an air-gapped host', () => {
+		const offline = { ...artifacts, npm: null };
+		expect(installStepCommand(offline, KEY, 'linux', 'binary', 'npm')).toEqual({
+			command: offline.linux.replaceAll(API_KEY_PLACEHOLDER, KEY),
+			cli: null
+		});
 	});
 });

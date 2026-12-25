@@ -24,6 +24,11 @@
 	import CollapsibleSection from '#lib/shared/components/data/CollapsibleSection.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import ConnectAgentCommand from '#lib/shared/components/setup/ConnectAgentCommand.svelte';
+	import {
+		mcpCommands,
+		mcpWindowsHint,
+		type CliSource
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import type { components } from '#lib/api/schema';
 
 	import type { UserApiKey } from '../queries';
@@ -52,8 +57,8 @@
 		common_save,
 		common_saving,
 		common_type,
-		setupWithAi_windowsHint,
 		userApiKeys_connectAgentHint,
+		userApiKeys_connectAgentHintNpm,
 		common_key,
 		daemons_config_serverUrl,
 		userApiKeys_connectWithoutCli,
@@ -103,6 +108,10 @@
 	let generatedKey = $state<string | null>(null);
 	/** For a new or rotated MCP key, the command that connects an AI agent with it. */
 	let connectAgent = $state<components['schemas']['McpInstallCommands'] | null>(null);
+	let connectCli = $state<CliSource>('npm');
+	let connectHint = $derived(
+		connectCli === 'npm' ? userApiKeys_connectAgentHintNpm() : userApiKeys_connectAgentHint()
+	);
 
 	let isEditing = $derived(apiKey !== null);
 	let title = $derived(
@@ -150,11 +159,13 @@
 		form.reset(defaults);
 		generatedKey = null;
 		connectAgent = null;
+		connectCli = 'npm';
 	}
 
 	function handleOnClose() {
 		generatedKey = null;
 		connectAgent = null;
+		connectCli = 'npm';
 		onClose();
 	}
 
@@ -268,11 +279,10 @@
 		/>
 		<section class="space-y-4">
 			<ConnectAgentCommand
-				commands={connectAgent}
-				hints={{
-					unix: userApiKeys_connectAgentHint(),
-					windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
-				}}
+				commands={mcpCommands(connectAgent, connectCli)}
+				hints={{ unix: connectHint, windows: `${mcpWindowsHint(connectCli)} ${connectHint}` }}
+				cli={connectCli}
+				onCliSwitch={(cli) => (connectCli = cli)}
 			/>
 			<CollapsibleSection title={userApiKeys_connectWithoutCli()}>
 				<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>

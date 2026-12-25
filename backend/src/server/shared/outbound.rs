@@ -278,9 +278,11 @@ impl OutboundConnection {
             },
             InstallerDownload => Spec {
                 origin: Origin::Installer,
-                destination: "get.scanopy.net, then github.com and *.githubusercontent.com",
+                destination: "registry.npmjs.org, then get.scanopy.net, github.com and \
+                              *.githubusercontent.com",
                 purpose: "Downloads the daemon or server release and its checksums when you run \
-                          the installer. get.scanopy.net counts the download. Commands from a server with \
+                          the installer. A command that starts with npx gets the installer from \
+                          registry.npmjs.org, and the others from the same place as the release. get.scanopy.net counts the download. Commands from a server with \
                           the download gateway off download from GitHub only.",
                 cloud_only: false,
                 control: Control::None,

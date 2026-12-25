@@ -31,12 +31,7 @@ pub fn build_server_install_artifacts_with_license_server(
         if settings.air_gapped {
             air_gapped_cli_commands(settings, source, license_server_url, method)
         } else {
-            ServerInstallCommand::new(
-                settings,
-                method,
-                None,
-                cli_install_command(settings, source, license_server_url, method),
-            )
+            cli_install_command(settings, source, license_server_url, method)
         }
     };
     ServerInstallArtifacts {
@@ -75,6 +70,7 @@ pub fn build_server_upgrade_artifacts(
     // The server is installed, so it needs nothing new.
     let to_upgrade = |command: ServerInstallCommand| ServerInstallCommand {
         install: upgrade.clone(),
+        npm: None,
         install_requires: Vec::new(),
         ..command
     };
@@ -123,26 +119,39 @@ pub(crate) fn quote_powershell(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-/// `scanopy server install` for an online setup: the CLI's bootstrap, then the install, which
-/// fetches the saved settings and renders the script on the server's host.
+/// `scanopy server install` for an online setup, with the CLI from its bootstrap script or from npm.
+/// The install fetches the saved settings and renders the script on the server's host.
 fn cli_install_command(
     settings: &ServerInstallSettings,
     source: DownloadSource,
     license_server_url: Option<&str>,
     method: InstallMethod,
-) -> String {
+) -> ServerInstallCommand {
     let args = install_args(settings, source, license_server_url, method);
-    match settings.os {
-        ServerOs::Linux => format!(
-            "{} && {UNIX_CLI} server install {}",
-            source.unix_cli_bootstrap(),
-            args.render_flags(quote_bash)
+    let install =
+        |quote: fn(&str) -> String| format!("server install {}", args.render_flags(quote));
+    let npm = NpmCommands::new(&install(quote_bash), &install(quote_powershell));
+    let (script, npm) = match settings.os {
+        ServerOs::Linux => (
+            format!(
+                "{} && {UNIX_CLI} {}",
+                source.unix_cli_bootstrap(),
+                install(quote_bash)
+            ),
+            npm.unix,
         ),
-        ServerOs::Windows => format!(
-            "{}; {WINDOWS_CLI} server install {}",
-            source.windows_cli_bootstrap(),
-            args.render_flags(quote_powershell)
+        ServerOs::Windows => (
+            format!(
+                "{}; {WINDOWS_CLI} {}",
+                source.windows_cli_bootstrap(),
+                install(quote_powershell)
+            ),
+            npm.windows,
         ),
+    };
+    ServerInstallCommand {
+        npm: Some(npm),
+        ..ServerInstallCommand::new(settings, method, None, script)
     }
 }
 

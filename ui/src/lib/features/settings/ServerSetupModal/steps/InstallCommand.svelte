@@ -7,6 +7,8 @@
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
+	import InstallCliSwitch from '#lib/shared/components/setup/InstallCliSwitch.svelte';
+	import type { CliSource } from '#lib/shared/components/setup/setup-method.ts';
 	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
 	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -57,6 +59,8 @@
 		command: {
 			prepare: string | null;
 			install: string;
+			/** Where `install` gets the CLI from, or null when it has a single source. */
+			cli: CliSource | null;
 			installRequires: InstallRequirement[];
 			/** Deletes the downloaded folder, which holds the key, from the download machine. */
 			removeDownload: string | null;
@@ -75,6 +79,7 @@
 		onGenerate: () => void;
 		emailAskedUnverified: boolean;
 		onOsSelect: (os: ServerOs) => void;
+		onCliSwitch: (cli: CliSource) => void;
 		/** A choice changed the command, so it has to be copied again. */
 		onChoiceChange: () => void;
 		onCopied: () => void;
@@ -101,6 +106,7 @@
 		onGenerate,
 		emailAskedUnverified,
 		onOsSelect,
+		onCliSwitch,
 		onChoiceChange,
 		onCopied,
 		onPrepareCopied,
@@ -230,6 +236,9 @@
 		onCopy={onCopied}
 		preventSelect={true}
 	/>
+	{#if command.cli}
+		<InstallCliSwitch cli={command.cli} onSwitch={onCliSwitch} />
+	{/if}
 	{#if emailAskedUnverified}
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
 	{/if}

@@ -8,6 +8,8 @@ mod install;
 mod proxy;
 mod setup;
 
+pub(crate) use connection::Connection;
+
 use clap::{Args, Subcommand};
 
 #[derive(Args)]

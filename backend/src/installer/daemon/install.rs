@@ -403,8 +403,13 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
         {
             return Err(StepError::new(
                 InstallFailure::CommandInvalid,
-                "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. \
-                 Re-run: scanopy daemon install --server-url <url> --daemon-api-key <key>",
+                format!(
+                    "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. \
+                     Re-run: {}",
+                    crate::installer::cli::command(
+                        "daemon install --server-url <url> --daemon-api-key <key>"
+                    )
+                ),
             ));
         }
 
