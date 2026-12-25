@@ -19,8 +19,8 @@ use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::daemon::utils::app_probe::tls::scan_certificates;
 use crate::daemon::utils::app_probe::{ProbeContext, scan_app_probes, spotify_connect};
 use crate::daemon::utils::base::{
-    DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_warning,
-    filtered_own_nics,
+    DaemonUtils, PlatformDaemonUtils, TARGET_FD_LIMIT, deep_scan_concurrency_in_memory,
+    deep_scan_concurrency_warning, filtered_own_nics,
 };
 use crate::daemon::utils::scanner::{
     ScanConcurrencyController, can_arp_scan, scan_endpoints, scan_tcp_ports,
@@ -32,6 +32,7 @@ use crate::server::discovery::r#impl::collection::{
     Producer, report_undeclared_collection, undeclared_in_submitted_host,
 };
 use crate::server::discovery::r#impl::scan_settings::defaults;
+use crate::server::hosts::r#impl::os::recog::RecogDatabase;
 use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase, InterfaceDataComplete};
 use crate::server::ip_addresses::r#impl::base::{IPAddress, IPAddressBase};
 use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
@@ -233,11 +234,19 @@ impl NetworkScan {
 
         // Calculate deep scan concurrency based on FDs available after ARP
         let fd_limit = PlatformDaemonUtils::get_fd_limit()?;
-        let mut deep_scan_concurrency =
+        let hosts_by_fd_limit =
             utils.deep_scan_concurrency_at(fd_limit, effective_batch_size, arp_subnet_count);
+        // Compiled before the memory is read: the patterns stay in memory for as long as the
+        // daemon runs, and would otherwise be compiled when the first host answers.
+        RecogDatabase::compile_all();
+        let available_memory = utils.available_memory();
+        let hosts_by_memory = available_memory
+            .map(|available| deep_scan_concurrency_in_memory(available, effective_batch_size));
+        let deep_scan_concurrency =
+            hosts_by_memory.map_or(hosts_by_fd_limit, |hosts| hosts.min(hosts_by_fd_limit));
         session.push_warnings(deep_scan_concurrency_warning(
             fd_limit,
-            deep_scan_concurrency,
+            hosts_by_fd_limit,
             utils.deep_scan_concurrency_at(TARGET_FD_LIMIT, effective_batch_size, arp_subnet_count),
         ));
 
@@ -735,6 +744,9 @@ impl NetworkScan {
         // =============================================================
         tracing::info!(
             deep_scan_concurrency,
+            hosts_by_fd_limit,
+            hosts_by_memory,
+            available_memory_mb = available_memory.map(|bytes| bytes >> 20),
             grace_period_secs = LATE_ARRIVAL_GRACE_PERIOD.as_secs(),
             "Deep scanning hosts as they are discovered"
         );
@@ -1112,20 +1124,6 @@ impl NetworkScan {
                                 elapsed_secs = pipeline_start.elapsed().as_secs(),
                                 "Host discovery channel closed, transitioning to deep scan phase"
                             );
-
-                            // ARP complete - recalculate concurrency without ARP FD reservation
-                            // Those FDs (2 per subnet) are now available for deep scanning
-                            if let Ok(new_concurrency) = utils.get_optimal_deep_scan_concurrency(
-                                effective_batch_size,
-                                0, // No more ARP channels open
-                            ) && new_concurrency > deep_scan_concurrency {
-                                tracing::info!(
-                                    old = deep_scan_concurrency,
-                                    new = new_concurrency,
-                                    "Increasing deep scan concurrency"
-                                );
-                                deep_scan_concurrency = new_concurrency;
-                            }
                         }
                     }
                 }

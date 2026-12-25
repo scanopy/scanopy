@@ -737,27 +737,9 @@ pub trait DaemonUtils {
         arp_subnet_count: usize,
     ) -> usize;
 
-    /// Get optimal concurrency for deep port scanning.
-    ///
-    /// # Arguments
-    /// * `port_batch_size` - Number of ports scanned concurrently per host in deep scan
-    /// * `arp_subnet_count` - Number of ARP datalink channels currently open (2 FDs each)
-    fn get_optimal_deep_scan_concurrency(
-        &self,
-        port_batch_size: usize,
-        arp_subnet_count: usize,
-    ) -> Result<usize, Error> {
-        let fd_limit = Self::get_fd_limit()?;
-        let concurrency =
-            self.deep_scan_concurrency_at(fd_limit, port_batch_size, arp_subnet_count);
-        tracing::debug!(
-            fd_limit,
-            port_batch_size,
-            arp_subnet_count,
-            concurrency,
-            "Calculated deep scan concurrency"
-        );
-        Ok(concurrency)
+    /// Bytes of memory the daemon can still take, or `None` where this platform doesn't say.
+    fn available_memory(&self) -> Option<u64> {
+        None
     }
 }
 
@@ -791,6 +773,21 @@ pub fn deep_scan_concurrency(
     } else {
         concurrency
     }
+}
+
+/// Kernel and process memory one open probe connection takes. Measured at 38 to 4,032 hosts at once.
+const MEMORY_PER_CONNECTION: u64 = 9 << 10;
+
+/// Memory a host being deep-scanned takes besides its connections, measured the same way.
+const MEMORY_PER_HOST: u64 = 250 << 10;
+
+/// Hosts a daemon can deep-scan at once in half of `available` bytes of memory. The other half is
+/// for what runs beside the probes, on the daemon and on its machine.
+pub fn deep_scan_concurrency_in_memory(available: u64, port_batch_size: usize) -> usize {
+    let per_host = MEMORY_PER_HOST + port_batch_size as u64 * MEMORY_PER_CONNECTION;
+    usize::try_from(available / 2 / per_host)
+        .unwrap_or(usize::MAX)
+        .max(1)
 }
 
 /// The warning for a file-descriptor limit that holds deep-scan concurrency below what the daemon
@@ -845,6 +842,18 @@ mod scan_warning_tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn less_memory_means_fewer_hosts_and_never_none() {
+        let hosts = |megabytes: u64| deep_scan_concurrency_in_memory(megabytes << 20, 200);
+        assert_eq!(hosts(0), 1);
+        assert!(hosts(1) >= 1);
+        assert!(hosts(200) < hosts(450));
+        // What the hosts take stays inside the half they are given.
+        assert!(hosts(450) as u64 * (MEMORY_PER_HOST + 200 * MEMORY_PER_CONNECTION) <= 225 << 20);
+        // A smaller port batch opens fewer connections per host, so more hosts fit.
+        assert!(deep_scan_concurrency_in_memory(450 << 20, 50) > hosts(450));
     }
 
     /// Under 512 a platform with a low default soft limit holds to two hosts however small the

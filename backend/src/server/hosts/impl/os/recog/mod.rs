@@ -24,7 +24,7 @@ use std::sync::LazyLock;
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
-use regex::{Regex, RegexBuilder};
+use regex::bytes::{Regex, RegexBuilder};
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
 
@@ -106,7 +106,13 @@ impl RecogDatabase {
         }
     }
 
-    /// The fingerprints in this database, parsed and compiled on first use.
+    /// Compiles every database now rather than when the first string is matched. They take about
+    /// 60 MB and are kept.
+    pub fn compile_all() {
+        Self::SnmpSysDescr.fingerprints();
+    }
+
+    /// The fingerprints in this database. All databases are parsed and compiled on first use.
     fn fingerprints(&self) -> &'static [Fingerprint] {
         static DATABASES: LazyLock<HashMap<RecogDatabase, Vec<Fingerprint>>> = LazyLock::new(
             || {
@@ -279,15 +285,18 @@ struct Example {
 impl Fingerprint {
     /// The params this fingerprint yields for `input`, or `None` when it does not match.
     fn extract(&self, input: &str) -> Option<HashMap<String, String>> {
-        let captures = self.pattern.captures(input)?;
+        let captures = self.pattern.captures(input.as_bytes())?;
         let mut params = HashMap::new();
         for param in &self.params {
             let value = match (&param.value, param.pos) {
                 (Some(value), 0) => value.clone(),
-                (_, pos) if pos > 0 => match captures.get(pos) {
-                    Some(m) if !m.as_str().is_empty() => m.as_str().to_string(),
-                    _ => continue,
-                },
+                // A group that ends inside a multi-byte character isn't text, and names nothing.
+                (_, pos) if pos > 0 => {
+                    match captures.get(pos).map(|m| str::from_utf8(m.as_bytes())) {
+                        Some(Ok(text)) if !text.is_empty() => text.to_string(),
+                        _ => continue,
+                    }
+                }
                 _ => continue,
             };
             params.insert(param.name.clone(), value);
@@ -350,7 +359,11 @@ fn os_from_params(params: &HashMap<String, String>) -> Option<HostOs> {
 /// A Recog pattern as a Rust regex. Recog's patterns are Ruby regexes, where `^` and `$` always
 /// match at line boundaries, so every pattern runs multi-line. Recog's `flags` map onto Ruby's:
 /// `REG_ICASE` ignores case, and `REG_MULTILINE` and `REG_DOT_NEWLINE` let `.` match a newline.
-fn compile(pattern: &str, flags: Option<&str>) -> Result<Regex, String> {
+///
+/// Recog wrote its classes and `.` for single bytes, and compiled for Unicode they take five times
+/// the memory (300 MB for every database). `examples` turn `unicode` on for the few patterns that
+/// are written to match a character outside ASCII.
+fn compile(pattern: &str, flags: Option<&str>, examples: &[Example]) -> Result<Regex, String> {
     let mut inline = String::from("m");
     for flag in flags.into_iter().flat_map(|f| f.split(',')).map(str::trim) {
         match flag {
@@ -359,34 +372,40 @@ fn compile(pattern: &str, flags: Option<&str>) -> Result<Regex, String> {
             _ => {}
         }
     }
-    // Ruby's `\w` and `\d` are ASCII and the regex crate's are Unicode, so a bounded repeat of one
-    // (`[\w.-]{1,512}` in an FTP banner) compiles far larger here than Recog wrote it for.
     RegexBuilder::new(&format!("(?{inline}){pattern}"))
+        .unicode(examples.iter().any(|ex| !ex.input.is_ascii()))
         .size_limit(64 << 20)
         .build()
         .map_err(|err| format!("pattern {pattern:?} does not compile: {err}"))
+}
+
+/// A `<fingerprint>` being read, before its examples are known.
+#[derive(Default)]
+struct Entry {
+    pattern: String,
+    flags: Option<String>,
+    params: Vec<Param>,
+    examples: Vec<Example>,
 }
 
 /// Parse one Recog XML database.
 fn parse(xml: &str) -> Result<Vec<Fingerprint>, String> {
     let mut reader = Reader::from_str(xml);
     let mut fingerprints = Vec::new();
-    let mut current: Option<Fingerprint> = None;
+    let mut current: Option<Entry> = None;
     let mut example: Option<Example> = None;
 
     loop {
         let event = reader.read_event().map_err(|e| e.to_string())?;
         match event {
             Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "fingerprint" => {
-                let attrs = attributes(&e)?;
-                let pattern = attrs
-                    .get("pattern")
-                    .ok_or("fingerprint without a pattern")?;
-                let pattern = compile(pattern, attrs.get("flags").map(String::as_str))?;
-                current = Some(Fingerprint {
-                    pattern,
-                    params: Vec::new(),
-                    examples: Vec::new(),
+                let mut attrs = attributes(&e)?;
+                current = Some(Entry {
+                    pattern: attrs
+                        .remove("pattern")
+                        .ok_or("fingerprint without a pattern")?,
+                    flags: attrs.remove("flags"),
+                    ..Default::default()
                 });
             }
             Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "param" => {
@@ -435,7 +454,13 @@ fn parse(xml: &str) -> Result<Vec<Fingerprint>, String> {
                 }
             }
             Event::End(e) if e.name().as_ref() == "fingerprint" => {
-                fingerprints.extend(current.take());
+                if let Some(entry) = current.take() {
+                    fingerprints.push(Fingerprint {
+                        pattern: compile(&entry.pattern, entry.flags.as_deref(), &entry.examples)?,
+                        params: entry.params,
+                        examples: entry.examples,
+                    });
+                }
             }
             Event::Eof => break,
             _ => {}
@@ -592,16 +617,36 @@ mod tests {
 
     #[test]
     fn case_insensitive_and_multiline_flags_apply() {
-        let icase = compile("^foo$", Some("REG_ICASE")).unwrap();
-        assert!(icase.is_match("FOO"));
-        let dotall = compile("^a.b$", Some("REG_MULTILINE")).unwrap();
-        assert!(dotall.is_match("a\nb"));
+        let icase = compile("^foo$", Some("REG_ICASE"), &[]).unwrap();
+        assert!(icase.is_match(b"FOO"));
+        let dotall = compile("^a.b$", Some("REG_MULTILINE"), &[]).unwrap();
+        assert!(dotall.is_match(b"a\nb"));
         // Ruby anchors match at every line, which multi-line banners depend on.
         assert!(
-            compile("^login:$", None)
+            compile("^login:$", None, &[])
                 .unwrap()
-                .is_match("Welcome\nlogin:")
+                .is_match(b"Welcome\nlogin:")
         );
+    }
+
+    /// Patterns match bytes, and a title or banner can hold any text.
+    #[test]
+    fn a_captured_value_outside_ascii_stays_whole_or_is_left_out() {
+        let whole = parse(
+            r#"<fingerprints><fingerprint pattern="^(\S{1,512}) - Console$">
+            <param pos="1" name="host.name"/></fingerprint></fingerprints>"#,
+        )
+        .unwrap();
+        let params = whole[0].extract("Büro-東京 - Console").unwrap();
+        assert_eq!(params["host.name"], "Büro-東京");
+
+        // The second byte this captures is the first half of "ü".
+        let cut = parse(
+            r#"<fingerprints><fingerprint pattern="^(..)">
+            <param pos="1" name="host.name"/></fingerprint></fingerprints>"#,
+        )
+        .unwrap();
+        assert!(cut[0].extract("aüb").unwrap().is_empty());
     }
 
     #[test]
