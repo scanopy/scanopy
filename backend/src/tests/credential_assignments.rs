@@ -295,7 +295,10 @@ async fn an_invalid_credential_saves_nothing() {
         let (status, body) = admin.save(&invalid).await;
         assert_eq!(status, 400, "{field}: {body}");
         assert_eq!(admin.read(stored).await, before, "{field}");
-        let batch = json!([before, invalid]);
+        // New credentials: only the check up front keeps the valid one from being created.
+        let mut batch = json!([before, invalid]);
+        batch[0]["id"] = json!(Uuid::nil());
+        batch[1]["id"] = json!(Uuid::nil());
         let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
         assert_eq!(status, 400, "{field}: {body}");
         assert_eq!(count().await, created, "{field}");
