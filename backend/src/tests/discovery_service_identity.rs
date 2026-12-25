@@ -17,8 +17,10 @@ use crate::server::ports::r#impl::base::Port;
 use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::base::Service;
 use crate::server::services::r#impl::patterns::{MatchConfidence, MatchDetails, MatchReason};
-use crate::server::services::r#impl::virtualization::ServiceVirtualization;
-use crate::server::shared::events::types::UpdateReason;
+use crate::server::services::r#impl::virtualization::{
+    DockerVirtualization, ServiceVirtualization,
+};
+use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::relations as R;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storage;
@@ -121,7 +123,7 @@ impl Lab<'_> {
     }
 
     /// What the app and the API do when a person picks a type.
-    async fn person_sets_type(&self, service: &Service, definition: &str) {
+    pub(super) async fn person_sets_type(&self, service: &Service, definition: &str) {
         let mut edited = service.clone();
         edited.base.service_definition = ServiceDefinitionRegistry::find_by_id(definition).unwrap();
         self.services
@@ -187,7 +189,7 @@ fn type_of(service: &Service) -> &str {
     service.base.service_definition.id()
 }
 
-/// Expectations 1, 3 and 7.
+/// The dependencies keep their members too.
 #[tokio::test]
 async fn a_type_a_person_chose_stays_through_rescans_and_a_recreated_container() {
     let (storage, services, _container) = test_services().await;
@@ -207,7 +209,7 @@ async fn a_type_a_person_chose_stays_through_rescans_and_a_recreated_container()
     }
 }
 
-/// Expectations 2, 3 and 7. The name was the old type's, so it follows.
+/// The name was the old type's, so it follows.
 #[tokio::test]
 async fn a_container_reported_as_another_type_keeps_its_service() {
     for new_container in ["a", "b"] {
@@ -280,7 +282,7 @@ async fn a_first_scan_stores_one_service_for_the_network_and_container_reports()
     }
 }
 
-/// Decision 3 of the plan: without container details, a corrected service keeps its record
+/// Without container details, a corrected service keeps its record
 /// whatever type scans report on its port.
 #[tokio::test]
 async fn a_corrected_service_without_a_container_keeps_its_record() {
@@ -300,7 +302,7 @@ async fn a_corrected_service_without_a_container_keeps_its_record() {
     }
 }
 
-/// Expectation 4: nobody corrected it, so another product on its port is a new service.
+/// Nobody corrected it, so another product on its port is a new service.
 #[tokio::test]
 async fn another_product_on_an_uncorrected_port_is_a_new_service() {
     let (storage, services, _container) = test_services().await;
@@ -334,7 +336,7 @@ async fn an_identified_container_keeps_its_placeholders_record() {
     lab.assert_dependents_kept(&dependents, &stored).await;
 }
 
-/// Expectation 5, with a correction on one of them: a real product reported beside a service a
+/// A real product reported beside a service a
 /// person gave that product's type is a service of its own.
 #[tokio::test]
 async fn two_services_in_one_container_stay_two() {
@@ -377,6 +379,105 @@ async fn two_services_in_one_container_stay_two() {
         ids.push(stored.into_iter().map(|(id, _)| id).collect::<HashSet<_>>());
     }
     assert!(ids.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+/// A runtime owns what it runs, so scans never change its type. A service only a person calls a
+/// runtime is still what scans detect.
+#[tokio::test]
+async fn a_service_a_person_calls_a_runtime_keeps_its_record() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+    let zabbix = lab.only_service().await;
+    lab.person_sets_type(&zabbix, "Podman").await;
+
+    lab.scan_reporting(&[in_container("Grafana", "a")]).await;
+
+    let stored = lab.only_service().await;
+    assert_eq!(stored.id, zabbix.id);
+    assert_eq!(type_of(&stored), "Podman");
+    assert_eq!(stored.scanned_definition().id(), "Grafana");
+}
+
+/// A daemon newer than this server can report a type the server has no definition for. The service
+/// keeps the last type the server knows, shown or detected.
+#[tokio::test]
+async fn an_unknown_reported_type_replaces_no_known_one() {
+    for corrected in [false, true] {
+        let (storage, services, _container) = test_services().await;
+        let lab = Lab::new(&services, &storage).await;
+        lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+        let zabbix = lab.only_service().await;
+        if corrected {
+            lab.person_sets_type(&zabbix, "AudioBookShelf").await;
+        }
+
+        let (lan, port) = (lab.lan_ip(), lab.tcp(PORT));
+        let runtime = lab.runtime(&lan);
+        let mut unknown = lab.report(in_container("Grafana", "a"), &runtime, &port, &lan);
+        unknown.base.service_definition = serde_json::from_str("\"No Such Type\"").unwrap();
+        lab.scan_covering(
+            vec![lan],
+            vec![port],
+            vec![runtime, unknown],
+            covering(LAN_IP, &[PORT]),
+        )
+        .await;
+
+        let stored = lab.only_service().await;
+        assert_eq!(stored.id, zabbix.id);
+        assert_eq!(stored.scanned_definition().id(), "Zabbix");
+        assert_eq!(stored.has_chosen_type(), corrected);
+    }
+}
+
+/// Two hosts stored one unidentified container, which is named after itself. A correction on one
+/// copy renamed it after its type, and the two are still one service.
+#[test]
+fn a_corrected_copy_of_an_unidentified_container_is_a_duplicate() {
+    let container = |name: &str| {
+        let mut service = Service::default();
+        service.base.name = name.to_string();
+        service.base.service_definition =
+            ServiceDefinitionRegistry::find_by_id("Docker Container").unwrap();
+        service.base.virtualization_metadata =
+            Some(ServiceVirtualization::Docker(DockerVirtualization {
+                state: Default::default(),
+                container_name: Some(name.to_string()),
+                container_id: None,
+                orchestration: None,
+                image: None,
+            }));
+        service
+    };
+    let mut corrected = container("web");
+    corrected.base.detected_definition = Some(corrected.base.service_definition.clone());
+    corrected.base.service_definition =
+        ServiceDefinitionRegistry::find_by_id("AudioBookShelf").unwrap();
+    corrected.base.name = "AudioBookShelf".to_string();
+
+    assert!(corrected.is_duplicate_of(&container("web")));
+    assert!(container("web").is_duplicate_of(&corrected));
+    assert!(!corrected.is_duplicate_of(&container("db")));
+}
+
+/// Nothing identified this container, and a person did. Recreated, it only shows a generic protocol,
+/// which says more than nothing and less than the person.
+#[tokio::test]
+async fn a_corrected_unidentified_container_keeps_its_record_when_recreated() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Docker Container", "a")])
+        .await;
+    let placeholder = lab.only_service().await;
+    lab.person_sets_type(&placeholder, "AudioBookShelf").await;
+
+    lab.scan_reporting(&[in_container("PostgreSQL", "b")]).await;
+
+    let stored = lab.only_service().await;
+    assert_eq!(stored.id, placeholder.id);
+    assert_eq!(type_of(&stored), "AudioBookShelf");
+    assert_eq!(stored.scanned_definition().id(), "PostgreSQL");
 }
 
 /// Choosing the type scans detect hands the type back to them.
@@ -543,7 +644,34 @@ async fn a_scans_older_copy_does_not_undo_a_correction() {
     assert_eq!(type_of(&lab.only_service().await), "AudioBookShelf");
 }
 
-/// Expectation 6: a corrected service goes stale like any other once nothing answers, and counts
+/// A person deletes a service while a scan still holds its copy. The scan's write fails, and does
+/// not store bindings for a service that is gone.
+#[tokio::test]
+async fn a_scans_copy_of_a_deleted_service_is_not_written() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    lab.scan_reporting(&[in_container("Zabbix", "a")]).await;
+    let zabbix = lab.only_service().await;
+    services
+        .service_service
+        .delete(
+            &zabbix.id,
+            AuthenticatedEntity::System,
+            DeletionReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+
+    let written = services
+        .service_service
+        .upsert_service(zabbix.clone(), zabbix, AuthenticatedEntity::System)
+        .await;
+
+    assert!(written.is_err());
+    assert!(lab.on_port().await.is_empty());
+}
+
+/// A corrected service goes stale like any other once nothing answers, and counts
 /// as seen while its port does, though no scan recognizes it.
 #[tokio::test]
 async fn a_corrected_service_is_seen_only_while_its_port_answers() {

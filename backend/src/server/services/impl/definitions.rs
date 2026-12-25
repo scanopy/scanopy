@@ -254,15 +254,29 @@ pub trait ServiceDefinitionExt {
     fn gated_by_raw_socket_scanning(&self) -> bool;
     /// Whether a container created from `image` is this service.
     fn identifies_image(&self, image: &str) -> bool;
-    /// Refuse a type this server has no definition for, which reads as the fallback type. Only for
-    /// what a person asks for: no scan would replace it, while a daemon newer than this server can
-    /// report one.
+    /// Whether this is the type of a container the daemon could not identify.
+    fn is_container_placeholder(&self) -> bool;
+    /// Whether this server has a definition for the type. Without one it reads as the fallback type.
+    fn is_known(&self) -> bool;
+    /// Refuse a type this server has no definition for. Only for what a person
+    /// asks for: no scan would replace it, while a daemon newer than this server can report one.
     fn require_known(&self) -> Result<(), ValidationError>;
 }
 
 impl ServiceDefinitionExt for Box<dyn ServiceDefinition> {
+    fn is_container_placeholder(&self) -> bool {
+        use crate::server::services::definitions::{
+            docker_container::DockerContainer, podman_container::PodmanContainer,
+        };
+        self.id() == DockerContainer.id() || self.id() == PodmanContainer.id()
+    }
+
+    fn is_known(&self) -> bool {
+        self.id() != DefaultServiceDefinition.id()
+    }
+
     fn require_known(&self) -> Result<(), ValidationError> {
-        if self.id() == DefaultServiceDefinition.id() {
+        if !self.is_known() {
             return Err(ValidationError::new(
                 "service_definition is not a known service type",
             ));

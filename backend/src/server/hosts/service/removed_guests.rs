@@ -62,10 +62,8 @@ impl HostService {
                     .await?
                     .into_iter()
                     .filter(|s| {
-                        s.base
-                            .service_definition
-                            .virtualization_role()
-                            .is_some_and(|role| declared.contains(&role.hosts()))
+                        s.virtualization_roles()
+                            .any(|role| declared.contains(&role.hosts()))
                     })
                     .map(|s| s.id)
                     .collect();

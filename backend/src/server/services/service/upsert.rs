@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 impl ServiceService {
     pub async fn upsert_service(
         &self,
-        mut existing_service: Service,
+        existing_service: Service,
         new_service_data: Service,
         authentication: AuthenticatedEntity,
     ) -> Result<Service> {
@@ -17,9 +17,10 @@ impl ServiceService {
             .storage
             .session_lock(LockKey::Service(existing_service.id), DEFAULT_LOCK_TIMEOUT)
             .await?;
-        if let Some(current) = self.get_by_id(&existing_service.id).await? {
-            existing_service = current;
-        }
+        let mut existing_service = self
+            .get_by_id(&existing_service.id)
+            .await?
+            .ok_or_else(|| anyhow!("Could not find service"))?;
         let service_before_updates = existing_service.clone();
         let mut reason = UpdateReason::EntityRediscovered;
         // Before the container details are merged: a default name can be the old container's.

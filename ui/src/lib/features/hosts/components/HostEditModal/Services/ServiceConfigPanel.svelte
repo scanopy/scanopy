@@ -103,7 +103,7 @@
 	interface Props {
 		host: HostFormData;
 		service: Service;
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a typed setFieldValue fails with "excessively deep" on a TanStack form
 		form: { Field: any; setFieldValue: any };
 		onChange?: (updatedService: Service) => void;
 		selectedPortBindings?: PortBinding[];
