@@ -3220,7 +3220,7 @@
           "Daemons"
         ],
         "summary": "Update daemon",
-        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials. Identity and server-managed fields (site, mode, host, key\nbinding, version, liveness) are restored from the existing record by\n`preserve_immutable_fields`.",
+        "description": "Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —\nthe url the server dials and the port the daemon listens on behind a reverse proxy.\nIdentity and server-managed fields (site, mode, host, key binding, version, liveness) are\nrestored from the existing record by `preserve_immutable_fields`.",
         "operationId": "update_daemon",
         "parameters": [
           {
@@ -16927,19 +16927,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T04:51:03.580435Z",
+              "created_at": "2026-12-25T06:00:12.848281Z",
               "first_discovery_id": null,
-              "id": "af1adee4-70cd-4f63-916a-b1971c917bb7",
+              "id": "f0203d42-ca4f-444a-8e0a-8c9852514403",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T04:51:03.580435Z",
+              "last_seen_at": "2026-12-25T06:00:12.848281Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T04:51:03.580435Z",
-              "valid_from": "2026-12-25T04:51:03.580435Z",
+              "updated_at": "2026-12-25T06:00:12.848281Z",
+              "valid_from": "2026-12-25T06:00:12.848281Z",
               "valid_to": null
             }
           },
@@ -18724,7 +18724,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Firewall",
+              "device_type": "Printer",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18857,19 +18857,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T04:51:03.542037Z",
+                      "created_at": "2026-12-25T06:00:12.799312Z",
                       "first_discovery_id": null,
-                      "id": "95b0f6f2-0bbc-4ad5-9dd9-50e8b9cb7d63",
+                      "id": "074d5c96-d017-4639-a1a2-1db18163d3a3",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T04:51:03.542037Z",
+                      "last_seen_at": "2026-12-25T06:00:12.799312Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T04:51:03.542037Z",
-                      "valid_from": "2026-12-25T04:51:03.542037Z",
+                      "updated_at": "2026-12-25T06:00:12.799312Z",
+                      "valid_from": "2026-12-25T06:00:12.799312Z",
                       "valid_to": null
                     }
                   ],
@@ -18883,7 +18883,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Check Point Gateway",
+                  "service_definition": "JetDirect",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20959,19 +20959,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T04:51:03.572937Z",
+                  "created_at": "2026-12-25T06:00:12.840317Z",
                   "first_discovery_id": null,
-                  "id": "c2dfa473-23db-4c18-a4aa-2ebb09367c11",
+                  "id": "0b15f7d3-a084-49db-9bca-7ed46fca8344",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T04:51:03.572937Z",
+                  "last_seen_at": "2026-12-25T06:00:12.840317Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T04:51:03.572937Z",
-                  "valid_from": "2026-12-25T04:51:03.572937Z",
+                  "updated_at": "2026-12-25T06:00:12.840317Z",
+                  "valid_from": "2026-12-25T06:00:12.840317Z",
                   "valid_to": null
                 }
               ],
@@ -20985,7 +20985,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Check Point Gateway",
+              "service_definition": "JetDirect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24426,7 +24426,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Firewall",
+                "device_type": "Printer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24559,19 +24559,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T04:51:03.538815Z",
+                        "created_at": "2026-12-25T06:00:12.794760Z",
                         "first_discovery_id": null,
-                        "id": "8662f19f-d825-4d50-a4a6-869a822d83ab",
+                        "id": "060ef28c-58ad-492e-abfd-cb403d2957f2",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T04:51:03.538815Z",
+                        "last_seen_at": "2026-12-25T06:00:12.794760Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T04:51:03.538815Z",
-                        "valid_from": "2026-12-25T04:51:03.538815Z",
+                        "updated_at": "2026-12-25T06:00:12.794760Z",
+                        "valid_from": "2026-12-25T06:00:12.794760Z",
                         "valid_to": null
                       }
                     ],
@@ -24585,7 +24585,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Check Point Gateway",
+                    "service_definition": "JetDirect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25887,19 +25887,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T04:51:03.542817Z",
+          "created_at": "2026-12-25T06:00:12.800768Z",
           "first_discovery_id": null,
-          "id": "5c2a4f16-d147-4f16-af56-a9a144dec104",
+          "id": "cea3593f-c822-4510-80c9-d54c6caa43e4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T04:51:03.542817Z",
+          "last_seen_at": "2026-12-25T06:00:12.800768Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T04:51:03.542817Z",
-          "valid_from": "2026-12-25T04:51:03.542817Z",
+          "updated_at": "2026-12-25T06:00:12.800768Z",
+          "valid_from": "2026-12-25T06:00:12.800768Z",
           "valid_to": null
         }
       },
@@ -27097,7 +27097,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Check Point Gateway",
+              "service_definition": "JetDirect",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28508,6 +28508,7 @@
           "host_id",
           "site_id",
           "url",
+          "listen_port",
           "mode",
           "name",
           "tags",
@@ -28553,6 +28554,15 @@
             "format": "date-time",
             "description": "Timestamp of last successful contact with daemon.\nNULL for provisioned ServerPoll daemons that haven't been contacted yet.",
             "readOnly": true
+          },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. The server then\nchecks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens\non that port, and over `https://` the server accepts only the certificate derived from the\ndaemon's API key.",
+            "minimum": 1
           },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
@@ -28803,6 +28813,13 @@
           "timed_out",
           "address_unavailable",
           "not_scanopy",
+          "other_certificate",
+          "no_https",
+          "proxy_certificate_untrusted",
+          "proxy_certificate_not_current",
+          "proxy_certificate_other_name",
+          "proxy_no_https",
+          "proxy_handshake_failed",
           "other"
         ]
       },
@@ -36333,7 +36350,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Firewall",
+          "device_type": "Printer",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36466,19 +36483,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T04:51:03.541149Z",
+                  "created_at": "2026-12-25T06:00:12.797526Z",
                   "first_discovery_id": null,
-                  "id": "3fa2795a-3764-4d45-a619-0372df281235",
+                  "id": "88e4f794-f153-4fa6-82eb-3075fb0a6adf",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T04:51:03.541149Z",
+                  "last_seen_at": "2026-12-25T06:00:12.797526Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T04:51:03.541149Z",
-                  "valid_from": "2026-12-25T04:51:03.541149Z",
+                  "updated_at": "2026-12-25T06:00:12.797526Z",
+                  "valid_from": "2026-12-25T06:00:12.797526Z",
                   "valid_to": null
                 }
               ],
@@ -36492,7 +36509,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Check Point Gateway",
+              "service_definition": "JetDirect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44136,7 +44153,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Firewall",
+                "device_type": "Printer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44269,19 +44286,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T04:51:03.517777Z",
+                        "created_at": "2026-12-25T06:00:12.769128Z",
                         "first_discovery_id": null,
-                        "id": "3c4a081f-110d-4c94-a455-65f8a6832022",
+                        "id": "aea12912-1d64-480d-90f4-4c6992c9d016",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T04:51:03.517777Z",
+                        "last_seen_at": "2026-12-25T06:00:12.769128Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T04:51:03.517777Z",
-                        "valid_from": "2026-12-25T04:51:03.517777Z",
+                        "updated_at": "2026-12-25T06:00:12.769128Z",
+                        "valid_from": "2026-12-25T06:00:12.769128Z",
                         "valid_to": null
                       }
                     ],
@@ -44295,7 +44312,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Check Point Gateway",
+                    "service_definition": "JetDirect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44632,19 +44649,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T04:51:03.571961Z",
+                    "created_at": "2026-12-25T06:00:12.839229Z",
                     "first_discovery_id": null,
-                    "id": "c4cce31b-b0dd-4d29-896c-d8d2a108de19",
+                    "id": "2dd10880-a0c0-43e4-9f36-dae213f69ce0",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T04:51:03.571961Z",
+                    "last_seen_at": "2026-12-25T06:00:12.839229Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T04:51:03.571961Z",
-                    "valid_from": "2026-12-25T04:51:03.571961Z",
+                    "updated_at": "2026-12-25T06:00:12.839229Z",
+                    "valid_from": "2026-12-25T06:00:12.839229Z",
                     "valid_to": null
                   }
                 ],
@@ -44658,7 +44675,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Check Point Gateway",
+                "service_definition": "JetDirect",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45904,6 +45921,15 @@
             ],
             "format": "uuid",
             "description": "Mint a fresh 1:1 key for this existing daemon instead of creating a new record,\nkeeping its host, discovery jobs and history. Used to give a legacy daemon (no bound\nkey) a dedicated one. When set, `name`/`site_id`/`mode`/`url` are ignored — those\ncome from the existing record.\n\nOnly accepted for a daemon that has never checked in or has no bound key; a live\nprovisioned daemon is refused, since it has no way to learn the new key.\n\nNote: install commands are not generated here — call the install-command endpoint,\nwhich builds them idempotently and fills in the key this response returns."
+          },
+          "listen_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon\nitself answers at `url` and listens on that port. ServerPoll only.",
+            "minimum": 1
           },
           "mode": {
             "$ref": "#/components/schemas/DaemonMode",
@@ -48069,19 +48095,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T04:51:03.542527Z",
+              "created_at": "2026-12-25T06:00:12.800011Z",
               "first_discovery_id": null,
-              "id": "e2d4ac0c-2b8b-472b-905e-ecd53048374b",
+              "id": "00e156c8-60d2-48a8-854d-db08c8d66abd",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T04:51:03.542527Z",
+              "last_seen_at": "2026-12-25T06:00:12.800011Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T04:51:03.542527Z",
-              "valid_from": "2026-12-25T04:51:03.542527Z",
+              "updated_at": "2026-12-25T06:00:12.800011Z",
+              "valid_from": "2026-12-25T06:00:12.800011Z",
               "valid_to": null
             }
           ],
@@ -48095,7 +48121,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Check Point Gateway",
+          "service_definition": "JetDirect",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50543,17 +50569,29 @@
       "TestReachabilityRequest": {
         "type": "object",
         "description": "Request to test reachability of a daemon URL.",
-        "required": [
-          "url"
-        ],
         "properties": {
+          "behind_proxy": {
+            "type": "boolean",
+            "description": "A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the\nstored daemon says who answers."
+          },
           "check_health": {
             "type": "boolean",
             "description": "If true, also perform an HTTP GET to {url}/health after the TCP check"
           },
+          "daemon_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon\nitself serves, the health check then also verifies that its certificate matches its API key."
+          },
           "url": {
-            "type": "string",
-            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\")"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full URL of the daemon (e.g. \"https://daemon.example.com:60073\"). Send this or `daemon_id`."
           }
         }
       },
@@ -51314,7 +51352,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "826ad2e7-009e-418a-9a36-57b5925b1e1c",
+                  "id": "cc15ad69-1a77-457d-b9be-cef966b78b58",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51324,23 +51362,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "7f62eda8-c54e-464b-bffc-2de225f45f3a",
+                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "b209d1be-1079-4fee-8bcf-63c6c2457a93",
+                  "id": "319ecd9c-644f-4ca6-a149-098e9c99c814",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "11cdf289-52d1-405d-965e-2d5a09e7a766",
+                  "id": "eb930e88-f687-443b-b064-207a2045c4d3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "7f62eda8-c54e-464b-bffc-2de225f45f3a",
+                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
                   "rule": "ByHost"
                 }
               ]
@@ -51370,19 +51408,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "3f72fc89-b4eb-4562-aab8-ca6b7db6b9a7",
+                "id": "d60a1c55-ba4f-44cb-a0da-78b0aafa9ed8",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "e5610c8c-c155-48df-95e5-14cd0badc6f2",
+                "id": "a01b07cf-5e1d-474f-8178-f79cf5adf8e7",
                 "rule": "ByVLAN"
               },
               {
-                "id": "3128f6f6-4cd1-442f-bced-874534d11261",
+                "id": "d04de31d-534e-4991-815b-587ba11b8509",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "af0d82f1-435b-470e-a2e5-36683bf672c5",
+                "id": "83e7f57b-0457-424e-aae1-cb23022be5f0",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51403,7 +51441,7 @@
                 }
               },
               {
-                "id": "86784c73-f033-493e-b2ed-926bc4a7dc21",
+                "id": "e9519658-6d86-4cdd-985e-03ca96a19486",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51412,19 +51450,19 @@
                 }
               },
               {
-                "id": "924fafc6-49c3-48fb-9be3-c3510a37d5f3",
+                "id": "479cda30-acf0-46f8-ae58-eb04b9b841a7",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "85cfa9bd-dca3-4e75-9d1f-091ff6d4fa0d",
+                "id": "9304ed77-11cb-4e00-94f2-3bb4b4265d11",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "c7fddc7b-1d6a-4640-840b-60b8091354b9",
+                "id": "08d759bd-d711-437d-a42c-df7be991152c",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "956fa28d-50c0-48c4-b2aa-0e3493ff7cd7",
+                "id": "e3f471ad-b36f-49fe-baa3-b06bd8a40b8f",
                 "rule": "ByStack"
               }
             ]
