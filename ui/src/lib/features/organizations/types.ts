@@ -42,6 +42,18 @@ export function isPlanLapsed(organization: OrganizationEntity): boolean {
 }
 
 /**
+ * The org holds a paid subscription now, in any state but lapsed: the one a plan change changes in
+ * place rather than replacing. Mirrors `Organization::has_live_subscription`.
+ */
+export function hasLiveSubscription(organization: OrganizationEntity): boolean {
+	return (
+		organization.plan_status != null &&
+		billingPlans.getMetadata(organization.plan.type).is_free !== true &&
+		!isPlanLapsed(organization)
+	);
+}
+
+/**
  * The org's plan includes the topology view. Free doesn't: the topology tab
  * shows a plan-required overlay and nothing fetches topology data, which the
  * backend refuses for it.
