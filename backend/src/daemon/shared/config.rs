@@ -18,7 +18,7 @@ use std::net::IpAddr;
 
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::{api::LegacyCapabilities, base::DaemonMode};
-use crate::server::shared::env_file::{EnvSettings, config_error};
+use crate::server::shared::env_file::{EnvSettings, load_config};
 use crate::server::shared::legacy::rewrite_from_network_wire;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
@@ -998,7 +998,7 @@ impl AppConfig {
             let interfaces: Vec<String> = lists.iter().flat_map(|l| split_interfaces(l)).collect();
             figment = figment.merge(("interfaces", interfaces));
         }
-        let mut config: AppConfig = figment.extract().map_err(config_error)?;
+        let mut config: AppConfig = load_config(&figment)?;
 
         // Infer mode from server_url when it was not explicitly set: DaemonPoll
         // dials the server (needs a server_url), ServerPoll is dialed by the
@@ -1489,6 +1489,7 @@ mod tests {
     };
     use crate::server::credentials::r#impl::mapping::IntegrationTarget;
     use crate::server::daemons::r#impl::base::DaemonMode;
+    use crate::server::shared::env_file::tests::assert_text_settings_keep_their_text;
     use crate::{daemon::shared::config::AppConfig, tests::DAEMON_CONFIG_FIXTURE};
     use clap::{CommandFactory, Parser};
     use std::collections::HashMap;
@@ -2043,6 +2044,15 @@ mod tests {
             );
             Ok(())
         });
+    }
+
+    #[test]
+    #[serial]
+    fn text_settings_keep_their_text() {
+        assert_text_settings_keep_their_text(
+            || AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args),
+            &["daemon_api_key", "name"],
+        );
     }
 
     /// Every setting the loader reads on its own, and one the config layer renames, given as files.
