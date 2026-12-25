@@ -95,6 +95,22 @@ describe('renewalSummary', () => {
 		}
 	);
 
+	it.each([
+		['one renewal', '2026-10-20T00:00:00Z', '2026-11-20T00:00:00Z'],
+		// The day is clamped in September only, not carried on from there.
+		['two renewals', '2026-08-31T00:00:00Z', '2026-10-31T00:00:00Z']
+	])('names the renewal still to come after a pause ran past %s', (_, stored, next) => {
+		const paused = org({ plan_status: 'paused', trial_available: false, next_renewal_at: stored });
+		const summary = renewalSummary(
+			plan('Month', { type: 'Business' }),
+			paused,
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
+		expect(summary.nextChargeAt).toEqual(new Date(next));
+		expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
+	});
+
 	it('starts a new period, less the credit, on a change of rate', () => {
 		const active = org({
 			plan_status: 'active',

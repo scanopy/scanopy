@@ -119,16 +119,31 @@ export interface RenewalSummary {
 }
 
 /**
- * One billing period after `from`. A shorter month ends the period on its last day, as in Stripe.
- * UTC, like Stripe's billing anchor, so a daylight-saving change doesn't shift the hour.
+ * The end of the billing period that starts at `from`, or of a later one: `periods` counts them. A
+ * shorter month ends the period on its last day, as in Stripe. UTC, like Stripe's billing anchor, so
+ * a daylight-saving change doesn't shift the hour.
  */
-function periodEnd(from: number, rate: BillingPlan['rate']): Date {
+function periodEnd(from: number, rate: BillingPlan['rate'], periods: number = 1): Date {
 	const end = new Date(from);
 	const day = end.getUTCDate();
-	if (rate === 'Year') end.setUTCFullYear(end.getUTCFullYear() + 1);
-	else end.setUTCMonth(end.getUTCMonth() + 1);
+	if (rate === 'Year') end.setUTCFullYear(end.getUTCFullYear() + periods);
+	else end.setUTCMonth(end.getUTCMonth() + periods);
 	// A day the month doesn't have rolls into the next month. Day 0 goes back to the last one.
 	if (end.getUTCDate() !== day) end.setUTCDate(0);
+	return end;
+}
+
+/**
+ * The end of the billing period running at `now`. `next_renewal_at` moves only once a renewal is
+ * paid. Stripe's periods go on without that, as in a pause, which leaves its renewals unpaid. Counted
+ * from the stored date: a renewal on the last day of a short month can fall up to 3 days later.
+ */
+function runningPeriodEnd(nextRenewalAt: string, rate: BillingPlan['rate'], now: number): Date {
+	const stored = new Date(nextRenewalAt);
+	let end = stored;
+	for (let periods = 1; end.getTime() <= now; periods++) {
+		end = periodEnd(stored.getTime(), rate, periods);
+	}
 	return end;
 }
 
@@ -189,9 +204,10 @@ export function renewalSummary(
 	const keptRenewal =
 		changed?.plan_status != null &&
 		KEEPS_BILLING_PERIOD[changed.plan_status] &&
+		changed.next_renewal_at != null &&
 		changed.plan.rate === plan.rate &&
 		!creditsNothing
-			? changed.next_renewal_at
+			? runningPeriodEnd(changed.next_renewal_at, plan.rate, now)
 			: null;
 
 	function billedToday(): TodaysCharge | null {
@@ -208,7 +224,7 @@ export function renewalSummary(
 
 	return {
 		...base,
-		nextChargeAt: keptRenewal ? new Date(keptRenewal) : periodEnd(now, plan.rate),
+		nextChargeAt: keptRenewal ?? periodEnd(now, plan.rate),
 		trialEnds: false,
 		today: billedToday()
 	};
