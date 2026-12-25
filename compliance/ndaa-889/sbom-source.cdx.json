@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:e8f068b1-6f6f-452a-8f35-5170717df314",
+  "serialNumber": "urn:uuid:6e7a2235-a59e-4dc0-859e-77a7e4ea2d3b",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-24T04:59:06Z",
+    "timestamp": "2026-12-25T21:12:05Z",
     "tools": {
       "components": [
         {
@@ -23,6 +23,141 @@
     }
   },
   "components": [
+    {
+      "bom-ref": "5f2c5d5fb7372cc2",
+      "type": "library",
+      "name": "./.github/workflows/notes_only.yml",
+      "version": "UNKNOWN",
+      "cpe": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-action-workflow-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action-workflow"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/daemon-ci.yml"
+        }
+      ]
+    },
+    {
+      "bom-ref": "0e6435b216345939",
+      "type": "library",
+      "name": "./.github/workflows/notes_only.yml",
+      "version": "UNKNOWN",
+      "cpe": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-action-workflow-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action-workflow"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/server-ci.yml"
+        }
+      ]
+    },
+    {
+      "bom-ref": "889f9240593bf04c",
+      "type": "library",
+      "name": "./.github/workflows/notes_only.yml",
+      "version": "UNKNOWN",
+      "cpe": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-action-workflow-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action-workflow"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes-only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes_only.yml:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes-only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:.\\/.github\\/workflows\\/notes:.\\/.github\\/workflows\\/notes_only.yml:*:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/ui-ci.yml"
+        }
+      ]
+    },
     {
       "bom-ref": "77d9a6d487506958",
       "type": "library",
@@ -6323,6 +6458,52 @@
       ]
     },
     {
+      "bom-ref": "pkg:github/swatinem/rust-cache@v2?package-id=e48771031296f542",
+      "type": "library",
+      "name": "Swatinem/rust-cache",
+      "version": "v2",
+      "cpe": "cpe:2.3:a:Swatinem\\/rust-cache:Swatinem\\/rust-cache:v2:*:*:*:*:*:*:*",
+      "purl": "pkg:github/Swatinem/rust-cache@v2",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:Swatinem\\/rust-cache:Swatinem\\/rust_cache:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:Swatinem\\/rust_cache:Swatinem\\/rust-cache:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:Swatinem\\/rust_cache:Swatinem\\/rust_cache:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:Swatinem\\/rust:Swatinem\\/rust-cache:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:Swatinem\\/rust:Swatinem\\/rust_cache:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/prepare_release.yml"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:github/swatinem/rust-cache@v2?package-id=60eb00a4ac77cd1e",
       "type": "library",
       "name": "Swatinem/rust-cache",
@@ -6706,6 +6887,32 @@
       ]
     },
     {
+      "bom-ref": "pkg:github/actions/checkout@v7?package-id=446e223f261a43ab",
+      "type": "library",
+      "name": "actions/checkout",
+      "version": "v7",
+      "cpe": "cpe:2.3:a:actions\\/checkout:actions\\/checkout:v7:*:*:*:*:*:*:*",
+      "purl": "pkg:github/actions/checkout@v7",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/notes_only.yml"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:github/actions/checkout@v7?package-id=3826d01c23a8c28b",
       "type": "library",
       "name": "actions/checkout",
@@ -6754,6 +6961,32 @@
         {
           "name": "syft:location:0:path",
           "value": "/.github/workflows/promote_to_latest.yml"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:github/actions/checkout@v7?package-id=c89c37518b9b150a",
+      "type": "library",
+      "name": "actions/checkout",
+      "version": "v7",
+      "cpe": "cpe:2.3:a:actions\\/checkout:actions\\/checkout:v7:*:*:*:*:*:*:*",
+      "purl": "pkg:github/actions/checkout@v7",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/publish_npm.yml"
         }
       ]
     },
@@ -7042,6 +7275,52 @@
         {
           "name": "syft:location:0:path",
           "value": "/.github/workflows/promote_to_latest.yml"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:github/actions/setup-node@v7?package-id=b83d8a2f496d1ace",
+      "type": "library",
+      "name": "actions/setup-node",
+      "version": "v7",
+      "cpe": "cpe:2.3:a:actions\\/setup-node:actions\\/setup-node:v7:*:*:*:*:*:*:*",
+      "purl": "pkg:github/actions/setup-node@v7",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:actions\\/setup-node:actions\\/setup_node:v7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:actions\\/setup_node:actions\\/setup-node:v7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:actions\\/setup_node:actions\\/setup_node:v7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:actions\\/setup:actions\\/setup-node:v7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:actions\\/setup:actions\\/setup_node:v7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/publish_npm.yml"
         }
       ]
     },
@@ -17199,6 +17478,42 @@
       ]
     },
     {
+      "bom-ref": "pkg:cargo/darling@0.24.1?package-id=06c102fc40d1b936",
+      "type": "library",
+      "name": "darling",
+      "version": "0.24.1",
+      "cpe": "cpe:2.3:a:darling:darling:0.24.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/darling@0.24.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:cargo/darling_core@0.20.11?package-id=a42afe7e7d1fc9dd",
       "type": "library",
       "name": "darling_core",
@@ -17367,6 +17682,62 @@
       ]
     },
     {
+      "bom-ref": "pkg:cargo/darling_core@0.24.1?package-id=b1024a56d06aaff1",
+      "type": "library",
+      "name": "darling_core",
+      "version": "0.24.1",
+      "cpe": "cpe:2.3:a:darling-core:darling-core:0.24.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/darling_core@0.24.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling-core:darling_core:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling_core:darling-core:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling_core:darling_core:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling:darling-core:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling:darling_core:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:cargo/darling_macro@0.20.11?package-id=9cd0f5b3a3eb45fa",
       "type": "library",
       "name": "darling_macro",
@@ -17527,6 +17898,62 @@
         {
           "name": "syft:cpe23",
           "value": "cpe:2.3:a:darling:darling_macro:0.23.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/darling_macro@0.24.1?package-id=7fdbb3a11ea5dfa3",
+      "type": "library",
+      "name": "darling_macro",
+      "version": "0.24.1",
+      "cpe": "cpe:2.3:a:darling-macro:darling-macro:0.24.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/darling_macro@0.24.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling-macro:darling_macro:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling_macro:darling-macro:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling_macro:darling_macro:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling:darling-macro:0.24.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:darling:darling_macro:0.24.1:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -27775,6 +28202,154 @@
       ]
     },
     {
+      "bom-ref": "pkg:cargo/jiff@1.1.1?package-id=63db36af732925f1",
+      "type": "library",
+      "name": "jiff",
+      "version": "1.1.1",
+      "cpe": "cpe:2.3:a:jiff:jiff:1.1.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/jiff@1.1.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/jiff-core@1.1.1?package-id=f0c150eb4ef20eb4",
+      "type": "library",
+      "name": "jiff-core",
+      "version": "1.1.1",
+      "cpe": "cpe:2.3:a:jiff-core:jiff-core:1.1.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/jiff-core@1.1.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff-core:jiff_core:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff_core:jiff-core:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff_core:jiff_core:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff:jiff-core:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff:jiff_core:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/jiff-static@1.1.1?package-id=ed8b1469ec5ec4dc",
+      "type": "library",
+      "name": "jiff-static",
+      "version": "1.1.1",
+      "cpe": "cpe:2.3:a:jiff-static:jiff-static:1.1.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/jiff-static@1.1.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff-static:jiff_static:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff_static:jiff-static:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff_static:jiff_static:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff:jiff-static:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:jiff:jiff_static:1.1.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:npm/jiti@2.7.0?package-id=910bac73dad46e11",
       "type": "library",
       "name": "jiti",
@@ -28797,6 +29372,42 @@
       "version": "0.2.2",
       "cpe": "cpe:2.3:a:keccak:keccak:0.2.2:*:*:*:*:*:*:*",
       "purl": "pkg:cargo/keccak@0.2.2",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/kem@0.3.0?package-id=1a5040c29b600a27",
+      "type": "library",
+      "name": "kem",
+      "version": "0.3.0",
+      "cpe": "cpe:2.3:a:kem:kem:0.3.0:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/kem@0.3.0",
       "externalReferences": [
         {
           "url": "registry+https://github.com/rust-lang/crates.io-index",
@@ -31384,78 +31995,6 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/linux-raw-sys@0.4.15?package-id=d688f07554f4cf87",
-      "type": "library",
-      "name": "linux-raw-sys",
-      "version": "0.4.15",
-      "cpe": "cpe:2.3:a:linux-raw-sys:linux-raw-sys:0.4.15:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/linux-raw-sys@0.4.15",
-      "externalReferences": [
-        {
-          "url": "registry+https://github.com/rust-lang/crates.io-index",
-          "type": "distribution"
-        }
-      ],
-      "properties": [
-        {
-          "name": "syft:package:foundBy",
-          "value": "rust-cargo-lock-cataloger"
-        },
-        {
-          "name": "syft:package:language",
-          "value": "rust"
-        },
-        {
-          "name": "syft:package:type",
-          "value": "rust-crate"
-        },
-        {
-          "name": "syft:package:metadataType",
-          "value": "rust-cargo-lock-entry"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux-raw-sys:linux_raw_sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux_raw_sys:linux-raw-sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux_raw_sys:linux_raw_sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux-raw:linux-raw-sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux-raw:linux_raw_sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux_raw:linux-raw-sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux_raw:linux_raw_sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux:linux-raw-sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:linux:linux_raw_sys:0.4.15:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:location:0:path",
-          "value": "/backend/Cargo.lock"
-        }
-      ]
-    },
-    {
       "bom-ref": "pkg:cargo/litemap@0.8.1?package-id=f4a78dc3290e2a73",
       "type": "library",
       "name": "litemap",
@@ -33096,6 +33635,62 @@
         {
           "name": "syft:cpe23",
           "value": "cpe:2.3:a:ml:ml_dsa:0.1.3:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/ml-kem@0.3.7?package-id=bc5a735e440b59cb",
+      "type": "library",
+      "name": "ml-kem",
+      "version": "0.3.7",
+      "cpe": "cpe:2.3:a:ml-kem:ml-kem:0.3.7:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/ml-kem@0.3.7",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:ml-kem:ml_kem:0.3.7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:ml_kem:ml-kem:0.3.7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:ml_kem:ml_kem:0.3.7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:ml:ml-kem:0.3.7:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:ml:ml_kem:0.3.7:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -40538,6 +41133,78 @@
       ]
     },
     {
+      "bom-ref": "pkg:cargo/portable-atomic-util@0.2.8?package-id=7aa07be535b80b8e",
+      "type": "library",
+      "name": "portable-atomic-util",
+      "version": "0.2.8",
+      "cpe": "cpe:2.3:a:portable-atomic-util:portable-atomic-util:0.2.8:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/portable-atomic-util@0.2.8",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable-atomic-util:portable_atomic_util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable_atomic_util:portable-atomic-util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable_atomic_util:portable_atomic_util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable-atomic:portable-atomic-util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable-atomic:portable_atomic_util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable_atomic:portable-atomic-util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable_atomic:portable_atomic_util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable:portable-atomic-util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:portable:portable_atomic_util:0.2.8:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:npm/postcss@8.5.32?package-id=840cc79398378156",
       "type": "library",
       "name": "postcss",
@@ -41429,98 +42096,6 @@
         {
           "name": "syft:cpe23",
           "value": "cpe:2.3:a:proc:proc_macro2_diagnostics:0.10.1:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:location:0:path",
-          "value": "/backend/Cargo.lock"
-        }
-      ]
-    },
-    {
-      "bom-ref": "pkg:cargo/procfs@0.16.0?package-id=d9a4c3745544adc2",
-      "type": "library",
-      "name": "procfs",
-      "version": "0.16.0",
-      "cpe": "cpe:2.3:a:procfs:procfs:0.16.0:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/procfs@0.16.0",
-      "externalReferences": [
-        {
-          "url": "registry+https://github.com/rust-lang/crates.io-index",
-          "type": "distribution"
-        }
-      ],
-      "properties": [
-        {
-          "name": "syft:package:foundBy",
-          "value": "rust-cargo-lock-cataloger"
-        },
-        {
-          "name": "syft:package:language",
-          "value": "rust"
-        },
-        {
-          "name": "syft:package:type",
-          "value": "rust-crate"
-        },
-        {
-          "name": "syft:package:metadataType",
-          "value": "rust-cargo-lock-entry"
-        },
-        {
-          "name": "syft:location:0:path",
-          "value": "/backend/Cargo.lock"
-        }
-      ]
-    },
-    {
-      "bom-ref": "pkg:cargo/procfs-core@0.16.0?package-id=9fd09f2d654ba8ce",
-      "type": "library",
-      "name": "procfs-core",
-      "version": "0.16.0",
-      "cpe": "cpe:2.3:a:procfs-core:procfs-core:0.16.0:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/procfs-core@0.16.0",
-      "externalReferences": [
-        {
-          "url": "registry+https://github.com/rust-lang/crates.io-index",
-          "type": "distribution"
-        }
-      ],
-      "properties": [
-        {
-          "name": "syft:package:foundBy",
-          "value": "rust-cargo-lock-cataloger"
-        },
-        {
-          "name": "syft:package:language",
-          "value": "rust"
-        },
-        {
-          "name": "syft:package:type",
-          "value": "rust-crate"
-        },
-        {
-          "name": "syft:package:metadataType",
-          "value": "rust-cargo-lock-entry"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:procfs-core:procfs_core:0.16.0:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:procfs_core:procfs-core:0.16.0:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:procfs_core:procfs_core:0.16.0:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:procfs:procfs-core:0.16.0:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:procfs:procfs_core:0.16.0:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -43918,12 +44493,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/rlimit@0.12.0?package-id=3b93033de16774f9",
+      "bom-ref": "pkg:cargo/rmcp@3.17.0?package-id=08d773b6745651b6",
       "type": "library",
-      "name": "rlimit",
-      "version": "0.12.0",
-      "cpe": "cpe:2.3:a:rlimit:rlimit:0.12.0:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/rlimit@0.12.0",
+      "name": "rmcp",
+      "version": "3.17.0",
+      "cpe": "cpe:2.3:a:rmcp:rmcp:3.17.0:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/rmcp@3.17.0",
       "externalReferences": [
         {
           "url": "registry+https://github.com/rust-lang/crates.io-index",
@@ -43946,6 +44521,62 @@
         {
           "name": "syft:package:metadataType",
           "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/rmcp-macros@3.17.0?package-id=c8e838445d87cd2f",
+      "type": "library",
+      "name": "rmcp-macros",
+      "version": "3.17.0",
+      "cpe": "cpe:2.3:a:rmcp-macros:rmcp-macros:3.17.0:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/rmcp-macros@3.17.0",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:rmcp-macros:rmcp_macros:3.17.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:rmcp_macros:rmcp-macros:3.17.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:rmcp_macros:rmcp_macros:3.17.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:rmcp:rmcp-macros:3.17.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:rmcp:rmcp_macros:3.17.0:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -44871,42 +45502,6 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/rustix@0.38.44?package-id=2b4a1fc09d22a9aa",
-      "type": "library",
-      "name": "rustix",
-      "version": "0.38.44",
-      "cpe": "cpe:2.3:a:rustix:rustix:0.38.44:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/rustix@0.38.44",
-      "externalReferences": [
-        {
-          "url": "registry+https://github.com/rust-lang/crates.io-index",
-          "type": "distribution"
-        }
-      ],
-      "properties": [
-        {
-          "name": "syft:package:foundBy",
-          "value": "rust-cargo-lock-cataloger"
-        },
-        {
-          "name": "syft:package:language",
-          "value": "rust"
-        },
-        {
-          "name": "syft:package:type",
-          "value": "rust-crate"
-        },
-        {
-          "name": "syft:package:metadataType",
-          "value": "rust-cargo-lock-entry"
-        },
-        {
-          "name": "syft:location:0:path",
-          "value": "/backend/Cargo.lock"
-        }
-      ]
-    },
-    {
       "bom-ref": "pkg:cargo/rustix@1.1.2?package-id=16d35f5fc3348fc4",
       "type": "library",
       "name": "rustix",
@@ -45393,12 +45988,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/scanopy-server@0.20.7?package-id=a2a7a7ae93a8d9d0",
+      "bom-ref": "pkg:cargo/scanopy-server@0.20.8?package-id=5ee8c84a27d36b08",
       "type": "library",
       "name": "scanopy-server",
-      "version": "0.20.7",
-      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.7:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/scanopy-server@0.20.7",
+      "version": "0.20.8",
+      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.8:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/scanopy-server@0.20.8",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -45418,23 +46013,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -45443,12 +46038,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/scanopy-ui@0.20.7?package-id=7da16b0e9870755b",
+      "bom-ref": "pkg:npm/scanopy-ui@0.20.8?package-id=406e015a3c9e77c0",
       "type": "library",
       "name": "scanopy-ui",
-      "version": "0.20.7",
-      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.7:*:*:*:*:*:*:*",
-      "purl": "pkg:npm/scanopy-ui@0.20.7",
+      "version": "0.20.8",
+      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.8:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/scanopy-ui@0.20.8",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -45468,23 +46063,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.7:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.8:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -45601,7 +46196,7 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/schemars@1.1.0?package-id=6d921b8dbcdba57d",
+      "bom-ref": "pkg:cargo/schemars@1.1.0?package-id=9ab1e58cbbf1cdb3",
       "type": "library",
       "name": "schemars",
       "version": "1.1.0",
@@ -45629,6 +46224,62 @@
         {
           "name": "syft:package:metadataType",
           "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/schemars_derive@1.1.0?package-id=35e0f9868f2f1c26",
+      "type": "library",
+      "name": "schemars_derive",
+      "version": "1.1.0",
+      "cpe": "cpe:2.3:a:schemars-derive:schemars-derive:1.1.0:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/schemars_derive@1.1.0",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:schemars-derive:schemars_derive:1.1.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:schemars_derive:schemars-derive:1.1.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:schemars_derive:schemars_derive:1.1.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:schemars:schemars-derive:1.1.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:schemars:schemars_derive:1.1.0:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -46270,6 +46921,78 @@
         {
           "name": "syft:cpe23",
           "value": "cpe:2.3:a:serde:serde_derive:1.0.229:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/serde_derive_internals@0.29.1?package-id=ad7c2548baa3d6c3",
+      "type": "library",
+      "name": "serde_derive_internals",
+      "version": "0.29.1",
+      "cpe": "cpe:2.3:a:serde-derive-internals:serde-derive-internals:0.29.1:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/serde_derive_internals@0.29.1",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde-derive-internals:serde_derive_internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde_derive_internals:serde-derive-internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde_derive_internals:serde_derive_internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde-derive:serde-derive-internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde-derive:serde_derive_internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde_derive:serde-derive-internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde_derive:serde_derive_internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde:serde-derive-internals:0.29.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:serde:serde_derive_internals:0.29.1:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -47236,6 +47959,42 @@
       "version": "0.11.0",
       "cpe": "cpe:2.3:a:sha2_project:sha2:0.11.0:*:*:*:*:rust:*:*",
       "purl": "pkg:cargo/sha2@0.11.0",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:cargo/sha3@0.12.0?package-id=2da0323888a16aec",
+      "type": "library",
+      "name": "sha3",
+      "version": "0.12.0",
+      "cpe": "cpe:2.3:a:sha3:sha3:0.12.0:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/sha3@0.12.0",
       "externalReferences": [
         {
           "url": "registry+https://github.com/rust-lang/crates.io-index",
@@ -48971,6 +49730,62 @@
       ]
     },
     {
+      "bom-ref": "pkg:cargo/sse-stream@0.2.6?package-id=c8cc49d26bdf2326",
+      "type": "library",
+      "name": "sse-stream",
+      "version": "0.2.6",
+      "cpe": "cpe:2.3:a:sse-stream:sse-stream:0.2.6:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/sse-stream@0.2.6",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ],
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "rust-cargo-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "rust"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "rust-crate"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "rust-cargo-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:sse-stream:sse_stream:0.2.6:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:sse_stream:sse-stream:0.2.6:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:sse_stream:sse_stream:0.2.6:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:sse:sse-stream:0.2.6:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:sse:sse_stream:0.2.6:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:cargo/ssh-cipher@0.4.0?package-id=15cb24f1a474156f",
       "type": "library",
       "name": "ssh-cipher",
@@ -50393,6 +51208,68 @@
       ]
     },
     {
+      "bom-ref": "pkg:github/taiki-e/install-action@v2?package-id=1a4bb4d3ed26ea07",
+      "type": "library",
+      "name": "taiki-e/install-action",
+      "version": "v2",
+      "cpe": "cpe:2.3:a:taiki-e\\/install-action:taiki-e\\/install-action:v2:*:*:*:*:*:*:*",
+      "purl": "pkg:github/taiki-e/install-action@v2",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki-e\\/install-action:taiki_e\\/install_action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki_e\\/install_action:taiki-e\\/install-action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki_e\\/install_action:taiki_e\\/install_action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki-e\\/install:taiki-e\\/install-action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki-e\\/install:taiki_e\\/install_action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki_e\\/install:taiki-e\\/install-action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki_e\\/install:taiki_e\\/install_action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki:taiki-e\\/install-action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:taiki:taiki_e\\/install_action:v2:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/release.yml"
+        }
+      ]
+    },
+    {
       "bom-ref": "pkg:npm/tailwindcss@4.3.3?package-id=75d65bb4f6c7dcee",
       "type": "library",
       "name": "tailwindcss",
@@ -50539,7 +51416,7 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/tempfile@3.23.0?package-id=3fd5aa2cc60fc96d",
+      "bom-ref": "pkg:cargo/tempfile@3.23.0?package-id=36e448607e82e200",
       "type": "library",
       "name": "tempfile",
       "version": "3.23.0",
@@ -50611,7 +51488,7 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/terminal_size@0.4.3?package-id=3b51f1eb4cb58239",
+      "bom-ref": "pkg:cargo/terminal_size@0.4.3?package-id=d847a2ee1e12c59b",
       "type": "library",
       "name": "terminal_size",
       "version": "0.4.3",
@@ -56361,62 +57238,6 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/webpki-roots@0.25.4?package-id=1097a0daeaf9ae31",
-      "type": "library",
-      "name": "webpki-roots",
-      "version": "0.25.4",
-      "cpe": "cpe:2.3:a:webpki-roots:webpki-roots:0.25.4:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/webpki-roots@0.25.4",
-      "externalReferences": [
-        {
-          "url": "registry+https://github.com/rust-lang/crates.io-index",
-          "type": "distribution"
-        }
-      ],
-      "properties": [
-        {
-          "name": "syft:package:foundBy",
-          "value": "rust-cargo-lock-cataloger"
-        },
-        {
-          "name": "syft:package:language",
-          "value": "rust"
-        },
-        {
-          "name": "syft:package:type",
-          "value": "rust-crate"
-        },
-        {
-          "name": "syft:package:metadataType",
-          "value": "rust-cargo-lock-entry"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:webpki-roots:webpki_roots:0.25.4:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:webpki_roots:webpki-roots:0.25.4:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:webpki_roots:webpki_roots:0.25.4:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:webpki:webpki-roots:0.25.4:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:cpe23",
-          "value": "cpe:2.3:a:webpki:webpki_roots:0.25.4:*:*:*:*:*:*:*"
-        },
-        {
-          "name": "syft:location:0:path",
-          "value": "/backend/Cargo.lock"
-        }
-      ]
-    },
-    {
       "bom-ref": "pkg:cargo/webpki-roots@0.26.11?package-id=2fc4e01344029ec4",
       "type": "library",
       "name": "webpki-roots",
@@ -60977,7 +61798,7 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/x509-cert@0.3.0?package-id=99991835084d1de4",
+      "bom-ref": "pkg:cargo/x509-cert@0.3.0?package-id=aaf9fc539cdd34c5",
       "type": "library",
       "name": "x509-cert",
       "version": "0.3.0",
@@ -61033,7 +61854,7 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/xattr@1.6.1?package-id=f7ba0f9c0773a9b8",
+      "bom-ref": "pkg:cargo/xattr@1.6.1?package-id=d3040f7bd8e1ba27",
       "type": "library",
       "name": "xattr",
       "version": "1.6.1",
@@ -62172,11 +62993,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "6875429381a809be860b472824f13c33e1f9476d"
+          "content": "1fea64e437dc25e879108272524c43f1abb27362"
         },
         {
           "alg": "SHA-256",
-          "content": "a521ab472f42b05204516eba5221a2d7b11b6218075db3ec1eb604f306e4b152"
+          "content": "55aaf6b4ec4130bb926a164a6d3c0cc36655dfa10ed714eace2acca1f8cbfb1e"
         }
       ]
     },
@@ -62196,17 +63017,32 @@
       ]
     },
     {
+      "bom-ref": "312892ec03af6e18",
+      "type": "file",
+      "name": "/home/runner/work/scanopy/scanopy/.github/workflows/notes_only.yml",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "9f831afbef91a30167171417f6df3e29c2537635"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "6b06ebae993823c62df0d627f8b0299d0e37e7963bda057e8c53d300d6dcc9a9"
+        }
+      ]
+    },
+    {
       "bom-ref": "f8114c690bc2f70c",
       "type": "file",
       "name": "/home/runner/work/scanopy/scanopy/.github/workflows/prepare_release.yml",
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "c63cd8fd93595cebceaf0c16ae74da2633a78ebe"
+          "content": "572c9cb197484431b513e438a477f6ef80a9848a"
         },
         {
           "alg": "SHA-256",
-          "content": "452bd5722d33e931a53bd7f17ad4fe894f1104a8f5d80a49ac0ceca0e87e8679"
+          "content": "20064d10b672c7ad2d3a102927eb305d7d75bcc9883753672a39e9a58a45d8f9"
         }
       ]
     },
@@ -62217,11 +63053,26 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "90be38e0165232f7eec4774dc2e18a25ab3fb1f4"
+          "content": "d8fafa5dd4937a7ce3bd703be4892429f269a5b0"
         },
         {
           "alg": "SHA-256",
-          "content": "4c051eb6501b35a02eb7659e5c6760e5343ef02dba02dcb8764423139f51bc39"
+          "content": "4eeb0882e436934883c0869c29367f5168225a2650000d9a52cc0c275d5ea571"
+        }
+      ]
+    },
+    {
+      "bom-ref": "edfe8d5d24eb8ffd",
+      "type": "file",
+      "name": "/home/runner/work/scanopy/scanopy/.github/workflows/publish_npm.yml",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "accaa3c8b28ca0fd221dcc34fa50ee28abfdc824"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "690ce4fdd37e3a5b93293e88c460c8ceeb96884b6fb6e91ed6a711e794fc84eb"
         }
       ]
     },
@@ -62247,11 +63098,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "10134c94b62f686430a5535c92d9ad85e4dd2397"
+          "content": "1bd7d0dca82397d258d6a10a5d1cbd1e56dfcfab"
         },
         {
           "alg": "SHA-256",
-          "content": "a848106084bf7cc325899f9cd7409c5c885b9b5163839abf0ddec71d438eb381"
+          "content": "f0e04075255eb87c67297582cb93a8108d0e1c724df3580320358add13e47871"
         }
       ]
     },
@@ -62262,11 +63113,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "badc148d7b6f42a9aef81a05f297ae1bf12a537e"
+          "content": "feccc40fc8f9a62a329b9a6e43778bf9c3f09197"
         },
         {
           "alg": "SHA-256",
-          "content": "417fe5cf2f6be27bd7cebb5e945a4074cd389e9ebfa86ade061bfab179f18dbd"
+          "content": "0215bfc516e93b67967ec9f15bf77ab8c7df00cbe7918cfa9ae30fd91cd19b7b"
         }
       ]
     },
@@ -62307,11 +63158,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "0cef920daea7a981d07c84997e3e214e18b4ca55"
+          "content": "d5fb2e5bfe73ffc437a271f6737fac52c9f98aae"
         },
         {
           "alg": "SHA-256",
-          "content": "62da337db2223f685664e48b7817b724bacc383c46f22dd13f1b954e46c6e958"
+          "content": "5a9df87f1a6cb982852f2e83d39b340d6c1dfe0c9e161b9ef2300bf94544dcf3"
         }
       ]
     },
@@ -62322,11 +63173,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "0c8ab11804c48249cf630ffd7650857d25b93cf8"
+          "content": "b616666e46ba3c893bbf3e0059b622ce3679126d"
         },
         {
           "alg": "SHA-256",
-          "content": "0541ff7a5d2afdbdab04d18d030f8ab6ae675a02c66f73159b69877e122120df"
+          "content": "6327ceb41b1f5f8b1c581fc1a440d2f7bb91a43db889d64885d1e0fd1fbbabd7"
         }
       ]
     },
@@ -62352,11 +63203,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "0223b10bd971878e62289b428e68b963aae7f111"
+          "content": "33555e1f73bae2c599041d80f2de2a0d39c1a34a"
         },
         {
           "alg": "SHA-256",
-          "content": "6f31929a880e1c975631b2d4d3c613631d9ec37a1eaa99ca12923c2a5f83059b"
+          "content": "0f93580722fe87d04a81b398a79d6390d249a0acfd955ae6e16d85f2b70c9841"
         }
       ]
     }
@@ -62528,7 +63379,7 @@
         "pkg:cargo/rustc-hash@2.1.1?package-id=01199020a526077a",
         "pkg:cargo/tokio-stream@0.1.17?package-id=91d69567044518ea",
         "pkg:cargo/tokio@1.48.0?package-id=84f7fbd5e2f3c1d8",
-        "pkg:cargo/xattr@1.6.1?package-id=f7ba0f9c0773a9b8"
+        "pkg:cargo/xattr@1.6.1?package-id=d3040f7bd8e1ba27"
       ]
     },
     {
@@ -63240,7 +64091,7 @@
         "pkg:cargo/anstyle@1.0.13?package-id=03a6c4be2c66a486",
         "pkg:cargo/clap_lex@0.7.6?package-id=e5b1641476c48e5c",
         "pkg:cargo/strsim@0.11.1?package-id=0fa3a1fd83b767af",
-        "pkg:cargo/terminal_size@0.4.3?package-id=3b51f1eb4cb58239"
+        "pkg:cargo/terminal_size@0.4.3?package-id=d847a2ee1e12c59b"
       ]
     },
     {
@@ -63578,6 +64429,13 @@
       ]
     },
     {
+      "ref": "pkg:cargo/darling@0.24.1?package-id=06c102fc40d1b936",
+      "dependsOn": [
+        "pkg:cargo/darling_core@0.24.1?package-id=b1024a56d06aaff1",
+        "pkg:cargo/darling_macro@0.24.1?package-id=7fdbb3a11ea5dfa3"
+      ]
+    },
+    {
       "ref": "pkg:cargo/darling_core@0.20.11?package-id=a42afe7e7d1fc9dd",
       "dependsOn": [
         "pkg:cargo/fnv@1.0.7?package-id=25c64f4a53a75d8c",
@@ -63610,6 +64468,16 @@
       ]
     },
     {
+      "ref": "pkg:cargo/darling_core@0.24.1?package-id=b1024a56d06aaff1",
+      "dependsOn": [
+        "pkg:cargo/ident_case@1.0.1?package-id=f5c9dd7c4dd50622",
+        "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/strsim@0.11.1?package-id=0fa3a1fd83b767af",
+        "pkg:cargo/syn@3.0.9?package-id=74aeb3acfc8b2766"
+      ]
+    },
+    {
       "ref": "pkg:cargo/darling_macro@0.20.11?package-id=9cd0f5b3a3eb45fa",
       "dependsOn": [
         "pkg:cargo/darling_core@0.20.11?package-id=a42afe7e7d1fc9dd",
@@ -63631,6 +64499,14 @@
         "pkg:cargo/darling_core@0.23.0?package-id=bcdb0d8e8f77e0ba",
         "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
         "pkg:cargo/syn@2.0.110?package-id=8b37ec211f9ed2e0"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/darling_macro@0.24.1?package-id=7fdbb3a11ea5dfa3",
+      "dependsOn": [
+        "pkg:cargo/darling_core@0.24.1?package-id=b1024a56d06aaff1",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/syn@3.0.9?package-id=74aeb3acfc8b2766"
       ]
     },
     {
@@ -64079,7 +64955,7 @@
         "pkg:cargo/pear@0.2.9?package-id=aa361d99b88ac4d1",
         "pkg:cargo/serde@1.0.229?package-id=5aca60f1fff7abda",
         "pkg:cargo/serde_json@1.0.145?package-id=d81b198d2106a3fc",
-        "pkg:cargo/tempfile@3.23.0?package-id=3fd5aa2cc60fc96d",
+        "pkg:cargo/tempfile@3.23.0?package-id=36e448607e82e200",
         "pkg:cargo/toml@0.8.23?package-id=abb8b6247e0c5e78",
         "pkg:cargo/uncased@0.9.10?package-id=271092d4733b421d",
         "pkg:cargo/version_check@0.9.5?package-id=241fa41b59901cb7"
@@ -64837,6 +65713,32 @@
       ]
     },
     {
+      "ref": "pkg:cargo/jiff-core@1.1.1?package-id=f0c150eb4ef20eb4",
+      "dependsOn": [
+        "pkg:cargo/log@0.4.28?package-id=286ae7b051f75c65"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/jiff-static@1.1.1?package-id=ed8b1469ec5ec4dc",
+      "dependsOn": [
+        "pkg:cargo/jiff-core@1.1.1?package-id=f0c150eb4ef20eb4",
+        "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/syn@3.0.9?package-id=74aeb3acfc8b2766"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/jiff@1.1.1?package-id=63db36af732925f1",
+      "dependsOn": [
+        "pkg:cargo/jiff-core@1.1.1?package-id=f0c150eb4ef20eb4",
+        "pkg:cargo/jiff-static@1.1.1?package-id=ed8b1469ec5ec4dc",
+        "pkg:cargo/log@0.4.28?package-id=286ae7b051f75c65",
+        "pkg:cargo/portable-atomic-util@0.2.8?package-id=7aa07be535b80b8e",
+        "pkg:cargo/portable-atomic@1.13.1?package-id=6baeba8eb4ea900b",
+        "pkg:cargo/serde_core@1.0.229?package-id=34e69ed73d3e11c7"
+      ]
+    },
+    {
       "ref": "pkg:cargo/jni-macros@0.22.4?package-id=2af4678894542cff",
       "dependsOn": [
         "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
@@ -64973,6 +65875,13 @@
       "dependsOn": [
         "pkg:cargo/cfg-if@1.0.4?package-id=8511a5c4c9be1f0a",
         "pkg:cargo/cpufeatures@0.3.0?package-id=5def4181482c071d"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/kem@0.3.0?package-id=1a5040c29b600a27",
+      "dependsOn": [
+        "pkg:cargo/crypto-common@0.2.2?package-id=306d759babdf9187",
+        "pkg:cargo/rand_core@0.10.1?package-id=4ddefa39e7643d45"
       ]
     },
     {
@@ -65200,6 +66109,19 @@
         "pkg:cargo/pkcs8@0.11.0?package-id=933098014a4715d9",
         "pkg:cargo/shake@0.1.0?package-id=6ff5e28967ede5d7",
         "pkg:cargo/signature@3.0.0?package-id=571e860e7e550582",
+        "pkg:cargo/zeroize@1.9.0?package-id=0cb9c59c7cd238e2"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/ml-kem@0.3.7?package-id=bc5a735e440b59cb",
+      "dependsOn": [
+        "pkg:cargo/hybrid-array@0.4.15?package-id=a3a89ef34a7463be",
+        "pkg:cargo/kem@0.3.0?package-id=1a5040c29b600a27",
+        "pkg:cargo/module-lattice@0.2.7?package-id=414d22aafba9b2a3",
+        "pkg:cargo/pkcs8@0.11.0?package-id=933098014a4715d9",
+        "pkg:cargo/rand_core@0.10.1?package-id=4ddefa39e7643d45",
+        "pkg:cargo/sha3@0.12.0?package-id=2da0323888a16aec",
+        "pkg:cargo/shake@0.1.0?package-id=6ff5e28967ede5d7",
         "pkg:cargo/zeroize@1.9.0?package-id=0cb9c59c7cd238e2"
       ]
     },
@@ -66199,6 +67121,12 @@
       ]
     },
     {
+      "ref": "pkg:cargo/portable-atomic-util@0.2.8?package-id=7aa07be535b80b8e",
+      "dependsOn": [
+        "pkg:cargo/portable-atomic@1.13.1?package-id=6baeba8eb4ea900b"
+      ]
+    },
+    {
       "ref": "pkg:cargo/postgres-protocol@0.6.12?package-id=f4e1c992c46d390a",
       "dependsOn": [
         "pkg:cargo/base64@0.22.1?package-id=b74355108b3a28f3",
@@ -66276,26 +67204,6 @@
       "ref": "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
       "dependsOn": [
         "pkg:cargo/unicode-ident@1.0.22?package-id=d0fe65431001d029"
-      ]
-    },
-    {
-      "ref": "pkg:cargo/procfs-core@0.16.0?package-id=9fd09f2d654ba8ce",
-      "dependsOn": [
-        "pkg:cargo/bitflags@2.13.1?package-id=04741419980f336d",
-        "pkg:cargo/chrono@0.4.45?package-id=0471975e6adb8bad",
-        "pkg:cargo/hex@0.4.3?package-id=770a3d2932e67887"
-      ]
-    },
-    {
-      "ref": "pkg:cargo/procfs@0.16.0?package-id=d9a4c3745544adc2",
-      "dependsOn": [
-        "pkg:cargo/bitflags@2.13.1?package-id=04741419980f336d",
-        "pkg:cargo/chrono@0.4.45?package-id=0471975e6adb8bad",
-        "pkg:cargo/flate2@1.1.5?package-id=3a2bda78d277263d",
-        "pkg:cargo/hex@0.4.3?package-id=770a3d2932e67887",
-        "pkg:cargo/lazy_static@1.5.0?package-id=ecd9ee8d6583d966",
-        "pkg:cargo/procfs-core@0.16.0?package-id=9fd09f2d654ba8ce",
-        "pkg:cargo/rustix@0.38.44?package-id=2b4a1fc09d22a9aa"
       ]
     },
     {
@@ -66645,9 +67553,51 @@
       ]
     },
     {
-      "ref": "pkg:cargo/rlimit@0.12.0?package-id=3b93033de16774f9",
+      "ref": "pkg:cargo/rmcp-macros@3.17.0?package-id=c8e838445d87cd2f",
       "dependsOn": [
-        "pkg:cargo/libc@0.2.191?package-id=b199f25b2f808e8c"
+        "pkg:cargo/darling@0.24.1?package-id=06c102fc40d1b936",
+        "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/serde_json@1.0.145?package-id=d81b198d2106a3fc",
+        "pkg:cargo/syn@3.0.9?package-id=74aeb3acfc8b2766"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/rmcp@3.17.0?package-id=08d773b6745651b6",
+      "dependsOn": [
+        "pkg:cargo/async-trait@0.1.89?package-id=27f695f61cfc2df2",
+        "pkg:cargo/base64@0.23.1?package-id=2f73d3dc8f8570af",
+        "pkg:cargo/bytes@1.11.1?package-id=c69b0fb622a21615",
+        "pkg:cargo/futures@0.3.34?package-id=5b33f0dcf8b1c8b6",
+        "pkg:cargo/hmac@0.13.0?package-id=012d82fdaea58652",
+        "pkg:cargo/http-body-util@0.1.3?package-id=e50f39318f035ab6",
+        "pkg:cargo/http-body@1.0.1?package-id=159f2cfc618f3806",
+        "pkg:cargo/http@1.3.1?package-id=cc9a26417902e4c4",
+        "pkg:cargo/indexmap@2.14.2?package-id=a029dcc81321bab4",
+        "pkg:cargo/jiff@1.1.1?package-id=63db36af732925f1",
+        "pkg:cargo/libc@0.2.191?package-id=b199f25b2f808e8c",
+        "pkg:cargo/pastey@0.2.3?package-id=e6c8097070000bce",
+        "pkg:cargo/percent-encoding@2.3.2?package-id=b8f6f04eb1c2b0da",
+        "pkg:cargo/pin-project-lite@0.2.16?package-id=3bf6cbc61136d164",
+        "pkg:cargo/rand@0.10.1?package-id=e5f0200bb7a2ff4b",
+        "pkg:cargo/rmcp-macros@3.17.0?package-id=c8e838445d87cd2f",
+        "pkg:cargo/schemars@1.1.0?package-id=9ab1e58cbbf1cdb3",
+        "pkg:cargo/serde@1.0.229?package-id=5aca60f1fff7abda",
+        "pkg:cargo/serde_json@1.0.145?package-id=d81b198d2106a3fc",
+        "pkg:cargo/serde_path_to_error@0.1.20?package-id=9ec8a092e769a200",
+        "pkg:cargo/sha2@0.11.0?package-id=726da38a40101cac",
+        "pkg:cargo/sse-stream@0.2.6?package-id=c8cc49d26bdf2326",
+        "pkg:cargo/thiserror@2.0.18?package-id=c9058539c8b0f2a6",
+        "pkg:cargo/tokio-stream@0.1.17?package-id=91d69567044518ea",
+        "pkg:cargo/tokio-util@0.7.17?package-id=6d427651821bda1c",
+        "pkg:cargo/tokio@1.48.0?package-id=84f7fbd5e2f3c1d8",
+        "pkg:cargo/tower-service@0.3.3?package-id=f7b00c4ded946e92",
+        "pkg:cargo/tracing@0.1.41?package-id=4322088d4de9c2ec",
+        "pkg:cargo/unicode-general-category@1.1.0?package-id=3a95600c468de9e9",
+        "pkg:cargo/unicode-normalization@0.1.25?package-id=9266d74a460c11c9",
+        "pkg:cargo/url@2.5.8?package-id=2ff2e5aae0621403",
+        "pkg:cargo/uuid@1.29.3?package-id=c350ee79bdfb444a",
+        "pkg:cargo/zeroize@1.9.0?package-id=0cb9c59c7cd238e2"
       ]
     },
     {
@@ -66844,16 +67794,6 @@
       ]
     },
     {
-      "ref": "pkg:cargo/rustix@0.38.44?package-id=2b4a1fc09d22a9aa",
-      "dependsOn": [
-        "pkg:cargo/bitflags@2.13.1?package-id=04741419980f336d",
-        "pkg:cargo/errno@0.3.14?package-id=faf8bea85ab52ff7",
-        "pkg:cargo/libc@0.2.191?package-id=b199f25b2f808e8c",
-        "pkg:cargo/linux-raw-sys@0.4.15?package-id=d688f07554f4cf87",
-        "pkg:cargo/windows-sys@0.59.0?package-id=05465b5a19028348"
-      ]
-    },
-    {
       "ref": "pkg:cargo/rustix@1.1.2?package-id=16d35f5fc3348fc4",
       "dependsOn": [
         "pkg:cargo/bitflags@2.13.1?package-id=04741419980f336d",
@@ -66914,7 +67854,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/scanopy-server@0.20.7?package-id=a2a7a7ae93a8d9d0",
+      "ref": "pkg:cargo/scanopy-server@0.20.8?package-id=5ee8c84a27d36b08",
       "dependsOn": [
         "pkg:cargo/anstyle-query@1.1.5?package-id=3eb3e92be11ef569",
         "pkg:cargo/anyhow@1.0.103?package-id=cc88ccfde1e2cc6a",
@@ -66957,6 +67897,7 @@
         "pkg:cargo/dyn-clone@1.0.20?package-id=e6a1e9e6b644fd67",
         "pkg:cargo/dyn-eq@0.1.3?package-id=96144ed6dba9dcc1",
         "pkg:cargo/dyn-hash@0.2.2?package-id=c134d8601547c624",
+        "pkg:cargo/ed25519-dalek@3.0.0?package-id=583a387d45c62975",
         "pkg:cargo/email_address@0.2.9?package-id=3d2999fe9b1449cf",
         "pkg:cargo/ezk-sip-types@0.6.5?package-id=bfb352e490546514",
         "pkg:cargo/fastrand@2.3.0?package-id=789781b2b88285f0",
@@ -66992,6 +67933,7 @@
         "pkg:cargo/metrics-exporter-prometheus@0.16.2?package-id=116ed28fa3b28746",
         "pkg:cargo/metrics@0.24.3?package-id=e113ee20a560dd15",
         "pkg:cargo/mime_guess@2.0.5?package-id=ad2cbd7b325a5f4d",
+        "pkg:cargo/ml-kem@0.3.7?package-id=bc5a735e440b59cb",
         "pkg:cargo/moka@0.12.11?package-id=c8586e24295115be",
         "pkg:cargo/mysql_common@0.38.2?package-id=d81ba44b2f656eca",
         "pkg:cargo/nanoid@0.5.0?package-id=fbf950fcbe60db11",
@@ -67012,7 +67954,6 @@
         "pkg:cargo/picky-krb@0.12.4?package-id=77bca2fe7aa3bfeb",
         "pkg:cargo/pnet@0.35.0?package-id=2d885bc69bb1d309",
         "pkg:cargo/postgres-protocol@0.6.12?package-id=f4e1c992c46d390a",
-        "pkg:cargo/procfs@0.16.0?package-id=d9a4c3745544adc2",
         "pkg:cargo/prost-types@0.14.6?package-id=431440bce498a9ed",
         "pkg:cargo/prost@0.14.6?package-id=72acbda5891b6438",
         "pkg:cargo/quick-xml@0.42.0?package-id=70ddc7d2cb9739b0",
@@ -67024,12 +67965,13 @@
         "pkg:cargo/redis-protocol@6.0.0?package-id=84d7746053b01a73",
         "pkg:cargo/regex@1.12.2?package-id=3cd9dbed983917ce",
         "pkg:cargo/reqwest@0.12.24?package-id=ef0fdd54b7c30979",
-        "pkg:cargo/rlimit@0.12.0?package-id=3b93033de16774f9",
+        "pkg:cargo/rmcp@3.17.0?package-id=08d773b6745651b6",
         "pkg:cargo/rsa@0.9.10?package-id=9acdeb4e74de0078",
         "pkg:cargo/rsntp@4.1.2?package-id=b22f04aa25822c28",
         "pkg:cargo/rtsp-types@0.1.3?package-id=9ceb23c42c62e9d8",
         "pkg:cargo/russh@0.66.2?package-id=406674dc92f3e5dd",
         "pkg:cargo/rust-embed@8.12.0?package-id=173eb21651d1117d",
+        "pkg:cargo/rustix@1.1.2?package-id=16d35f5fc3348fc4",
         "pkg:cargo/rustls@0.23.46?package-id=528939e10173f9d2",
         "pkg:cargo/scanopy-macros@0.1.0?package-id=06dacd3bb90c45e8",
         "pkg:cargo/secrecy@0.10.3?package-id=53a5c1447ec3234a",
@@ -67045,7 +67987,7 @@
         "pkg:cargo/strum@0.27.2?package-id=9d7f1526d877686a",
         "pkg:cargo/strum_macros@0.27.2?package-id=32a3bed38b5c72dc",
         "pkg:cargo/tar@0.4.46?package-id=3884ce819a087d51",
-        "pkg:cargo/tempfile@3.23.0?package-id=3fd5aa2cc60fc96d",
+        "pkg:cargo/tempfile@3.23.0?package-id=36e448607e82e200",
         "pkg:cargo/testcontainers@0.27.2?package-id=28dcceec8c99fcb1",
         "pkg:cargo/thiserror@2.0.18?package-id=c9058539c8b0f2a6",
         "pkg:cargo/time@0.3.47?package-id=bdce32ec92c9c797",
@@ -67075,10 +68017,10 @@
         "pkg:cargo/uuid@1.29.3?package-id=c350ee79bdfb444a",
         "pkg:cargo/validator@0.20.0?package-id=776118a90f4eb866",
         "pkg:cargo/walkdir@2.5.0?package-id=1f29230ab6c3c5e1",
-        "pkg:cargo/webpki-roots@0.25.4?package-id=1097a0daeaf9ae31",
+        "pkg:cargo/webpki-roots@1.0.12?package-id=6aa96748786b65ef",
         "pkg:cargo/windows-service@0.7.0?package-id=876e2f3edcd47b0f",
         "pkg:cargo/windows@0.52.0?package-id=f38358beef8d9e39",
-        "pkg:cargo/x509-cert@0.3.0?package-id=99991835084d1de4",
+        "pkg:cargo/x509-cert@0.3.0?package-id=aaf9fc539cdd34c5",
         "pkg:cargo/zip@9.5.1?package-id=ad6e22bffae0bea4"
       ]
     },
@@ -67104,12 +68046,22 @@
       ]
     },
     {
-      "ref": "pkg:cargo/schemars@1.1.0?package-id=6d921b8dbcdba57d",
+      "ref": "pkg:cargo/schemars@1.1.0?package-id=9ab1e58cbbf1cdb3",
       "dependsOn": [
         "pkg:cargo/dyn-clone@1.0.20?package-id=e6a1e9e6b644fd67",
         "pkg:cargo/ref-cast@1.0.25?package-id=9938e1ae08fdd5d4",
+        "pkg:cargo/schemars_derive@1.1.0?package-id=35e0f9868f2f1c26",
         "pkg:cargo/serde@1.0.229?package-id=5aca60f1fff7abda",
         "pkg:cargo/serde_json@1.0.145?package-id=d81b198d2106a3fc"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/schemars_derive@1.1.0?package-id=35e0f9868f2f1c26",
+      "dependsOn": [
+        "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/serde_derive_internals@0.29.1?package-id=ad7c2548baa3d6c3",
+        "pkg:cargo/syn@2.0.110?package-id=8b37ec211f9ed2e0"
       ]
     },
     {
@@ -67197,6 +68149,14 @@
       ]
     },
     {
+      "ref": "pkg:cargo/serde_derive_internals@0.29.1?package-id=ad7c2548baa3d6c3",
+      "dependsOn": [
+        "pkg:cargo/proc-macro2@1.0.103?package-id=81fedb686e17648d",
+        "pkg:cargo/quote@1.0.42?package-id=809daabb5d78ac48",
+        "pkg:cargo/syn@2.0.110?package-id=8b37ec211f9ed2e0"
+      ]
+    },
+    {
       "ref": "pkg:cargo/serde_html_form@0.2.8?package-id=7e266529f31fe8a7",
       "dependsOn": [
         "pkg:cargo/form_urlencoded@1.2.2?package-id=5ee951dbf7859462",
@@ -67272,7 +68232,7 @@
         "pkg:cargo/indexmap@1.9.3?package-id=c68bed098d2c22cd",
         "pkg:cargo/indexmap@2.14.2?package-id=a029dcc81321bab4",
         "pkg:cargo/schemars@0.9.0?package-id=3bc685d219010b59",
-        "pkg:cargo/schemars@1.1.0?package-id=6d921b8dbcdba57d",
+        "pkg:cargo/schemars@1.1.0?package-id=9ab1e58cbbf1cdb3",
         "pkg:cargo/serde_core@1.0.229?package-id=34e69ed73d3e11c7",
         "pkg:cargo/serde_json@1.0.145?package-id=d81b198d2106a3fc",
         "pkg:cargo/serde_with_macros@3.21.0?package-id=093ac97876d181bd",
@@ -67344,6 +68304,14 @@
         "pkg:cargo/cfg-if@1.0.4?package-id=8511a5c4c9be1f0a",
         "pkg:cargo/cpufeatures@0.3.0?package-id=5def4181482c071d",
         "pkg:cargo/digest@0.11.3?package-id=f3979935aa979106"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/sha3@0.12.0?package-id=2da0323888a16aec",
+      "dependsOn": [
+        "pkg:cargo/digest@0.11.3?package-id=f3979935aa979106",
+        "pkg:cargo/keccak@0.2.2?package-id=bd0e2d69816338f8",
+        "pkg:cargo/sponge-cursor@0.1.0?package-id=95f21e1a6bf01617"
       ]
     },
     {
@@ -67674,6 +68642,16 @@
       ]
     },
     {
+      "ref": "pkg:cargo/sse-stream@0.2.6?package-id=c8cc49d26bdf2326",
+      "dependsOn": [
+        "pkg:cargo/bytes@1.11.1?package-id=c69b0fb622a21615",
+        "pkg:cargo/futures-util@0.3.34?package-id=f556c8e931a643fb",
+        "pkg:cargo/http-body-util@0.1.3?package-id=e50f39318f035ab6",
+        "pkg:cargo/http-body@1.0.1?package-id=159f2cfc618f3806",
+        "pkg:cargo/pin-project-lite@0.2.16?package-id=3bf6cbc61136d164"
+      ]
+    },
+    {
       "ref": "pkg:cargo/ssh-cipher@0.4.0?package-id=15cb24f1a474156f",
       "dependsOn": [
         "pkg:cargo/aead@0.6.1?package-id=9ca45663e9bb01ef",
@@ -67862,11 +68840,11 @@
       "dependsOn": [
         "pkg:cargo/filetime@0.2.26?package-id=6a52d5600b7a860a",
         "pkg:cargo/libc@0.2.191?package-id=b199f25b2f808e8c",
-        "pkg:cargo/xattr@1.6.1?package-id=f7ba0f9c0773a9b8"
+        "pkg:cargo/xattr@1.6.1?package-id=d3040f7bd8e1ba27"
       ]
     },
     {
-      "ref": "pkg:cargo/tempfile@3.23.0?package-id=3fd5aa2cc60fc96d",
+      "ref": "pkg:cargo/tempfile@3.23.0?package-id=36e448607e82e200",
       "dependsOn": [
         "pkg:cargo/fastrand@2.3.0?package-id=789781b2b88285f0",
         "pkg:cargo/getrandom@0.3.4?package-id=fac3a5a16ce42eaa",
@@ -67884,7 +68862,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/terminal_size@0.4.3?package-id=3b51f1eb4cb58239",
+      "ref": "pkg:cargo/terminal_size@0.4.3?package-id=d847a2ee1e12c59b",
       "dependsOn": [
         "pkg:cargo/rustix@1.1.2?package-id=16d35f5fc3348fc4",
         "pkg:cargo/windows-sys@0.60.2?package-id=ebc160486c22ba57"
@@ -68784,16 +69762,18 @@
       ]
     },
     {
-      "ref": "pkg:cargo/x509-cert@0.3.0?package-id=99991835084d1de4",
+      "ref": "pkg:cargo/x509-cert@0.3.0?package-id=aaf9fc539cdd34c5",
       "dependsOn": [
         "pkg:cargo/const-oid@0.10.2?package-id=85be135157c46ba4",
         "pkg:cargo/der@0.8.3?package-id=913a4fc57b955431",
+        "pkg:cargo/sha1@0.11.0?package-id=2b94e33af1a34e42",
+        "pkg:cargo/signature@3.0.0?package-id=571e860e7e550582",
         "pkg:cargo/spki@0.8.1?package-id=133f44c7823ce681",
         "pkg:cargo/tls_codec@0.4.2?package-id=d4cc6bb2f387d1e3"
       ]
     },
     {
-      "ref": "pkg:cargo/xattr@1.6.1?package-id=f7ba0f9c0773a9b8",
+      "ref": "pkg:cargo/xattr@1.6.1?package-id=d3040f7bd8e1ba27",
       "dependsOn": [
         "pkg:cargo/libc@0.2.191?package-id=b199f25b2f808e8c",
         "pkg:cargo/rustix@1.1.2?package-id=16d35f5fc3348fc4"
@@ -69586,7 +70566,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/scanopy-ui@0.20.7?package-id=7da16b0e9870755b",
+      "ref": "pkg:npm/scanopy-ui@0.20.8?package-id=406e015a3c9e77c0",
       "dependsOn": [
         "pkg:npm/%40beyonk/gdpr-cookie-consent-banner@16.0.3?package-id=43a0ad131a5330ac",
         "pkg:npm/%40lucide/svelte@1.65.0?package-id=ef6522c6d3967f38",
