@@ -6941,7 +6941,7 @@ dependencies = [
 
 [[package]]
 name = "scanopy-server"
-version = "0.20.7"
+version = "0.20.8"
 dependencies = [
  "anstyle-query",
  "anyhow",
