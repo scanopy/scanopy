@@ -638,8 +638,8 @@ struct HostChildren<'a> {
 
 /// Refuses a host request naming rows the caller can't use. `request` is the serialized request,
 /// which carries the keys the registry declares for a host. Children have no entity of their own
-/// yet, so what they name is checked here against the site, and ids the request itself creates
-/// pass.
+/// yet, so what they name is checked here against the site. Ids the request itself creates pass,
+/// and so do subnets the host's addresses are already on.
 async fn validate_host_request(
     state: &AppState,
     mut request: serde_json::Value,
@@ -654,6 +654,14 @@ async fn validate_host_request(
         interfaces,
         services,
     } = children;
+
+    let stored_addresses = match stored {
+        Some(host) => {
+            let service = &state.services.ip_address_service;
+            service.get_for_host(&host.id).await?
+        }
+        None => Vec::new(),
+    };
 
     request["site_id"] = serde_json::json!(site_id);
     let stored = stored
@@ -672,19 +680,21 @@ async fn validate_host_request(
     )
     .await?;
 
-    for ip_address in ip_addresses {
-        if let Some(subnet) = state
+    let named_subnets: Vec<Uuid> = ip_addresses
+        .iter()
+        .map(|ip_address| ip_address.subnet_id)
+        // A nil id leaves the choice of subnet to the server.
+        .filter(|id| !id.is_nil())
+        .filter(|id| !stored_addresses.iter().any(|a| a.base.subnet_id == *id))
+        .collect();
+    // A daemon can name a subnet that was deleted since it learned the id. The create places such
+    // an address itself, so the scan keeps the host.
+    if !matches!(caller, AuthenticatedEntity::Daemon { .. }) {
+        state
             .services
             .subnet_service
-            .get_by_id(&ip_address.subnet_id)
-            .await?
-            && subnet.base.site_id != site_id
-        {
-            return Err(ApiError::bad_request(&format!(
-                "Host is on site {}, cannot have an ip_address with a subnet \"{}\" which is on site {}.",
-                site_id, subnet.base.name, subnet.base.site_id
-            )));
-        }
+            .validate_ids_in_sites(&named_subnets, &[site_id])
+            .await?;
     }
 
     let named_addresses: Vec<Uuid> = interfaces

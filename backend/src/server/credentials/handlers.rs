@@ -402,15 +402,17 @@ async fn hydrate_assignments(
 /// the response entity.
 /// Reject a create/update that would give a single-endpoint integration (e.g.
 /// Docker) two credentials targeting the same host/site/IP. Call before
-/// persisting; `credential` must carry its intended assignments in `base`.
+/// persisting; `credential` must carry its intended assignments in `base`, and `organization_id` is
+/// the caller's.
 async fn enforce_single_endpoint(
     state: &AppState,
     credential: &Credential,
+    organization_id: Uuid,
 ) -> Result<(), ApiError> {
     if let Some(existing) = state
         .services
         .credential_service
-        .find_single_endpoint_conflict(credential)
+        .find_single_endpoint_conflict(credential, organization_id)
         .await
         .map_err(|e| ApiError::internal_error(&e.to_string()))?
     {
@@ -606,7 +608,7 @@ async fn update_credential(
     let site_ids = assignable_site_ids(&auth.entity);
 
     enforce_supported_targets(&state, &entity, &site_ids).await?;
-    enforce_single_endpoint(&state, &entity).await?;
+    enforce_single_endpoint(&state, &entity, auth.require_organization_id()?).await?;
 
     let mut response =
         update_handler::<Credential>(State(state.clone()), auth, Path(id), ApiJson(entity)).await?;
@@ -720,7 +722,7 @@ pub async fn create_credential(
     let site_ids = assignable_site_ids(&auth.entity);
 
     enforce_supported_targets(&state, &credential, &site_ids).await?;
-    enforce_single_endpoint(&state, &credential).await?;
+    enforce_single_endpoint(&state, &credential, auth.require_organization_id()?).await?;
 
     let mut response =
         create_handler::<Credential>(State(state.clone()), auth, ApiJson(credential)).await?;
@@ -813,7 +815,7 @@ async fn bulk_create_credentials(
         let host_assignments = credential.base.host_assignments.clone();
         // Checked sequentially, so each credential also sees earlier batch members
         // (already persisted) — catching intra-batch conflicts too.
-        enforce_single_endpoint(&state, &credential).await?;
+        enforce_single_endpoint(&state, &credential, org_id).await?;
         let mut result = state
             .services
             .credential_service
