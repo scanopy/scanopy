@@ -12,7 +12,7 @@ use figment::{
     providers::Env,
     value::{Dict, Map, Value},
 };
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use std::collections::HashSet;
 
 /// Prefix of every setting: `SCANOPY_SERVER_PORT` sets the config field `server_port`.
@@ -57,24 +57,50 @@ impl EnvSettings {
         std::env::vars().chain(self.files.iter().cloned())
     }
 
-    /// The settings as a config layer, each value parsed as Figment parses a variable. `field` gets
-    /// a variable's name in lower case without the prefix and returns the config field it sets, or
-    /// `None` to leave it out.
+    /// The settings as a config layer, for [`load_config`]. `field` gets a variable's name in lower
+    /// case without the prefix and returns the config field it sets, or `None` to leave it out.
     pub fn layer(&self, field: fn(&str) -> Option<&str>) -> Figment {
         let env = Env::prefixed(ENV_PREFIX)
             .filter_map(move |key| Some(field(&key.as_str().to_lowercase())?.to_string().into()));
-        let mut layer = Figment::from(env);
+        let mut layer = Figment::from(Variables(env));
         for (key, value) in &self.files {
             let name = key.strip_prefix(ENV_PREFIX).map(str::to_lowercase);
             if let Some(field) = name.as_deref().and_then(field) {
                 layer = layer.merge(FileSetting {
                     variable: format!("{key}{SUFFIX}"),
                     field: field.to_string(),
-                    value: value.parse().expect("parsing a value can't fail"),
+                    value: parse_setting(value),
                 });
             }
         }
         layer
+    }
+}
+
+/// `text` as Figment parses a variable, except that a number or a boolean stays text: a password of
+/// digits is still a password. [`load_config`] converts it where the field isn't text.
+fn parse_setting(text: &str) -> Value {
+    match text.parse().expect("parsing a value can't fail") {
+        Value::Num(..) | Value::Bool(..) => text.trim().into(),
+        value => value,
+    }
+}
+
+/// The settings from variables, with [`parse_setting`] in place of Figment's own parsing.
+struct Variables(Env);
+
+impl Provider for Variables {
+    fn metadata(&self) -> Metadata {
+        self.0.metadata()
+    }
+
+    fn data(&self) -> figment::Result<Map<Profile, Dict>> {
+        let settings: Dict = self
+            .0
+            .iter()
+            .map(|(field, text)| (field.to_string(), parse_setting(&text)))
+            .collect();
+        Ok(Profile::Default.collect(settings))
     }
 }
 
@@ -102,20 +128,42 @@ impl Provider for FileSetting {
     }
 }
 
-/// The error for a config that can't be loaded. Leaves out a value that came from a file, which can
-/// be a secret.
-pub fn config_error(error: figment::Error) -> anyhow::Error {
+/// The config that `layers` give. An error leaves out a value that can be a secret: any from a file,
+/// one that has the wrong type for a setting that isn't a number or a boolean, and the line of a
+/// config file that doesn't parse.
+pub fn load_config<T: DeserializeOwned>(layers: &Figment) -> Result<T> {
+    layers.extract_lossy().map_err(config_error)
+}
+
+fn config_error(error: figment::Error) -> anyhow::Error {
     let causes: Vec<String> = error
         .into_iter()
         .map(|mut cause| {
             let source = cause.metadata.as_ref().and_then(|m| m.source.as_ref());
-            if matches!(source, Some(Source::Custom(source)) if source == FILE_SOURCE) {
+            let from_file = matches!(source, Some(Source::Custom(source)) if source == FILE_SOURCE);
+            let can_be_secret =
+                matches!(&cause.kind, Kind::InvalidType(_, expected) if !is_number_or_bool(expected));
+            if from_file || can_be_secret {
                 cause.kind = without_value(cause.kind);
+            } else if let Kind::Message(message) = &mut cause.kind {
+                // A syntax error says where it is, then quotes the line.
+                let position = message.lines().next().unwrap_or_default().to_string();
+                *message = position;
             }
             cause.to_string()
         })
         .collect();
     anyhow!("Configuration error: {}", causes.join("\n"))
+}
+
+/// Whether serde's name for the type a field `expected` is a number's or a boolean's.
+fn is_number_or_bool(expected: &str) -> bool {
+    let number = |prefix| {
+        expected
+            .strip_prefix(prefix)
+            .is_some_and(|size| size == "size" || size.parse::<u8>().is_ok())
+    };
+    expected == "a boolean" || ['u', 'i', 'f'].into_iter().any(number)
 }
 
 /// `kind` with the type of the value it found instead of the value.
@@ -201,11 +249,50 @@ fn resolve_file_vars(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
 
+    /// Every setting of `T` that takes any text keeps it as it was written, from a variable and
+    /// from a file. `expected` are settings that have to be among them.
+    pub(crate) fn assert_text_settings_keep_their_text<T: Serialize + Default>(
+        load: impl Fn() -> Result<T>,
+        expected: &[&str],
+    ) {
+        let loaded = |field: &str, text: &str, from_file: bool| {
+            let mut value = None;
+            figment::Jail::expect_with(|jail| {
+                let variable = format!("{ENV_PREFIX}{}", field.to_uppercase());
+                if from_file {
+                    jail.create_file("value", text)?;
+                    jail.set_env(format!("{variable}{SUFFIX}"), "value");
+                } else {
+                    jail.set_env(variable, text);
+                }
+                value =
+                    Some(load().map(|config| serde_json::to_value(config).unwrap()[field].clone()));
+                Ok(())
+            });
+            value.expect("the jail ran")
+        };
+        let mut text_fields = config_field_names(&T::default()).unwrap();
+        text_fields
+            .retain(|field| loaded(field, "plain", false).is_ok_and(|value| value == "plain"));
+        for field in expected {
+            assert!(text_fields.contains(*field), "{field} takes any text");
+        }
+        for field in &text_fields {
+            for text in ["12345678", "0012345678", "-5", "12.50", "true"] {
+                for from_file in [false, true] {
+                    let case = format!("{field}, from a file: {from_file}");
+                    let value =
+                        loaded(field, text, from_file).unwrap_or_else(|e| panic!("{case}: {e}"));
+                    assert_eq!(value, text, "{case}");
+                }
+            }
+        }
+    }
     fn secret_file(contents: &str) -> NamedTempFile {
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(contents.as_bytes()).unwrap();
@@ -249,6 +336,31 @@ mod tests {
         }
     }
 
+    /// A number or a boolean is never a secret, so the error shows what is wrong with it.
+    #[test]
+    #[serial_test::serial]
+    fn an_error_shows_the_value_a_number_or_boolean_was_given() {
+        #[derive(Serialize, serde::Deserialize, Default, Debug)]
+        struct Config {
+            number: u16,
+            switch: bool,
+        }
+        for (name, value) in [("NUMBER", "abc"), ("SWITCH", "maybe")] {
+            figment::Jail::expect_with(|jail| {
+                jail.set_env(format!("SCANOPY_{name}"), value);
+                let layer = EnvSettings::read::<Config>()
+                    .unwrap()
+                    .layer(|name| Some(name));
+                let layers =
+                    Figment::from(figment::providers::Serialized::defaults(Config::default()))
+                        .merge(layer);
+                let error = load_config::<Config>(&layers).unwrap_err().to_string();
+                assert!(error.contains(value), "{error}");
+                Ok(())
+            });
+        }
+    }
+
     #[test]
     #[serial_test::serial]
     fn an_error_about_a_file_names_its_variable_and_not_its_content() {
@@ -278,12 +390,10 @@ mod tests {
                 let layer = EnvSettings::read::<Config>()
                     .unwrap()
                     .layer(|name| Some(name));
-                let error =
+                let layers =
                     Figment::from(figment::providers::Serialized::defaults(Config::default()))
-                        .merge(layer)
-                        .extract::<Config>()
-                        .unwrap_err();
-                let error = config_error(error).to_string();
+                        .merge(layer);
+                let error = load_config::<Config>(&layers).unwrap_err().to_string();
                 assert!(error.contains(&variable), "{error}");
                 for part in [content, content.trim_start_matches('-')] {
                     assert!(!error.contains(part), "{error}");
