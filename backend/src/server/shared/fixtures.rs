@@ -285,6 +285,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .collect();
     write_fixture(&daemon_os, output_dir, "daemon-os.json");
 
+    // How each shell runs the `scanopy` CLI through npm, for the commands the UI builds itself.
+    write_fixture(
+        &crate::server::daemons::r#impl::install_artifacts::NpmCommands::cli(),
+        output_dir,
+        "npm-cli.json",
+    );
+
     // A host OS family's label, for an OS whose source named no product.
     let host_os_families: Vec<TypeMetadata> =
         crate::server::hosts::r#impl::os::HostOsFamily::iter()

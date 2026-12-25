@@ -726,7 +726,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "The process stopped after it started. Check its logs, and report a bug with them."
             }
             ReleaseUnconfirmed => {
-                "The server answers, but not with the release this install is for. Run `scanopy server upgrade`. With Docker Compose, first check the image your compose file names."
+                "The server answers, but not with the release this install is for. Open the server in Scanopy and run its upgrade command. With Docker Compose, first check the image your compose file names."
             }
             KeyRejected => {
                 "The key was refused. Copy the install command again from the setup page."
@@ -773,16 +773,6 @@ impl TypeMetadataProvider for InstallFailure {
                 })
                 .collect::<serde_json::Map<_, _>>(),
             "bug": self.is_bug(),
-            // A bug report attaches the file this command saves on the host where the install ran.
-            "diagnose_commands": self
-                .targets()
-                .iter()
-                .filter(|_| self.is_bug())
-                .map(|target| {
-                    let key: &'static str = (*target).into();
-                    (key.to_string(), format!("scanopy {key} diagnose").into())
-                })
-                .collect::<serde_json::Map<_, _>>(),
         })
     }
 }

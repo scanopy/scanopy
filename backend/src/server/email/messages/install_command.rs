@@ -3,6 +3,7 @@ use super::{
     compose::{CALLOUT_ICON, html_escape},
     links,
 };
+use crate::server::daemons::r#impl::install_artifacts::CliSource;
 use crate::server::license::install_artifacts::{
     InstallMethod, InstallRequirement, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
 };
@@ -33,6 +34,8 @@ pub struct InstallSteps<'a> {
     pub remove_download: Option<String>,
     /// Run on the host.
     pub install: String,
+    /// Where `install` gets the `scanopy` CLI from.
+    pub cli: CliSource,
 }
 
 /// Delivers the install steps the recipient asked for.
@@ -197,6 +200,9 @@ impl Email for InstallCommand<'_> {
                 .code(&self.steps.install),
         };
 
+        if self.steps.cli == CliSource::Npm {
+            content = content.paragraph("This command needs Node.js 18 or later.");
+        }
         if self.steps.install.contains(SMTP_PASSWORD_PLACEHOLDER) {
             content = content.paragraph(&format!(
                 "Replace {} with your SMTP password before you run it.",

@@ -9,9 +9,12 @@
 	import { CONNECTION_POLL_MS } from '#lib/shared/components/setup/connection-status.ts';
 	import {
 		agentCommandCopied,
+		agentCli,
 		agentCommands,
+		mcpWindowsHint,
 		connectedKey,
 		noteKeyUse,
+		selectAgentCli,
 		selectAgentOs,
 		type AgentSetup,
 		type SetupTarget
@@ -42,8 +45,7 @@
 		setupWithAi_keyName,
 		setupWithAi_keyTerms,
 		setupWithAi_newKeyInstead,
-		setupWithAi_ownerAccess,
-		setupWithAi_windowsHint
+		setupWithAi_ownerAccess
 	} from '#lib/paraglide/messages.js';
 
 	/**
@@ -154,14 +156,16 @@
 {:else if ready.command === 'idle'}
 	<div class="space-y-4">
 		<ConnectAgentCommand
-			commands={agentCommands(ready.key, target)}
+			commands={agentCommands(ready.key, target, progress.cli)}
 			hints={isNewKey
 				? {
 						unix: setupWithAi_installHint(),
-						windows: `${setupWithAi_windowsHint()} ${setupWithAi_installHintWindows()}`
+						windows: `${mcpWindowsHint(progress.cli)} ${setupWithAi_installHintWindows()}`
 					}
 				: { unix: setupWithAi_connectedHint(), windows: setupWithAi_connectedHintWindows() }}
 			bind:os={() => progress.os, (os) => selectAgentOs(progress, os)}
+			cli={agentCli(progress)}
+			onCliSwitch={isNewKey ? (cli) => selectAgentCli(progress, cli) : undefined}
 			onCopy={() => agentCommandCopied(progress, target)}
 		/>
 		{#if isNewKey}

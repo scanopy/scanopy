@@ -75,26 +75,48 @@ fn an_online_command_runs_the_cli_with_the_settings_flags() {
             DownloadSource::Github,
             None,
         );
-        let args = cli_install_args(&artifacts.binary.install);
-        assert_eq!(
-            args.license_key.as_deref(),
-            Some(LICENSE_KEY_PLACEHOLDER),
-            "{os:?}"
-        );
-        assert!(args.non_production, "{os:?}");
-        assert!(!args.docker, "{os:?}");
-        assert!(args.no_download_gateway, "{os:?}");
-        assert_eq!(
-            args.smtp_password.as_deref(),
-            Some(SMTP_PASSWORD_PLACEHOLDER),
-            "{os:?}"
-        );
-        assert_eq!(
-            args.database_password.as_deref(),
-            Some(DATABASE_PASSWORD_PLACEHOLDER),
-            "{os:?}"
-        );
+        let npm = artifacts.binary.npm.as_deref().unwrap();
+        for command in [artifacts.binary.install.as_str(), npm] {
+            let args = cli_install_args(command);
+            assert_eq!(
+                args.license_key.as_deref(),
+                Some(LICENSE_KEY_PLACEHOLDER),
+                "{command}"
+            );
+            assert!(args.non_production, "{command}");
+            assert!(!args.docker, "{command}");
+            assert!(args.no_download_gateway, "{command}");
+            assert_eq!(
+                args.smtp_password.as_deref(),
+                Some(SMTP_PASSWORD_PLACEHOLDER),
+                "{command}"
+            );
+            assert_eq!(
+                args.database_password.as_deref(),
+                Some(DATABASE_PASSWORD_PLACEHOLDER),
+                "{command}"
+            );
+        }
     }
+}
+
+/// An air-gapped server can't reach npm, and an upgrade installs the CLI itself.
+#[test]
+fn only_an_online_install_has_an_npm_command() {
+    let build = |air_gapped, build: fn(&_, _, _) -> ServerInstallArtifacts| {
+        let settings = ServerInstallSettings {
+            air_gapped,
+            ..settings()
+        };
+        let artifacts = build(&settings, DownloadSource::Scarf, None);
+        let compose = artifacts.compose.unwrap();
+        assert_eq!(compose.npm.is_some(), artifacts.binary.npm.is_some());
+        compose.steps("the-key", CliSource::Npm).is_some()
+    };
+    let install = build_server_install_artifacts_with_license_server;
+    assert!(build(false, install));
+    assert!(!build(true, install));
+    assert!(!build(false, build_server_upgrade_artifacts));
 }
 
 /// The settings the command writes, decoded from the base64 after `marker`.
@@ -1465,7 +1487,7 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                     continue;
                 };
                 let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                let steps = command.steps("the-key");
+                let steps = command.steps("the-key", CliSource::Script).unwrap();
                 let html = InstallCommand {
                     steps: steps.clone(),
                     target: InstallTarget::Server { method, os },

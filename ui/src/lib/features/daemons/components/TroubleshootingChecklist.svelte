@@ -57,7 +57,7 @@
 		/** `reach` shows only whether the daemon can reach the server: the install established the rest. */
 		scope?: ConnectionChecklist;
 		/** The install wizard's checklist: its first row points at the install's terminal. */
-		install?: { diagnose: string | null };
+		install?: { diagnose: string[] };
 	}
 
 	let {

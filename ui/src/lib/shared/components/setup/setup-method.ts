@@ -1,4 +1,5 @@
 import { Check, Copy } from '@lucide/svelte';
+import npmCli from '#lib/data/npm-cli.json';
 import type { components } from '#lib/api/schema';
 import {
 	mcpShipped,
@@ -24,7 +25,9 @@ import {
 	daemons_installIveRunCommand,
 	daemons_installReturnToCommands,
 	setupWithAi_installTitle,
-	setupWithAi_methodStep
+	setupWithAi_methodStep,
+	setupWithAi_windowsHint,
+	setupWithAi_windowsHintNpm
 } from '#lib/paraglide/messages.js';
 
 /** Who does a setup: the user's own AI agent, or the user in the steps that follow. */
@@ -63,10 +66,12 @@ export interface AgentSetup {
 	state: AgentSetupState;
 	/** The OS of the computer the agent runs on, which can differ from the one being set up. */
 	os: DaemonOS;
+	/** Where a new key's command gets the CLI from. A saved key's command always uses npm. */
+	cli: CliSource;
 }
 
 export function newAgentSetup(): AgentSetup {
-	return { state: { type: 'idle' }, os: detectOS() };
+	return { state: { type: 'idle' }, os: detectOS(), cli: 'npm' };
 }
 
 /** A text for a terminal on macOS or Linux, and its counterpart for PowerShell. */
@@ -79,27 +84,75 @@ export function shellOf(os: DaemonOS): keyof PerShell {
 	return os === 'windows' ? 'windows' : 'unix';
 }
 
+/** Where a command gets the `scanopy` CLI from. */
+export type CliSource = components['schemas']['CliSource'];
+
+/** `scanopy <args>` through npx, for a host that may have no `scanopy` command. */
+function npmCommands(args: string): PerShell {
+	return { unix: `${npmCli.unix} ${args}`, windows: `${npmCli.windows} ${args}` };
+}
+
+/**
+ * The commands that save a host's logs for a bug report, by where its install got the CLI from: both
+ * when that isn't known. Without an OS, npx is written for a Linux or macOS terminal.
+ */
+export function diagnoseCommands(
+	target: SetupTarget,
+	os: DaemonOS | null,
+	cli: CliSource | null
+): string[] {
+	const diagnose = `${target} diagnose`;
+	return [
+		...(cli === 'npm' ? [] : [`scanopy ${diagnose}`]),
+		...(cli === 'script' ? [] : [npmCommands(diagnose)[os ? shellOf(os) : 'unix']])
+	];
+}
+
+/** The commands that connect an agent with a new key, with the CLI from `cli`. */
+export function mcpCommands(
+	commands: components['schemas']['McpInstallCommands'],
+	cli: CliSource
+): PerShell {
+	return cli === 'npm' ? commands.npm : commands;
+}
+
+/** How to open PowerShell for `mcpCommands`: only the script writes to Program Files. */
+export function mcpWindowsHint(cli: CliSource): string {
+	return cli === 'npm' ? setupWithAi_windowsHintNpm() : setupWithAi_windowsHint();
+}
+
+/** Where the command on screen gets the CLI from. */
+export function agentCli({ state, cli }: AgentSetup): CliSource {
+	return state.type === 'ready' && state.key.type === 'saved' ? 'npm' : cli;
+}
+
 /** The command that connects the agent, and starts it on setting up `target`. */
-export function agentCommands(key: AgentKey, target: SetupTarget): PerShell {
-	if (key.type === 'new') return key.commands;
-	// On Windows the CLI is in Program Files, not on PATH.
-	return {
-		unix: `scanopy mcp install --set-up ${target}`,
-		windows: `& "$env:ProgramFiles\\Scanopy\\scanopy.exe" mcp install --set-up ${target}`
-	};
+export function agentCommands(key: AgentKey, target: SetupTarget, cli: CliSource): PerShell {
+	if (key.type === 'new') return mcpCommands(key.commands, cli);
+	return npmCommands(`mcp install --set-up ${target}`);
 }
 
 /** The command on screen was copied, from the footer or its own button. */
-export function agentCommandCopied({ state }: AgentSetup, target: SetupTarget) {
+export function agentCommandCopied(setup: AgentSetup, target: SetupTarget) {
+	const { state } = setup;
 	if (state.type !== 'ready') return;
 	state.copied = true;
 	pushSuccess(common_copied());
-	trackEvent('setup_with_ai_copied', { target, key: state.key.type });
+	trackEvent('setup_with_ai_copied', {
+		target,
+		key: state.key.type,
+		cli_source: agentCli(setup)
+	});
 }
 
 export function selectAgentOs(setup: AgentSetup, os: DaemonOS) {
 	if (setup.os === os) return;
 	setup.os = os;
+	if (setup.state.type === 'ready') setup.state.copied = false;
+}
+
+export function selectAgentCli(setup: AgentSetup, cli: CliSource) {
+	setup.cli = cli;
 	if (setup.state.type === 'ready') setup.state.copied = false;
 }
 
@@ -260,7 +313,7 @@ export function agentActions(
 async function copyAgentCommand(setup: AgentSetup, target: SetupTarget) {
 	if (setup.state.type !== 'ready') return;
 	try {
-		await copyText(agentCommands(setup.state.key, target)[shellOf(setup.os)]);
+		await copyText(agentCommands(setup.state.key, target, setup.cli)[shellOf(setup.os)]);
 		agentCommandCopied(setup, target);
 	} catch (error) {
 		pushWarning(common_failedToCopy({ error: String(error) }));

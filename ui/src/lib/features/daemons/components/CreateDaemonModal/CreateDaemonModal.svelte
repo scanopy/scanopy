@@ -24,6 +24,7 @@
 		offersAiSetup,
 		setupTabs,
 		type AgentSetup,
+		type CliSource,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
@@ -242,11 +243,13 @@
 	let linuxMethod = $state<'binary' | 'docker'>('binary');
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
+	let pickedCli = $state<CliSource>('npm');
 
 	function recordCopy() {
 		trackEvent('daemon_install_command_copied', {
 			os: selectedOS,
 			method: isDockerInstall ? 'compose' : 'binary',
+			cli_source: shownInstall?.cli ?? null,
 			plan: org?.plan?.type ?? null
 		});
 	}
@@ -323,9 +326,10 @@
 			: null
 	);
 	// The server's command for the chosen method, or null until it and the key both exist.
-	let currentInstallCommand = $derived(
-		installStepCommand(installCommandQuery.data, keyState, selectedOS, linuxMethod)
+	let shownInstall = $derived(
+		installStepCommand(installCommandQuery.data, keyState, selectedOS, linuxMethod, pickedCli)
 	);
+	let currentInstallCommand = $derived(shownInstall?.command ?? null);
 	// Set once the first command arrives, so the step stays up, controls included, while a change
 	// to Online or Air-gapped (or the bundle arriving) fetches the next one.
 	let installStepShown = $state(false);
@@ -881,6 +885,7 @@
 		activeTab = firstStep;
 		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
+		pickedCli = 'npm';
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -909,6 +914,7 @@
 		activeTab = firstStep;
 		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
+		pickedCli = 'npm';
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -957,6 +963,7 @@
 				copied_folder: copiedFolder,
 				os: selectedOS,
 				docker: isDockerInstall,
+				cli: shownInstall?.cli ?? 'script',
 				api_key: keyState
 			},
 			{
@@ -1155,6 +1162,8 @@
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
 							command={currentInstallCommand ?? ''}
+							cli={shownInstall?.cli ?? null}
+							onCliSwitch={(cli) => (pickedCli = cli)}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}
 							{copiedFolder}

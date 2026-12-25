@@ -29,6 +29,9 @@ pub use bundle::{
     DaemonBundleContents, DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
     daemon_image, refuse_daemon_bundle, serve_bundle_file,
 };
+mod npm;
+pub(crate) use npm::NPX_CLI;
+pub use npm::{CliSource, NpmCommands};
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
 /// script downloads from GitHub; [`DownloadSource::Scarf`] appends `--gateway`.
@@ -135,9 +138,13 @@ impl DownloadSource {
 
     /// `scanopy daemon <subcommand>`, downloading from GitHub only without the gateway.
     fn cli_daemon(self, cli: &str, subcommand: &str) -> String {
+        format!("{cli} {}", self.daemon_args(subcommand))
+    }
+
+    fn daemon_args(self, subcommand: &str) -> String {
         match self {
-            Self::Scarf => format!("{cli} daemon {subcommand}"),
-            Self::Github => format!("{cli} daemon {subcommand} --no-download-gateway"),
+            Self::Scarf => format!("daemon {subcommand}"),
+            Self::Github => format!("daemon {subcommand} --no-download-gateway"),
         }
     }
 
@@ -400,13 +407,20 @@ pub struct InstallArtifacts {
     /// For a host with no outbound access: the download that fills the folder to copy to it. The
     /// commands above then install from that folder.
     pub copied_folder: Option<CopiedFolderDownload>,
+    /// The binary commands with the CLI from npm in place of its install script. Only for an install
+    /// from the internet.
+    pub npm: Option<NpmCommands>,
 }
 
 impl InstallArtifacts {
     /// The ready-to-run command for one install method: the OS's binary command, or the Docker
-    /// install command when `docker` is set. Docker is Linux-only, and a reconfigure has no
-    /// compose, so those combinations have no command.
-    pub fn command(&self, os: DaemonOs, docker: bool) -> Option<&str> {
+    /// install command when `docker` is set. Docker is Linux-only and runs no CLI, and a reconfigure
+    /// has no compose, so those combinations have no command.
+    pub fn command(&self, os: DaemonOs, docker: bool, cli: CliSource) -> Option<&str> {
+        if cli == CliSource::Npm {
+            let npm = self.npm.as_ref().filter(|_| !docker)?;
+            return Some(npm.for_os(os));
+        }
         match (os, docker) {
             (DaemonOs::Linux, true) => self.docker.command.as_deref(),
             (_, true) => None,
@@ -793,7 +807,7 @@ pub fn build_install_artifacts(
     // A reconfigure runs against an already-installed daemon, so it must not re-fetch the
     // binary — it only re-asserts config. An install fetches: even re-keying a legacy daemon,
     // picking up the current binary alongside the new key is desirable.
-    let (linux, macos, freebsd, windows) = match command_type {
+    let (linux, macos, freebsd, windows, npm) = match command_type {
         InstallCommandType::Reconfigure => {
             let unix = format!(
                 "sudo scanopy-daemon install {}",
@@ -808,16 +822,24 @@ pub fn build_install_artifacts(
                     "& \"$env:ProgramFiles\\Scanopy\\scanopy-daemon.exe\" install {}",
                     install_flags(&args, quote_powershell)
                 ),
+                None,
             )
         }
         InstallCommandType::Install | InstallCommandType::Rekey => {
             let flags = install_flags(&args, quote_posix);
+            let windows_flags = install_flags(&args, quote_powershell);
             let unix = |os| source.unix_install(os, &flags, insecure);
             (
                 unix(DaemonOs::Linux),
                 unix(DaemonOs::MacOS),
                 unix(DaemonOs::FreeBsd),
-                source.windows_install(&install_flags(&args, quote_powershell), insecure),
+                source.windows_install(&windows_flags, insecure),
+                match &source {
+                    DaemonDownload::Internet(internet) => {
+                        Some(internet.npm_install(&flags, &windows_flags))
+                    }
+                    DaemonDownload::Server { .. } | DaemonDownload::Folder { .. } => None,
+                },
             )
         }
     };
@@ -852,6 +874,7 @@ pub fn build_install_artifacts(
             download_path: source.msi_download_path(),
         },
         copied_folder: source.copied_folder_download(public_url, insecure),
+        npm,
     }
 }
 
@@ -938,7 +961,7 @@ pub struct RestartCommands {
 
 /// How `daemon` restarts, by the version that installed it. The upgrade steps end with the same
 /// restart, except for a daemon the `scanopy` CLI upgrades, which that upgrade restarts itself.
-fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands {
+fn restart_commands(daemon: &Daemon) -> RestartCommands {
     use crate::installer::daemon::{launchd_label, service_id};
 
     let version = daemon.base.version.as_ref();
@@ -958,20 +981,10 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
             docker,
         };
     }
-    let has_cli =
-        matches!(source, DaemonDownload::Internet(_)) && upgrades_through_installer_cli(version);
+    // The daemon's own program, since an install through npx leaves no `scanopy` command.
     let restart = format!("restart --instance {}", daemon.id);
-    let (unix, windows) = if has_cli {
-        (
-            format!("{UNIX_CLI} daemon {restart}"),
-            format!("{WINDOWS_CLI} daemon {restart}"),
-        )
-    } else {
-        (
-            format!("sudo scanopy-daemon {restart}"),
-            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
-        )
-    };
+    let unix = format!("sudo scanopy-daemon {restart}");
+    let windows = format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}");
     RestartCommands {
         linux: unix.clone(),
         macos: unix.clone(),
@@ -1002,7 +1015,7 @@ pub fn build_upgrade_artifacts(
     let version = daemon.base.version.as_ref();
     let legacy_service_name = !installed_by_install_engine(version);
     let unix_download = |os| UpgradeStep::new(Download, source.unix_upgrade_download(os));
-    let restart = restart_commands(daemon, &source);
+    let restart = restart_commands(daemon);
     let unix = |os, restart: &str| vec![unix_download(os), UpgradeStep::new(Restart, restart)];
 
     let (linux, macos, freebsd, windows) = if legacy_service_name {

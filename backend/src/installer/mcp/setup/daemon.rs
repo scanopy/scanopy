@@ -20,7 +20,7 @@ use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::api::{ProvisionDaemonRequest, ProvisionDaemonResponse};
 use crate::server::daemons::r#impl::base::{DaemonBase, DaemonMode, DaemonOs};
 use crate::server::daemons::r#impl::install_artifacts::{
-    API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
+    API_KEY_PLACEHOLDER, CliSource, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
 };
 use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::id_schema;
@@ -169,7 +169,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
             let compose = artifacts.docker.compose;
             compose_command(server.clone(), id, &key, compose, ssh_host).await
         } else {
-            let command = artifacts.command(os, false);
+            let command = artifacts.command(os, false, CliSource::Script);
             service_command(server.clone(), id, &key, command, ssh_host).await
         }
     };
@@ -202,7 +202,7 @@ pub async fn replace_key(
     let artifacts: InstallArtifacts = server
         .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
         .await?;
-    let command = artifacts.command(os, false);
+    let command = artifacts.command(os, false, CliSource::Script);
     // The old key of a daemon with its own stops working at once, so what this machine can check comes
     // first. Over SSH the command checks the compose file, and can run again within the hour.
     let compose = match (docker, ssh_host) {

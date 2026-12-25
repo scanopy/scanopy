@@ -991,36 +991,23 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
-/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades: a daemon
-/// the `scanopy` CLI installed goes through the CLI, unless the server serves its own downloads,
-/// where the host may not have it.
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs the
+/// daemon's own program: an install through npx leaves no `scanopy` command on the host.
 #[test]
-fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
-    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+fn a_restart_names_the_daemon_and_runs_its_own_program() {
     use crate::server::daemons::r#impl::version::last_without_installer_cli;
     use clap::Parser;
 
     let floor = last_without_installer_cli();
     let with_cli = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
-    let daemon = daemon_at(Some(&with_cli), "edge");
-
-    let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
-    let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
-    let windows = restart
-        .windows
-        .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
-    for command in [unix, windows] {
-        let Target::Daemon(CliCommand::Restart(args)) =
-            Cli::parse_from(shell_split(&command)).target
-        else {
-            panic!("not a CLI restart: {command}");
-        };
-        assert_eq!(args.instance, Some(daemon.id.to_string()), "{command}");
-    }
 
     for (version, source) in [
         (
             floor.to_string(),
+            DaemonDownload::from(DownloadSource::Scarf),
+        ),
+        (
+            with_cli.clone(),
             DaemonDownload::from(DownloadSource::Scarf),
         ),
         (with_cli, from_server()),
@@ -1337,7 +1324,9 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
             InstallCommandType::Install,
             source,
         );
-        let command = install.command(DaemonOs::Linux, true).unwrap();
+        let command = install
+            .command(DaemonOs::Linux, true, CliSource::Script)
+            .unwrap();
         let (_work, compose, calls) = run_docker_install(command);
         // The heredoc ends the file with a newline.
         assert_eq!(
@@ -1499,4 +1488,81 @@ fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
         format!("{:?}", installed.args).replace("test-key", API_KEY_PLACEHOLDER),
         format!("{:?}", parse_unix_install(&online))
     );
+}
+
+/// The npm command installs the same daemon as the script command, with the same settings and
+/// download source, for every shell.
+#[test]
+fn an_npm_command_installs_what_the_script_command_does() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+    use clap::Parser;
+
+    let read = |command: &str| {
+        let (_, args) = command.split_once(" daemon install ").unwrap();
+        let words = shell_split(&format!("scanopy daemon install {args}"));
+        let Target::Daemon(CliCommand::Install(args)) = Cli::parse_from(words).target else {
+            panic!("not a CLI install: {command}");
+        };
+        (
+            args.install
+                .args
+                .install_config_pairs()
+                .iter()
+                .map(|p| p.value.clone())
+                .collect::<Vec<_>>(),
+            args.download.no_download_gateway,
+        )
+    };
+    let config = DaemonArgs {
+        interfaces: Some(vec!["Local Area Connection".to_string()]),
+        ..Default::default()
+    };
+    for source in [DownloadSource::Scarf, DownloadSource::Github] {
+        let artifacts = build_install_artifacts(
+            "https://scanopy.example",
+            &daemon(DaemonMode::DaemonPoll, ""),
+            Some(&config),
+            &[],
+            InstallCommandType::Install,
+            source,
+        );
+        for os in [
+            DaemonOs::Linux,
+            DaemonOs::MacOS,
+            DaemonOs::FreeBsd,
+            DaemonOs::Windows,
+        ] {
+            let command = |cli| artifacts.command(os, false, cli).unwrap();
+            assert_eq!(
+                read(command(CliSource::Npm)),
+                read(command(CliSource::Script))
+            );
+        }
+        assert_eq!(
+            artifacts.command(DaemonOs::Linux, true, CliSource::Npm),
+            None
+        );
+    }
+}
+
+/// A host that installs from the server or a copied folder may not reach npm, and a reconfigure
+/// runs the installed daemon.
+#[test]
+fn only_an_install_from_the_internet_has_an_npm_command() {
+    let npm = |command_type, source: DaemonDownload| {
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            None,
+            &[],
+            command_type,
+            source,
+        )
+        .npm
+        .is_some()
+    };
+    let online = || DaemonDownload::from(DownloadSource::Scarf);
+    assert!(npm(InstallCommandType::Install, online()));
+    assert!(!npm(InstallCommandType::Reconfigure, online()));
+    assert!(!npm(InstallCommandType::Install, from_server()));
 }

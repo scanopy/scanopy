@@ -52,7 +52,7 @@ use crate::server::{
         },
         base::{Daemon, DaemonMode},
         install_artifacts::{
-            API_KEY_PLACEHOLDER, DaemonBundleStatus, DaemonDownload, DownloadSource,
+            API_KEY_PLACEHOLDER, CliSource, DaemonBundleStatus, DaemonDownload, DownloadSource,
             InstallCommandType, UpgradeArtifacts, WINDOWS_MSI_SCARF_URL, WINDOWS_MSI_URL,
             build_upgrade_artifacts, daemon_bundle_dir, serve_bundle_file,
         },
@@ -742,6 +742,10 @@ pub struct EmailInstallCommandRequest {
     /// Send the docker compose instead of the binary command. Linux only.
     #[serde(default)]
     pub docker: bool,
+    /// Where the command gets the `scanopy` CLI from. npm is offered only for a binary install from
+    /// the internet.
+    #[serde(default)]
+    pub cli: CliSource,
     /// The daemon's api key, from the provision response. Required when `purpose` embeds the
     /// key (`install`, `rekey`) and rejected otherwise. The server stores only its hash, so it
     /// can't fill the key in itself; it checks this one against the daemon's bound key.
@@ -805,7 +809,7 @@ async fn email_install_command(
             .await?,
     );
     let command = artifacts
-        .command(request.os, request.docker)
+        .command(request.os, request.docker, request.cli)
         .ok_or_else(|| ApiError::bad_request("No install command for this method"))?;
     // A copied folder's install starts with its download, as the wizard shows.
     let copied_folder = artifacts.copied_folder.as_ref();
@@ -854,6 +858,7 @@ async fn email_install_command(
         download: download.map(with_key),
         remove_download: None,
         install: with_key(command),
+        cli: request.cli,
     };
 
     // `?` rather than a formatted `internal_error`: the latter put the mail server's raw

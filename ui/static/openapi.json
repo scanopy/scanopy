@@ -28499,6 +28499,17 @@
                 "$ref": "#/components/schemas/MsiInstall",
                 "description": "Windows installer package."
               },
+              "npm": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NpmCommands",
+                    "description": "The binary commands with the CLI from npm in place of its install script. Only for an install\nfrom the internet."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "windows": {
                 "type": "string",
                 "description": "Download for Windows."
@@ -36006,6 +36017,14 @@
           "Dot1dBaseNumPorts"
         ]
       },
+      "CliSource": {
+        "type": "string",
+        "description": "Where a command gets the `scanopy` CLI from.",
+        "enum": [
+          "npm",
+          "script"
+        ]
+      },
       "ClientProbe": {
         "type": "string",
         "description": "Types of client probes that run before service matching.\nThe probe result (success/failure) is pre-computed; Pattern::ClientResponse\njust checks whether it succeeded.\n\nTwo types of producer fill this: the credentialed `DiscoveryIntegration`s, and the\nnon-credentialed [`AppProbe`](crate::daemon::utils::app_probe::AppProbe)s. Every variant needs\none — a variant nothing produces gives a service definition a pattern that can never match, and\n`every_client_probe_variant_has_a_producer` is what now says so.",
@@ -43294,6 +43313,10 @@
                 ],
                 "description": "The daemon's api key, from the provision response. Required when `purpose` embeds the\nkey (`install`, `rekey`) and rejected otherwise. The server stores only its hash, so it\ncan't fill the key in itself; it checks this one against the daemon's bound key."
               },
+              "cli": {
+                "$ref": "#/components/schemas/CliSource",
+                "description": "Where the command gets the `scanopy` CLI from. npm is offered only for a binary install from\nthe internet."
+              },
               "daemon_id": {
                 "type": "string",
                 "format": "uuid",
@@ -43320,6 +43343,10 @@
           "method"
         ],
         "properties": {
+          "cli": {
+            "$ref": "#/components/schemas/CliSource",
+            "description": "Where the command gets the `scanopy` CLI from. npm is offered only for an online server."
+          },
           "method": {
             "$ref": "#/components/schemas/InstallMethod"
           },
@@ -46945,6 +46972,17 @@
           "msi": {
             "$ref": "#/components/schemas/MsiInstall",
             "description": "Windows installer package."
+          },
+          "npm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NpmCommands",
+                "description": "The binary commands with the CLI from npm in place of its install script. Only for an install\nfrom the internet."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "windows": {
             "type": "string",
@@ -51810,9 +51848,14 @@
         "required": [
           "unix",
           "windows",
+          "npm",
           "url"
         ],
         "properties": {
+          "npm": {
+            "$ref": "#/components/schemas/NpmCommands",
+            "description": "The same with the CLI from npm in place of its install script."
+          },
           "unix": {
             "type": "string",
             "description": "For a terminal on Linux, macOS or FreeBSD."
@@ -52323,6 +52366,24 @@
             ]
           }
         ]
+      },
+      "NpmCommands": {
+        "type": "object",
+        "description": "A command that runs the CLI through npx, for each shell.",
+        "required": [
+          "unix",
+          "windows"
+        ],
+        "properties": {
+          "unix": {
+            "type": "string",
+            "description": "For a terminal on Linux, macOS or FreeBSD."
+          },
+          "windows": {
+            "type": "string",
+            "description": "For PowerShell on Windows."
+          }
+        }
       },
       "OidcProviderMetadata": {
         "type": "object",
@@ -57235,6 +57296,13 @@
               "$ref": "#/components/schemas/InstallRequirement"
             },
             "description": "What the server needs before `install` runs."
+          },
+          "npm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`install` with the CLI from npm in place of its install script. Online only."
           },
           "prepare": {
             "type": [

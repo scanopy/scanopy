@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
-    DAEMON_BUNDLE_FOLDER, DownloadSource, UNIX_CLI, WINDOWS_CLI,
+    CliSource, DAEMON_BUNDLE_FOLDER, DownloadSource, NpmCommands, UNIX_CLI, WINDOWS_CLI,
 };
 use crate::server::shared::types::{
     Color, Icon,
@@ -412,6 +412,8 @@ pub struct ServerInstallCommand {
     pub remove_download: Option<String>,
     /// Run on the server.
     pub install: String,
+    /// `install` with the CLI from npm in place of its install script. Online only.
+    pub npm: Option<String>,
     /// What the server needs before `install` runs.
     pub install_requires: Vec<InstallRequirement>,
 }
@@ -419,18 +421,26 @@ pub struct ServerInstallCommand {
 impl ServerInstallCommand {
     /// The steps the setup shows for this command, in its order, with `key` in every command that
     /// names it: the install, and an air-gapped download, which fetches the setup with it. The email
-    /// sends these.
+    /// sends these. `None` when `cli` has no command.
     pub fn steps(
         &self,
         key: &str,
-    ) -> crate::server::email::messages::install_command::InstallSteps<'_> {
+        cli: CliSource,
+    ) -> Option<crate::server::email::messages::install_command::InstallSteps<'_>> {
+        let install = match cli {
+            CliSource::Npm => self.npm.as_deref()?,
+            CliSource::Script => &self.install,
+        };
         let with_key = |text: &str| text.replace(LICENSE_KEY_PLACEHOLDER, key);
-        crate::server::email::messages::install_command::InstallSteps {
-            install_requires: &self.install_requires,
-            download: self.prepare.as_deref().map(with_key),
-            remove_download: self.remove_download.clone(),
-            install: with_key(&self.install),
-        }
+        Some(
+            crate::server::email::messages::install_command::InstallSteps {
+                install_requires: &self.install_requires,
+                download: self.prepare.as_deref().map(with_key),
+                remove_download: self.remove_download.clone(),
+                install: with_key(install),
+                cli,
+            },
+        )
     }
 
     /// The command for `method`, with what the server needs before it runs.
@@ -445,6 +455,7 @@ impl ServerInstallCommand {
             prepare,
             remove_download: None,
             install,
+            npm: None,
             install_requires,
         }
     }

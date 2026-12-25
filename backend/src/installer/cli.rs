@@ -128,6 +128,23 @@ pub struct UpgradeArgs {
     pub download: DownloadArgs,
 }
 
+/// Whether npx runs this copy: npm clears the cache it's in, and leaves no `scanopy` on the host.
+pub(crate) fn is_npx_copy(exe: &std::path::Path) -> bool {
+    exe.components().any(|c| c.as_os_str() == "_npx")
+}
+
+/// `scanopy <args>` as the user of this copy runs it, for a message that names a command. The copy
+/// `scanopy mcp install` keeps for an AI agent came from npx too.
+pub(crate) fn command(args: &str) -> String {
+    use crate::server::daemons::r#impl::install_artifacts::NPX_CLI;
+
+    let from_npm = std::env::current_exe().is_ok_and(|exe| {
+        let kept = crate::installer::mcp::Connection::folder();
+        is_npx_copy(&exe) || kept.is_ok_and(|folder| exe.starts_with(folder))
+    });
+    format!("{} {args}", if from_npm { NPX_CLI } else { "scanopy" })
+}
+
 pub async fn run(cli: Cli) -> anyhow::Result<()> {
     use crate::daemon::shared::config::DaemonCommand as Engine;
     use crate::installer::daemon;

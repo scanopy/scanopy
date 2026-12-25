@@ -150,7 +150,7 @@ impl Server {
                 let changed = self.connection.accepted_certificate.is_some()
                     && certificate_error(&refused).is_some();
                 anyhow::Error::new(refused).context(if changed {
-                    format!("The certificate of {server} isn't the one you accepted. If it was renewed, run scanopy mcp install to accept the new one")
+                    format!("The certificate of {server} isn't the one you accepted. If it was renewed, run {} to accept the new one", crate::installer::cli::command("mcp install"))
                 } else {
                     format!("Can't reach {server}")
                 })

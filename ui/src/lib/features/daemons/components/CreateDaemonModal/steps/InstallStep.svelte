@@ -17,7 +17,12 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
 	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
-	import type { AgentInstaller } from '#lib/shared/components/setup/setup-method.ts';
+	import InstallCliSwitch from '#lib/shared/components/setup/InstallCliSwitch.svelte';
+	import {
+		diagnoseCommands,
+		type AgentInstaller,
+		type CliSource
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import type { components } from '#lib/api/schema';
@@ -93,6 +98,9 @@
 		onWindowsMethodChange?: (method: WindowsMethod) => void;
 		/** The server's install command for the selected OS and method, key filled. */
 		command: string;
+		/** Where `command` gets the CLI from, or null for one with a single source. */
+		cli?: CliSource | null;
+		onCliSwitch?: (cli: CliSource) => void;
 		/** Server-assembled install artifacts (single source of truth), key already filled. */
 		artifacts?: InstallArtifacts | null;
 		hasErrors: boolean;
@@ -144,6 +152,8 @@
 		windowsMethod = 'exe',
 		onWindowsMethodChange,
 		command,
+		cli = null,
+		onCliSwitch,
 		artifacts = null,
 		hasErrors,
 		isFirstDaemon = false,
@@ -304,12 +314,12 @@
 	}
 
 	// The `scanopy` CLI saves the host's logs for a bug report. Only an online install that isn't
-	// Docker puts the CLI on the host: Docker runs the daemon image, and an install from the
+	// Docker runs the CLI, from npm or its script: Docker runs the daemon image, and an install from the
 	// server's bundle runs the daemon binary itself.
-	let diagnoseCommand = $derived(
+	let diagnose = $derived(
 		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
-			? 'scanopy daemon diagnose'
-			: null
+			? diagnoseCommands('daemon', selectedOS, cli ?? 'script')
+			: []
 	);
 
 	// Show waiting UI when connection status is not idle
@@ -393,7 +403,7 @@
 				<!-- Install reports paused until the Terms of Service update that allows install reports.
 				     With them back, restore the stages in place of the spinner and terminal hint above.
 				<div class="w-full max-w-xs text-left">
-					<InstallStages target="daemon" report={installReport} />
+					<InstallStages target="daemon" report={installReport} os={installer.type === 'user' ? selectedOS : null} />
 				</div>
 				-->
 			{/snippet}
@@ -447,7 +457,11 @@
 				<!-- A reported stage says how far the install got and, if it stopped, why. With none, the
 				     install couldn't reach the server, so the checklist and its logs command take over. -->
 				{#if installReport}
-					<InstallStages target="daemon" report={installReport} />
+					<InstallStages
+						target="daemon"
+						report={installReport}
+						os={installer.type === 'user' ? selectedOS : null}
+					/>
 				{/if}
 				{#if installer.type === 'agent'}
 					<AgentTroubleshooting
@@ -482,7 +496,7 @@
 				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
 						scope={connectionChecklist(installReport)}
-						install={{ diagnose: diagnoseCommand }}
+						install={{ diagnose }}
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}
 						{daemonUrl}
@@ -685,6 +699,9 @@
 						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
+				{/if}
+				{#if cli && command && !offlineBlocked}
+					<InstallCliSwitch {cli} onSwitch={onCliSwitch} />
 				{/if}
 				{@render belowCommand?.()}
 			</OsSelector>
