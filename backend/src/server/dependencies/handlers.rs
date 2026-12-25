@@ -208,6 +208,7 @@ async fn get_all_dependencies(
     responses(
         (status = 200, description = "Dependency created successfully", body = ApiResponse<Dependency>),
         (status = 400, description = "Invalid request", body = ApiErrorResponse),
+        (status = 403, description = "A member doesn't exist or isn't on the dependency's site", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -233,6 +234,7 @@ async fn create_dependency(
     responses(
         (status = 200, description = "Dependency updated successfully", body = ApiResponse<Dependency>),
         (status = 400, description = "Invalid request", body = ApiErrorResponse),
+        (status = 403, description = "A member doesn't exist or isn't on the dependency's site", body = ApiErrorResponse),
         (status = 404, description = "Dependency not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))

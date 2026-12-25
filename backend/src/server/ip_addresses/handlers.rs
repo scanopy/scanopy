@@ -50,7 +50,9 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(generated::export_csv))
 }
 
-/// Refuses an address outside the range of its subnet.
+/// Refuses an address outside the range of its subnet. A stored address can be on a subnet of
+/// another site, and isn't checked against it: the refusal names the subnet, which the caller may
+/// not have access to.
 async fn validate_subnet_holds_address(
     state: &AppState,
     ip_address: &IPAddress,

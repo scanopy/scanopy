@@ -300,8 +300,8 @@ async fn revoke_invite(
     let user_id = auth.user_id().ok_or_else(ApiError::user_required)?;
 
     let caller_access = auth.require_access()?;
-    load_accessible::<Invite>(&state, &auth, &id).await?;
-    let invite = revocable_invite(&state, id, user_id, caller_access).await?;
+    let invite = load_accessible::<Invite>(&state, &auth, &id).await?;
+    require_revocable(&state, &invite, user_id, caller_access).await?;
 
     state
         .services
@@ -348,10 +348,10 @@ async fn bulk_revoke_invites(
 
     let invites = load_for_bulk_delete::<Invite>(&state, &auth, &ids).await?;
     let requested_count = ids.len();
-    let ids: Vec<Uuid> = invites.iter().map(|invite| invite.id).collect();
-    for id in &ids {
-        revocable_invite(&state, *id, user_id, caller_access).await?;
+    for invite in &invites {
+        require_revocable(&state, invite, user_id, caller_access).await?;
     }
+    let ids: Vec<Uuid> = invites.iter().map(|invite| invite.id).collect();
 
     let deleted_count = state
         .services
@@ -366,25 +366,21 @@ async fn bulk_revoke_invites(
     })))
 }
 
-/// The invite, if it is valid and one the caller may revoke. The caller has checked access to it.
-async fn revocable_invite(
-    state: &Arc<AppState>,
-    id: Uuid,
+/// Refuses an expired invite, and one the caller may not revoke.
+async fn require_revocable(
+    state: &AppState,
+    invite: &Invite,
     caller_id: Uuid,
     caller_access: &AccessSet,
-) -> Result<Invite, ApiError> {
-    let invite = state
-        .services
-        .invite_service
-        .get_valid_invite(id)
-        .await
-        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-
-    let invited = state.services.access_service.invite_access(&invite).await?;
+) -> Result<(), ApiError> {
+    if !invite.is_valid() {
+        return Err(ApiError::bad_request("Invite link has expired"));
+    }
+    let invited = state.services.access_service.invite_access(invite).await?;
     if !may_revoke(caller_id, caller_access, invite.base.created_by, &invited) {
         return Err(ApiError::permission_denied());
     }
-    Ok(invite)
+    Ok(())
 }
 
 /// Whether the caller may revoke this invite: one they created, or one they could have sent. The

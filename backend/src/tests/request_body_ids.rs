@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::api_key_site_access::{send, serve, set_user_access, user_key_of};
+use super::record_access::{ID, Record};
 use super::self_hosted_licensing::cloud_test_state;
 use super::tenant_isolation::{
     Tenant, serve_as_daemon, stored_daemon, stored_site, stored_user, tenant,
@@ -24,6 +25,7 @@ use crate::server::credentials::r#impl::types::{
 };
 use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
 use crate::server::ports::r#impl::base::{Port, PortBase, PortType};
+use crate::server::shared::clock;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storable;
 use crate::server::tags::r#impl::base::{Tag, TagBase};
@@ -38,7 +40,7 @@ const ROLES: [UserOrgPermissions; 3] = [
 /// An answer with the id the request named taken out, so two answers compare equal when they
 /// differ only in the id the caller sent.
 fn without(id: Uuid, (status, body): (u16, Value)) -> (u16, String) {
-    (status, body.to_string().replace(&id.to_string(), "{id}"))
+    (status, body.to_string().replace(&id.to_string(), ID))
 }
 
 /// An API key with `role` on the tenant's site, held by a user of its own.
@@ -189,6 +191,14 @@ async fn a_host_update_checks_only_the_subnets_its_addresses_are_not_already_on(
     let refused = without(out_of_reach, save(out_of_reach).await);
     assert_eq!(refused.0, 403, "{}", refused.1);
     assert_eq!(refused, without(missing, save(missing).await));
+    // A snapshot's copy of a subnet isn't one an address can be on.
+    let mut copy = subnet(&own.site.id);
+    copy.valid_to = Some(clock::now());
+    let copy = services.subnet_service.create(copy, system()).await;
+    let copy = copy.unwrap().id;
+    let stored_copy = services.subnet_service.get_by_id(&copy).await.unwrap();
+    assert!(!stored_copy.unwrap().is_live_row());
+    assert_eq!(refused, without(copy, save(copy).await));
     // Only a new host leaves the choice to the server. The refusal comes before anything is saved.
     let nil = Uuid::nil();
     assert_eq!(refused, without(nil, save(nil).await));
@@ -253,12 +263,8 @@ async fn a_credential_for_another_organization_answers_like_one_for_a_missing_or
     assert!(told_apart.is_empty(), "{}", told_apart.join("\n"));
 }
 
-/// Rows of one site, by the key a request names them under.
-async fn rows_on(
-    state: &AppState,
-    site_id: Uuid,
-    organization_id: Uuid,
-) -> HashMap<&'static str, Uuid> {
+/// Rows of one site.
+async fn rows_on(state: &AppState, site_id: Uuid, organization_id: Uuid) -> HashMap<Record, Uuid> {
     let services = &state.services;
     let system = || AuthenticatedEntity::System;
     let owner = services
@@ -305,17 +311,14 @@ async fn rows_on(
         .await
         .unwrap();
     HashMap::from([
-        ("host", owner.id),
-        ("subnet", subnet_id),
-        ("ip_address", ip_address_id),
-        ("service", stored_service.id),
-        ("binding", binding.id),
-        ("tag", tag.id),
+        (Record::Host, owner.id),
+        (Record::Subnet, subnet_id),
+        (Record::IpAddress, ip_address_id),
+        (Record::Service, stored_service.id),
+        (Record::Binding, binding.id),
+        (Record::Tag, tag.id),
     ])
 }
-
-const ID: &str = "the id under test";
-const SITE: &str = "the site of the body";
 
 #[tokio::test]
 async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
@@ -333,14 +336,17 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
     ];
     let services = &state.services;
     let system = || AuthenticatedEntity::System;
-    let (host_id, site_id) = (mine["host"], own.site.id);
+    let (host_id, site_id) = (mine[&Record::Host], own.site.id);
 
-    let saved_service = services.service_service.get_by_id(&mine["service"]).await;
+    let saved_service = services
+        .service_service
+        .get_by_id(&mine[&Record::Service])
+        .await;
     let mut saved_service = json!(saved_service.unwrap().unwrap());
     saved_service["host_id"] = json!(ID);
     let saved_address = services
         .ip_address_service
-        .get_by_id(&mine["ip_address"])
+        .get_by_id(&mine[&Record::IpAddress])
         .await;
     let saved_address = json!(saved_address.unwrap().unwrap());
     let address = |key: &str, id: &str, ip: &str, position: i32| {
@@ -398,80 +404,91 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
     let path = |collection: &str, id: Uuid| format!("/api/v1/{collection}/{id}");
     let create = |collection: &str| format!("/api/v1/{collection}");
     let a_dependency = path("dependencies", own_dependency.id);
-    let an_address = path("ip-addresses", mine["ip_address"]);
+    let an_address = path("ip-addresses", mine[&Record::IpAddress]);
     let an_interface = path("interfaces", own_interface.id);
-    let on_host = |if_index: i32| json!({ "host_id": ID, "site_id": SITE, "if_index": if_index });
-    let on_address = |host_id: &str, if_index: i32| json!({ "host_id": host_id, "site_id": SITE, "if_index": if_index, "ip_address_id": ID });
+    let on_host =
+        |if_index: i32| json!({ "host_id": ID, "site_id": site_id, "if_index": if_index });
+    let on_address = |host_id: &str, if_index: i32| json!({ "host_id": host_id, "site_id": site_id, "if_index": if_index, "ip_address_id": ID });
     let own_host = host_id.to_string();
-    let requests: Vec<(&str, Method, String, Value)> = vec![
+    let requests: Vec<(Record, Method, String, Value)> = vec![
         (
-            "service",
+            Record::Service,
             post.clone(),
             create("dependencies"),
             of_services.clone(),
         ),
         (
-            "binding",
+            Record::Binding,
             post.clone(),
             create("dependencies"),
             of_bindings.clone(),
         ),
-        ("service", put.clone(), a_dependency.clone(), of_services),
-        ("binding", put.clone(), a_dependency, of_bindings),
         (
-            "host",
+            Record::Service,
             put.clone(),
-            path("services", mine["service"]),
+            a_dependency.clone(),
+            of_services,
+        ),
+        (Record::Binding, put.clone(), a_dependency, of_bindings),
+        (
+            Record::Host,
+            put.clone(),
+            path("services", mine[&Record::Service]),
             saved_service,
         ),
-        ("host", post.clone(), create("ports"), new_port),
-        ("host", put.clone(), path("ports", own_port.id), saved_port),
-        ("host", post.clone(), create("interfaces"), on_host(2)),
-        ("host", put.clone(), an_interface.clone(), on_host(1)),
+        (Record::Host, post.clone(), create("ports"), new_port),
         (
-            "ip_address",
+            Record::Host,
+            put.clone(),
+            path("ports", own_port.id),
+            saved_port,
+        ),
+        (Record::Host, post.clone(), create("interfaces"), on_host(2)),
+        (Record::Host, put.clone(), an_interface.clone(), on_host(1)),
+        (
+            Record::IpAddress,
             post.clone(),
             create("interfaces"),
             on_address(&own_host, 3),
         ),
         (
-            "ip_address",
+            Record::IpAddress,
             put.clone(),
             an_interface,
             on_address(&own_host, 1),
         ),
         (
-            "host",
+            Record::Host,
             post.clone(),
             create("ip-addresses"),
             new_address("host_id", "192.168.1.151"),
         ),
         (
-            "subnet",
+            Record::Subnet,
             post.clone(),
             create("ip-addresses"),
             new_address("subnet_id", "192.168.1.152"),
         ),
         (
-            "host",
+            Record::Host,
             put.clone(),
             an_address.clone(),
             address("host_id", ID, "192.168.1.100", 0),
         ),
         (
-            "subnet",
+            Record::Subnet,
             put.clone(),
             an_address.clone(),
             address("subnet_id", ID, "192.168.1.100", 0),
         ),
         (
-            "tag",
+            Record::Tag,
             post,
             create("tags/assign/bulk-add"),
             json!({ "entity_type": "Host", "entity_ids": [host_id], "tag_id": ID }),
         ),
         (
-            "tag",
+            Record::Tag,
             put.clone(),
             create("tags/assign"),
             json!({ "entity_type": "Host", "entity_id": host_id, "tag_ids": [ID] }),
@@ -480,13 +497,13 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
     // Answered by a check on the named row's own values, once the row is known to be in reach.
     let mut refused = requests.clone();
     refused.push((
-        "subnet",
+        Record::Subnet,
         put.clone(),
         an_address.clone(),
         address("subnet_id", ID, "10.0.0.9", 0),
     ));
     refused.push((
-        "host",
+        Record::Host,
         put,
         an_address,
         address("host_id", ID, "192.168.1.100", 7),
@@ -514,7 +531,7 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
     for (row, method, path, body) in &refused {
         for (elsewhere_site, rows) in &elsewhere {
             // A tag belongs to the organization, so the other site's is in reach.
-            if *row == "tag" && *elsewhere_site == sibling.id {
+            if *row == Record::Tag && *elsewhere_site == sibling.id {
                 continue;
             }
             for body_site in [site_id, *elsewhere_site] {
@@ -522,7 +539,7 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
                 let missing = ask(method, path, body, Uuid::new_v4(), body_site).await;
                 if foreign != missing || foreign.0 >= 500 || foreign.0 < 400 {
                     told_apart.push(format!(
-                        "{method} {path} {row}:\n  foreign {foreign:?}\n  missing {missing:?}"
+                        "{method} {path} {row:?}:\n  foreign {foreign:?}\n  missing {missing:?}"
                     ));
                 }
             }
@@ -532,7 +549,7 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
     for (row, method, path, body) in &requests {
         let (status, answer) = ask(method, path, body, mine[row], site_id).await;
         if status != 200 {
-            unusable.push(format!("{method} {path} {row}: {status} {answer}"));
+            unusable.push(format!("{method} {path} {row:?}: {status} {answer}"));
         }
     }
     assert!(told_apart.is_empty(), "{}", told_apart.join("\n"));
@@ -549,7 +566,7 @@ async fn a_row_cannot_move_to_another_site_without_its_host() {
     let own = tenant(&state, "own@example.com").await;
     let second = stored_site(&state, own.org.id).await;
     let mine = rows_on(&state, own.site.id, own.org.id).await;
-    let row = port(&own.site.id, &mine["host"]);
+    let row = port(&own.site.id, &mine[&Record::Host]);
     let service = &state.services.port_service;
     let stored = service.create(row, AuthenticatedEntity::System).await;
     let stored = stored.unwrap();

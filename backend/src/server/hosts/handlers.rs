@@ -803,7 +803,7 @@ async fn validate_interface_neighbours(
     request_body = CreateHostRequest,
     responses(
         (status = 200, description = "Host created successfully", body = ApiResponse<HostResponse>),
-        (status = 400, description = "Validation error: site not found, subnet mismatch, or invalid tags", body = ApiErrorResponse),
+        (status = 400, description = "Validation error: site not found or invalid tags", body = ApiErrorResponse),
         (status = 401, description = "No access to the specified site", body = ApiErrorResponse),
         (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),

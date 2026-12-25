@@ -32,7 +32,7 @@ use crate::server::tags::r#impl::base::{Tag, TagBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 /// Stands for the record's id in a request's path and body.
-const ID: &str = "{id}";
+pub(super) const ID: &str = "{id}";
 
 /// Whose record: the caller's, or another organization's.
 #[derive(Clone, Copy, PartialEq, Eq, strum::Display)]
@@ -43,13 +43,14 @@ enum Side {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Record {
+pub(super) enum Record {
     Host,
     MergedHost,
     SpareHost,
     Daemon,
     Subnet,
     IpAddress,
+    Service,
     Binding,
     Interface,
     Discovery,

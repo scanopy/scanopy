@@ -1,6 +1,6 @@
 use crate::installer::report::SetupTarget;
 use crate::server::openapi::tags as api_tags;
-use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::extractors::Query;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::ApiJson;
@@ -26,8 +26,8 @@ use crate::server::{
                 FilterQueryExtractor, OrderDirection, PaginationParams, deserialize_bool_values,
             },
             traits::{
-                BulkDeleteResponse, ListScope, bulk_delete_handler, delete_handler,
-                get_by_id_handler,
+                BulkDeleteResponse, ListScope, delete_handler, get_by_id_handler,
+                load_for_bulk_delete,
             },
         },
         services::traits::CrudService,
@@ -586,31 +586,30 @@ pub async fn bulk_delete(
     _feature: RequireFeature<ApiKeyFeature>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
-    let user_id = auth.user_id().unwrap_or(Uuid::nil());
-    let service = &state.services.user_api_key_service;
-
-    // Filter to only keys owned by this user
-    let mut owned_ids = Vec::new();
-    for id in &ids {
-        if let Some(key) = service.get_by_id(id).await?
-            && key.base.user_id == user_id
-        {
-            owned_ids.push(*id);
-        }
+    if ids.is_empty() {
+        return Err(ApiError::bulk_empty());
     }
+    let user_id = auth.user_id().ok_or_else(ApiError::user_required)?;
 
-    if owned_ids.is_empty() && !ids.is_empty() {
-        return Ok(Json(ApiResponse::success(BulkDeleteResponse {
-            deleted_count: 0,
-            requested_count: ids.len(),
-        })));
-    }
+    // A user's API keys are theirs alone, whatever their role.
+    let keys = load_for_bulk_delete::<UserApiKey>(&state, &auth, &ids).await?;
+    let owned_ids: Vec<Uuid> = keys
+        .iter()
+        .filter(|key| key.base.user_id == user_id)
+        .map(|key| key.id)
+        .collect();
+    let deleted_count = state
+        .services
+        .user_api_key_service
+        .delete_many(
+            &owned_ids,
+            auth.into_entity(),
+            DeletionReason::EntityRequested,
+        )
+        .await?;
 
-    let result = bulk_delete_handler::<UserApiKey>(state, auth, ApiJson(owned_ids)).await?;
-
-    // Combine counts
     Ok(Json(ApiResponse::success(BulkDeleteResponse {
-        deleted_count: result.data().map(|r| r.deleted_count).unwrap_or(0),
+        deleted_count,
         requested_count: ids.len(),
     })))
 }
