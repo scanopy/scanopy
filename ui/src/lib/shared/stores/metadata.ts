@@ -45,6 +45,8 @@ import serverHealthsJson from '#lib/data/server-healths.json';
 import installStagesJson from '#lib/data/install-stages.json';
 import installFailuresJson from '#lib/data/install-failures.json';
 import networkProblemsJson from '#lib/data/network-problems.json';
+import troubleshootingChecksJson from '#lib/data/troubleshooting-checks.json';
+import licenseProblemsJson from '#lib/data/license-problems.json';
 import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
 import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
 import installPurposesJson from '#lib/data/install-purposes.json';
@@ -183,6 +185,8 @@ export interface MetadataRegistry {
 	install_stages: TypeMetadata[];
 	install_failures: TypeMetadata[];
 	network_problems: TypeMetadata[];
+	troubleshooting_checks: TypeMetadata[];
+	license_problems: TypeMetadata[];
 	daemon_reach_problems: TypeMetadata[];
 	install_prerequisites: TypeMetadata[];
 	install_purposes: TypeMetadata[];
@@ -477,6 +481,8 @@ export const metadata = writable<MetadataRegistry>({
 	server_healths: serverHealthsJson,
 	install_stages: installStagesJson,
 	install_failures: installFailuresJson,
+	troubleshooting_checks: troubleshootingChecksJson,
+	license_problems: licenseProblemsJson,
 	network_problems: networkProblemsJson,
 	daemon_reach_problems: daemonReachProblemsJson,
 	install_prerequisites: installPrerequisitesJson,
@@ -787,6 +793,20 @@ export const installFailures = createTypeMetadataHelpers<
 >('install_failures');
 /** Why an install couldn't reach something, keyed by `NetworkProblem`: the fix an install view shows. */
 export const networkProblems = createTypeMetadataHelpers<'network_problems'>('network_problems');
+export interface TroubleshootingCheckMetadata {
+	steps: components['schemas']['CheckStep'][];
+	/** A last remark on the check. */
+	note: string | null;
+	/** The errors the check can turn up, with their fixes. */
+	errors: components['schemas']['CheckError'][];
+}
+/** The rows of the daemon and server troubleshooting checklists, keyed by `TroubleshootingCheck`. */
+export const troubleshootingChecks = createTypeMetadataHelpers<
+	'troubleshooting_checks',
+	TroubleshootingCheckMetadata
+>('troubleshooting_checks');
+/** Why a self-hosted server has no working license, keyed by `LicenseProblem`. */
+export const licenseProblems = createTypeMetadataHelpers<'license_problems'>('license_problems');
 /** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
 export const daemonReachProblems =
 	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');

@@ -92,7 +92,12 @@ const ALLOWED: Record<string, string> = {
 	'lib/features/release-notes/ReleaseNotesModal.svelte::release.version': 'one entry per release',
 	'lib/features/settings/ServerSetupModal/steps/InstallOutcome.svelte::link.href': STATIC,
 	'lib/features/settings/ServerSetupModal/steps/FeaturesStep.svelte::feature.field': STATIC,
-	'lib/features/settings/ServerSetupModal/ServerTroubleshootingChecklist.svelte::problem': STATIC,
+	'lib/features/daemons/components/TroubleshootingChecklist.svelte::check': STATIC,
+	'lib/features/daemons/components/TroubleshootingChecklist.svelte::error.type':
+		'one entry per log error of the check',
+	'lib/features/settings/ServerSetupModal/ServerTroubleshootingChecklist.svelte::check': STATIC,
+	'lib/shared/components/setup/TroubleshootingCheckRow.svelte::step.type':
+		'a check has one step of a type per host, which a test in checks.rs holds',
 	'lib/shared/components/setup/InstallPrerequisites.svelte::prerequisite':
 		'one entry per prerequisite',
 	'lib/features/settings/SupportTab.svelte::option.description': STATIC,

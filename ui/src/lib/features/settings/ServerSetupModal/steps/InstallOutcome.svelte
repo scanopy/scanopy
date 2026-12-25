@@ -14,9 +14,8 @@
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import type { Server } from '#lib/features/servers/queries.ts';
-	import ServerTroubleshootingChecklist, {
-		verifyCommand
-	} from '../ServerTroubleshootingChecklist.svelte';
+	import ServerTroubleshootingChecklist from '../ServerTroubleshootingChecklist.svelte';
+	import { checkSteps } from '#lib/shared/components/setup/troubleshooting-checks.ts';
 	import {
 		settings_servers_manage,
 		settings_serverSetup_connectedDesc,
@@ -137,7 +136,7 @@
 		expandable={false}
 		maxHeight=""
 		showLineNumbers={false}
-		code={verifyCommand(os)}
+		code={checkSteps('server_edition', os).find((step) => step.command)?.command ?? ''}
 	/>
 {:else if status !== 'idle'}
 	<ConnectionWait

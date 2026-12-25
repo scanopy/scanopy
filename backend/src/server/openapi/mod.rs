@@ -193,6 +193,12 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         // Which credential fields depend on which declared OS. Travels inside `TypeMetadata.metadata`
         // like `CredentialIntegration`; the form types its picker placement from here.
         CredentialOsFields,
+        // The troubleshooting checklists. Travel inside `troubleshooting-checks.json`'s untyped
+        // `TypeMetadata.metadata`; both checklists type their rows and slots from here.
+        crate::installer::checks::TroubleshootingCheck,
+        crate::installer::checks::CheckStep,
+        crate::installer::checks::CheckError,
+        crate::installer::checks::CheckSlot,
         // How an operator checks a scan warning against the device. Travels inside the warning
         // codes fixture's untyped `TypeMetadata.metadata`; the warning report types its command
         // builder from here.

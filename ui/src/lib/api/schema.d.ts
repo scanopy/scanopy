@@ -4758,19 +4758,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T17:37:29.361345Z",
+             *       "created_at": "2026-12-24T23:54:08.127998Z",
              *       "first_discovery_id": null,
-             *       "id": "1745dba9-dcc8-4320-8eb0-8580127eff1f",
+             *       "id": "5c2a9a1f-9e22-4a0a-8120-902033cb2d3d",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T17:37:29.361345Z",
+             *       "last_seen_at": "2026-12-24T23:54:08.127998Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T17:37:29.361345Z",
-             *       "valid_from": "2026-12-24T17:37:29.361345Z",
+             *       "updated_at": "2026-12-24T23:54:08.127998Z",
+             *       "valid_from": "2026-12-24T23:54:08.127998Z",
              *       "valid_to": null
              *     }
              */
@@ -5565,7 +5565,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "DeviceServer",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5698,19 +5698,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T17:37:29.309416Z",
+             *               "created_at": "2026-12-24T23:54:08.081991Z",
              *               "first_discovery_id": null,
-             *               "id": "3b647c3c-caa5-46f4-8ffe-5d7841e17ee3",
+             *               "id": "a284d69b-3bbb-444d-8853-b7fbdba1daf7",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T17:37:29.309416Z",
+             *               "last_seen_at": "2026-12-24T23:54:08.081991Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T17:37:29.309416Z",
-             *               "valid_from": "2026-12-24T17:37:29.309416Z",
+             *               "updated_at": "2026-12-24T23:54:08.081991Z",
+             *               "valid_from": "2026-12-24T23:54:08.081991Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5723,7 +5723,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "MeTube",
+             *           "service_definition": "Opengear Console Server",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7057,19 +7057,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T17:37:29.348635Z",
+             *           "created_at": "2026-12-24T23:54:08.119384Z",
              *           "first_discovery_id": null,
-             *           "id": "e3dceb52-d87f-44fb-addc-94b989cb9423",
+             *           "id": "078ee395-a902-40a7-aefa-09c0d305498a",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T17:37:29.348635Z",
+             *           "last_seen_at": "2026-12-24T23:54:08.119384Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T17:37:29.348635Z",
-             *           "valid_from": "2026-12-24T17:37:29.348635Z",
+             *           "updated_at": "2026-12-24T23:54:08.119384Z",
+             *           "valid_from": "2026-12-24T23:54:08.119384Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7082,7 +7082,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "MeTube",
+             *       "service_definition": "Opengear Console Server",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7925,6 +7925,8 @@ export interface components {
                 linux: components["schemas"]["UpgradeStep"][];
                 /** @description Binary upgrade steps on macOS. */
                 macos: components["schemas"]["UpgradeStep"][];
+                /** @description Restarts the daemon as it is installed now, without upgrading it. */
+                restart: components["schemas"]["RestartCommands"];
                 /** @description Binary upgrade steps on Windows. */
                 windows: components["schemas"]["UpgradeStep"][];
             };
@@ -9177,19 +9179,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T17:37:29.310165Z",
+         *       "created_at": "2026-12-24T23:54:08.082751Z",
          *       "first_discovery_id": null,
-         *       "id": "50f36308-e3ab-435b-a00b-a4189b1a59b0",
+         *       "id": "003a2149-953e-46f6-92f9-5e204a782210",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T17:37:29.310165Z",
+         *       "last_seen_at": "2026-12-24T23:54:08.082751Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T17:37:29.310165Z",
-         *       "valid_from": "2026-12-24T17:37:29.310165Z",
+         *       "updated_at": "2026-12-24T23:54:08.082751Z",
+         *       "valid_from": "2026-12-24T23:54:08.082751Z",
          *       "valid_to": null
          *     }
          */
@@ -9461,6 +9463,35 @@ export interface components {
             /** @description Whether the address has no account yet, and so can be registered. */
             available: boolean;
         };
+        /** @description A log error with its cause and fix. */
+        CheckError: {
+            cause: string;
+            fix: string;
+            name: string;
+            type: components["schemas"]["DaemonLogError"];
+        };
+        /**
+         * @description Where the checked daemon or server runs.
+         * @enum {string}
+         */
+        CheckHost: "linux" | "macos" | "freebsd" | "windows" | "docker" | "docker_windows";
+        /**
+         * @description A value the reader fills into a check's `{slot}`.
+         * @enum {string}
+         */
+        CheckSlot: "daemon_name" | "daemon_url" | "log_path" | "custom_log_path" | "log_command" | "restart_command" | "server_url" | "server_host" | "server_port";
+        /** @description One step of a check, for the hosts in `on`. */
+        CheckStep: {
+            command: string | null;
+            on: components["schemas"]["CheckHost"][];
+            text: string | null;
+            type: components["schemas"]["CheckStepType"];
+        };
+        /**
+         * @description What a step of a check does.
+         * @enum {string}
+         */
+        CheckStepType: "find_process" | "find_port" | "restart" | "reinstall" | "call_server" | "resolve_server" | "open_outbound" | "read_container_log" | "read_mounted_log" | "read_log" | "read_custom_log" | "read_journal" | "read_edition" | "repair_edition_linux" | "repair_edition_windows" | "repair_edition_docker" | "read_key" | "call_cloud" | "read_server_log";
         ChoosePlanRequest: {
             agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description Plan to move to. */
@@ -9690,7 +9721,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "MeTube",
+         *           "service_definition": "Opengear Console Server",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -10405,6 +10436,11 @@ export interface components {
             connected: boolean;
             refusal?: components["schemas"]["InstallFailure"] | null;
         };
+        /**
+         * @description An error a daemon's log names.
+         * @enum {string}
+         */
+        DaemonLogError: "connection_refused" | "timed_out" | "certificate" | "key_rejected" | "dns" | "not_scanopy";
         /**
          * @description Daemon operating mode that determines the communication pattern.
          *
@@ -13130,7 +13166,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "DeviceServer",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13263,19 +13299,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T17:37:29.308518Z",
+         *               "created_at": "2026-12-24T23:54:08.081076Z",
          *               "first_discovery_id": null,
-         *               "id": "991f0956-d82c-4c67-a00f-a9c63fa753f4",
+         *               "id": "f79a6018-1a6c-4ca5-8b60-d415afee8c92",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T17:37:29.308518Z",
+         *               "last_seen_at": "2026-12-24T23:54:08.081076Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T17:37:29.308518Z",
-         *               "valid_from": "2026-12-24T17:37:29.308518Z",
+         *               "updated_at": "2026-12-24T23:54:08.081076Z",
+         *               "valid_from": "2026-12-24T23:54:08.081076Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13288,7 +13324,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "MeTube",
+         *           "service_definition": "Opengear Console Server",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17804,6 +17840,15 @@ export interface components {
          * @enum {string}
          */
         Resource: "Site" | "Host" | "Service" | "Subnet" | "Vlan" | "Dependency" | "Topology" | "Share" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "Member" | "UserApiKey" | "Organization" | "Billing" | "License" | "Server" | "NewSite" | "Setup";
+        /** @description The command that restarts a daemon, per way it can be installed. */
+        RestartCommands: {
+            /** @description Run in the folder that holds the compose file. */
+            docker: string;
+            freebsd: string;
+            linux: string;
+            macos: string;
+            windows: string;
+        };
         RunType: {
             /** @description Cron expression deciding when the scan runs. */
             cron_schedule: string;
@@ -18356,19 +18401,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T17:37:29.309877Z",
+         *           "created_at": "2026-12-24T23:54:08.082455Z",
          *           "first_discovery_id": null,
-         *           "id": "f03f8d2d-b455-4361-9203-4b76a5656460",
+         *           "id": "3d5cf0dc-42b4-4b0a-ae8f-528a89edbad1",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T17:37:29.309877Z",
+         *           "last_seen_at": "2026-12-24T23:54:08.082455Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T17:37:29.309877Z",
-         *           "valid_from": "2026-12-24T17:37:29.309877Z",
+         *           "updated_at": "2026-12-24T23:54:08.082455Z",
+         *           "valid_from": "2026-12-24T23:54:08.082455Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18381,7 +18426,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "MeTube",
+         *       "service_definition": "Opengear Console Server",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19872,7 +19917,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "0dc0644e-b703-4a22-942b-b5ce4338baa9",
+             *           "id": "dd3f73cc-d3d0-411c-a496-8a009b267ea9",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19882,23 +19927,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "73ed194d-add9-4284-a52c-b1ff6402eff8",
+             *           "id": "47958984-46bd-41a7-9cd8-fbde99806127",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "b8d7edda-d0b5-4036-929e-0ab614396729",
+             *           "id": "333ce932-9e9e-4fd7-a32d-1c2cad1d26e6",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "9ed64a08-494e-491d-8bfd-62cfaf2b3a77",
+             *           "id": "b0d65e22-d11d-4897-889d-e87e12987b82",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "73ed194d-add9-4284-a52c-b1ff6402eff8",
+             *           "id": "47958984-46bd-41a7-9cd8-fbde99806127",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19912,19 +19957,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "48fb814c-9488-406e-91f9-d0d4f030d3c5",
+             *         "id": "f565a3af-32f0-4812-a4fa-d2a2952fbfc1",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "8274f43b-20b0-4d40-856b-fcdda01f2519",
+             *         "id": "1fd469c1-3d7c-4cee-9609-56d28f22b5d6",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "e5860d5b-3084-46ef-b0b8-da61f0940afb",
+             *         "id": "06750aed-56b0-4ffc-bac7-49812a8666bd",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "e219c031-b5b1-45f0-aaba-6e719e683443",
+             *         "id": "fcaaee93-eec7-40ed-b03f-68771935e08f",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19945,7 +19990,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "0e764146-db04-44dd-962d-e28456fa4666",
+             *         "id": "8bf2f95a-2820-4039-a257-f374af16b2f0",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19954,19 +19999,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2761c945-f015-4631-b630-888a824fe862",
+             *         "id": "3cf1edc3-711d-4153-aaad-16485912367d",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "42c0ec5c-f856-45bf-a5a3-a0f5aabf7ba9",
+             *         "id": "f01a6048-3af0-4849-9de6-7c405343fb30",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "139102ac-1f7d-4722-a4e7-9191557337fb",
+             *         "id": "ab745ec4-85ad-4de5-ad8d-5e37d965f157",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "c53ef11e-80a4-4a2c-8707-2158ac9ad53e",
+             *         "id": "7a957129-25de-475f-a749-d002b6b43e9a",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20084,6 +20129,11 @@ export interface components {
         TopologyView: "L2Physical" | "L3Logical" | "Workloads" | "Application";
         /** @enum {string} */
         TransportProtocol: "Udp" | "Tcp";
+        /**
+         * @description A row of a troubleshooting checklist. Declared in the order the checklists show them.
+         * @enum {string}
+         */
+        TroubleshootingCheck: "daemon_running" | "daemon_listening" | "daemon_firewall" | "server_reaches_daemon" | "daemon_reaches_server" | "daemon_logs" | "server_edition" | "server_key" | "server_reaches_cloud" | "server_logs";
         /** @description No payload. Present only so the envelope keeps its shape. */
         TupleUnit: Record<string, never>;
         /**
@@ -20297,6 +20347,8 @@ export interface components {
             linux: components["schemas"]["UpgradeStep"][];
             /** @description Binary upgrade steps on macOS. */
             macos: components["schemas"]["UpgradeStep"][];
+            /** @description Restarts the daemon as it is installed now, without upgrading it. */
+            restart: components["schemas"]["RestartCommands"];
             /** @description Binary upgrade steps on Windows. */
             windows: components["schemas"]["UpgradeStep"][];
         };

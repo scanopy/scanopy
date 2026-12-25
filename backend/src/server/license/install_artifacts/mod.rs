@@ -79,6 +79,12 @@ for i in $(seq 36); do api /api/health 2>/dev/null | grep -q '"success":true' &&
 /// Prints the edition and license fields of `/api/config`. `grep`, because `jq` is missing from a
 /// stock Debian, Ubuntu or Docker host.
 const VERIFY_COMMAND: &str = "api /api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
+
+/// [`VERIFY_COMMAND`] on its own, outside the install script that defines `api`.
+pub(crate) fn verify_command() -> String {
+    VERIFY_COMMAND.replacen("api ", "curl -s http://localhost:60072", 1)
+}
+
 const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag
@@ -664,7 +670,9 @@ pub use requirements::*;
 pub(crate) use settings_file::InstallerSetting;
 pub use settings_file::SettingsFile;
 pub(crate) use steps::ScriptStep;
-pub(crate) use windows::{POSTGRES_SETUP_FILE, in_powershell};
+pub(crate) use windows::{
+    POSTGRES_SETUP_FILE, VERIFY_COMMAND as WINDOWS_VERIFY_COMMAND, in_powershell,
+};
 
 #[cfg(test)]
 mod tests;

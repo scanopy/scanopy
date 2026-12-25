@@ -901,6 +901,52 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades: a daemon
+/// the `scanopy` CLI installed goes through the CLI, unless the server serves its own downloads,
+/// where the host may not have it.
+#[test]
+fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use clap::Parser;
+
+    let floor = last_without_installer_cli();
+    let with_cli = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
+    let daemon = daemon_at(Some(&with_cli), "edge");
+
+    let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
+    let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
+    let windows = restart
+        .windows
+        .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+    for command in [unix, windows] {
+        let Target::Daemon(CliCommand::Restart(args)) =
+            Cli::parse_from(shell_split(&command)).target
+        else {
+            panic!("not a CLI restart: {command}");
+        };
+        assert_eq!(args.instance, Some(daemon.id.to_string()), "{command}");
+    }
+
+    for (version, source) in [
+        (
+            floor.to_string(),
+            DaemonDownload::from(DownloadSource::Scarf),
+        ),
+        (with_cli, from_server()),
+    ] {
+        let daemon = daemon_at(Some(&version), "edge");
+        let restart = build_upgrade_artifacts(&daemon, source).restart.linux;
+        let command = restart.strip_prefix("sudo ").unwrap();
+        let Some(DaemonCommand::Restart(args)) =
+            DaemonCli::parse_from(shell_split(command)).command
+        else {
+            panic!("not a daemon restart: {restart}");
+        };
+        assert_eq!(args.instance, Some(daemon.id.to_string()), "{restart}");
+    }
+}
+
 /// Every download the server hands out for one plan's server: each OS's install command, the
 /// docker compose, and the upgrade steps for a current and a pre-install-engine daemon.
 fn generated_downloads(plan: &BillingPlan) -> Vec<String> {

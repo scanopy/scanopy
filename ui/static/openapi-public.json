@@ -16827,19 +16827,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T17:37:29.476339Z",
+              "created_at": "2026-12-24T23:54:08.246822Z",
               "first_discovery_id": null,
-              "id": "25282114-7dac-4319-ac61-17f342897779",
+              "id": "373cf33e-90ce-447f-a785-d6590dec5e60",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.476339Z",
+              "last_seen_at": "2026-12-24T23:54:08.246822Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.476339Z",
-              "valid_from": "2026-12-24T17:37:29.476339Z",
+              "updated_at": "2026-12-24T23:54:08.246822Z",
+              "valid_from": "2026-12-24T23:54:08.246822Z",
               "valid_to": null
             }
           },
@@ -18624,7 +18624,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "DeviceServer",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18757,19 +18757,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T17:37:29.438875Z",
+                      "created_at": "2026-12-24T23:54:08.208390Z",
                       "first_discovery_id": null,
-                      "id": "b51f1f49-8c7e-4a59-ba24-d67f3fe57798",
+                      "id": "04372cdb-6414-47f8-8794-eda061dab3b9",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T17:37:29.438875Z",
+                      "last_seen_at": "2026-12-24T23:54:08.208390Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T17:37:29.438875Z",
-                      "valid_from": "2026-12-24T17:37:29.438875Z",
+                      "updated_at": "2026-12-24T23:54:08.208390Z",
+                      "valid_from": "2026-12-24T23:54:08.208390Z",
                       "valid_to": null
                     }
                   ],
@@ -18782,7 +18782,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "MeTube",
+                  "service_definition": "Opengear Console Server",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20858,19 +20858,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.468931Z",
+                  "created_at": "2026-12-24T23:54:08.239080Z",
                   "first_discovery_id": null,
-                  "id": "191ba6c8-ffc6-42d6-9e5f-822d91e85402",
+                  "id": "090a0d99-2873-42d9-931d-5c77571e685e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.468931Z",
+                  "last_seen_at": "2026-12-24T23:54:08.239080Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.468931Z",
-                  "valid_from": "2026-12-24T17:37:29.468931Z",
+                  "updated_at": "2026-12-24T23:54:08.239080Z",
+                  "valid_from": "2026-12-24T23:54:08.239080Z",
                   "valid_to": null
                 }
               ],
@@ -20883,7 +20883,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Opengear Console Server",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -22313,6 +22313,7 @@
               "windows",
               "freebsd",
               "docker",
+              "restart",
               "legacy_service_name"
             ],
             "properties": {
@@ -22343,6 +22344,10 @@
                   "$ref": "#/components/schemas/UpgradeStep"
                 },
                 "description": "Binary upgrade steps on macOS."
+              },
+              "restart": {
+                "$ref": "#/components/schemas/RestartCommands",
+                "description": "Restarts the daemon as it is installed now, without upgrading it."
               },
               "windows": {
                 "type": "array",
@@ -24324,7 +24329,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "DeviceServer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24457,19 +24462,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.435609Z",
+                        "created_at": "2026-12-24T23:54:08.204937Z",
                         "first_discovery_id": null,
-                        "id": "70f9cf9a-3402-4918-ad68-642f5b51f8b4",
+                        "id": "8f57857e-b033-4d6e-8cb0-6dc5abd9e1df",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.435609Z",
+                        "last_seen_at": "2026-12-24T23:54:08.204937Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.435609Z",
-                        "valid_from": "2026-12-24T17:37:29.435609Z",
+                        "updated_at": "2026-12-24T23:54:08.204937Z",
+                        "valid_from": "2026-12-24T23:54:08.204937Z",
                         "valid_to": null
                       }
                     ],
@@ -24482,7 +24487,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Opengear Console Server",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25784,19 +25789,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T17:37:29.439648Z",
+          "created_at": "2026-12-24T23:54:08.209151Z",
           "first_discovery_id": null,
-          "id": "5051d7d3-c982-42b7-9fde-5212deb629f9",
+          "id": "3aa603bd-928d-418c-8154-8ec72ad6b57a",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T17:37:29.439648Z",
+          "last_seen_at": "2026-12-24T23:54:08.209151Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T17:37:29.439648Z",
-          "valid_from": "2026-12-24T17:37:29.439648Z",
+          "updated_at": "2026-12-24T23:54:08.209151Z",
+          "valid_from": "2026-12-24T23:54:08.209151Z",
           "valid_to": null
         }
       },
@@ -26283,6 +26288,115 @@
             "description": "Whether the address has no account yet, and so can be registered."
           }
         }
+      },
+      "CheckError": {
+        "type": "object",
+        "description": "A log error with its cause and fix.",
+        "required": [
+          "type",
+          "name",
+          "cause",
+          "fix"
+        ],
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DaemonLogError"
+          }
+        }
+      },
+      "CheckHost": {
+        "type": "string",
+        "description": "Where the checked daemon or server runs.",
+        "enum": [
+          "linux",
+          "macos",
+          "freebsd",
+          "windows",
+          "docker",
+          "docker_windows"
+        ]
+      },
+      "CheckSlot": {
+        "type": "string",
+        "description": "A value the reader fills into a check's `{slot}`.",
+        "enum": [
+          "daemon_name",
+          "daemon_url",
+          "log_path",
+          "custom_log_path",
+          "log_command",
+          "restart_command",
+          "server_url",
+          "server_host",
+          "server_port"
+        ]
+      },
+      "CheckStep": {
+        "type": "object",
+        "description": "One step of a check, for the hosts in `on`.",
+        "required": [
+          "type",
+          "on",
+          "text",
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckHost"
+            }
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/CheckStepType"
+          }
+        }
+      },
+      "CheckStepType": {
+        "type": "string",
+        "description": "What a step of a check does.",
+        "enum": [
+          "find_process",
+          "find_port",
+          "restart",
+          "reinstall",
+          "call_server",
+          "resolve_server",
+          "open_outbound",
+          "read_container_log",
+          "read_mounted_log",
+          "read_log",
+          "read_custom_log",
+          "read_journal",
+          "read_edition",
+          "repair_edition_linux",
+          "repair_edition_windows",
+          "repair_edition_docker",
+          "read_key",
+          "call_cloud",
+          "read_server_log"
+        ]
       },
       "ChoosePlanRequest": {
         "type": "object",
@@ -26994,7 +27108,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Opengear Console Server",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28651,6 +28765,18 @@
             ]
           }
         }
+      },
+      "DaemonLogError": {
+        "type": "string",
+        "description": "An error a daemon's log names.",
+        "enum": [
+          "connection_refused",
+          "timed_out",
+          "certificate",
+          "key_rejected",
+          "dns",
+          "not_scanopy"
+        ]
       },
       "DaemonMode": {
         "type": "string",
@@ -36229,7 +36355,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "DeviceServer",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36362,19 +36488,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T17:37:29.437979Z",
+                  "created_at": "2026-12-24T23:54:08.207471Z",
                   "first_discovery_id": null,
-                  "id": "a03764cf-0a9c-4e75-aed0-f73a06e5a918",
+                  "id": "66b0a24f-2842-4f26-91f7-f146e651207b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T17:37:29.437979Z",
+                  "last_seen_at": "2026-12-24T23:54:08.207471Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T17:37:29.437979Z",
-                  "valid_from": "2026-12-24T17:37:29.437979Z",
+                  "updated_at": "2026-12-24T23:54:08.207471Z",
+                  "valid_from": "2026-12-24T23:54:08.207471Z",
                   "valid_to": null
                 }
               ],
@@ -36387,7 +36513,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MeTube",
+              "service_definition": "Opengear Console Server",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44031,7 +44157,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "DeviceServer",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44164,19 +44290,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T17:37:29.415486Z",
+                        "created_at": "2026-12-24T23:54:08.183303Z",
                         "first_discovery_id": null,
-                        "id": "0a52dd78-65b2-4c6c-bb81-2cfe1038eee8",
+                        "id": "7103f626-4687-4ece-94b2-0c3a6e60469d",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T17:37:29.415486Z",
+                        "last_seen_at": "2026-12-24T23:54:08.183303Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T17:37:29.415486Z",
-                        "valid_from": "2026-12-24T17:37:29.415486Z",
+                        "updated_at": "2026-12-24T23:54:08.183303Z",
+                        "valid_from": "2026-12-24T23:54:08.183303Z",
                         "valid_to": null
                       }
                     ],
@@ -44189,7 +44315,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MeTube",
+                    "service_definition": "Opengear Console Server",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44526,19 +44652,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T17:37:29.467982Z",
+                    "created_at": "2026-12-24T23:54:08.238089Z",
                     "first_discovery_id": null,
-                    "id": "273811b9-bb4b-410d-bcd7-2b4ff802443c",
+                    "id": "61b94cfd-7302-4ce3-afcf-b4947fa0adcb",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T17:37:29.467982Z",
+                    "last_seen_at": "2026-12-24T23:54:08.238089Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T17:37:29.467982Z",
-                    "valid_from": "2026-12-24T17:37:29.467982Z",
+                    "updated_at": "2026-12-24T23:54:08.238089Z",
+                    "valid_from": "2026-12-24T23:54:08.238089Z",
                     "valid_to": null
                   }
                 ],
@@ -44551,7 +44677,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "MeTube",
+                "service_definition": "Opengear Console Server",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -46585,6 +46711,35 @@
           "Setup"
         ]
       },
+      "RestartCommands": {
+        "type": "object",
+        "description": "The command that restarts a daemon, per way it can be installed.",
+        "required": [
+          "linux",
+          "macos",
+          "freebsd",
+          "windows",
+          "docker"
+        ],
+        "properties": {
+          "docker": {
+            "type": "string",
+            "description": "Run in the folder that holds the compose file."
+          },
+          "freebsd": {
+            "type": "string"
+          },
+          "linux": {
+            "type": "string"
+          },
+          "macos": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "string"
+          }
+        }
+      },
       "RunType": {
         "oneOf": [
           {
@@ -47962,19 +48117,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T17:37:29.439354Z",
+              "created_at": "2026-12-24T23:54:08.208863Z",
               "first_discovery_id": null,
-              "id": "3d360876-948f-42a8-bfcd-5530fc8837fb",
+              "id": "62e79e02-4e92-4794-9ea8-10beb7e8c0d2",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T17:37:29.439354Z",
+              "last_seen_at": "2026-12-24T23:54:08.208863Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T17:37:29.439354Z",
-              "valid_from": "2026-12-24T17:37:29.439354Z",
+              "updated_at": "2026-12-24T23:54:08.208863Z",
+              "valid_from": "2026-12-24T23:54:08.208863Z",
               "valid_to": null
             }
           ],
@@ -47987,7 +48142,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "MeTube",
+          "service_definition": "Opengear Console Server",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51195,7 +51350,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "422fa279-a18a-45a0-a0b1-c65520689ca5",
+                  "id": "3b3645a8-b587-4538-b903-298406c76eb0",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51205,23 +51360,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "e67b1d6b-38a2-4617-b02b-863d6e09a5cf",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "25ab99f4-960f-4f15-bc82-d6f3de9dea85",
+                  "id": "9af49650-6173-4630-88fb-b71a0d906806",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "5366c246-177a-4884-b4e5-9053283c8721",
+                  "id": "0e967663-ee4a-4de3-af3a-91ce07aba9e1",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "dabca979-104c-4820-aa65-4bb3873ce4d7",
+                  "id": "e67b1d6b-38a2-4617-b02b-863d6e09a5cf",
                   "rule": "ByHost"
                 }
               ]
@@ -51251,19 +51406,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "83088b7e-a3a7-42f3-b8ba-e085ff90e2cb",
+                "id": "12e5555c-77fe-471e-8bb6-3a4d35bb09e1",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "5147c8c9-d359-42b5-a3c7-72cc1a9d5196",
+                "id": "6d587545-971c-4336-88eb-6130d87cc65c",
                 "rule": "ByVLAN"
               },
               {
-                "id": "6a6e5396-f708-4960-a12a-59ceb0e9e9cf",
+                "id": "b199b07e-808a-40a0-9e98-efb5ba783815",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c5ecc001-164f-4da4-bcb9-1bf20ba1bfca",
+                "id": "18a16972-f96f-49dd-be4d-6ba1b89939de",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51284,7 +51439,7 @@
                 }
               },
               {
-                "id": "92868188-8548-42e1-acd4-ed847d77dc6d",
+                "id": "a908154f-53cf-4cd1-850c-4accdeb0b612",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51293,19 +51448,19 @@
                 }
               },
               {
-                "id": "b3540104-9b58-4f74-b5ab-b1aaa4f5d9f7",
+                "id": "49c3c774-1a1f-43fb-84da-34b7b2c76006",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "cd6a6a75-9120-43a8-85ac-6d09fa40a287",
+                "id": "ba38e09f-232f-4aeb-a8e4-73b0fb6875c6",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "567daedc-899b-49ce-bfdf-1a35254ce92b",
+                "id": "034d5f9e-019e-45ed-8d0f-72f5c012fece",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "fdde972e-81a6-47e7-a46f-e562bf8141e6",
+                "id": "d701b7b2-6388-4666-849a-7058ae22be62",
                 "rule": "ByStack"
               }
             ]
@@ -51594,6 +51749,22 @@
         "enum": [
           "Udp",
           "Tcp"
+        ]
+      },
+      "TroubleshootingCheck": {
+        "type": "string",
+        "description": "A row of a troubleshooting checklist. Declared in the order the checklists show them.",
+        "enum": [
+          "daemon_running",
+          "daemon_listening",
+          "daemon_firewall",
+          "server_reaches_daemon",
+          "daemon_reaches_server",
+          "daemon_logs",
+          "server_edition",
+          "server_key",
+          "server_reaches_cloud",
+          "server_logs"
         ]
       },
       "TupleUnit": {
@@ -52015,6 +52186,7 @@
           "windows",
           "freebsd",
           "docker",
+          "restart",
           "legacy_service_name"
         ],
         "properties": {
@@ -52045,6 +52217,10 @@
               "$ref": "#/components/schemas/UpgradeStep"
             },
             "description": "Binary upgrade steps on macOS."
+          },
+          "restart": {
+            "$ref": "#/components/schemas/RestartCommands",
+            "description": "Restarts the daemon as it is installed now, without upgrading it."
           },
           "windows": {
             "type": "array",

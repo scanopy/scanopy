@@ -129,11 +129,6 @@ impl InstallStage {
             }
         }
     }
-
-    /// The stages a target passes through, in order.
-    pub fn for_target(target: InstallTarget) -> impl Iterator<Item = Self> {
-        Self::iter().filter(move |s| s.targets().contains(&target))
-    }
 }
 
 /// The coded cause an install stage failed with.
@@ -798,34 +793,6 @@ mod tests {
                 "{failure:?} stops a stage no target passes through"
             );
         }
-    }
-
-    /// An agent install is one more target. It takes and adds no stage of the other two.
-    #[test]
-    fn daemon_and_server_installs_pass_through_the_stages_they_always_did() {
-        use InstallStage::*;
-        let daemon = [
-            Preflight,
-            Download,
-            Place,
-            WriteConfig,
-            Service,
-            Start,
-            Connect,
-        ];
-        let server = [
-            Preflight,
-            Settings,
-            Download,
-            Database,
-            Place,
-            WriteConfig,
-            Service,
-            Start,
-            Connect,
-        ];
-        assert!(InstallStage::for_target(InstallTarget::Daemon).eq(daemon));
-        assert!(InstallStage::for_target(InstallTarget::Server).eq(server));
     }
 
     /// A failure stops a stage that each install it can happen to passes through.
