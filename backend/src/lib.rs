@@ -4,3 +4,4 @@ pub mod server;
 
 #[cfg(test)]
 pub mod tests;
+// CI check
