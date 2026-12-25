@@ -54,7 +54,9 @@ use crate::server::hosts::r#impl::name::HostNameSources;
 use crate::server::hosts::service::{HostLimitContext, HostService};
 use crate::server::organizations::service::OrganizationService;
 use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
-use crate::server::shared::api_key_common::{ApiKeyType, generate_api_key_for_storage};
+use crate::server::shared::api_key_common::{
+    ApiKeyType, generate_api_key_for_storage, hash_api_key,
+};
 use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event, OrgScope};
@@ -170,6 +172,9 @@ pub struct DaemonService {
     /// Per daemon, the interface fingerprint its interfaced subnets were last classified from.
     /// See `interface_refresh`.
     classified_interfaces: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
+    /// The hash of the API key each ServerPoll daemon had when it last got its first contact.
+    /// See `first_contact_or_status`.
+    first_contact_keys: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
     /// Never-connected ServerPoll daemons a setup is waiting on, polled every
     /// [`INSTALL_WATCH_POLL_SECS`] until the time each maps to. Held in memory: a restart drops it,
     /// and the setup asks again.

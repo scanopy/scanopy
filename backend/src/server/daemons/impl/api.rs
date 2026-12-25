@@ -621,7 +621,8 @@ impl ServerCapabilities {
 }
 
 /// First contact request from server to ServerPoll daemon.
-/// Sent on first poll to hand the daemon its server-side identity.
+/// Hands the daemon its server-side identity: on the first poll, and again whenever the server's
+/// connection to the daemon starts over.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct FirstContactRequest {
     /// The daemon's server-assigned ID
