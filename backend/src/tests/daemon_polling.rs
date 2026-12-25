@@ -1,14 +1,19 @@
 //! What the server connects to, and what it logs, when it polls a daemon.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::Request;
+use axum::http::StatusCode;
 use axum::middleware::{self, Next};
-use axum::{Json, Router, routing::get};
+use axum::response::IntoResponse;
+use axum::routing::{get, post as post_route};
+use axum::{Json, Router};
 use semver::Version;
+use serde_json::json;
 use tokio::net::TcpListener;
+use uuid::Uuid;
 
 use super::email_verification::{
     create_org_on, create_site, create_user, provision_request, session_entity,
@@ -20,9 +25,10 @@ use crate::daemon::shared::listener::HttpsOrHttpListener;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::config::ServerConfig;
-use crate::server::daemons::r#impl::api::ProvisionDaemonRequest;
+use crate::server::daemons::r#impl::api::{FirstContactRequest, ProvisionDaemonRequest};
 use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::daemons::r#impl::tls::DaemonTlsKey;
+use crate::server::shared::api_key_common::ApiKeyService;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiResponse;
@@ -219,4 +225,130 @@ async fn a_daemon_is_reached_only_over_its_own_https() {
     daemons.resume_reachable_daemons().await.unwrap();
     assert!(!stored().await.base.is_unreachable);
     assert_eq!(own_requests.load(Ordering::SeqCst), before + 1);
+}
+
+/// A daemon that keeps its id and site only from the first contact it last received, as an install
+/// that clears them leaves it. Its status doesn't say whether it has them.
+#[derive(Default)]
+struct ForgetfulDaemon {
+    /// The key it accepts, then the identity it holds.
+    key: String,
+    identity: Option<(Uuid, Option<Uuid>)>,
+    contacts: usize,
+}
+
+async fn forgetful_daemon(key: &str) -> (u16, Arc<Mutex<ForgetfulDaemon>>) {
+    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = tcp.local_addr().unwrap().port();
+    let daemon = Arc::new(Mutex::new(ForgetfulDaemon {
+        key: key.to_string(),
+        ..Default::default()
+    }));
+    let status = || {
+        Json(ApiResponse::success(
+            json!({ "name": "polled", "mode": "server_poll" }),
+        ))
+    };
+    let (greeted, guard) = (daemon.clone(), daemon.clone());
+    let app = Router::new()
+        .route("/api/status", get(move || async move { status() }))
+        .route(
+            "/api/first-contact",
+            post_route(move |Json(request): Json<FirstContactRequest>| async move {
+                let mut daemon = greeted.lock().unwrap();
+                daemon.identity = Some((request.daemon_id, request.site_id));
+                daemon.contacts += 1;
+                status()
+            }),
+        )
+        .layer(middleware::from_fn(move |request: Request, next: Next| {
+            let expected = format!("Bearer {}", guard.lock().unwrap().key);
+            let sent = request.headers().get("authorization").cloned();
+            async move {
+                if sent.is_some_and(|sent| sent == expected) {
+                    next.run(request).await
+                } else {
+                    StatusCode::UNAUTHORIZED.into_response()
+                }
+            }
+        }));
+    tokio::spawn(async move { axum::serve(tcp, app).await });
+    (port, daemon)
+}
+
+/// An install can clear a daemon's id and site, and a scan then has no site to report to. The server
+/// can't see that, so it sends both again each time its connection to the daemon starts over.
+#[tokio::test]
+async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
+    let (state, _container) = test_state_from(ServerConfig::default()).await;
+    let org = create_org_on(&state, get_enterprise_plan()).await;
+    let email = "o@example.com";
+    let owner = create_user(&state, org.id, email, UserOrgPermissions::Owner, true).await;
+    let site = create_site(&state, org.id).await;
+    let daemons = &state.services.daemon_service;
+    let user = session_entity(&owner, vec![site.id]);
+    let request = ProvisionDaemonRequest {
+        mode: DaemonMode::ServerPoll,
+        url: Some("http://127.0.0.1:1".to_string()),
+        ..provision_request(site.id, "polled")
+    };
+    let (daemon, key) = daemons
+        .provision(&request, None, user.clone())
+        .await
+        .unwrap();
+    let (port, host) = forgetful_daemon(&key).await;
+    let stored = || async { daemons.get_by_id(&daemon.id).await.unwrap().unwrap() };
+    let change = |is_unreachable: bool| async move {
+        let mut daemon = daemons.get_by_id(&daemon.id).await.unwrap().unwrap();
+        daemon.base.url = format!("http://127.0.0.1:{port}");
+        daemon.base.last_seen = Some(crate::server::shared::clock::now());
+        // Older than the daemon's own HTTPS, so the address stays as it is.
+        daemon.base.version = Some(Version::new(0, 20, 7));
+        daemon.base.is_unreachable = is_unreachable;
+        let reason = UpdateReason::EntityMaintained;
+        let system = AuthenticatedEntity::System;
+        daemons.update(&mut daemon, system, reason).await.unwrap();
+    };
+    let poll = || async { daemons.poll_daemon(&stored().await).await };
+    let identity = || host.lock().unwrap().identity;
+    let mine = Some((daemon.id, Some(site.id)));
+
+    // The server has started and knows this daemon: the identity it lost earlier comes back.
+    change(false).await;
+    poll().await.unwrap();
+    assert_eq!(identity(), mine);
+
+    // Later polls of the same connection don't repeat it.
+    poll().await.unwrap();
+    assert_eq!(host.lock().unwrap().contacts, 1);
+
+    // The key is rotated and the install runs with the new one between two polls: none fails.
+    let ip = "127.0.0.1".parse().unwrap();
+    let key_id = stored().await.base.api_key_id.unwrap();
+    let keys = &state.services.daemon_api_key_service;
+    let new_key = keys.rotate_key(key_id, ip, None, user).await.unwrap();
+    *host.lock().unwrap() = ForgetfulDaemon {
+        key: new_key.clone(),
+        ..Default::default()
+    };
+    poll().await.unwrap();
+    assert_eq!(identity(), mine);
+
+    // The daemon was unreachable, and answers again with the same key.
+    host.lock().unwrap().key = "another key".to_string();
+    assert!(poll().await.is_err());
+    assert!(stored().await.base.is_unreachable);
+    *host.lock().unwrap() = ForgetfulDaemon {
+        key: new_key,
+        ..Default::default()
+    };
+    change(false).await;
+    poll().await.unwrap();
+    assert_eq!(identity(), mine);
+
+    // It lost them under the same key with no failed poll, and its next scan stalled.
+    host.lock().unwrap().identity = None;
+    daemons.forget_greeting(&daemon.id).await;
+    poll().await.unwrap();
+    assert_eq!(identity(), mine);
 }

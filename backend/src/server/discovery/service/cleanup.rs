@@ -321,6 +321,8 @@ impl DiscoveryService {
         };
 
         let deliveries = stalled_sessions.iter().map(|session| async move {
+            // A daemon without its id or site stalls every scan.
+            daemon_service.forget_greeting(&session.daemon_id).await;
             let delivery = daemon_service
                 .deliver_cancellation(session.daemon_id, session.session_id)
                 .await;
