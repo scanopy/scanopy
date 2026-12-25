@@ -145,8 +145,10 @@ pub mod virtualization_tree;
 pub mod virtualizer_cascade;
 pub mod vlan_last_seen;
 
-pub const DAEMON_CONFIG_FIXTURE: &str = "src/tests/daemon_config.json";
-pub const SERVER_DB_FIXTURE: &str = "src/tests/scanopy.sql";
+// Absolute, since a test that enters a `figment::Jail` moves the whole process to another folder.
+pub const DAEMON_CONFIG_FIXTURE: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/daemon_config.json");
+pub const SERVER_DB_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/scanopy.sql");
 
 /// The test process's one Postgres server, started by the first test that needs it.
 static TEST_SERVER_PORT: OnceCell<u16> = OnceCell::const_new();
@@ -273,7 +275,13 @@ async fn start_test_server() -> u16 {
         }
     }
     // SAFETY: registers a function that takes no arguments and touches only set-once statics.
-    unsafe { libc::atexit(remove_test_containers) };
+    #[expect(
+        unsafe_code,
+        reason = "A static is never dropped, so only an exit handler can remove the containers"
+    )]
+    unsafe {
+        libc::atexit(remove_test_containers)
+    };
 
     port
 }
