@@ -1,6 +1,9 @@
 <script lang="ts">
+	import type { AnyFormApi } from '@tanstack/form-core';
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import type { FormValue } from '#lib/shared/components/forms/validators.ts';
+	import { url, urlWithoutPort } from '#lib/shared/components/forms/validators.ts';
+	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 
@@ -10,13 +13,18 @@
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import OsSelector from '../../OsSelector.svelte';
-	import { isHttpsUrl, type DaemonOS } from '../../../utils';
+	import { DEFAULT_DAEMON_PORT, isHttpUrl, isHttpsUrl, type DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import type { components } from '#lib/api/schema';
+	import { daemonReachProblems } from '#lib/shared/stores/metadata.ts';
+	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import {
 		common_name,
 		common_port,
+		daemons_config_behindProxy,
+		daemons_config_behindProxyHelp,
+		daemons_config_behindProxyHelpCloud,
 		daemons_config_daemonUrl,
 		daemons_config_daemonUrlHelpNoPort,
 		daemons_config_mode,
@@ -44,8 +52,11 @@
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any; setFieldValue: any };
+		form: Pick<AnyFormApi, 'setFieldValue' | 'getFieldMeta' | 'validateField'> & {
+			// The component's type depends on the form's values, which this step doesn't know.
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			Field: any;
+		};
 		formValues: Record<string, string | number | boolean>;
 		selectedSiteId: string;
 		onSiteChange: (id: string) => void;
@@ -54,7 +65,7 @@
 		identityLocked: boolean;
 		isFirstDaemon?: boolean;
 		onReachabilityChange?: (reachable: boolean | null) => void;
-		reachabilityResult?: { reachable: boolean; error?: string } | null;
+		reachabilityResult?: components['schemas']['TestReachabilityResponse'] | null;
 		/** The OS the daemon will run on. Chosen here because the integrations set up next read
 		 *  files on that machine, and their paths are written for its OS. */
 		selectedOS: DaemonOS;
@@ -103,12 +114,23 @@
 	// Read when the field validates, so it holds for a config that arrives later.
 	let requiresHttps = $derived(configQuery.data?.daemon_url_requires_https ?? false);
 	const daemonUrlValidators = {
-		onBlur: ({ value }: { value: FormValue }) =>
+		onBlur: ({ value, fieldApi }: { value: FormValue; fieldApi: AnyFieldApi }) =>
 			getValidators(daemonUrlDef.id).onBlur?.({ value }) ??
+			(fieldApi.form.getFieldValue('behindProxy') && !isHttpUrl(String(value ?? ''))
+				? url(value)
+				: urlWithoutPort(value)) ??
 			(requiresHttps && !isHttpsUrl(String(value ?? ''))
 				? errors_daemon_url_requires_https()
 				: undefined)
 	};
+
+	// Which addresses are valid depends on the proxy checkbox, so an address already entered is
+	// checked again when it changes.
+	function recheckDaemonUrl() {
+		if (form.getFieldMeta(daemonUrlDef.id)?.isTouched) {
+			form.validateField(daemonUrlDef.id, 'blur');
+		}
+	}
 
 	let isServerPoll = $derived(formValues.mode === 'server_poll');
 
@@ -121,7 +143,7 @@
 		}
 	});
 	let daemonUrl = $derived(String(formValues.daemonUrl ?? ''));
-	let daemonPort = $derived(Number(formValues.daemonPort) || 60073);
+	let daemonPort = $derived(Number(formValues.daemonPort) || DEFAULT_DAEMON_PORT);
 	let showHttpWarning = $derived.by(() => {
 		if (requiresHttps) return false;
 		try {
@@ -141,7 +163,7 @@
 	// Reset reachability when URL or port changes
 	let prevUrlPort = $state('');
 	$effect(() => {
-		const key = `${daemonUrl}:${daemonPort}`;
+		const key = `${daemonUrl}:${daemonPort}:${formValues.behindProxy}`;
 		if (key !== prevUrlPort) {
 			prevUrlPort = key;
 			reachabilityResult = null;
@@ -264,6 +286,21 @@
 			<InlineWarning title="" body={daemons_httpDaemonUrlWarning()} />
 		{/if}
 
+		{#if !isHttpUrl(daemonUrl)}
+			<form.Field name="behindProxy" listeners={{ onChange: recheckDaemonUrl }}>
+				{#snippet children(field: AnyFieldApi)}
+					<Checkbox
+						label={daemons_config_behindProxy()}
+						{field}
+						id="behindProxy"
+						helpText={configQuery.data && isCloud(configQuery.data)
+							? daemons_config_behindProxyHelpCloud()
+							: daemons_config_behindProxyHelp()}
+					/>
+				{/snippet}
+			</form.Field>
+		{/if}
+
 		<!-- Reachability result (driven by parent) -->
 		{#if reachabilityResult}
 			{#if reachabilityResult.reachable}
@@ -271,7 +308,10 @@
 			{:else}
 				<InlineDanger
 					title={reachabilityResult.error ?? 'Port is not reachable'}
-					body={daemons_configureReachabilityFailed()}
+					body={reachabilityResult.problem &&
+					daemonReachProblems.getMetadata(reachabilityResult.problem).is_proxy
+						? daemonReachProblems.getDescription(reachabilityResult.problem)
+						: daemons_configureReachabilityFailed()}
 				/>
 			{/if}
 		{/if}

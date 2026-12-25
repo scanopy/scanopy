@@ -6,6 +6,7 @@ use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::shared::legacy::rewrite_from_server_wire;
 use crate::server::shared::trusted_ca::{TrustedCaBundle, is_untrusted_certificate};
 use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse};
+use crate::server::shared::unverified_certificate::accepting_anything;
 use anyhow::{Error, bail};
 use reqwest::{Client, Method, RequestBuilder};
 use serde::Serialize;
@@ -266,17 +267,19 @@ impl DaemonApiClient {
                 let allow_self_signed_certs =
                     self.config_store.get_allow_self_signed_certs().await?;
 
-                let trusted_ca = self.config_store.get_trusted_ca().await;
+                let tls = if allow_self_signed_certs {
+                    accepting_anything()?
+                } else {
+                    let trusted_ca = self.config_store.get_trusted_ca().await;
+                    TrustedCaBundle::daemon_client_config(trusted_ca.as_deref())
+                };
 
-                TrustedCaBundle::apply(
-                    trusted_ca.as_deref(),
-                    crate::server::shared::outbound::local_client()
-                        .danger_accept_invalid_certs(allow_self_signed_certs)
-                        .connect_timeout(Duration::from_secs(10))
-                        .timeout(Duration::from_secs(30)),
-                )
-                .build()
-                .map_err(|e| anyhow::anyhow!("Failed to build HTTP client: {}", e))
+                crate::server::shared::outbound::local_client()
+                    .use_preconfigured_tls(tls)
+                    .connect_timeout(Duration::from_secs(10))
+                    .timeout(Duration::from_secs(30))
+                    .build()
+                    .map_err(|e| anyhow::anyhow!("Failed to build HTTP client: {}", e))
             })
             .await
     }
@@ -457,6 +460,30 @@ mod tests {
     use super::*;
     use crate::server::vlans::handlers::{VlanDiscoveryResponse, VlanDiscoveryResponseItem};
     use uuid::Uuid;
+
+    /// Only the setting that turns certificate checks off lets a daemon connect to a server whose
+    /// certificate nothing vouches for.
+    #[tokio::test]
+    async fn a_self_signed_server_needs_the_setting() {
+        use crate::daemon::shared::config::AppConfig;
+        use crate::server::shared::trusted_ca::certificate_error;
+        use crate::server::shared::trusted_ca::test_support::{
+            SELF_SIGNED_CERT, SELF_SIGNED_KEY, serve_tls,
+        };
+        let port = serve_tls(SELF_SIGNED_CERT, SELF_SIGNED_KEY).await;
+        for allow_self_signed_certs in [true, false] {
+            let mut config = AppConfig::default();
+            config.allow_self_signed_certs = allow_self_signed_certs;
+            let store = Arc::new(ConfigStore::new("unused".into(), config));
+            let api = DaemonApiClient::new(store);
+            let url = format!("https://localhost:{port}/");
+            let answer = api.get_client().await.unwrap().get(url).send().await;
+            assert_eq!(answer.is_ok(), allow_self_signed_certs);
+            if let Err(refused) = answer {
+                assert!(certificate_error(&refused).is_some(), "{refused:?}");
+            }
+        }
+    }
 
     /// `execute` unwraps the `ApiResponse` envelope and hands the call site the
     /// inner `data`, so a `post`/`get` type parameter must be the INNER payload

@@ -775,8 +775,9 @@ const FINDS_NO_ROW: &[(&str, &str)] = &[
 /// Routes on a site-keyed entity that the organization role answers for.
 const ORG_ROLE_ROUTES: &[&str] = &["post /api/v1/sites"];
 
-/// Routes on a site-keyed entity whose request names no site or row, so the caller's role on any
-/// site answers for them.
+/// Routes on a site-keyed entity whose request can name no site or row, so the caller's role on any
+/// site answers for them. The daemon that a reachability test may name is covered by
+/// `reachability_of_a_stored_daemon_takes_write_on_its_site`.
 const SITELESS_ROUTES: &[&str] = &["post /api/v1/daemons/test-reachability"];
 
 /// A user with Viewer on one site and Admin on another, set through `set_access`, gets on each site

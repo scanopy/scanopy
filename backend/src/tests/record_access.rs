@@ -343,6 +343,12 @@ async fn a_record_the_caller_cannot_access_answers_as_a_missing_one() {
             "/daemons/bulk-retry-connection",
             json!([ID]),
         ),
+        (
+            Record::Daemon,
+            &post,
+            "/daemons/test-reachability",
+            json!({ "daemon_id": ID }),
+        ),
         (Record::Subnet, &get, "/subnets/{id}", none.clone()),
         (Record::Subnet, &put, "/subnets/{id}", saved(Record::Subnet)),
         (

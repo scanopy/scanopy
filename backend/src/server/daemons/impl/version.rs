@@ -254,6 +254,18 @@ pub fn upgrades_through_installer_cli(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_installer_cli())
 }
 
+/// The last release whose daemon serves only HTTP. A later ServerPoll daemon serves HTTPS on the
+/// same port, so the server moves its `http://` address to `https://`.
+pub fn last_without_daemon_https() -> Version {
+    Version::new(0, 20, 7)
+}
+
+/// Whether a daemon at this version can serve HTTPS. A daemon without a recorded version has never
+/// connected, so it can be a new one.
+pub fn may_serve_https(version: Option<&Version>) -> bool {
+    version.is_none_or(|v| v > &last_without_daemon_https())
+}
+
 /// The last release that does not understand `DiscoveryType::Rescan`.
 ///
 /// This gate is not cosmetic — it is required for correctness. `DiscoveryType` has no
@@ -480,6 +492,7 @@ fn capability_gates() -> Vec<(String, Version)> {
     use strum::IntoEnumIterator;
 
     let mut gates: Vec<(String, Version)> = [
+        ("last_without_daemon_https", last_without_daemon_https()),
         (
             "last_without_unified_discovery",
             last_without_unified_discovery(),

@@ -264,7 +264,7 @@ export function useRetryDaemonConnectionMutation() {
  */
 export function useTestReachabilityMutation() {
 	return createMutation(() => ({
-		mutationFn: async (request: { url: string; check_health: boolean }) => {
+		mutationFn: async (request: components['schemas']['TestReachabilityRequest']) => {
 			return unwrapData(
 				await apiClient.POST('/api/v1/daemons/test-reachability', {
 					body: request

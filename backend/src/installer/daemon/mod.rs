@@ -158,9 +158,19 @@ impl Installed {
         eq(&self.slot)
             || eq(&self.service_id())
             || self.name.as_deref().is_some_and(eq)
-            || self
-                .daemon_id
-                .is_some_and(|id| eq(&id.to_string()) || eq(&id.simple().to_string()))
+            || self.has_id(selector)
+    }
+
+    fn has_id(&self, selector: &str) -> bool {
+        self.daemon_id.is_some() && Uuid::parse_str(selector.trim()).ok() == self.daemon_id
+    }
+
+    /// Whether an install command puts a different daemon in this one's slot. A command without a
+    /// key reconfigures this daemon. One that names it by id changes its key, and it stays the same
+    /// daemon: forgetting the id would leave nothing for that command to find when it runs again.
+    fn is_replaced_by(&self, selector: Option<&str>, command_key: Option<&str>) -> bool {
+        command_key.is_some_and(|key| !key.is_empty() && self.api_key.as_deref() != Some(key))
+            && !selector.is_some_and(|selector| self.has_id(selector))
     }
 }
 
@@ -230,12 +240,6 @@ fn resolve_install_target(
     }
 
     Ok(Resolution::Ambiguous)
-}
-
-/// Whether an install command's key makes it a different daemon than the one installed in the
-/// slot. A command without a key reconfigures the installed daemon.
-fn replaces_daemon(installed_key: Option<&str>, command_key: Option<&str>) -> bool {
-    command_key.is_some_and(|key| !key.is_empty() && installed_key != Some(key))
 }
 
 /// The next unused slot: the default one if free, else `scanopy-daemon-2`, `-3`, …

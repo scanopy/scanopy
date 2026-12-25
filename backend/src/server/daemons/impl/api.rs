@@ -25,6 +25,7 @@ use crate::{
             events::traits::{DiscoveryScope, Event},
             types::{
                 Color, Icon,
+                api::ApiError,
                 metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
             },
         },
@@ -1024,6 +1025,11 @@ pub struct ProvisionDaemonRequest {
     /// ServerPoll, unused for DaemonPoll (the daemon dials out instead).
     #[serde(default)]
     pub url: Option<String>,
+    /// The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+    /// itself answers at `url` and listens on that port. ServerPoll only.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    pub listen_port: Option<u16>,
     /// Credential/integration references to seed onto the daemon's first
     /// discovery run. References only — never secret material. Empty by default.
     #[serde(default)]
@@ -1066,11 +1072,42 @@ pub struct ProvisionDaemonResponse {
 /// Request to test reachability of a daemon URL.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TestReachabilityRequest {
-    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073")
-    pub url: String,
+    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Send this or `daemon_id`.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon
+    /// itself serves, the health check then also verifies that its certificate matches its API key.
+    #[serde(default)]
+    pub daemon_id: Option<Uuid>,
     /// If true, also perform an HTTP GET to {url}/health after the TCP check
     #[serde(default)]
     pub check_health: bool,
+    /// A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the
+    /// stored daemon says who answers.
+    #[serde(default)]
+    pub behind_proxy: bool,
+}
+
+/// What a reachability test connects to.
+pub enum ReachabilityTarget {
+    Stored(Uuid),
+    Address { url: String, behind_proxy: bool },
+}
+
+impl TestReachabilityRequest {
+    /// The one target the request names. A request that names none or both is refused.
+    pub fn target(self) -> Result<ReachabilityTarget, ApiError> {
+        match (self.daemon_id, self.url) {
+            (Some(id), None) if !self.behind_proxy => Ok(ReachabilityTarget::Stored(id)),
+            (None, Some(url)) => Ok(ReachabilityTarget::Address {
+                url,
+                behind_proxy: self.behind_proxy,
+            }),
+            _ => Err(ApiError::bad_request(
+                "Send either daemon_id, or url with an optional behind_proxy",
+            )),
+        }
+    }
 }
 
 /// Whether provisioning another daemon would be refused for the caller's organization. Both
@@ -1148,8 +1185,64 @@ pub enum DaemonReachProblem {
     AddressUnavailable,
     /// The port answers, but not with a Scanopy daemon's health check.
     NotScanopy,
+    /// The port answers over HTTPS with a certificate that doesn't match the daemon's API key.
+    OtherCertificate,
+    /// The address is `https://`, and the daemon's port answers without HTTPS.
+    NoHttps,
+    /// The proxy's certificate comes from an authority the server doesn't trust.
+    ProxyCertificateUntrusted,
+    /// The proxy's certificate has expired, or isn't valid yet.
+    ProxyCertificateNotCurrent,
+    /// The proxy's certificate doesn't cover the host in the daemon's URL.
+    ProxyCertificateOtherName,
+    /// The address is `https://`, and the proxy answers without HTTPS.
+    ProxyNoHttps,
+    /// The connection to the proxy ended before its certificate was checked.
+    ProxyHandshakeFailed,
     /// Any other connection failure.
     Other,
+}
+
+impl DaemonReachProblem {
+    /// Whether the certificate of the proxy in front of the daemon is at fault. The daemon doesn't
+    /// have to run for the server to find that out.
+    pub fn is_proxy_certificate(self) -> bool {
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed
+            | Self::Other => false,
+        }
+    }
+
+    /// Whether the proxy in front of the daemon is at fault, so its advice applies before the daemon
+    /// is installed.
+    pub fn is_proxy(self) -> bool {
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::Other => false,
+        }
+    }
 }
 
 impl HasId for DaemonReachProblem {
@@ -1176,6 +1269,13 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::TimedOut => "The daemon's port didn't answer",
             Self::AddressUnavailable => "The daemon's address isn't reachable",
             Self::NotScanopy => "Something else answers on the daemon's port",
+            Self::OtherCertificate => "The certificate doesn't match the daemon's key",
+            Self::NoHttps => "The daemon's port doesn't answer over HTTPS",
+            Self::ProxyCertificateUntrusted => "The server doesn't trust the proxy's certificate",
+            Self::ProxyCertificateNotCurrent => "The proxy's certificate isn't valid today",
+            Self::ProxyCertificateOtherName => "The proxy's certificate is for another name",
+            Self::ProxyNoHttps => "The proxy doesn't answer over HTTPS",
+            Self::ProxyHandshakeFailed => "The HTTPS connection to the proxy failed",
             Self::Other => "The server couldn't connect to the daemon",
         }
     }
@@ -1197,8 +1297,36 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::NotScanopy => {
                 "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
             }
+            Self::OtherCertificate => {
+                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, turn on the proxy setting. Otherwise another service uses that port."
+            }
+            Self::NoHttps => {
+                "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."
+            }
+            Self::ProxyCertificateUntrusted => {
+                "Give the proxy a certificate from a public certificate authority. On a self-hosted server, you can add your own CA with SCANOPY_TRUSTED_CA_BUNDLE instead. Or turn off the proxy setting and use the daemon's own address: the daemon serves HTTPS itself."
+            }
+            Self::ProxyCertificateNotCurrent => {
+                "It has expired, or isn't valid yet. Renew it, and check the clock on the server."
+            }
+            Self::ProxyCertificateOtherName => {
+                "Use a name from the certificate in the daemon URL, or give the proxy a certificate for this address."
+            }
+            Self::ProxyNoHttps => {
+                "The daemon URL starts with https://, but the proxy answers there without HTTPS. Turn on HTTPS in the proxy, or correct the port in the daemon URL."
+            }
+            Self::ProxyHandshakeFailed => {
+                "The connection to the proxy opened, but its HTTPS handshake didn't finish. Check the proxy's HTTPS settings and its log."
+            }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "is_proxy": self.is_proxy(),
+            "is_proxy_certificate": self.is_proxy_certificate(),
+        })
     }
 }
 

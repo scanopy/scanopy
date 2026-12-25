@@ -12,12 +12,13 @@ use scanopy::{
         shared::{
             config::{AppConfig, ConfigStore, DaemonArgs, DaemonCli},
             handlers::create_router,
+            listener::HttpsOrHttpListener,
             middleware::capture_fixtures_middleware,
         },
         utils::base::{DaemonUtils, PlatformDaemonUtils},
     },
     installer::daemon::run_command,
-    server::daemons::r#impl::base::DaemonMode,
+    server::daemons::r#impl::{base::DaemonMode, tls::DaemonTlsKey},
 };
 use std::{sync::Arc, time::Duration};
 use tower::ServiceBuilder;
@@ -378,10 +379,22 @@ async fn run_daemon(
     let bind_addr = format!("{}:{}", config.bind_address, config.daemon_port);
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
 
-    // Spawn server in background
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
+    // Spawn server in background. A ServerPoll daemon also answers HTTPS on this port, with the
+    // certificate its server derives from the same key.
+    match (mode, &api_key) {
+        (DaemonMode::ServerPoll, Some(api_key)) => {
+            let tls = DaemonTlsKey::from_api_key(api_key).server_config()?;
+            let listener = HttpsOrHttpListener::new(listener, tls)?;
+            tokio::spawn(async move {
+                axum::serve(listener, app).await.unwrap();
+            });
+        }
+        _ => {
+            tokio::spawn(async move {
+                axum::serve(listener, app).await.unwrap();
+            });
+        }
+    }
 
     // Configuration summary: how this daemon operates. Every line below is gated on the mode
     // it is actually true for — a DaemonPoll daemon dials out and is never dialled, so a bind
