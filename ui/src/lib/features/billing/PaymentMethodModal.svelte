@@ -32,6 +32,7 @@
 	import { billingOverModal, reopenSettingsTabAfterPayment } from '#lib/features/billing/stores.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { isInTrial } from '#lib/shared/utils/trial.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import {
 		apiFailure,
@@ -85,12 +86,14 @@
 	let cardPlanLicensed = $derived(
 		cardPlan != null && billingPlans.getMetadata(cardPlan.type).license_plan != null
 	);
-	// Saving the card commits a charge: the dialog shows what renews beside the form. Replacing
-	// the card on a paid subscription commits none and shows the form alone.
+	// Paying commits a charge: the dialog shows what it bills beside the form, for the method
+	// chosen there. Replacing the card on a paid subscription commits none and shows the form alone.
 	let summary = $derived.by(() => {
 		const forAirGapped = entityData?.forAirGapped === true;
 		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
-		return plan ? renewalSummary(plan, org, forAirGapped) : null;
+		if (!plan) return null;
+		if (method === 'invoice') return renewalSummary(plan, org, 'invoice');
+		return renewalSummary(plan, org, forAirGapped ? 'air_gapped_key' : 'card');
 	});
 	// Buying a plan with a new card skips the plan picker's confirm step, which says this too.
 	let moveWarning = $derived(planMoveWarning(org, pendingPlan));
@@ -294,7 +297,7 @@
 					{needsPlanChoice}
 					orgName={org?.name}
 					email={userEmail}
-					isTrialing={org?.plan_status === 'trialing'}
+					isTrialing={isInTrial(org)}
 					onDone={handleInvoiceDone}
 					onCancel={closeAndReturn}
 					onPayByCard={() => (method = 'card')}

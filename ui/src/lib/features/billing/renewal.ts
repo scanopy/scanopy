@@ -44,6 +44,42 @@ export function periodPriceLabel(cents: number, rate: BillingPlan['rate']): stri
 		: m.billing_renewalPriceMonthly({ price });
 }
 
+/**
+ * How a purchase is paid: by card, by an invoice sent from the payment dialog, or later, when the
+ * air-gapped key the card is for is issued.
+ */
+export type PurchasePayment = 'card' | 'invoice' | 'air_gapped_key';
+
+/**
+ * What a purchase bills today. A change to a paid subscription credits the unused time on
+ * `creditedPlan`. At the same rate it bills the rest of the running period, at another rate a new
+ * period.
+ */
+export type TodaysCharge =
+	| { type: 'charge' | 'invoice_on_send' }
+	| {
+			type: 'rest_of_period' | 'new_period' | 'invoice_change';
+			creditedPlan: BillingPlan['type'];
+	  };
+
+/** The line that tells the customer what is billed today. */
+export function todaysChargeLabel(today: TodaysCharge): string {
+	switch (today.type) {
+		case 'charge':
+			return m.billing_renewalChargedToday();
+		case 'invoice_on_send':
+			return m.billing_renewalInvoiceOnSend();
+		case 'rest_of_period':
+			return m.billing_renewalChargedRestOfPeriod({
+				plan: billingPlans.getName(today.creditedPlan)
+			});
+		case 'new_period':
+			return m.billing_renewalChargedNewPeriod({ plan: billingPlans.getName(today.creditedPlan) });
+		case 'invoice_change':
+			return m.billing_renewalInvoicedChange({ plan: billingPlans.getName(today.creditedPlan) });
+	}
+}
+
 /** What a purchase renews into: shown before the customer pays. */
 export interface RenewalSummary {
 	plan: BillingPlan;
@@ -54,35 +90,75 @@ export interface RenewalSummary {
 	nextChargeAt: Date;
 	/** The next charge ends a trial rather than renewing a paid period. */
 	trialEnds: boolean;
+	/** Null when a trial defers the charge, or when saving the card buys nothing by itself. */
+	today: TodaysCharge | null;
 }
 
 /**
- * The renewal terms of buying `plan` at `now`. A trial defers the first charge to its end,
- * unless the purchase `chargesNow` (an air-gapped key ends the trial when it is issued). A plan
- * change at the org's current rate keeps its billing period, so the next renewal stays where it
- * was. Anything else starts a new period today.
+ * Whether the org holds a paid subscription, which a purchase changes in place. Mirrors
+ * `Organization::has_live_subscription`.
+ */
+function hasLiveSubscription(org: Organization): boolean {
+	return org.plan_status != null && org.plan.base_cents > 0 && !isPlanLapsed(org);
+}
+
+/**
+ * One billing period after `from`. A shorter month ends the period on its last day, as in Stripe.
+ * UTC, like Stripe's billing anchor, so a daylight-saving change doesn't shift the hour.
+ */
+function periodEnd(from: number, rate: BillingPlan['rate']): Date {
+	const end = new Date(from);
+	const day = end.getUTCDate();
+	if (rate === 'Year') end.setUTCFullYear(end.getUTCFullYear() + 1);
+	else end.setUTCMonth(end.getUTCMonth() + 1);
+	// A day the month doesn't have rolls into the next month. Day 0 goes back to the last one.
+	if (end.getUTCDate() !== day) end.setUTCDate(0);
+	return end;
+}
+
+/**
+ * The renewal terms of buying `plan` at `now`. A trial defers the first charge to its end, unless
+ * an invoice ends the trial. A plan change at the org's current rate keeps its billing period, so
+ * the next renewal stays where it was. Anything else starts a new period today. So does a move to
+ * a cloud plan under a current air-gapped key, which keeps the license term.
  */
 export function renewalSummary(
 	plan: BillingPlan,
 	org: Organization | null | undefined,
-	chargesNow: boolean = false,
+	payment: PurchasePayment = 'card',
 	now: number = Date.now()
 ): RenewalSummary {
 	const base = { plan, periodCents: plan.base_cents, rate: plan.rate };
-	const trialEnd = chargesNow ? null : trialChargeDate(org, plan, now);
-	if (trialEnd != null) return { ...base, nextChargeAt: trialEnd, trialEnds: true };
+	const trialEnd = payment === 'card' ? trialChargeDate(org, plan, now) : null;
+	if (trialEnd != null) return { ...base, nextChargeAt: trialEnd, trialEnds: true, today: null };
 
-	const keepsPeriod =
-		org?.next_renewal_at != null && org.plan_status === 'active' && org.plan.rate === plan.rate;
-	if (keepsPeriod && org.next_renewal_at != null) {
-		return { ...base, nextChargeAt: new Date(org.next_renewal_at), trialEnds: false };
+	// The paid subscription the purchase changes. An invoice ends a trial, so none is left to change.
+	const changed = org && hasLiveSubscription(org) && !isInTrial(org, now) ? org : null;
+	const keyKeepsTerm = changed?.air_gapped_key_current_until != null && !isLicensed(plan.type);
+	const keptRenewal =
+		(changed?.plan_status === 'active' || changed?.plan_status === 'pending_cancellation') &&
+		changed.plan.rate === plan.rate &&
+		!keyKeepsTerm
+			? changed.next_renewal_at
+			: null;
+
+	function billedToday(): TodaysCharge | null {
+		if (payment === 'air_gapped_key') return null;
+		// On a paid subscription an invoice only changes how the next period is paid.
+		if (payment === 'invoice') return changed ? null : { type: 'invoice_on_send' };
+		if (!changed) return { type: 'charge' };
+		const creditedPlan = changed.plan.type;
+		if (changed.bills_by_invoice) return { type: 'invoice_change', creditedPlan };
+		if (changed.plan_status === 'past_due' || keyKeepsTerm) return { type: 'charge' };
+		return { type: keptRenewal ? 'rest_of_period' : 'new_period', creditedPlan };
 	}
 
-	const next = new Date(now);
-	// UTC, like Stripe's billing anchor, so a daylight-saving change doesn't shift the hour.
-	if (plan.rate === 'Year') next.setUTCFullYear(next.getUTCFullYear() + 1);
-	else next.setUTCMonth(next.getUTCMonth() + 1);
-	return { ...base, nextChargeAt: next, trialEnds: false };
+	return {
+		...base,
+		nextChargeAt: keptRenewal ? new Date(keptRenewal) : periodEnd(now, plan.rate),
+		trialEnds: false,
+		today: billedToday()
+	};
 }
 
 /** Whether `type` is a self-hosted plan, which runs on a license key. */
