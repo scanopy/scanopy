@@ -38,8 +38,9 @@ scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host and rep
 show. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
 user the link.\n\
 - A check's steps name the hosts they are for in on, and its {slots} stand for the daemon's name, \
-address and the like. The daemon_commands action returns the restart_command and the upgrade \
-steps for each way a daemon can be installed. Where the scanopy command is installed, scanopy daemon diagnose shows the \
+address and the like. The daemon_commands action returns, for each way a daemon can be installed, the \
+upgrade steps and in restart the command for {restart_command}. {log_command} reads the end of the daemon's \
+log: docker logs for one in Docker, else its log file. Where the scanopy command is installed, scanopy daemon diagnose shows the \
 state of the right daemon on a host with several.\n\
 - Wait for the user's yes before you stop a server that runs, dismiss a host or replace a \
 daemon's key.\n\
@@ -208,19 +209,21 @@ impl Proxy {
                     .collect::<anyhow::Result<_>>()?;
                 done.into_iter()
                     .for_each(|issue| self.fixes.mark_done(issue));
-                Ok(self.start_scans(&open))
+                self.start_scans(&open)
             }
             Action::SetAside { key, reason } => {
                 let open = open_issues(&self.server, &[]).await?.issues;
                 self.fixes.set_aside(find(&open, &key)?, &reason);
-                Ok(self.start_scans(&open))
+                self.start_scans(&open)
             }
         }
     }
 
-    fn start_scans(&self, open: &[ListedIssue]) -> Value {
+    fn start_scans(&self, open: &[ListedIssue]) -> anyhow::Result<Value> {
         self.fixes.start_ready(&self.server, open);
-        json!({ "scans": self.fixes.describe(open) })
+        let scans = json!(self.fixes.describe(open));
+        let answer = Map::from_iter([("scans".to_string(), scans)]);
+        Ok(serde_json::from_str(&fit(answer))?)
     }
 
     async fn list(&self, site_ids: &[Uuid], offset: usize) -> anyhow::Result<Value> {

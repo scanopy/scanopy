@@ -1,6 +1,7 @@
 //! `scanopy_setup_daemon`.
 
 use std::net::IpAddr;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -332,20 +333,38 @@ fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
     {
         bail!("The compose file is another daemon's");
     }
-    let Some((head, tail)) = compose.split_once(KEY_VARIABLE) else {
+    let mut found = false;
+    let replaced = compose
+        .split_inclusive('\n')
+        .map(|line| match key_in(line) {
+            Some(old) => {
+                found = true;
+                format!("{}{key}{}", &line[..old.start], &line[old.end..])
+            }
+            None => line.to_string(),
+        })
+        .collect();
+    if !found {
         bail!(
-            "The compose file doesn't set {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
-        );
-    };
-    let value = tail.trim_start_matches(['=', ':', ' ', '"', '\'']);
-    let rest = value.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c));
-    if rest.len() == value.len() {
-        bail!(
-            "The compose file reads {KEY_VARIABLE} from elsewhere. The user puts the new key there, from the app"
+            "The compose file doesn't hold the daemon's key in {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
         );
     }
-    let separator = &tail[..tail.len() - value.len()];
-    Ok(format!("{head}{KEY_VARIABLE}{separator}{key}{rest}"))
+    Ok(replaced)
+}
+
+/// Where a compose file's line holds the daemon's key itself. A comment, a `${VARIABLE}` and
+/// another variable such as `SCANOPY_DAEMON_API_KEY_FILE` hold none.
+fn key_in(line: &str) -> Option<Range<usize>> {
+    if line.trim_start().starts_with('#') {
+        return None;
+    }
+    let (_, after_name) = line.split_once(KEY_VARIABLE)?;
+    let assigned = after_name
+        .trim_start_matches(['"', '\'', ' '])
+        .strip_prefix(['=', ':'])?;
+    let value = assigned.trim_start_matches(['"', '\'', ' ']);
+    let rest = value.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c));
+    (rest.len() < value.len()).then(|| line.len() - value.len()..line.len() - rest.len())
 }
 
 /// Writes the compose file from standard input, readable only by its owner. Leaves another daemon's
@@ -356,13 +375,14 @@ fn write_compose(marker: &str) -> String {
     )
 }
 
-/// [`with_key`] for the compose file on another machine, with the key on standard input. Checks the
-/// file before it changes it, and never names the key in a command.
+/// [`with_key`] for the compose file on another machine, with the key on standard input. Leaves a
+/// file it can't change as it is, and never names the key in a command.
 fn replace_compose_key(id: Uuid) -> String {
     let marker = compose_marker(id);
-    let set_key = format!("{KEY_VARIABLE}[=: \"]*");
+    // `\047` is a single quote.
+    let set_key = format!("{KEY_VARIABLE}[\"\\047 ]*[=:][\"\\047 ]*");
     format!(
-        "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && if ! grep -qE '{set_key}[A-Za-z0-9_-]' docker-compose.yml; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold the daemon key.' >&2; exit 1; fi && umask 077 && awk 'NR == FNR {{ key = $0; next }} match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); sub(/^[A-Za-z0-9_-]+/, key, rest); $0 = substr($0, 1, end - 1) rest }} {{ print }}' - docker-compose.yml > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml"
+        "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && umask 077 && if ! awk 'NR == FNR {{ key = $0; next }} !/^[ \\t]*#/ && match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); if (sub(/^[A-Za-z0-9_-]+/, key, rest)) {{ found = 1; $0 = substr($0, 1, end - 1) rest }} }} {{ print }} END {{ exit !found }}' - docker-compose.yml > docker-compose.yml.new; then rm -f docker-compose.yml.new; echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold the daemon key.' >&2; exit 1; fi && mv docker-compose.yml.new docker-compose.yml"
     )
 }
 
@@ -434,6 +454,23 @@ mod tests {
                 None,
             ),
             ("- SCANOPY_DAEMON_API_KEY=${KEY}\n".to_string(), None),
+            (
+                "- SCANOPY_DAEMON_API_KEY_FILE=/run/secrets/daemon_api_key\n".to_string(),
+                None,
+            ),
+            ("# SCANOPY_DAEMON_API_KEY is set below\n".to_string(), None),
+            (
+                "# - SCANOPY_DAEMON_API_KEY=old\n- 'SCANOPY_DAEMON_API_KEY=scp_d_old'\n"
+                    .to_string(),
+                Some(
+                    "# - SCANOPY_DAEMON_API_KEY=old\n- 'SCANOPY_DAEMON_API_KEY=scp_d_new'\n"
+                        .to_string(),
+                ),
+            ),
+            (
+                "  SCANOPY_DAEMON_API_KEY: 'scp_d_old' # mine\n".to_string(),
+                Some("  SCANOPY_DAEMON_API_KEY: 'scp_d_new' # mine\n".to_string()),
+            ),
             ("services:\n".to_string(), None),
         ] {
             assert_eq!(

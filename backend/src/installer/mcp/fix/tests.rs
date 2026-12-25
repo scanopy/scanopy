@@ -14,6 +14,9 @@ use super::{Action, change::Change};
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
+use crate::server::credentials::r#impl::types::{
+    CredentialType, CredentialTypeDiscriminants, OsFamily, SecretValue,
+};
 use crate::server::discovery::r#impl::{
     base::{Discovery, DiscoveryBase},
     scan_settings::ScanSettings,
@@ -588,6 +591,15 @@ async fn the_api_reads_what_a_change_saves() {
     };
     let settings = read_settings(session.saved(cutoff).await);
     assert_eq!(settings.arp_scan_cutoff, Some(14));
+    let subnets = Change::ScanSubnets {
+        scan_id: id,
+        add: vec![site_id],
+        remove: Vec::new(),
+    };
+    match read_scan(session.saved(subnets).await).base.discovery_type {
+        DiscoveryType::Unified { subnet_ids, .. } => assert_eq!(subnet_ids, Some(vec![site_id])),
+        other => panic!("{other:?}"),
+    }
     for refused in [
         Change::ScanTimeLimit {
             scan_id: id,
@@ -615,6 +627,29 @@ async fn the_api_reads_what_a_change_saves() {
     let saved: Credential = serde_json::from_value(session.saved(targets).await).unwrap();
     assert_eq!(saved.base.assigned_site_ids, [site_id]);
     assert_eq!(saved.base.host_assignments[0].host_id, id);
+
+    load(json!(Credential::new(CredentialBase {
+        credential_type: CredentialTypeDiscriminants::SnmpCommunity.to_credential_type(),
+        ..Default::default()
+    })));
+    let settings = Change::CredentialSettings {
+        credential_id: id,
+        fields: Default::default(),
+        files: [(
+            "community".to_string(),
+            "/etc/scanopy/community".to_string(),
+        )]
+        .into(),
+        daemon_os: None,
+        login_credential_id: None,
+    };
+    let saved: Credential = serde_json::from_value(session.saved(settings).await).unwrap();
+    assert_eq!(saved.base.daemon_os, Some(OsFamily::default()));
+    assert!(matches!(
+        saved.base.credential_type,
+        CredentialType::SnmpCommunity { community: SecretValue::FilePath { path } }
+            if path.as_str() == "/etc/scanopy/community"
+    ));
 
     load(json!(crate::tests::subnet(&site_id)));
     let range = Change::CorrectSubnet {
