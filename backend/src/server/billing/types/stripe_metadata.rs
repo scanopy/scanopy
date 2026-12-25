@@ -26,6 +26,7 @@ const KEY_PAUSED_AT: &str = "scanopy_paused_at";
 const KEY_TRIAL_EXTENDED_DAYS: &str = "scanopy_trial_extended_days";
 const KEY_TRIAL_SWITCH_END: &str = "scanopy_trial_switch_end";
 const KEY_REPLACED_INVOICES: &str = "scanopy_replaced_invoices";
+const KEY_CREDITED_OLD_PLAN: &str = "scanopy_credited_old_plan";
 const KEY_CANCEL_REASON: &str = "scanopy_cancel_reason";
 const KEY_CANCEL_SAVE_OFFER_SHOWN: &str = "scanopy_cancel_save_offer_shown";
 const KEY_CANCEL_SAVE_OFFER_REDEEMED: &str = "scanopy_cancel_save_offer_redeemed";
@@ -50,6 +51,9 @@ pub struct StripeSubscriptionMetadata {
     /// The overdue renewals a plan change replaces, by invoice id. They are voided once the change
     /// is paid. Stripe deletes a key sent with an empty value, so an empty list clears it.
     pub scanopy_replaced_invoices: Option<Vec<String>>,
+    /// Whether the last plan change was prorated, so its invoice credits the time left on the old
+    /// plan. An invoice's lines don't tell: a removed seat puts a credit on any invoice.
+    pub scanopy_credited_old_plan: Option<bool>,
     pub scanopy_cancel_reason: Option<CancelReason>,
     pub scanopy_cancel_save_offer_shown: Option<Vec<SaveOffer>>,
     pub scanopy_cancel_save_offer_redeemed: Option<SaveOffer>,
@@ -96,6 +100,9 @@ impl StripeSubscriptionMetadata {
         if let Some(invoices) = &self.scanopy_replaced_invoices {
             out.insert(KEY_REPLACED_INVOICES.into(), invoices.join(","));
         }
+        if let Some(credited) = self.scanopy_credited_old_plan {
+            out.insert(KEY_CREDITED_OLD_PLAN.into(), credited.to_string());
+        }
         if let Some(reason) = self.scanopy_cancel_reason {
             out.insert(KEY_CANCEL_REASON.into(), reason.to_string());
         }
@@ -132,6 +139,7 @@ impl StripeSubscriptionMetadata {
                 .get(KEY_REPLACED_INVOICES)
                 .filter(|s| !s.is_empty())
                 .map(|s| s.split(',').map(str::to_string).collect()),
+            scanopy_credited_old_plan: m.get(KEY_CREDITED_OLD_PLAN).and_then(|s| s.parse().ok()),
             scanopy_cancel_reason: m.get(KEY_CANCEL_REASON).and_then(|s| parse_simple_enum(s)),
             scanopy_cancel_save_offer_shown: m
                 .get(KEY_CANCEL_SAVE_OFFER_SHOWN)
@@ -140,6 +148,12 @@ impl StripeSubscriptionMetadata {
                 .get(KEY_CANCEL_SAVE_OFFER_REDEEMED)
                 .and_then(|s| parse_simple_enum(s)),
         }
+    }
+
+    /// The plan `metadata` names, or else `org_plan`. A subscription names its plan as soon as it
+    /// changes, and the org a webhook later.
+    pub fn plan_or(metadata: &HashMap<String, String>, org_plan: BillingPlan) -> BillingPlan {
+        Self::from_stripe(metadata).plan.unwrap_or(org_plan)
     }
 
     /// True if any Scanopy-owned key is present. Lets the webhook detect
@@ -151,6 +165,7 @@ impl StripeSubscriptionMetadata {
             || self.scanopy_trial_extended_days.is_some()
             || self.scanopy_trial_switch_end.is_some()
             || self.scanopy_replaced_invoices.is_some()
+            || self.scanopy_credited_old_plan.is_some()
             || self.scanopy_cancel_reason.is_some()
             || self.scanopy_cancel_save_offer_shown.is_some()
             || self.scanopy_cancel_save_offer_redeemed.is_some()
@@ -218,6 +233,7 @@ mod tests {
             scanopy_paused_at: Some(1_700_000_000),
             scanopy_trial_extended_days: Some(7),
             scanopy_trial_switch_end: Some(1_800_000_000),
+            scanopy_credited_old_plan: Some(true),
             scanopy_replaced_invoices: Some(vec!["in_1".to_string(), "in_2".to_string()]),
             scanopy_cancel_reason: Some(CancelReason::TooExpensive),
             scanopy_cancel_save_offer_shown: Some(vec![SaveOffer::Pause, SaveOffer::Discount]),

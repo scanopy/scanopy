@@ -542,13 +542,28 @@ impl HostService {
 
         // Transfer services, updating binding IDs using the maps
         for mut service in other_services {
-            // Check for duplicate by name + service_definition
-            let duplicate_of = destination_services.iter().find(|dest_svc| {
-                dest_svc.base.name == service.base.name
-                    && dest_svc.base.service_definition.id() == service.base.service_definition.id()
-            });
+            let duplicate_of = destination_services
+                .iter()
+                .find(|dest_svc| dest_svc.is_duplicate_of(&service));
 
             if let Some(dest_svc) = duplicate_of {
+                // A type a person chose outlives the copy it was chosen on.
+                if service.has_chosen_type()
+                    && !dest_svc.has_chosen_type()
+                    && dest_svc.base.source.is_from_discovery()
+                {
+                    let mut kept = dest_svc.clone();
+                    kept.take_choice_of(&service);
+                    self.service_service
+                        .update(
+                            &mut kept,
+                            authentication.clone(),
+                            UpdateReason::EntityMergedFrom {
+                                host_id: other_host.id,
+                            },
+                        )
+                        .await?;
+                }
                 // The duplicate is deleted with its host. Everything that points at it moves to
                 // the destination's copy first, or deleting it would unlink its guests and
                 // containers and drop it from dependencies.

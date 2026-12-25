@@ -68,6 +68,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         (status = 200, description = "Rescan session started", body = ApiResponse<DiscoveryUpdatePayload>),
         (status = 404, description = "Host not found", body = ApiErrorResponse),
         (status = 400, description = "Host cannot be rescanned (never scanned, daemon gone, or daemon too old)", body = ApiErrorResponse),
+        (status = 409, description = "The host's daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -103,6 +104,7 @@ async fn rescan_host(
         (status = 200, description = "Rescan sessions started, one per daemon", body = ApiResponse<Vec<DiscoveryUpdatePayload>>),
         (status = 404, description = "A host was not found", body = ApiErrorResponse),
         (status = 400, description = "A host cannot be rescanned; the message names it", body = ApiErrorResponse),
+        (status = 409, description = "A host's daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -372,7 +374,7 @@ async fn daemon_scan_settings(state: &Arc<AppState>, daemon_id: Uuid) -> Option<
 }
 
 /// The daemon that last discovered this host, validated as usable for a rescan. The inner `Err`
-/// is why it isn't.
+/// is why it isn't. A parked daemon is refused as an outer, coded `Err`, which the app translates.
 ///
 /// Provenance beats inference here: the daemon that produced this host's data
 /// demonstrably reached the address, which is a stronger signal than any
@@ -423,6 +425,8 @@ async fn resolve_rescan_daemon(
             daemon.base.name
         )));
     }
+
+    daemon.base.require_not_parked()?;
 
     if !supports_targeted_rescan(daemon.base.version.as_ref()) {
         return Ok(Err(match daemon.base.version {

@@ -412,7 +412,11 @@ fn a_lost_connection_is_one_row_owned_by_the_daemon_while_it_lasts() {
             DiscoveryTerminalReason::DaemonOffline,
             DiscoveryTerminalReason::StalledNoUpdates,
         ],
-        [DaemonHealth::Unreachable, DaemonHealth::NotCheckingIn]
+        [
+            DaemonHealth::Unreachable,
+            DaemonHealth::RestartNeeded,
+            DaemonHealth::NotCheckingIn,
+        ]
     ) {
         let mut ctx = ctx();
         let d = daemon(ctx.sites[0].id, health);

@@ -7,7 +7,8 @@ use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::extractors::Query;
 use crate::server::shared::handlers::query::{FilterQueryExtractor, NoFilterQuery};
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, delete_handler, load_accessible, validate_entity_references,
+    BulkDeleteResponse, CrudHandlers, delete_handler, load_accessible, load_for_bulk_delete,
+    validate_entity_references,
 };
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -421,8 +422,7 @@ pub async fn bulk_delete_users(
         .lock_organization_owners(organization_id)
         .await?;
 
-    let user_filter = StorableFilter::<User>::new_from_entity_ids(&ids);
-    let users = state.services.user_service.get_all(user_filter).await?;
+    let users = load_for_bulk_delete::<User>(&state, &auth, &ids).await?;
 
     for user in &users {
         let target_access = state.services.access_service.user_access(user).await?;

@@ -29,6 +29,7 @@ import {
 	common_unknownSite,
 	services_notContainerized,
 	services_notDiscovered,
+	services_typeEntered,
 	meta_entities_Service_field_guest_state_label
 } from '#lib/paraglide/messages.js';
 import {
@@ -69,6 +70,11 @@ export interface ServiceColumnsContext {
 	serviceCategories: () => string[];
 	portBindingItems: (service: Service) => LabelledCardFieldItem[];
 	ipBindingItems: (service: Service) => LabelledCardFieldItem[];
+}
+
+/** A service type as a table cell: its colored tag and logo. */
+function serviceTypeItem(id: string) {
+	return { id, ...serviceDefinitions.getTag(id), icon: serviceDefinitions.getIconComponent(id) };
 }
 
 /**
@@ -161,13 +167,7 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 				getGroupValue: (service) => service.service_definition,
 				display: {
 					order: 4,
-					getItems: (service) => [
-						{
-							id: service.service_definition,
-							...serviceDefinitions.getTag(service.service_definition),
-							icon: serviceDefinitions.getIconComponent(service.service_definition)
-						}
-					]
+					getItems: (service) => [serviceTypeItem(service.service_definition)]
 				}
 			},
 			created_at: { type: 'date', display: { hiddenByDefault: true } },
@@ -235,10 +235,13 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 				// The confidences some match carries.
 				filterOptions: fieldValueOptions(ctx.matchConfidenceValues()),
 				filterLabel: (id) => matchConfidences.getName(id),
+				// A type a person entered was not matched. The details are about the detected type.
 				getValue: (item) =>
-					item.source.type == 'DiscoveryWithMatch'
-						? matchConfidences.getName(item.source.details.confidence)
-						: services_notDiscovered(),
+					item.detected_definition
+						? services_typeEntered()
+						: item.source.type == 'DiscoveryWithMatch'
+							? matchConfidences.getName(item.source.details.confidence)
+							: services_notDiscovered(),
 				// The server groups on the raw confidence id, null for services matched
 				// without one.
 				getGroupValue: (item) =>
@@ -293,6 +296,14 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 			}
 		},
 		[
+			{
+				key: 'detected_definition',
+				display: {
+					hiddenByDefault: true,
+					getItems: (service) =>
+						service.detected_definition ? [serviceTypeItem(service.detected_definition)] : []
+				}
+			},
 			{
 				key: 'guest_state',
 				label: meta_entities_Service_field_guest_state_label(),

@@ -1288,7 +1288,13 @@ async fn receive_work_request(
         return Err(ApiError::entity_access_denied::<Daemon>(daemon_id));
     }
 
-    // Reject work requests from daemons on standby (inactivity)
+    // A daemon on standby gets no work until a scan is started on it
+    let daemon = if daemon.base.standby {
+        let daemons = &state.services.daemon_service;
+        daemons.check_in_on_standby(&daemon).await?
+    } else {
+        daemon
+    };
     if daemon.base.standby {
         return Err(ApiError::coded(
             StatusCode::FORBIDDEN,

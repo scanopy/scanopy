@@ -317,14 +317,30 @@ mod tests {
         daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
         server::{
             billing::plans::get_enterprise_plan,
-            issues::types::{IssueDiscriminants, IssueOperationDiscriminants},
+            daemons::r#impl::api::DaemonHealth,
+            issues::types::{Issue, IssueDiscriminants, IssueOperationDiscriminants},
         },
     };
     use chrono::Duration;
-    use strum::IntoDiscriminant;
+    use strum::{IntoDiscriminant, IntoEnumIterator};
     use uuid::Uuid;
 
     use IssueOperationDiscriminants::{Opened, Resolved, Stuck};
+
+    /// [`may_be_stuck`] reads the type's priority, so an Issue that came due earlier than its type
+    /// would be missed.
+    #[test]
+    fn no_issue_is_more_urgent_than_its_type() {
+        for item_type in IssueDiscriminants::iter().filter(|t| t.alerts()) {
+            for issue in item_type.sample_issues() {
+                let (own, of_type) = (issue.priority(), item_type.priority());
+                assert!(own >= of_type, "{issue:?}");
+                let waits =
+                    |priority: IssuePriority| priority.stuck_after().unwrap_or(Duration::MAX);
+                assert!(waits(own) >= waits(of_type), "{issue:?}");
+            }
+        }
+    }
 
     /// A key of each priority's type-level cooldown: FailedScans (Critical), RunWarnings
     /// (Degraded), TargetlessCredential (Improvement).
@@ -435,6 +451,36 @@ mod tests {
         assert_eq!(org.at(0, &[targetless()]), [Opened]);
         assert!(org.at(24 * 30, &[targetless()]).is_empty());
         assert!(org.notifications.issues_reported.is_empty());
+    }
+
+    /// A daemon has one health Issue whatever its status, so a parked daemon that turns from Not
+    /// checking in or Standby to Restart needed opens no Issue and sends no second alert.
+    #[test]
+    fn a_daemon_that_turns_restart_needed_keeps_its_issue_and_alert() {
+        let daemon_id = Uuid::new_v4();
+        let issue = |health: DaemonHealth| {
+            let issue = Issue::DaemonHealth {
+                daemon_id,
+                name: "parked".to_string(),
+                site_id: Uuid::nil(),
+                health,
+                sunset: None,
+            };
+            (issue.key(), issue.priority())
+        };
+        for before in [DaemonHealth::NotCheckingIn, DaemonHealth::Standby] {
+            let mut org = Org::new();
+            org.at_priority(0, &[issue(before)]);
+            org.at_priority(24, &[issue(before)]);
+            assert_eq!(org.notifications.issues_reported.len(), 1, "{before:?}");
+            for hours in [25, 24 * 30] {
+                let reports = org.at_priority(hours, &[issue(DaemonHealth::RestartNeeded)]);
+                assert!(
+                    reports.is_empty(),
+                    "{before:?} after {hours} h: {reports:?}"
+                );
+            }
+        }
     }
 
     /// An Issue stays due an alert until a claim records it: a pass that deferred the alert finds

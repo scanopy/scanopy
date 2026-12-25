@@ -35,6 +35,14 @@ pub struct ServiceBase {
     /// Which known software this service is, if identified.
     #[schema(value_type = String)]
     pub service_definition: Box<dyn ServiceDefinition>,
+    /// The type scans detect, set only while a person's choice of `service_definition` is in effect.
+    /// Setting `service_definition` to this type hands it back to scans.
+    #[serde(
+        default,
+        deserialize_with = "crate::server::shared::types::api::ignored"
+    )]
+    #[schema(value_type = Option<String>, read_only, required)]
+    pub detected_definition: Option<Box<dyn ServiceDefinition>>,
     /// Human-facing name for the service.
     #[validate(length(min = 0, max = 100))]
     pub name: String,
@@ -69,6 +77,7 @@ impl Default for ServiceBase {
             host_id: Uuid::nil(),
             site_id: Uuid::nil(),
             service_definition: Box::new(DefaultServiceDefinition),
+            detected_definition: None,
             name: String::new(),
             bindings: Vec::new(),
             virtualization_metadata: None,
@@ -99,6 +108,7 @@ impl ChangeTriggersTopologyStaleness<Service> for Service {
     fn triggers_staleness(&self, other: Option<Service>) -> bool {
         if let Some(other_service) = other {
             self.base.bindings != other_service.base.bindings
+                || self.base.service_definition != other_service.base.service_definition
                 || self.base.host_id != other_service.base.host_id
                 || self.base.virtualization_metadata != other_service.base.virtualization_metadata
                 || self.base.virtualization_service_id
@@ -218,23 +228,31 @@ pub struct ServiceMatchServiceParams<'a> {
 impl PartialEq for Service {
     fn eq(&self, other: &Self) -> bool {
         // Quick path: if IDs match, they're the same service
-        if self.id == other.id {
-            return true;
-        }
+        self.id == other.id || self.is_same_service_as(self.scanned_definition(), other)
+    }
+}
 
+impl Service {
+    /// Whether `other` is this service, taking `definition` as this service's type and comparing
+    /// it with the type scans detect for `other`.
+    pub(super) fn is_same_service_as(
+        &self,
+        definition: Box<dyn ServiceDefinition>,
+        other: &Self,
+    ) -> bool {
         // Must be on same host and site
         if self.base.host_id != other.base.host_id || self.base.site_id != other.base.site_id {
             return false;
         }
 
         // Must be same service definition
-        if self.base.service_definition.id() != other.base.service_definition.id() {
+        if definition.id() != other.scanned_definition().id() {
             return false;
         }
 
         // For non-generic services: same host + definition = same service
         // Handles: Plex discovered on multiple ip_addresses (different port UUIDs)
-        if !ServiceDefinitionExt::is_generic(&self.base.service_definition) {
+        if !ServiceDefinitionExt::is_generic(&definition) {
             // Distinct containers can legitimately run the same service (e.g. two pod members):
             // when both carry a container_id, keep them distinct by it. Non-container services
             // (virtualization_metadata = None) are unaffected and stay "same host + definition
@@ -260,8 +278,8 @@ impl PartialEq for Service {
         // OpenPorts collects unclaimed ports and should merge rather than create duplicates
         // Handles: Gateway discovered on eth0, eth1, wlan0 -> should be same service
         // Handles: OpenPorts from multiple discovery runs -> should merge bindings
-        if ServiceDefinitionExt::is_gateway(&self.base.service_definition)
-            || ServiceDefinitionExt::is_open_ports(&self.base.service_definition)
+        if ServiceDefinitionExt::is_gateway(&definition)
+            || ServiceDefinitionExt::is_open_ports(&definition)
         {
             return true;
         }
@@ -390,11 +408,7 @@ impl Service {
     /// Whether this is a container the daemon could not identify, stored as "Docker Container" or
     /// "Podman Container" until something identifies it.
     pub fn is_container_placeholder(&self) -> bool {
-        use crate::server::services::definitions::{
-            docker_container::DockerContainer, podman_container::PodmanContainer,
-        };
-        let name = self.base.service_definition.name();
-        name == DockerContainer.name() || name == PodmanContainer.name()
+        ServiceDefinitionExt::is_container_placeholder(&self.base.service_definition)
     }
 
     /// Whether `self` is the placeholder for `claimant`'s container, which `claimant` replaces: a
@@ -602,6 +616,7 @@ impl Service {
                 host_id: *host_id,
                 site_id: *site_id,
                 service_definition,
+                detected_definition: None,
                 name,
                 virtualization_metadata: virtualization_metadata.clone(),
                 virtualization_service_id,
@@ -678,6 +693,7 @@ mod tests {
             service_definition: service_def,
             virtualization_metadata: virtualization,
             virtualization_service_id: None,
+            detected_definition: None,
             source: EntitySource::System,
             tags: Vec::new(),
             position: 0,

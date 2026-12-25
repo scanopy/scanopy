@@ -121,6 +121,17 @@ pub struct BillingInvoice {
     pub paid_outside_stripe: bool,
 }
 
+/// One failed attempt to pay an invoice.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct FailedPayment {
+    pub invoice_id: String,
+    /// Stripe's count of its own attempts. One the customer makes leaves it as it is.
+    pub attempt_count: u64,
+    /// The declined charge, a new one for each attempt. `None` when the payment failed before
+    /// Stripe charged anything.
+    pub charge_id: Option<String>,
+}
+
 /// Name of the invoice custom field carrying the buyer's purchase order.
 pub const PO_NUMBER_FIELD: &str = "PO Number";
 

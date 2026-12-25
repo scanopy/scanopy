@@ -22,7 +22,7 @@ use crate::server::{
     interfaces::r#impl::base::{Interface, InterfaceBase},
     ip_addresses::r#impl::base::IPAddress,
     ports::r#impl::base::Port,
-    services::r#impl::base::Service,
+    services::{definitions::ServiceDefinitionRegistry, r#impl::base::Service},
     shared::{
         attribution::AttributeSource,
         entities::EntityDiscriminants,
@@ -80,7 +80,8 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
     storage.ip_addresses.create(&ip).await.unwrap();
     let p = port(&s.id, &h.id);
     storage.ports.create(&p).await.unwrap();
-    let svc = service(&s.id, &h.id);
+    let mut svc = service(&s.id, &h.id);
+    svc.base.detected_definition = ServiceDefinitionRegistry::find_by_id("Zabbix");
     storage.services.create(&svc).await.unwrap();
     let b = Binding::new(BindingBase::new(
         svc.id,
@@ -200,6 +201,10 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
     assert_eq!(ip_copy.base.subnet_id, subnet_copy.id);
     assert_eq!(port_copy.base.host_id, host_copy.id);
     assert_eq!(service_copy.base.host_id, host_copy.id);
+    assert_eq!(
+        service_copy.base.detected_definition,
+        svc.base.detected_definition
+    );
     assert_eq!(binding_copy.base.service_id, service_copy.id);
     assert_eq!(member_copy.base.dependency_id, dependency_copy.id);
     assert_eq!(member_copy.base.service_id, service_copy.id);

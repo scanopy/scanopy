@@ -1,44 +1,45 @@
-use super::{Body, Content, Email, EmailCategory, links};
+use super::{Body, Content, Email, EmailCategory, KeyEnd, links};
+use crate::server::email::service::format_timestamp;
 
 /// Sent instead of the cloud payment-failed email when the organization is on
 /// a self-hosted plan, for every failed attempt. The last ones can come after
 /// the key stopped. What breaks for these customers is their own server, not
 /// their access to Scanopy Cloud, so the copy says when the key stops working
 /// rather than talking about account access.
-pub struct SelfHostedPaymentFailed<'a> {
-    /// The date the key stops working and the server turns read-only.
-    pub key_stops: &'a str,
-    /// That date has passed.
-    pub stopped: bool,
+pub struct SelfHostedPaymentFailed {
+    /// The email names no day without it.
+    pub key_end: Option<KeyEnd>,
     /// Air-gapped keys need a fresh copy by hand once payment is fixed; online
     /// keys pick the renewal up on their own.
     pub air_gapped: bool,
 }
 
-impl Email for SelfHostedPaymentFailed<'_> {
+impl Email for SelfHostedPaymentFailed {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
 
     fn subject(&self) -> String {
-        if self.stopped {
-            "Your Scanopy license key has stopped working".to_string()
-        } else {
-            "Your Scanopy license key will stop working".to_string()
+        match self.key_end {
+            Some(KeyEnd::StoppedOn(_)) => "Your Scanopy license key has stopped working",
+            Some(KeyEnd::WorksUntil(_)) | None => "Your Scanopy license key will stop working",
         }
+        .to_string()
     }
 
     fn preview(&self) -> String {
-        if self.stopped {
-            format!(
-                "Your payment didn't go through. Your key stopped working on {}.",
-                self.key_stops
-            )
-        } else {
-            format!(
-                "Your payment didn't go through. Your key works until {}.",
-                self.key_stops
-            )
+        let failed = "Your payment didn't go through.";
+        match self.key_end {
+            Some(KeyEnd::StoppedOn(day)) => {
+                format!(
+                    "{failed} Your key stopped working on {}.",
+                    format_timestamp(day)
+                )
+            }
+            Some(KeyEnd::WorksUntil(day)) => {
+                format!("{failed} Your key works until {}.", format_timestamp(day))
+            }
+            None => failed.to_string(),
         }
     }
 
@@ -55,23 +56,22 @@ impl Email for SelfHostedPaymentFailed<'_> {
     }
 
     fn body_html(&self) -> String {
-        let key = if self.stopped {
-            format!(
-                "Your key stopped working on <strong>{}</strong>, so your server is read-only.",
-                self.key_stops
-            )
-        } else {
-            format!(
-                "Your key works until <strong>{}</strong>. After that, your server stops accepting it and goes read-only.",
-                self.key_stops
-            )
+        let failed = "The payment for your Scanopy license did not go through.";
+        let opening = match self.key_end {
+            Some(KeyEnd::StoppedOn(day)) => format!(
+                "{failed} Your key stopped working on <strong>{}</strong>, so your server is read-only.",
+                format_timestamp(day)
+            ),
+            Some(KeyEnd::WorksUntil(day)) => format!(
+                "{failed} Your key works until <strong>{}</strong>. After that, your server stops accepting it and goes read-only.",
+                format_timestamp(day)
+            ),
+            None => failed.to_string(),
         };
         let mut content = Content::new()
             .heading("We could not take your payment")
             .paragraph("Hi there,")
-            .paragraph(&format!(
-                "The payment for your Scanopy license did not go through. {key}"
-            ))
+            .paragraph(&opening)
             .paragraph("Update your payment method in Settings and we will retry the charge.");
 
         content = if self.air_gapped {

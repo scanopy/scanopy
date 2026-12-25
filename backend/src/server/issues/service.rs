@@ -65,7 +65,7 @@ use crate::server::{
     users::service::UserService,
 };
 
-#[derive(Clone)]
+#[cfg_attr(test, derive(Clone))]
 pub struct IssueService {
     pub site_service: Arc<SiteService>,
     pub daemon_service: Arc<DaemonService>,

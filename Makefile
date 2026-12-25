@@ -1,4 +1,4 @@
-.PHONY: help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices db daemon set-plan dev-server dev-daemon dev-ui dev-fresh test-plan test-merge test-results install-dev snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update install-test install-test-docker install-test-shell install-test-windows-shell install-test-copy install-test-offline install-test-load install-test-down
+.PHONY: help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices db daemon set-plan dev-server dev-daemon dev-ui dev-fresh test-merge install-dev snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update install-test install-test-docker install-test-shell install-test-windows-shell install-test-copy install-test-offline install-test-load install-test-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -151,49 +151,12 @@ test-merge:
 				echo "  Then merge remaining branches:"; \
 				for b in $$remaining; do echo "    git merge $$b --no-edit"; done; \
 			fi; \
-			echo "  Then: make generate-types && make test-plan"; \
+			echo "  Then: make generate-types"; \
 			exit 1; \
 		fi; \
 	done; \
 	echo ""; \
-	echo "All branches merged. Run 'make generate-types && make test-plan' next."
-
-test-plan:
-	@echo "Collecting TEST_PLAN.json from this repo and worktrees..."
-	@# The main checkout is included first: work done directly on a branch here needs
-	@# testing just as much as work done in a worktree, and the worktree glob below
-	@# cannot match it — "scanopy" has no hyphen, so it fails "*/scanopy-*/".
-	@# Tests already passed in the TEST_RESULTS.json beside a plan are left out.
-	@node tools/testing/collect-test-plans.cjs \
-		$$(ls TEST_PLAN.json 2>/dev/null) \
-		$$(find .. -maxdepth 2 -name "TEST_PLAN.json" -path "*/scanopy-*/TEST_PLAN.json" 2>/dev/null)
-	@echo "Opening test runner..."
-	@open tools/testing/test-runner.html 2>/dev/null || xdg-open tools/testing/test-runner.html 2>/dev/null || echo "Open tools/testing/test-runner.html in your browser"
-
-test-results:
-	@if [ ! -f TEST_RESULTS.json ]; then \
-		echo "TEST_RESULTS.json not found. Export from test runner first."; \
-		exit 1; \
-	fi
-	@echo "Distributing results to worktrees..."
-	@# Read from a snapshot, not from TEST_RESULTS.json directly. `git worktree list`
-	@# includes the main checkout, so when work is done on a branch here the loop
-	@# writes that branch's slice straight back over the file it is reading — and
-	@# every worktree visited afterwards finds only that slice and is skipped.
-	@src=$$(mktemp); cp TEST_RESULTS.json "$$src"; \
-	for wt in $$(git worktree list --porcelain | grep '^worktree ' | sed 's/^worktree //'); do \
-		branch=$$(git -C "$$wt" branch --show-current 2>/dev/null); \
-		if [ -z "$$branch" ]; then continue; fi; \
-		if grep -q "\"$$branch\"" "$$src" 2>/dev/null; then \
-			node -e " \
-				const r = JSON.parse(require('fs').readFileSync('$$src', 'utf8')); \
-				const d = r['$$branch']; \
-				if (d) { require('fs').writeFileSync('$$wt/TEST_RESULTS.json', JSON.stringify({'$$branch': d}, null, 2)); } \
-			" && echo "  $$branch -> $$wt/TEST_RESULTS.json"; \
-		fi; \
-	done; \
-	rm -f "$$src"
-	@echo "Done. Agents can read TEST_RESULTS.json in their worktree."
+	echo "All branches merged. Run 'make generate-types' next."
 
 dev-server:
 	@TEST_MACHINES="$(TEST_MACHINES)" OP_RUN="$(OP_RUN)" tools/dev/dev-server.sh

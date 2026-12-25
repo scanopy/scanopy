@@ -179,6 +179,7 @@ const DECISIONS: Record<string, TabDecisions> = {
 			host: server('host_ids'),
 			site_id: server('site_ids'),
 			service_definition: server('service_definitions'),
+			detected_definition: none('Set only where a person chose the type; Type covers the rest'),
 			guest_state: GUEST_STATE,
 			container_name: none('Unique per container; Containerized by groups and filters containers'),
 			container_id: none(

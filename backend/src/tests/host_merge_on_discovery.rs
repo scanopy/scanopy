@@ -29,6 +29,7 @@ use crate::server::services::r#impl::base::{Service, ServiceBase};
 use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::entities::EntityDiscriminants;
+use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::factory::ServiceFactory;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
@@ -597,6 +598,101 @@ async fn a_duplicate_runtimes_guests_move_to_the_surviving_runtime() {
         .unwrap()
         .unwrap();
     assert_eq!(guest_now.base.virtualization_service_id, Some(kept));
+}
+
+/// Two hosts merge into one, and each stored the same service. A person had corrected one copy, and
+/// its name followed the type. The copy that stays has the correction, whichever it was (GH #934),
+/// and keeps what scans detected for it.
+#[tokio::test]
+async fn a_type_a_person_chose_survives_the_merge_of_its_host() {
+    for (on_kept_copy, kept_type) in [
+        (true, "Zabbix"),
+        (false, "Zabbix"),
+        (false, "AudioBookShelf"),
+    ] {
+        a_corrected_copy_merges(on_kept_copy, kept_type).await;
+    }
+}
+
+async fn a_corrected_copy_merges(on_kept_copy: bool, kept_type: &str) {
+    harness!(_storage, services, lab, _container);
+    let mut found = Vec::new();
+    for (ip, mac, detected) in [
+        ("192.168.4.63", ens18(), kept_type),
+        ("192.168.4.126", ens19(), "Zabbix"),
+    ] {
+        found.push(
+            discover(
+                &services,
+                &lab,
+                HostBase::default(),
+                vec![arp(&lab, ip, mac)],
+                vec![service(&lab, detected)],
+                vec![],
+            )
+            .await,
+        );
+    }
+    let (kept, duplicate) = (found[0].services[0].id, found[1].services[0].id);
+    let mut corrected = services
+        .service_service
+        .get_by_id(if on_kept_copy { &kept } else { &duplicate })
+        .await
+        .unwrap()
+        .unwrap();
+    corrected.base.service_definition =
+        ServiceDefinitionRegistry::find_by_id("AudioBookShelf").unwrap();
+    corrected.base.name = corrected.base.service_definition.name().to_string();
+    services
+        .service_service
+        .update(
+            &mut corrected,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+
+    discover(
+        &services,
+        &lab,
+        HostBase::default(),
+        vec![
+            config(&lab, "192.168.4.126", ens18()),
+            config(&lab, "192.168.4.63", ens19()),
+        ],
+        vec![],
+        vec![],
+    )
+    .await;
+
+    let survivor = services
+        .service_service
+        .get_by_id(&kept)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        survivor.base.service_definition.id(),
+        corrected.base.service_definition.id()
+    );
+    assert_eq!(survivor.base.name, corrected.base.name);
+    assert_eq!(survivor.scanned_definition().id(), kept_type);
+    assert!(survivor.has_chosen_type());
+    let on_host = services
+        .service_service
+        .get_all(StorableFilter::<Service>::new_from_host_ids(&[survivor.base.host_id]).live())
+        .await
+        .unwrap();
+    assert_eq!(on_host.len(), 1, "{on_host:?}");
+    assert!(
+        services
+            .service_service
+            .get_by_id(&duplicate)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// A switch whose SVIs each answer with their own MAC: the sweep finds three unrelated hosts, and

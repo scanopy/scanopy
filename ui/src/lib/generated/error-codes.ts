@@ -110,7 +110,9 @@ export const ERROR_CODES = {
 	daemon_site_mismatch: 'Cannot send updates for a different site',
 	daemon_identity_mismatch: 'Cannot send updates for a different daemon',
 	daemon_standby:
-		'The daemon is on standby because it has not completed a discovery in over 30 days. Restart the daemon or start a discovery to resume.',
+		'The daemon is on standby because it has completed no scan in 30 days. Start a scan to wake it. If the scan does not begin within a few minutes, restart the daemon.',
+	daemon_restart_needed:
+		"{daemon} is on standby, and its version can't be woken from the app. Restart the daemon, then start the scan.",
 	daemon_not_registered:
 		'Daemon not found on server. It may have been deleted or the database was reset. Reinstall or reconfigure the daemon.',
 	daemon_plan_required: 'Your plan includes one daemon. Choose a plan to add more.',
@@ -240,6 +242,7 @@ export interface ErrorParams {
 	daemon_site_mismatch: Record<string, never>;
 	daemon_identity_mismatch: Record<string, never>;
 	daemon_standby: Record<string, never>;
+	daemon_restart_needed: { daemon: string | number };
 	daemon_not_registered: Record<string, never>;
 	daemon_plan_required: Record<string, never>;
 	daemon_version_too_old: {

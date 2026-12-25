@@ -7,7 +7,9 @@ use crate::server::{
     auth::access::{Action, Resource},
     auth::middleware::permissions::{Authorized, Can, Delete, IsDaemon, Read, Write},
     config::AppState,
-    daemons::r#impl::{api::DiscoveryUpdatePayload, version::supports_unified_discovery},
+    daemons::r#impl::{
+        api::DiscoveryUpdatePayload, base::Daemon, version::supports_unified_discovery,
+    },
     discovery::r#impl::{base::Discovery, types::DiscoveryType},
     discovery::service::start_refusal,
     shared::{
@@ -403,12 +405,11 @@ async fn bulk_delete_discoveries(
     auth: Authorized<Can<Discovery, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await?;
-    for id in &ids {
+    for discovery in load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await? {
         if state
             .services
             .discovery_service
-            .has_active_session_for_discovery(id)
+            .has_active_session_for_discovery(&discovery.id)
             .await
         {
             return Err(active_session_error());
@@ -697,7 +698,7 @@ pub(crate) async fn receive_discovery_update(
     responses(
         (status = 200, description = "Discovery session started", body = ApiResponse<DiscoveryUpdatePayload>),
         (status = 404, description = "Discovery not found", body = ApiErrorResponse),
-        (status = 409, description = "A session is already running for this discovery", body = ApiErrorResponse),
+        (status = 409, description = "A session is already running for this discovery, or its daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -717,7 +718,7 @@ async fn start_session(
         return Err(refusal.into_api_error(&discovery.base.name));
     }
 
-    wake_daemon(&state, discovery.base.daemon_id).await?;
+    wake_daemons(&state, &[discovery.base.daemon_id]).await?;
 
     let update = state
         .services
@@ -728,14 +729,21 @@ async fn start_session(
     Ok(Json(ApiResponse::success(update)))
 }
 
-/// Takes the discovery's daemon off standby, so it picks up the session about to be queued.
-pub(super) async fn wake_daemon(state: &Arc<AppState>, daemon_id: Uuid) -> Result<(), ApiError> {
-    if let Some(mut daemon) = state.services.daemon_service.get_by_id(&daemon_id).await? {
-        state
-            .services
-            .daemon_service
-            .wake_from_standby(&mut daemon)
-            .await?;
+/// Takes the discoveries' daemons off standby, so they pick up the sessions about to be queued.
+/// Refused, and none is woken, if one of them needs a restart first.
+pub(super) async fn wake_daemons(
+    state: &Arc<AppState>,
+    daemon_ids: &[Uuid],
+) -> Result<(), ApiError> {
+    let service = &state.services.daemon_service;
+    let daemons = service
+        .get_all(StorableFilter::<Daemon>::new_from_entity_ids(daemon_ids))
+        .await?;
+    for daemon in &daemons {
+        daemon.base.require_not_parked()?;
+    }
+    for mut daemon in daemons {
+        service.wake_from_standby(&mut daemon).await?;
     }
     Ok(())
 }

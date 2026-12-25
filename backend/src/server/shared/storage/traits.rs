@@ -279,8 +279,8 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
 
     /// Whether this entity instance is a live row (i.e. `valid_to IS NULL`).
     /// Default `true` for non-SCD2 entities; SCD2 types override to consult
-    /// the `valid_to` field on `self`. Used by `get_by_id_handler` to 404
-    /// closed historical copies.
+    /// the `valid_to` field on `self`. The access check answers for
+    /// a closed historical copy as for a missing record.
     fn is_live_row(&self) -> bool {
         true
     }
@@ -413,6 +413,7 @@ pub enum SqlValue {
     AttributeSource(AttributeSource),
     EntityDiscriminant(EntityDiscriminants),
     ServiceDefinition(Box<dyn ServiceDefinition>),
+    OptionalServiceDefinition(Option<Box<dyn ServiceDefinition>>),
     OptionalServiceVirtualization(Option<ServiceVirtualization>),
     OptionalHostVirtualization(Option<HostVirtualization>),
     Ports(Vec<Port>),
@@ -882,7 +883,8 @@ impl SqlValue {
             SqlValueDiscriminants::EntitySource => EntitySource::contribute(out),
             SqlValueDiscriminants::AttributeSource => AttributeSource::contribute(out),
             SqlValueDiscriminants::EntityDiscriminant => EntityDiscriminants::contribute(out),
-            SqlValueDiscriminants::ServiceDefinition => {
+            SqlValueDiscriminants::ServiceDefinition
+            | SqlValueDiscriminants::OptionalServiceDefinition => {
                 <Box<dyn ServiceDefinition>>::contribute(out)
             }
             SqlValueDiscriminants::OptionalServiceVirtualization => {

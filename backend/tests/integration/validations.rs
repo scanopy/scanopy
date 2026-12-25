@@ -66,6 +66,7 @@ async fn test_service_site_validation(ctx: &TestContext) -> Result<(), String> {
         bindings: vec![],
         site_id: second_site.id, // Different site than host!
         service_definition: service_def,
+        detected_definition: None,
         virtualization_metadata: None,
         virtualization_service_id: None,
         source: EntitySource::System,

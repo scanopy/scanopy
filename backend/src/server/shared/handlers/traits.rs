@@ -388,12 +388,6 @@ where
 {
     let entity = load_accessible::<T>(&state, &auth, &id).await?;
 
-    // SCD2: closed historical copies are not addressable from frontend-facing
-    // endpoints. Return 404 to match the live-only model.
-    if T::HAS_SCD2 && !entity.is_live_row() {
-        return Err(ApiError::entity_not_found::<T>(&id));
-    }
-
     Ok(Json(ApiResponse::success(entity)))
 }
 
@@ -510,8 +504,8 @@ where
     Ok(Json(ApiResponse::success(())))
 }
 
-/// Whether a caller with `auth` may act on `entity`. One that names neither a site nor an
-/// organization is nobody's.
+/// Whether a caller with `auth` may act on `entity`. A closed copy is history, which no request
+/// addresses by its ID. A record that names neither a site nor an organization is nobody's.
 fn is_accessible<T>(
     state: &AppState,
     auth: &Authorized<impl Scoped>,
@@ -521,6 +515,9 @@ where
     T: CrudHandlers + 'static,
     EntityEnum: From<T>,
 {
+    if !entity.is_live_row() {
+        return Ok(false);
+    }
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
@@ -535,7 +532,7 @@ where
             entity_type = T::table_name(),
             entity_id = %entity.id(),
             user_id = ?auth.user_id(),
-            "Answered not found: the record is outside the caller's sites or organization"
+            "Treated as missing: the record is outside the caller's sites or organization"
         );
     }
     Ok(accessible)
@@ -585,7 +582,7 @@ where
     Ok(ids.iter().filter_map(|id| entities.remove(id)).collect())
 }
 
-/// The records among `ids` that exist. Refused when the caller can't access one of them.
+/// The records among `ids` the caller can access. The others are skipped, as missing ones are.
 pub(crate) async fn load_for_bulk_delete<T>(
     state: &AppState,
     auth: &Authorized<impl Proves<T, Delete>>,
@@ -595,23 +592,14 @@ where
     T: CrudHandlers + 'static,
     EntityEnum: From<T>,
 {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    let service = T::get_service(state);
-    let entities = service
-        .get_all(StorableFilter::<T>::new_from_entity_ids(ids))
-        .await?;
-    for entity in &entities {
-        validate_access(
-            service.get_site_id(entity),
-            service.get_organization_id(entity),
-            &site_ids,
-            organization_id,
-        )?;
+    let filter = StorableFilter::<T>::new_from_entity_ids(ids);
+    let mut accessible = Vec::new();
+    for entity in T::get_service(state).get_all(filter).await? {
+        if is_accessible(state, auth, &entity)? {
+            accessible.push(entity);
+        }
     }
-    Ok(entities)
+    Ok(accessible)
 }
 
 pub async fn bulk_delete_handler<T>(
@@ -630,7 +618,6 @@ where
     let user_id = auth.user_id();
     let service = T::get_service(&state);
 
-    // Access to every record is checked before any is deleted.
     let entities = load_for_bulk_delete::<T>(&state, &auth, &ids).await?;
 
     // Verify we found all requested entities
@@ -641,7 +628,7 @@ where
             entity_type = T::table_name(),
             user_id = ?user_id,
             missing_ids = ?missing,
-            "Bulk delete requested non-existent entities"
+            "Bulk delete skipped entities that are missing or out of the caller's reach"
         );
     }
 
@@ -677,7 +664,8 @@ where
 
 #[derive(Serialize, ToSchema)]
 pub struct BulkDeleteResponse {
-    /// How many records were actually deleted.
+    /// How many records were actually deleted. An ID that names no record the caller can access is
+    /// skipped.
     pub deleted_count: usize,
     /// How many IDs the request asked to delete.
     pub requested_count: usize,

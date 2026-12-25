@@ -328,6 +328,7 @@ impl LegacyService {
                 host_id: self.host_id,
                 site_id: self.site_id,
                 service_definition,
+                detected_definition: None,
                 name: self.name,
                 bindings,
                 virtualization_metadata: None, // Old virtualization format ignored

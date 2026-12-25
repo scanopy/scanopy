@@ -1,24 +1,24 @@
-use super::{Body, Content, Email, EmailCategory, links};
+use super::{Body, Content, Email, EmailCategory, KeyEnd, links};
 use crate::server::billing::types::base::BillingPlan;
+use crate::server::email::service::format_timestamp;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 
 /// Sent instead of the cloud cancelled / trial-expired emails when the
 /// subscription that ended was for a self-hosted plan. Those emails describe
 /// a read-only cloud account. This customer's hosts are on their own server,
 /// and what they lose is the license key.
-pub struct SelfHostedLicenseEnded<'a> {
+pub struct SelfHostedLicenseEnded {
     pub plan: BillingPlan,
     /// The subscription ended because a trial ran out with no payment method,
     /// as opposed to a paid subscription being cancelled.
     pub was_trial: bool,
-    /// An online key keeps working until `key_expires`, the end of the period
-    /// the org paid (or trialled) for plus the usual buffer, because the org
-    /// keeps its plan and the cloud keeps serving its entitlement until then.
+    /// An online key keeps working until `key_end`, because the org keeps
+    /// its plan and the cloud keeps serving its entitlement until then.
     /// An air-gapped key carries its expiry inside it and runs until then.
     pub air_gapped: bool,
-    /// Formatted date the online key stops working. Unused when `defaulted`:
-    /// nothing was paid for, so there is no date to run to.
-    pub key_expires: &'a str,
+    /// The online key's end. The email names no day without it. Unused when
+    /// `defaulted`: nothing was paid for, so there is no date to run to.
+    pub key_end: Option<KeyEnd>,
     /// The invoice went unpaid and was written off, so the licence stopped
     /// with it. An air-gapped key is unaffected either way — one is only ever
     /// minted against a period already settled, so the key the customer holds
@@ -29,7 +29,7 @@ pub struct SelfHostedLicenseEnded<'a> {
     pub server_connected: bool,
 }
 
-impl Email for SelfHostedLicenseEnded<'_> {
+impl Email for SelfHostedLicenseEnded {
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Immediate
     }
@@ -45,23 +45,35 @@ impl Email for SelfHostedLicenseEnded<'_> {
     }
 
     fn preview(&self) -> String {
-        if self.defaulted {
+        if !self.server_connected {
+            if self.defaulted {
+                "Your invoice went unpaid past its due date.".to_string()
+            } else if self.was_trial {
+                "No payment method was on file when the trial ended.".to_string()
+            } else {
+                "Your subscription was cancelled, and the license ended with it.".to_string()
+            }
+        } else if self.defaulted {
             "Your invoice went unpaid, so your server goes read-only at its next check-in."
                 .to_string()
         } else if self.air_gapped {
             "Your air-gapped key works until the expiry date it carries.".to_string()
-        } else if self.was_trial && !self.server_connected {
-            "No payment method was on file when the trial ended.".to_string()
-        } else if self.was_trial {
-            format!(
-                "No payment method was on file. Your key works until {}.",
-                self.key_expires
-            )
         } else {
-            format!(
-                "Your key works until {}, then your server goes read-only.",
-                self.key_expires
-            )
+            match self.key_end {
+                Some(KeyEnd::StoppedOn(day)) => format!(
+                    "Your key stopped working on {}, so your server is read-only.",
+                    format_timestamp(day)
+                ),
+                Some(KeyEnd::WorksUntil(day)) if self.was_trial => format!(
+                    "No payment method was on file. Your key works until {}.",
+                    format_timestamp(day)
+                ),
+                Some(KeyEnd::WorksUntil(day)) => format!(
+                    "Your key works until {}, then your server goes read-only.",
+                    format_timestamp(day)
+                ),
+                None => "Your server goes read-only once your key stops working.".to_string(),
+            }
         }
     }
 
@@ -122,10 +134,17 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 "Your license key has stopped, so your server is read-only from its next check-in. Your data stays on your server.",
             )
         } else {
-            content.paragraph(&format!(
-                "Your license key keeps working until {}. After that your server stops accepting it and goes read-only. Your data stays on your server.",
-                self.key_expires
-            ))
+            content.paragraph(&match self.key_end {
+                Some(KeyEnd::StoppedOn(day)) => format!(
+                    "Your license key stopped working on {}, so your server is read-only. Your data stays on your server.",
+                    format_timestamp(day)
+                ),
+                Some(KeyEnd::WorksUntil(day)) => format!(
+                    "Your license key keeps working until {}. After that your server stops accepting it and goes read-only. Your data stays on your server.",
+                    format_timestamp(day)
+                ),
+                None => "Once your license key stops working, your server goes read-only. Your data stays on your server.".to_string(),
+            })
         };
 
         content = if self.defaulted {
@@ -134,8 +153,14 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 self.plan.name()
             ))
         } else {
+            let renewing = if matches!(self.key_end, Some(KeyEnd::StoppedOn(_))) && !self.air_gapped
+            {
+                "make the same key work again"
+            } else {
+                "keep the same key working"
+            };
             content.paragraph(&format!(
-                "Your Scanopy Cloud account stays on {}. Renew from Settings to keep the same key working, or choose another self-hosted plan.",
+                "Your Scanopy Cloud account stays on {}. Renew from Settings to {renewing}, or choose another self-hosted plan.",
                 self.plan.name()
             ))
         };

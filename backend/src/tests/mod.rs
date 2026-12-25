@@ -60,6 +60,7 @@ pub mod daemon_install_reports;
 pub mod daemon_poll_writes;
 pub mod daemon_polling;
 pub mod daemon_report_scope;
+pub mod daemon_standby;
 pub mod default_credentials;
 pub mod deletion_reasons;
 pub mod demo_data_seeding;
@@ -69,6 +70,7 @@ pub mod discovery_container_recreate;
 pub mod discovery_finish;
 pub mod discovery_port_ownership;
 pub mod discovery_removed_children;
+pub mod discovery_service_identity;
 pub mod discovery_stale_port_guards;
 pub mod discovery_stale_port_holders;
 pub mod discovery_subnet_targets;
@@ -113,6 +115,7 @@ pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
 pub mod record_access;
+pub mod request_body_ids;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
@@ -508,6 +511,7 @@ pub fn service(site_id: &Uuid, host_id: &Uuid) -> Service {
         service_definition: service_def,
         virtualization_metadata: None,
         virtualization_service_id: None,
+        detected_definition: None,
         source: EntitySource::System,
         tags: Vec::new(),
         position: 0,
@@ -596,4 +600,23 @@ pub fn list_scope(
         user_id: None,
         organization_grants: None,
     }
+}
+
+/// What `work` returns, and what it logs at `level` and above.
+pub(crate) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_ansi(false)
+        .with_writer(Arc::new(log.reopen().unwrap()))
+        .finish();
+    // With only one dispatcher alive, tracing asks the thread that first reaches a log line
+    // whether it is wanted. That can be another test's thread, which has none, and the answer
+    // is kept. A second dispatcher makes it ask them all.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    let logging = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let output = work.await;
+    drop(logging);
+    (output, std::fs::read_to_string(log.path()).unwrap())
 }

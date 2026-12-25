@@ -55,7 +55,7 @@ export interface FreshnessSubject {
  * own `source`. Treating an absent source as unmanaged would make those four
  * types permanently Current here while the backend judged them normally.
  */
-function isDiscoveryManaged(source: EntitySource | undefined): boolean {
+export function isDiscoveryManaged(source: EntitySource | undefined): boolean {
 	if (source === undefined) return true;
 	// The same set as `EntitySource::is_from_discovery` and the SQL guard in `stale_by_network`.
 	// Inferred counts: the backend treats it as discovered for staleness, as the digest already does.

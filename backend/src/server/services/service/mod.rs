@@ -13,12 +13,12 @@ use crate::server::{
     hosts::{r#impl::base::Host, service::HostService},
     ip_addresses::r#impl::base::IPAddress,
     ports::r#impl::base::Port,
-    services::r#impl::{base::Service, patterns::MatchDetails},
+    services::r#impl::{base::Service, definitions::ServiceDefinitionExt, patterns::MatchDetails},
     shared::{
         entities::ChangeTriggersTopologyStaleness,
         events::{
             bus::EventBus,
-            types::{DeletionReason, EntityOperation, UpdateReason},
+            types::{DeletionReason, EntityOperation, ServiceTypeWrite, UpdateReason},
         },
         position::next_position,
         services::traits::{CrudService, EventBusService},
@@ -135,10 +135,15 @@ impl CrudService<Service> for ServiceService {
         &self,
         filter: StorableFilter<Service>,
     ) -> Result<PaginatedResult<Service>, anyhow::Error> {
-        let mut paginated = self
-            .storage()
-            .get_paginated(filter, "created_at ASC")
-            .await?;
+        self.get_paginated_ordered(filter, "created_at ASC").await
+    }
+
+    async fn get_paginated_ordered(
+        &self,
+        filter: StorableFilter<Service>,
+        order_by: &str,
+    ) -> Result<PaginatedResult<Service>, anyhow::Error> {
+        let mut paginated = self.storage().get_paginated(filter, order_by).await?;
 
         if !paginated.items.is_empty() {
             let service_ids: Vec<Uuid> = paginated.items.iter().map(|s| s.id).collect();
@@ -195,10 +200,18 @@ impl CrudService<Service> for ServiceService {
         // Auto-assign position for new services (next available position on host)
         let next_pos = next_position(&existing_services);
 
-        let service_from_storage = match existing_services
-            .into_iter()
-            .find(|existing: &Service| *existing == service)
-        {
+        // The caller may have matched this service to a stored one of another type, so its id goes
+        // before the natural key.
+        let existing = existing_services
+            .iter()
+            .find(|existing| existing.id == service.id)
+            .or_else(|| {
+                existing_services
+                    .iter()
+                    .find(|existing| **existing == service)
+            })
+            .cloned();
+        let service_from_storage = match existing {
             // If both are from discovery, or if they have the same ID but for some reason the create route is being used, upsert data
             Some(existing_service)
                 if (service.base.source.is_from_discovery()
@@ -225,6 +238,7 @@ impl CrudService<Service> for ServiceService {
                 // For non-discovery sources, validate bindings aren't already claimed by other services
                 // Discovery sources handle conflicts via partition_conflicting_bindings in create_with_children
                 if !service.base.source.is_from_discovery() {
+                    service.base.service_definition.require_known()?;
                     self.validate_bindings_available(
                         &service.base.host_id,
                         &service.id,
@@ -322,6 +336,12 @@ impl CrudService<Service> for ServiceService {
             .get_by_id(&service.id)
             .await?
             .ok_or_else(|| anyhow!("Could not find service"))?;
+
+        match reason.service_type_write() {
+            ServiceTypeWrite::PersonsChoice => service.record_type_choice(&current_service)?,
+            ServiceTypeWrite::AsGiven => {}
+            ServiceTypeWrite::KeepStored => service.keep_type_of(&current_service),
+        }
 
         // Deduplicate bindings before validation
         service.base.bindings =
