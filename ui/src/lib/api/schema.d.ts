@@ -1958,7 +1958,13 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
+         *
+         *     ### Subnets
+         *
+         *     - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+         *     - Any other subnet must exist on the host's site
          */
         post: operations["create_host"];
         delete?: never;
@@ -2165,7 +2171,8 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
          */
         put: operations["update_host"];
         post?: never;
@@ -2423,8 +2430,9 @@ export interface paths {
         put?: never;
         /**
          * Revoke invites
-         * @description Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-         *     nothing is revoked, if any invite is invalid or one the caller can't revoke.
+         * @description Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+         *     organization is skipped. The request is refused, and nothing is revoked, if any invite is
+         *     expired or one the caller can't revoke.
          */
         post: operations["bulk_delete_invites"];
         delete?: never;
@@ -4758,19 +4766,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T22:45:27.896089Z",
+             *       "created_at": "2026-12-25T01:36:27.953155Z",
              *       "first_discovery_id": null,
-             *       "id": "bb9b6299-57cb-4bf8-be3a-bac90bc5c052",
+             *       "id": "319e473c-c943-4dcd-913e-5e1e928a4f49",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T22:45:27.896089Z",
+             *       "last_seen_at": "2026-12-25T01:36:27.953155Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T22:45:27.896089Z",
-             *       "valid_from": "2026-12-24T22:45:27.896089Z",
+             *       "updated_at": "2026-12-25T01:36:27.953155Z",
+             *       "valid_from": "2026-12-25T01:36:27.953155Z",
              *       "valid_to": null
              *     }
              */
@@ -4838,7 +4846,10 @@ export interface components {
         ApiResponse_BulkDeleteResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
-                /** @description How many records were actually deleted. */
+                /**
+                 * @description How many records were actually deleted. An ID that names no record the caller can access is
+                 *     skipped.
+                 */
                 deleted_count: number;
                 /** @description How many IDs the request asked to delete. */
                 requested_count: number;
@@ -5698,19 +5709,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T22:45:27.853475Z",
+             *               "created_at": "2026-12-25T01:36:27.887416Z",
              *               "first_discovery_id": null,
-             *               "id": "071e97a3-42f7-43f1-9c83-b69502f69bd3",
+             *               "id": "3fd7af3f-b24e-4f25-90ec-d54f2b7b6b40",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T22:45:27.853475Z",
+             *               "last_seen_at": "2026-12-25T01:36:27.887416Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T22:45:27.853475Z",
-             *               "valid_from": "2026-12-24T22:45:27.853475Z",
+             *               "updated_at": "2026-12-25T01:36:27.887416Z",
+             *               "valid_from": "2026-12-25T01:36:27.887416Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5724,7 +5735,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Kiwi Syslog Server",
+             *           "service_definition": "Homarr",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7058,19 +7069,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T22:45:27.887961Z",
+             *           "created_at": "2026-12-25T01:36:27.941198Z",
              *           "first_discovery_id": null,
-             *           "id": "fc9d0b11-889e-4b79-a187-9c8295bfc862",
+             *           "id": "4ff8e0b4-f400-43f4-8945-d19be5dd7aca",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T22:45:27.887961Z",
+             *           "last_seen_at": "2026-12-25T01:36:27.941198Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T22:45:27.887961Z",
-             *           "valid_from": "2026-12-24T22:45:27.887961Z",
+             *           "updated_at": "2026-12-25T01:36:27.941198Z",
+             *           "valid_from": "2026-12-25T01:36:27.941198Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7084,7 +7095,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Kiwi Syslog Server",
+             *       "service_definition": "Homarr",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9190,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T22:45:27.854255Z",
+         *       "created_at": "2026-12-25T01:36:27.888427Z",
          *       "first_discovery_id": null,
-         *       "id": "dc8f3f1e-335f-4cf0-a114-2e838fc670b6",
+         *       "id": "1495685a-4b13-4411-9f5e-1efc7733c78b",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T22:45:27.854255Z",
+         *       "last_seen_at": "2026-12-25T01:36:27.888427Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T22:45:27.854255Z",
-         *       "valid_from": "2026-12-24T22:45:27.854255Z",
+         *       "updated_at": "2026-12-25T01:36:27.888427Z",
+         *       "valid_from": "2026-12-25T01:36:27.888427Z",
          *       "valid_to": null
          *     }
          */
@@ -9340,7 +9351,10 @@ export interface components {
             priority: number;
         };
         BulkDeleteResponse: {
-            /** @description How many records were actually deleted. */
+            /**
+             * @description How many records were actually deleted. An ID that names no record the caller can access is
+             *     skipped.
+             */
             deleted_count: number;
             /** @description How many IDs the request asked to delete. */
             requested_count: number;
@@ -9692,7 +9706,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kiwi Syslog Server",
+         *           "service_definition": "Homarr",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13265,19 +13279,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T22:45:27.852570Z",
+         *               "created_at": "2026-12-25T01:36:27.886116Z",
          *               "first_discovery_id": null,
-         *               "id": "2bccf4aa-7cc0-4a8f-9b74-e783fc6b54d4",
+         *               "id": "d32cde4e-9150-4f07-82d1-6f1c4df71cc8",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T22:45:27.852570Z",
+         *               "last_seen_at": "2026-12-25T01:36:27.886116Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T22:45:27.852570Z",
-         *               "valid_from": "2026-12-24T22:45:27.852570Z",
+         *               "updated_at": "2026-12-25T01:36:27.886116Z",
+         *               "valid_from": "2026-12-25T01:36:27.886116Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13291,7 +13305,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kiwi Syslog Server",
+         *           "service_definition": "Homarr",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -18359,19 +18373,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T22:45:27.853951Z",
+         *           "created_at": "2026-12-25T01:36:27.888104Z",
          *           "first_discovery_id": null,
-         *           "id": "22016611-a946-45c2-8e51-8ce163a5e908",
+         *           "id": "940f7b2e-ffd4-4c0d-b361-72ddab1f63ec",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T22:45:27.853951Z",
+         *           "last_seen_at": "2026-12-25T01:36:27.888104Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T22:45:27.853951Z",
-         *           "valid_from": "2026-12-24T22:45:27.853951Z",
+         *           "updated_at": "2026-12-25T01:36:27.888104Z",
+         *           "valid_from": "2026-12-25T01:36:27.888104Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18385,7 +18399,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Kiwi Syslog Server",
+         *       "service_definition": "Homarr",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19884,7 +19898,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "65801a59-940c-423e-9560-48717bdc4f8f",
+             *           "id": "32673978-beed-490f-9cbe-d4eb3ad11ecf",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19894,23 +19908,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "1a9b411f-3bd0-4269-91d9-465fb44ab9b9",
+             *           "id": "81a7e0c9-3a39-4980-addc-9a8caa20876e",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "fe940db6-5533-4026-aaed-24c883e01d9d",
+             *           "id": "9182658b-8e2e-4008-b07b-8ac137c51bcd",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "567155b1-82ff-492e-a011-2656e5aee457",
+             *           "id": "e859dcd6-c413-46b2-8940-eb72504fc41f",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "1a9b411f-3bd0-4269-91d9-465fb44ab9b9",
+             *           "id": "81a7e0c9-3a39-4980-addc-9a8caa20876e",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19924,19 +19938,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "965cf158-1223-4c26-8a36-c81624d1034d",
+             *         "id": "a60a0f08-2fba-4d3f-a8b5-ad89c04b93b2",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "f0546cb9-8312-4414-9e9b-58f9dc052bb3",
+             *         "id": "c5edcc8a-a40d-4dd9-8a95-b2cb5c313a71",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "9ced57d6-695d-4aa2-a041-8cbecd34eaab",
+             *         "id": "8f3a74a5-53e1-41bc-9430-db5523e1b00e",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "3858785b-bd55-434e-bb8b-222477422413",
+             *         "id": "c062b026-0133-4bb6-8155-515f4f5fdfa2",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19957,7 +19971,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2dbe18e0-ef54-4e01-9ac8-78f4788cd74b",
+             *         "id": "45bae15a-0304-4875-993a-421562ca8866",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19966,19 +19980,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "199f2cf7-af1e-432d-9987-fc7dfd579bcd",
+             *         "id": "1a2c5d85-d048-44d6-9ac3-c1479721179c",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "2a52e81a-989a-430d-ba36-ff1eb12a9e2f",
+             *         "id": "bcbd8180-965c-4b05-88c6-1137a31608b4",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "a547d429-a906-433f-b11a-1cd10aa9a12f",
+             *         "id": "7a832266-070b-47f0-8645-dde837928d59",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "eed3ecdf-6b69-42bb-a641-816a1fcc2aa0",
+             *         "id": "0e40d7e3-50e1-4b9c-a462-d22d4d378b39",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -25316,6 +25330,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_confirm_hosts: {
@@ -25966,6 +25989,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Host not found */
             404: {
                 headers: {
@@ -26564,7 +26596,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_BulkDeleteResponse"];
                 };
             };
             /** @description An invite is invalid */
@@ -26660,6 +26692,15 @@ export interface operations {
             };
             /** @description Cannot revoke this invite */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Invite not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31002,7 +31043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31011,8 +31052,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31044,7 +31085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_BulkTagResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31053,8 +31094,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
