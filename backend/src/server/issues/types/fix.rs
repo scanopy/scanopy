@@ -3,7 +3,7 @@
 //! type doesn't compile until it says how it is cleared.
 
 use super::*;
-use crate::installer::checks::TroubleshootingCheck;
+use crate::installer::{checks::TroubleshootingCheck, report::InstallTarget};
 
 /// What the user does to clear an Issue. The Issue row carries the ids the action needs (the
 /// daemon to open, the hosts to pre-assign), so an action holds only what the row doesn't.
@@ -183,12 +183,58 @@ pub enum FixedBy {
 
 impl IssueAction {
     /// The checks that find the cause on the host.
-    pub fn checks(&self) -> &'static [TroubleshootingCheck] {
-        match self {
-            Self::OpenDaemon | Self::TroubleshootConnection => TroubleshootingCheck::DAEMON,
-            Self::OpenServer | Self::TroubleshootLicenseCheckIn => TroubleshootingCheck::SERVER,
-            _ => &[],
-        }
+    pub fn checks(&self) -> Vec<TroubleshootingCheck> {
+        let target = match self {
+            Self::OpenDaemon | Self::TroubleshootConnection => InstallTarget::Daemon,
+            Self::OpenServer | Self::TroubleshootLicenseCheckIn => InstallTarget::Server,
+            Self::WakeDaemon
+            | Self::RetryScan
+            | Self::RescheduleScan
+            | Self::RaiseMaxDuration
+            | Self::LowerArpCutoff
+            | Self::AddSubnetToScan
+            | Self::NarrowScan
+            | Self::RemoveSubnetFromScan
+            | Self::CreateCredential
+            | Self::AssignCredentialTargets
+            | Self::ReassignCredential
+            | Self::ChangeCredentialTarget
+            | Self::CheckCredentialTarget
+            | Self::CheckCredentialAddress
+            | Self::CheckCredentialPort
+            | Self::SetCredentialDaemonOs
+            | Self::UpgradeDaemon
+            | Self::UpgradeDaemonBeforeSunset
+            | Self::InstallDaemonOnSite
+            | Self::InstallDaemonOnHypervisor
+            | Self::InstallDaemonOnBridge
+            | Self::InstallDaemonOnHost
+            | Self::InstallDaemonOnSubnet
+            | Self::RaiseFdLimit
+            | Self::OpenDaemonConfigGuide
+            | Self::UpgradeServer
+            | Self::SetServerEnv { .. }
+            | Self::ResolveUnconfirmedHost
+            | Self::ReviewUnconfirmedHosts
+            | Self::ResolveAssumedRange
+            | Self::ReviewUnconfirmedSubnets
+            | Self::ChooseSshLogin
+            | Self::UpdateCredentialSecret
+            | Self::ReenterCredential
+            | Self::CheckSnmpCredential
+            | Self::OpenCredential
+            | Self::TroubleshootDevice
+            | Self::OpenScanRun
+            | Self::OpenConnectedPort
+            | Self::MergeDuplicateHosts
+            | Self::ReportBug
+            | Self::AddPaymentMethod
+            | Self::OpenBilling
+            | Self::RenewLicense
+            | Self::ManageLicenseServers
+            | Self::DownloadLicenseKey => return Vec::new(),
+        };
+        TroubleshootingCheck::of(target).collect()
     }
 
     /// Who carries this out when an AI agent works through the Issues.

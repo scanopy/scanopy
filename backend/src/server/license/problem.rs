@@ -66,14 +66,56 @@ impl From<LicenseRefusal> for LicenseProblem {
     }
 }
 
+/// A link in a [`LicenseProblem`]'s description, as `{license}`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum LicenseProblemSlot {
+    /// The license in Scanopy Cloud.
+    License,
+    /// Scanopy Cloud's plan picker.
+    Plans,
+    /// The licensing address.
+    Email,
+    /// The docs of the proxy setting.
+    Proxy,
+    /// The docs of the CA bundle setting.
+    CaBundle,
+}
+
+impl LicenseProblemSlot {
+    /// What stands in for the link in a log line.
+    fn log_text(self) -> &'static str {
+        match self {
+            Self::License => "Settings > License",
+            Self::Plans => "self-hosted plan",
+            Self::Email => "licensing@scanopy.net",
+            Self::Proxy => "HTTPS_PROXY",
+            Self::CaBundle => "SCANOPY_TRUSTED_CA_BUNDLE",
+        }
+    }
+}
+
 impl LicenseRefusal {
     /// Cause and next step for the server log: the text the app shows, with its links named.
     pub fn log_message(self) -> String {
-        LicenseProblem::Refusal(self)
-            .description()
-            .replace("{license}", "Settings > License")
-            .replace("{plans}", "self-hosted plan")
-            .replace("{email}", "licensing@scanopy.net")
+        let text = LicenseProblem::Refusal(self).description().to_string();
+        LicenseProblemSlot::iter()
+            .fold(text, |text, slot| {
+                let name: &str = slot.into();
+                text.replace(&format!("{{{name}}}"), slot.log_text())
+            })
             .trim_end_matches('.')
             .to_string()
     }
@@ -140,8 +182,8 @@ impl TypeMetadataProvider for LicenseProblem {
         }
     }
 
-    /// Cause and next step, in the banners and the troubleshooting checklist. The slots are links:
-    /// `license` and `plans` open Scanopy Cloud, `proxy` and `ca_bundle` the docs of a setting.
+    /// Cause and next step, in the banners and the troubleshooting checklist. Its links are
+    /// [`LicenseProblemSlot`]s.
     fn description(&self) -> &'static str {
         match self {
             Self::Network(problem) => match problem {
@@ -219,5 +261,19 @@ impl LicenseProblem {
     /// Classify a response other than a success or a refusal of the key.
     pub fn from_status(status: StatusCode) -> Self {
         NetworkProblem::from_status(status).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A link the log doesn't name would print its braces.
+    #[test]
+    fn a_log_message_names_every_link() {
+        for problem in LicenseProblem::all() {
+            let message = problem.log_message();
+            assert!(!message.contains('{'), "{message}");
+        }
     }
 }

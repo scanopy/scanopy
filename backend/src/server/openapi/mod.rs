@@ -199,6 +199,8 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         crate::installer::checks::CheckStep,
         crate::installer::checks::CheckError,
         crate::installer::checks::CheckSlot,
+        // The links in `license-problems.json`'s descriptions, which the app fills by name.
+        crate::server::license::problem::LicenseProblemSlot,
         // How an operator checks a scan warning against the device. Travels inside the warning
         // codes fixture's untyped `TypeMetadata.metadata`; the warning report types its command
         // builder from here.

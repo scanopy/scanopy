@@ -50,10 +50,11 @@ fn compose_start(settings: &NewSettings, place: &str, compose: &str, up_flags: &
 {compose} up -d{up_flags}
 # {}
 {WAIT_FOR_SERVER}
-{VERIFY_COMMAND}"#,
+{}"#,
         write_settings(settings, ".env", owner, ""),
         ScriptStep::StartCompose,
         ScriptStep::WaitForServer,
+        verify_in_script(),
     )
 }
 
@@ -176,9 +177,10 @@ sudo systemctl enable scanopy-server
 sudo systemctl restart scanopy-server
 # {}
 {WAIT_FOR_SERVER}
-{VERIFY_COMMAND}"#,
+{}"#,
         ScriptStep::RegisterSystemdService,
-        ScriptStep::WaitForServer
+        ScriptStep::WaitForServer,
+        verify_in_script()
     )
 }
 

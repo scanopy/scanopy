@@ -11,10 +11,12 @@ use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
 use utoipa::ToSchema;
 
+use crate::installer::report::InstallTarget;
 use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::license::install_artifacts::{
     COMPOSE_FILE, WINDOWS_VERIFY_COMMAND, verify_command,
 };
+use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -348,8 +350,8 @@ impl TroubleshootingCheck {
             ],
             Self::ServerReachesCloud => vec![
                 CheckStep::new(CallCloud, &[Linux, Docker])
-                    .run("curl -sI https://app.scanopy.net/api/health"),
-                CheckStep::new(CallCloud, &[Windows, DockerWindows]).run("Invoke-WebRequest -UseBasicParsing -Method Head -Uri https://app.scanopy.net/api/health"),
+                    .run(format!("curl -sI {CLOUD_BASE_URL}/api/health")),
+                CheckStep::new(CallCloud, &[Windows, DockerWindows]).run(format!("Invoke-WebRequest -UseBasicParsing -Method Head -Uri {CLOUD_BASE_URL}/api/health")),
             ],
             Self::ServerLogs => vec![
                 CheckStep::new(ReadServerLog, &[Docker, DockerWindows])
@@ -361,23 +363,25 @@ impl TroubleshootingCheck {
         }
     }
 
-    /// The checks for a daemon that doesn't answer. Each applies to the mode it names, or to both.
-    pub const DAEMON: &[Self] = &[
-        Self::DaemonRunning,
-        Self::DaemonListening,
-        Self::DaemonFirewall,
-        Self::ServerReachesDaemon,
-        Self::DaemonReachesServer,
-        Self::DaemonLogs,
-    ];
+    /// The checks for a `target` that doesn't answer, or a server that doesn't check in.
+    pub fn of(target: InstallTarget) -> impl Iterator<Item = Self> {
+        Self::iter().filter(move |check| check.target() == target)
+    }
 
-    /// The checks for a self-hosted server that doesn't check in.
-    pub const SERVER: &[Self] = &[
-        Self::ServerEdition,
-        Self::ServerKey,
-        Self::ServerReachesCloud,
-        Self::ServerLogs,
-    ];
+    /// What the check is about.
+    pub fn target(self) -> InstallTarget {
+        match self {
+            Self::DaemonRunning
+            | Self::DaemonListening
+            | Self::DaemonFirewall
+            | Self::ServerReachesDaemon
+            | Self::DaemonReachesServer
+            | Self::DaemonLogs => InstallTarget::Daemon,
+            Self::ServerEdition | Self::ServerKey | Self::ServerReachesCloud | Self::ServerLogs => {
+                InstallTarget::Server
+            }
+        }
+    }
 
     /// The daemon mode the check is for. `None` for a check that fits both, or a server's.
     pub fn daemon_mode(self) -> Option<DaemonMode> {
@@ -405,7 +409,15 @@ impl TroubleshootingCheck {
             Self::DaemonLogs => DaemonLogError::iter()
                 .map(DaemonLogError::explained)
                 .collect(),
-            _ => Vec::new(),
+            Self::DaemonRunning
+            | Self::DaemonListening
+            | Self::DaemonFirewall
+            | Self::ServerReachesDaemon
+            | Self::DaemonReachesServer
+            | Self::ServerEdition
+            | Self::ServerKey
+            | Self::ServerReachesCloud
+            | Self::ServerLogs => Vec::new(),
         }
     }
 }
@@ -474,6 +486,8 @@ impl TypeMetadataProvider for TroubleshootingCheck {
 
     fn metadata(&self) -> serde_json::Value {
         serde_json::json!({
+            "target": self.target(),
+            "daemon_mode": self.daemon_mode(),
             "steps": self.steps(),
             "note": self.note(),
             "errors": self.errors(),
@@ -515,19 +529,6 @@ mod tests {
             for slot in texts.flat_map(slots) {
                 assert!(known.contains(&slot), "{check:?}: {slot}");
             }
-        }
-    }
-
-    /// A check in neither list would never reach an agent.
-    #[test]
-    fn a_check_is_for_a_daemon_or_a_server() {
-        for check in TroubleshootingCheck::iter() {
-            let lists = [TroubleshootingCheck::DAEMON, TroubleshootingCheck::SERVER];
-            assert_eq!(
-                lists.iter().filter(|list| list.contains(&check)).count(),
-                1,
-                "{check:?}"
-            );
         }
     }
 
