@@ -37,9 +37,12 @@ const ROLES: [UserOrgPermissions; 3] = [
     UserOrgPermissions::Admin,
 ];
 
+/// A status with its body as text.
+type Answer = (u16, String);
+
 /// An answer with the id the request named taken out, so two answers compare equal when they
 /// differ only in the id the caller sent.
-fn without(id: Uuid, (status, body): (u16, Value)) -> (u16, String) {
+fn without(id: Uuid, (status, body): (u16, Value)) -> Answer {
     (status, body.to_string().replace(&id.to_string(), ID))
 }
 
@@ -55,7 +58,7 @@ async fn key_with(state: &AppState, tenant: &Tenant, role: UserOrgPermissions) -
 }
 
 /// The roles for which the two answers differ.
-fn told_apart(answers: Vec<(UserOrgPermissions, (u16, String), (u16, String))>) -> Vec<String> {
+fn told_apart(answers: Vec<(UserOrgPermissions, Answer, Answer)>) -> Vec<String> {
     answers
         .into_iter()
         .filter(|(_, foreign, missing)| foreign != missing)
