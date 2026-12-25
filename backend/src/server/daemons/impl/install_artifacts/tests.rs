@@ -695,6 +695,34 @@ fn install_command_omits_name() {
     assert!(!a.linux.contains("--name"));
 }
 
+/// The compose files users run, by name.
+const SHIPPED_COMPOSES: [(&str, &str); 3] = [
+    (
+        "docker-compose.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.yml"
+        )),
+    ),
+    (
+        "docker-compose.commercial.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.commercial.yml"
+        )),
+    ),
+    (
+        "docker-compose.portainer.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.portainer.yml"
+        )),
+    ),
+];
+
+const DAEMON_DOCKERFILE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon"));
+
 /// Every `/root/.config…` path a file names, cut at the first character a path can't hold.
 fn root_config_paths(text: &str) -> Vec<&str> {
     text.match_indices("/root/.config")
@@ -726,28 +754,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     .compose
     .expect("an install yields a docker compose");
 
-    let composes = [
-        (
-            "docker-compose.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.yml"
-            )),
-        ),
-        (
-            "docker-compose.commercial.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.commercial.yml"
-            )),
-        ),
-        (
-            "docker-compose.portainer.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.portainer.yml"
-            )),
-        ),
+    let others = [
         (
             "docker-compose.test.yml",
             include_str!(concat!(
@@ -757,7 +764,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
         ),
         ("generated compose", generated.as_str()),
     ];
-    for (name, text) in composes {
+    for (name, text) in SHIPPED_COMPOSES.into_iter().chain(others) {
         let paths = root_config_paths(text);
         assert!(!paths.is_empty(), "{name} mounts no daemon config volume");
         for path in paths {
@@ -773,10 +780,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     // com.scanopy.daemon). Not derivable here: the test may run on macOS or Windows.
     const DEFAULT_CONFIG_DIR: &str = "/root/.config/daemon";
     let dockerfiles = [
-        (
-            "Dockerfile.daemon",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon")),
-        ),
+        ("Dockerfile.daemon", DAEMON_DOCKERFILE),
         (
             "Dockerfile.dev",
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.dev")),
@@ -792,6 +796,60 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
                 path == DOCKER_CONFIG_DIR || path == DEFAULT_CONFIG_DIR,
                 "{name} names config path {path}, which is neither {DOCKER_CONFIG_DIR} nor the \
                  symlinked default {DEFAULT_CONFIG_DIR}"
+            );
+        }
+    }
+}
+
+/// The address a health check calls, found by running it with `curl` replaced by a function that
+/// prints its last argument.
+#[cfg(unix)]
+fn health_check_url(check: &str, port: Option<u16>) -> String {
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .arg("-c")
+        .arg(format!(
+            "curl() {{ shift $(($# - 1)); echo \"$1\"; }}; {check}"
+        ))
+        .env_remove("SCANOPY_DAEMON_PORT");
+    if let Some(port) = port {
+        shell.env("SCANOPY_DAEMON_PORT", port.to_string());
+    }
+    String::from_utf8(shell.output().unwrap().stdout)
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
+/// A daemon on another port is healthy only if its container's check calls that port. A fixed port
+/// reports it unhealthy, or healthy because a second daemon on the host answers there.
+#[cfg(unix)]
+#[test]
+fn every_daemon_health_check_calls_the_daemons_own_port() {
+    let image_check = DAEMON_DOCKERFILE
+        .split_once("HEALTHCHECK")
+        .and_then(|(_, rest)| rest.split_once("CMD "))
+        .and_then(|(_, rest)| rest.lines().next())
+        .expect("the daemon image has a health check");
+    let mut checks = vec![("Dockerfile.daemon", image_check.to_string())];
+    for (name, text) in SHIPPED_COMPOSES {
+        let test = text
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("test: "))
+            .find(|test| test.contains("/api/health"))
+            .unwrap_or_else(|| panic!("{name} has no daemon health check"));
+        let [_, check]: [String; 2] = serde_json::from_str(test).unwrap();
+        // Compose reads `$$` as a literal `$`, which the container's shell then expands.
+        checks.push((name, check.replace("$$", "$")));
+    }
+
+    let default_port = crate::daemon::shared::config::AppConfig::default().daemon_port;
+    for (name, check) in checks {
+        for (set, listens_on) in [(None, default_port), (Some(60099), 60099)] {
+            assert_eq!(
+                health_check_url(&check, set),
+                format!("http://localhost:{listens_on}/api/health"),
+                "{name} with SCANOPY_DAEMON_PORT {set:?}"
             );
         }
     }

@@ -42,6 +42,6 @@ LABEL org.opencontainers.image.title="Scanopy Daemon" \
 EXPOSE 60073
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -f http://localhost:60073/api/health || exit 1
+    CMD curl -f http://localhost:${SCANOPY_DAEMON_PORT:-60073}/api/health || exit 1
 
 CMD ["scanopy-daemon"]
