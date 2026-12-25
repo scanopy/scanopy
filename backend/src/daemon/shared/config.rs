@@ -713,8 +713,8 @@ pub struct AppConfig {
     #[serde(skip)]
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
     /// lldpd's control socket from `SCANOPY_LLDPD_SOCKET`, when it isn't at lldpd's default path.
-    /// Read by [`AppConfig::load`] on every start. Runtime-only.
-    #[serde(skip)]
+    /// Read on every start and never written back to `config.json`.
+    #[serde(default, skip_serializing)]
     pub lldpd_socket: Option<PathBuf>,
 }
 
@@ -1027,8 +1027,6 @@ impl AppConfig {
             .map(TrustedCaBundle::load)
             .transpose()?
             .map(Arc::new);
-
-        config.lldpd_socket = settings.var("SCANOPY_LLDPD_SOCKET").map(PathBuf::from);
 
         // Record the resolved path so the runtime read/write side uses it verbatim instead of
         // re-deriving (which would re-read `$HOME`/`--config-dir` and could diverge).

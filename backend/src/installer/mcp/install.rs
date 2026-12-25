@@ -535,7 +535,6 @@ impl AiClient {
     }
 
     /// The client's settings file. Claude Code and Codex change theirs through their own command.
-    #[allow(clippy::disallowed_methods, reason = "Copilot's own variable")]
     fn settings(self) -> Option<PathBuf> {
         let dirs = BaseDirs::new()?;
         match self {
@@ -546,11 +545,15 @@ impl AiClient {
                     .join("claude_desktop_config.json"),
             ),
             AiClient::Cursor => Some(dirs.home_dir().join(".cursor").join("mcp.json")),
-            AiClient::VsCode => Some(
-                std::env::var_os("COPILOT_HOME")
-                    .map_or_else(|| dirs.home_dir().join(".copilot"), PathBuf::from)
-                    .join("mcp-config.json"),
-            ),
+            AiClient::VsCode => {
+                #[allow(clippy::disallowed_methods, reason = "Copilot's own variable")]
+                let copilot_home = std::env::var_os("COPILOT_HOME");
+                Some(
+                    copilot_home
+                        .map_or_else(|| dirs.home_dir().join(".copilot"), PathBuf::from)
+                        .join("mcp-config.json"),
+                )
+            }
         }
     }
 

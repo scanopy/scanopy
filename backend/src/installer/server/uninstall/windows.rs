@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 
 use super::own_files::{OwnFiles, delete_files_command, is_settings_file};
 use super::{DATABASE, Tally, created_by_install, kept_database, server_service, settings_text};
+use crate::installer::service_manager::windows_scm::program_files_dir;
 use crate::installer::{data_folder, service_manager};
 use crate::server::launch::{SERVICE_EXE, SERVICE_ID, SERVICE_LOG_FILE};
 use crate::server::license::install_artifacts::{
@@ -44,7 +45,7 @@ impl WindowsInstall {
     }
 
     pub(super) fn is_here(&self) -> bool {
-        !self.data.paths.is_empty() || program().is_some_and(|exe| exe.exists())
+        !self.data.paths.is_empty() || program().exists()
     }
 
     fn created_database(&self) -> bool {
@@ -54,7 +55,8 @@ impl WindowsInstall {
     /// What `--purge` deletes, for the user to read first.
     pub(super) fn purge_list(&self) -> Vec<String> {
         let mut list = Vec::new();
-        if let Some(exe) = program().filter(|exe| exe.exists()) {
+        let exe = program();
+        if exe.exists() {
             list.push(format!("Service '{SERVICE_ID}'"));
             list.push(exe.display().to_string());
         }
@@ -101,27 +103,26 @@ impl WindowsInstall {
                 tally.left(format!("{rule} wasn't deleted"), delete);
             }
         }
-        if let Some(exe) = program() {
-            if exe.exists() {
-                match crate::installer::daemon::remove_file_when_released(&exe) {
-                    Ok(()) => tally.deleted(&exe.display().to_string()),
-                    Err(e) => tally.left(
-                        format!("{} wasn't deleted: {e}", exe.display()),
-                        delete_files_command([&exe]),
-                    ),
-                }
+        let exe = program();
+        if exe.exists() {
+            match crate::installer::daemon::remove_file_when_released(&exe) {
+                Ok(()) => tally.deleted(&exe.display().to_string()),
+                Err(e) => tally.left(
+                    format!("{} wasn't deleted: {e}", exe.display()),
+                    delete_files_command([&exe]),
+                ),
             }
-            // Upgrades leave the program they replaced beside the new one.
-            for retired in crate::installer::daemon::remove_retired_binaries(&exe) {
-                println!(
-                    "Old program at {}: still in use. Delete it once that process exits.",
-                    retired.display()
-                );
-            }
-            // The daemon's program is in this folder too, and keeps it.
-            if let Some(folder) = exe.parent() {
-                let _ = std::fs::remove_dir(folder);
-            }
+        }
+        // Upgrades leave the program they replaced beside the new one.
+        for retired in crate::installer::daemon::remove_retired_binaries(&exe) {
+            println!(
+                "Old program at {}: still in use. Delete it once that process exits.",
+                retired.display()
+            );
+        }
+        // The daemon's program is in this folder too, and keeps it.
+        if let Some(folder) = exe.parent() {
+            let _ = std::fs::remove_dir(folder);
         }
         self.remove_data(tally, purge, remove_database);
     }
@@ -181,10 +182,8 @@ fn powershell_succeeds(command: &str) -> bool {
 }
 
 /// The server's program.
-fn program() -> Option<PathBuf> {
-    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
-    let program_files = std::env::var_os("ProgramFiles")?;
-    Some(Path::new(&program_files).join("Scanopy").join(SERVICE_EXE))
+fn program() -> PathBuf {
+    program_files_dir().join(SERVICE_EXE)
 }
 
 /// The database, and PostgreSQL with it: the install adds PostgreSQL only where none is installed,

@@ -28,7 +28,7 @@ use existing::*;
 use run::*;
 use settings::*;
 
-use crate::installer::data_folder::LimitDataFolder;
+use crate::installer::data_folder::{LimitDataFolder, data_folder};
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
 use crate::installer::network::{NetworkProblem, error_chain};
@@ -68,13 +68,7 @@ const BACKUP_SUFFIX: &str = "%Y%m%d-%H%M%S";
 /// `%ProgramData%\Scanopy\server.env` on Windows. None on Windows without `ProgramData`.
 pub(crate) fn server_env_file() -> Option<std::path::PathBuf> {
     if cfg!(windows) {
-        #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
-        let data = std::env::var_os("ProgramData")?;
-        Some(
-            std::path::Path::new(&data)
-                .join("Scanopy")
-                .join("server.env"),
-        )
+        Some(data_folder()?.join("server.env"))
     } else {
         Some(std::path::Path::new(uninstall::LINUX_SETTINGS_DIR).join("server.env"))
     }

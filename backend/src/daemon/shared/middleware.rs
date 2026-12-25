@@ -40,7 +40,7 @@ pub async fn capture_fixtures_middleware(request: Request, next: Next) -> Respon
         // These are merged into server_to_daemon.json during fixture generation.
         #[allow(
             clippy::disallowed_methods,
-            reason = "Set by the fixture containers, never in a release"
+            reason = "Compiled only for fixture generation, where the containers set it"
         )]
         let mode = std::env::var("SCANOPY_MODE").unwrap_or_else(|_| "daemon_poll".to_string());
         let filename = format!("server_to_{}.json", mode);

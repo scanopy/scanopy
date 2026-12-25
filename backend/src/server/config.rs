@@ -32,6 +32,7 @@ use tower_sessions::SessionManagerLayer;
 use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::ToSchema;
 
+use crate::server::billing::service::BillingService;
 use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings};
 use crate::server::shared::storage::factory::StorageFactory;
 use sqlx::PgPool;
@@ -1170,11 +1171,7 @@ pub async fn get_public_config(
             disable_password_login: state.config.disable_password_login,
             oidc_providers,
             stripe_publishable_key: state.config.stripe_key.clone(),
-            #[allow(
-                clippy::disallowed_methods,
-                reason = "Not a config setting: it has no file form"
-            )]
-            discount_save_offer_available: std::env::var("STRIPE_SAVE_OFFER_COUPON_ID").is_ok(),
+            discount_save_offer_available: BillingService::save_offer_coupon_id().is_some(),
             has_integrated_daemon: state.config.integrated_daemon_url.is_some(),
             // Whether a transport was actually built, not whether it looks configured.
             // Re-deriving this from config duplicated the selection rules in
