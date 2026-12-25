@@ -27,6 +27,7 @@ use crate::server::shared::handlers::traits::{
     BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler, load_accessible,
     load_all_accessible, load_for_bulk_delete,
 };
+use crate::server::shared::relations as R;
 use crate::server::shared::services::{
     entity_fields::{ServiceSource, build_entity_csv, entities_csv, validate_references},
     traits::CrudService,
@@ -59,6 +60,7 @@ use axum::http::StatusCode;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Json};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::{Cursor, Write as _};
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -639,7 +641,7 @@ struct HostChildren<'a> {
 /// Refuses a host request naming rows the caller can't use. `request` is the serialized request,
 /// which carries the keys the registry declares for a host. Children have no entity of their own
 /// yet, so what they name is checked here against the site. Ids the request itself creates pass,
-/// and so do subnets the host's addresses are already on.
+/// and so do subnets the host's addresses are already on and tags its services already hold.
 async fn validate_host_request(
     state: &AppState,
     mut request: serde_json::Value,
@@ -655,12 +657,16 @@ async fn validate_host_request(
         services,
     } = children;
 
-    let stored_addresses = match stored {
+    let (stored_addresses, stored_services) = match stored {
         Some(host) => {
-            let service = &state.services.ip_address_service;
-            service.get_for_host(&host.id).await?
+            let services = &state.services;
+            let on_host = R::SERVICE_HOST.at(host.id);
+            tokio::try_join!(
+                services.ip_address_service.get_for_host(&host.id),
+                services.service_service.get_for(&on_host),
+            )?
         }
-        None => Vec::new(),
+        None => Default::default(),
     };
 
     request["site_id"] = serde_json::json!(site_id);
@@ -720,7 +726,15 @@ async fn validate_host_request(
         .validate_ids_in_sites(&named_services, &[site_id])
         .await?;
 
-    let service_tags: Vec<Uuid> = services.iter().flat_map(|s| s.tags.clone()).collect();
+    let held_tags: HashSet<Uuid> = stored_services
+        .into_iter()
+        .flat_map(|service| service.base.tags)
+        .collect();
+    let service_tags: Vec<Uuid> = services
+        .iter()
+        .flat_map(|service| service.tags.clone())
+        .filter(|id| !held_tags.contains(id))
+        .collect();
     state
         .services
         .tag_service

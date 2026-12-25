@@ -561,6 +561,48 @@ async fn an_id_out_of_reach_in_a_body_answers_like_a_missing_one() {
 }
 
 #[tokio::test]
+async fn a_deleted_tag_stays_through_a_save_and_cannot_be_assigned() {
+    let (state, _container) = cloud_test_state().await;
+    let own = tenant(&state, "own@example.com").await;
+    let mine = rows_on(&state, own.site.id, own.org.id).await;
+    let (host_id, service_id) = (mine[&Record::Host], mine[&Record::Service]);
+    let tag_id = mine[&Record::Tag];
+    let send = async |method: Method, path: &str, body: Value| {
+        let path = format!("/api/v1/{path}");
+        send(own.addr, method, &path, "session", Some(&body)).await
+    };
+    let assign = json!({ "entity_type": "Service", "entity_id": service_id, "tag_ids": [tag_id] });
+    let (status, body) = send(Method::PUT, "tags/assign", assign).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = send(Method::DELETE, &format!("tags/{tag_id}"), Value::Null).await;
+    assert_eq!(status, 200, "{body}");
+
+    let unchanged = json!({
+        "id": host_id,
+        "name": "renamed",
+        "tags": [],
+        "services": [{ "id": service_id, "name": "Service", "tags": [tag_id] }],
+    });
+    let (status, body) = send(Method::PUT, &format!("hosts/{host_id}"), unchanged).await;
+    assert_eq!(status, 200, "{body}");
+
+    let add = async |tag_id: Uuid| {
+        let body = json!({ "entity_type": "Host", "entity_ids": [host_id], "tag_id": tag_id });
+        without(
+            tag_id,
+            send(Method::POST, "tags/assign/bulk-add", body).await,
+        )
+    };
+    let set = async |tag_id: Uuid| {
+        let body = json!({ "entity_type": "Host", "entity_id": host_id, "tag_ids": [tag_id] });
+        without(tag_id, send(Method::PUT, "tags/assign", body).await)
+    };
+    let missing = Uuid::new_v4();
+    assert_eq!(add(tag_id).await, add(missing).await);
+    assert_eq!(set(tag_id).await, set(missing).await);
+}
+
+#[tokio::test]
 async fn a_row_cannot_move_to_another_site_without_its_host() {
     let (state, _container) = cloud_test_state().await;
     let own = tenant(&state, "own@example.com").await;
