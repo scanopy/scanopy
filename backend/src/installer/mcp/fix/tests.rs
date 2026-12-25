@@ -238,7 +238,8 @@ async fn a_scan_starts_once_after_its_last_issue_is_handled() {
         .until("the scan starts", |s| !s.starts.is_empty())
         .await;
     // Reading and marking again while it runs starts nothing.
-    session.list().await;
+    let running = session.list().await;
+    assert_eq!(running["scans"][0]["waits_for"], Value::Null);
     session.settle().await;
     assert_eq!(session.starts(), [scan]);
 

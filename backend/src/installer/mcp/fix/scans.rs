@@ -322,9 +322,14 @@ impl Fixes {
                     Some(State::CouldNotRun(why)) => format!("couldn't run: {why}"),
                     None => "not started".to_string(),
                 });
+                let checked_now = match scan.and_then(|scan| scan.state.as_ref()) {
+                    Some(State::Running(keys)) => keys.as_slice(),
+                    _ => &[],
+                };
                 let waits_for: Vec<&str> = record
                     .unhandled(scan_id, open)
                     .into_iter()
+                    .filter(|issue| !checked_now.contains(issue.key()))
                     .map(ListedIssue::title)
                     .collect();
                 if !waits_for.is_empty() {
