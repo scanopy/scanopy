@@ -13,6 +13,7 @@ use crate::daemon::discovery::service::warnings::{
     ClaimSource, DeviceClaim, MalformedNeighbourReason, ShortfallReason, SnmpGroupOutcome,
 };
 use crate::daemon::discovery::types::warnings::SnmpWalkCause;
+use crate::server::interfaces::r#impl::base::IfOperStatus;
 use crate::server::lldp::canonical_mac;
 
 use super::oids::{self, oid_to_vec};
@@ -485,8 +486,8 @@ impl FailedQuery for IfTableWalk {
 /// The outcome of walking the ifTable/ifXTable columns.
 ///
 /// Two independent notions of "complete", because they answer different questions and only one of
-/// them may gate a destructive operation. `ifIndex` is the table's index column: it alone decides
-/// *which* interfaces exist. The other ten carry attributes of interfaces already known.
+/// them may gate a destructive operation. `ifIndex` is the table's index column: it defines
+/// which rows the agent reported. The other ten carry attributes of those rows.
 ///
 /// Collapsing both into one flag (as this used to) meant a timed-out `ifDescr` read blocked the
 /// server-side prune — so stale interfaces lingered on any device with one flaky column — and
@@ -503,6 +504,15 @@ pub struct IfTableWalk {
     pub attributes_complete: bool,
     /// Why the first column that fell short stopped, when one did.
     pub reason: Option<ShortfallReason>,
+}
+
+impl IfTableWalk {
+    /// Omit slots for missing hardware from inventory. Keep the raw rows for ifNumber checks.
+    pub(super) fn inventory_entries(&self) -> impl Iterator<Item = &IfTableEntry> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.if_oper_status != Some(IfOperStatus::NotPresent.into()))
+    }
 }
 
 // `Default` is the hard-failure outcome (`query_or_default`): no entries, and neither flag set,
