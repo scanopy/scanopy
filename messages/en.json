@@ -2418,7 +2418,6 @@
 	"meta_entities_Daemon_field_host_id_label": "Host",
 	"meta_entities_Daemon_field_interfaced_subnet_ids_label": "Interfaces With",
 	"meta_entities_Daemon_field_last_seen_label": "Last Seen",
-	"meta_entities_Daemon_field_listen_port_label": "Listen port",
 	"meta_entities_Daemon_field_maintainer_label": "Maintainer",
 	"meta_entities_Daemon_field_mode_label": "Daemon Mode",
 	"meta_entities_Daemon_field_name_label": "Name",
