@@ -30,7 +30,7 @@ function org(fields: Partial<Organization>): Organization {
 
 describe('renewalSummary', () => {
 	it('defers the first charge to the end of a trial', () => {
-		const summary = renewalSummary(plan('Month', { trial_days: 14 }), org({}), 'card', now);
+		const summary = renewalSummary(plan('Month', { trial_days: 14 }), org({}), 'card', false, now);
 		expect(summary.trialEnds).toBe(true);
 		expect(summary.today).toBeNull();
 		expect(summary.nextChargeAt).toEqual(new Date(now + 14 * day));
@@ -47,12 +47,12 @@ describe('renewalSummary', () => {
 				trial_end_date: trialEnd,
 				next_renewal_at: trialEnd
 			});
-			const invoice = renewalSummary(plan('Year'), trialing, 'invoice', now);
+			const invoice = renewalSummary(plan('Year'), trialing, 'invoice', false, now);
 			expect(invoice.trialEnds).toBe(false);
 			expect(invoice.today).toEqual({ type: 'invoice_on_send' });
 			expect(invoice.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
 
-			const card = renewalSummary(plan('Year'), trialing, 'card', now);
+			const card = renewalSummary(plan('Year'), trialing, 'card', false, now);
 			expect(card.trialEnds).toBe(true);
 			expect(card.today).toBeNull();
 			expect(card.nextChargeAt).toEqual(new Date(trialEnd));
@@ -67,7 +67,13 @@ describe('renewalSummary', () => {
 				trial_available: false,
 				next_renewal_at: '2026-11-15T00:00:00Z'
 			});
-			const summary = renewalSummary(plan('Month', { base_cents: 5000 }), holder, 'card', now);
+			const summary = renewalSummary(
+				plan('Month', { base_cents: 5000 }),
+				holder,
+				'card',
+				false,
+				now
+			);
 			expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
 			expect(summary.periodCents).toBe(5000);
 			expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
@@ -80,7 +86,7 @@ describe('renewalSummary', () => {
 			trial_available: false,
 			next_renewal_at: '2026-11-15T00:00:00Z'
 		});
-		const summary = renewalSummary(plan('Year'), active, 'card', now);
+		const summary = renewalSummary(plan('Year'), active, 'card', false, now);
 		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
 		expect(summary.today).toEqual({ type: 'new_period', creditedPlan: 'Pro' });
 	});
@@ -97,7 +103,7 @@ describe('renewalSummary', () => {
 				next_renewal_at: '2026-11-15T00:00:00Z',
 				...fields
 			});
-			const summary = renewalSummary(plan('Month', { trial_days: 14 }), holder, 'card', now);
+			const summary = renewalSummary(plan('Month', { trial_days: 14 }), holder, 'card', false, now);
 			expect(summary.today).toEqual({ type: 'charge' });
 			expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2026, 10, 25)));
 		}
@@ -111,22 +117,36 @@ describe('renewalSummary', () => {
 			next_renewal_at: '2027-05-01T00:00:00Z',
 			air_gapped_key_current_until: '2027-05-01T00:00:00Z'
 		});
-		const summary = renewalSummary(plan('Year'), holdsKey, 'card', now);
+		const summary = renewalSummary(plan('Year'), holdsKey, 'card', false, now);
 		expect(summary.today).toEqual({ type: 'charge' });
 		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
 	});
 
 	it('invoices a plan change for an org that pays by invoice', () => {
 		const invoiced = org({ plan_status: 'active', trial_available: false, bills_by_invoice: true });
-		expect(renewalSummary(plan('Year'), invoiced, 'card', now).today).toEqual({
+		expect(renewalSummary(plan('Year'), invoiced, 'card', false, now).today).toEqual({
 			type: 'invoice_change',
 			creditedPlan: 'Pro'
 		});
 	});
 
+	it('credits nothing and starts a new period while the invoice for the term is unpaid', () => {
+		const invoiced = org({
+			plan: plan('Year', { type: 'SelfHostedStandard' }),
+			plan_status: 'active',
+			trial_available: false,
+			bills_by_invoice: true,
+			next_renewal_at: '2027-05-01T00:00:00Z'
+		});
+		const plus = plan('Year', { type: 'SelfHostedPlus' });
+		const summary = renewalSummary(plus, invoiced, 'card', true, now);
+		expect(summary.today).toEqual({ type: 'invoice' });
+		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
+	});
+
 	it('bills nothing today for a card that waits for an air-gapped key', () => {
 		const active = org({ plan_status: 'active', trial_available: false });
-		expect(renewalSummary(active.plan, active, 'air_gapped_key', now).today).toBeNull();
+		expect(renewalSummary(active.plan, active, 'air_gapped_key', false, now).today).toBeNull();
 	});
 
 	it.each([
@@ -135,7 +155,7 @@ describe('renewalSummary', () => {
 		['Year', Date.UTC(2028, 1, 29), Date.UTC(2029, 1, 28)]
 	] as const)('renews on the last day of a shorter month (%s)', (rate, bought, renews) => {
 		const lapsed = org({ plan_status: 'cancelled', trial_available: false });
-		expect(renewalSummary(plan(rate), lapsed, 'card', bought).nextChargeAt).toEqual(
+		expect(renewalSummary(plan(rate), lapsed, 'card', false, bought).nextChargeAt).toEqual(
 			new Date(renews)
 		);
 	});

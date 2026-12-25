@@ -434,6 +434,21 @@ export function useWrittenOffInvoice(): { current: InvoiceSummary | null } {
 }
 
 /**
+ * Whether an org that pays by invoice still owes the one for its current term. A plan change then
+ * voids that invoice and credits nothing.
+ *
+ * Gated and cached like {@link useHasPendingQuote}.
+ */
+export function useInvoicedTermUnpaid(): { current: boolean } {
+	const query = useOwnerInvoiceBillingStatusQuery();
+	return {
+		get current() {
+			return query.data?.bills_by_invoice === true && query.data.open_invoice != null;
+		}
+	};
+}
+
+/**
  * Refresh the invoice-billing state and the org together. Exported for the
  * paths that change an invoice without a mutation of their own: paying on
  * Stripe's hosted page, and a plan change that voids the old invoice.

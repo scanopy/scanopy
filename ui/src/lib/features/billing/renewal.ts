@@ -56,7 +56,7 @@ export type PurchasePayment = 'card' | 'invoice' | 'air_gapped_key';
  * period.
  */
 export type TodaysCharge =
-	| { type: 'charge' | 'invoice_on_send' }
+	| { type: 'charge' | 'invoice' | 'invoice_on_send' }
 	| {
 			type: 'rest_of_period' | 'new_period' | 'invoice_change';
 			creditedPlan: BillingPlan['type'];
@@ -67,6 +67,8 @@ export function todaysChargeLabel(today: TodaysCharge): string {
 	switch (today.type) {
 		case 'charge':
 			return m.billing_renewalChargedToday();
+		case 'invoice':
+			return m.billing_renewalInvoicedToday();
 		case 'invoice_on_send':
 			return m.billing_renewalInvoiceOnSend();
 		case 'rest_of_period':
@@ -120,12 +122,14 @@ function periodEnd(from: number, rate: BillingPlan['rate']): Date {
  * The renewal terms of buying `plan` at `now`. A trial defers the first charge to its end, unless
  * an invoice ends the trial. A plan change at the org's current rate keeps its billing period, so
  * the next renewal stays where it was. Anything else starts a new period today. So does a move to
- * a cloud plan under a current air-gapped key, which keeps the license term.
+ * a cloud plan under a current air-gapped key, which keeps the license term, and a change while the
+ * invoice for the current term is unpaid (`termUnpaid`), which the server voids.
  */
 export function renewalSummary(
 	plan: BillingPlan,
 	org: Organization | null | undefined,
 	payment: PurchasePayment = 'card',
+	termUnpaid: boolean = false,
 	now: number = Date.now()
 ): RenewalSummary {
 	const base = { plan, periodCents: plan.base_cents, rate: plan.rate };
@@ -135,10 +139,12 @@ export function renewalSummary(
 	// The paid subscription the purchase changes. An invoice ends a trial, so none is left to change.
 	const changed = org && hasLiveSubscription(org) && !isInTrial(org, now) ? org : null;
 	const keyKeepsTerm = changed?.air_gapped_key_current_until != null && !isLicensed(plan.type);
+	// No time is left to credit: the current term was never paid, or the key keeps it.
+	const creditsNothing = changed?.plan_status === 'past_due' || termUnpaid || keyKeepsTerm;
 	const keptRenewal =
 		(changed?.plan_status === 'active' || changed?.plan_status === 'pending_cancellation') &&
 		changed.plan.rate === plan.rate &&
-		!keyKeepsTerm
+		!creditsNothing
 			? changed.next_renewal_at
 			: null;
 
@@ -147,9 +153,9 @@ export function renewalSummary(
 		// On a paid subscription an invoice only changes how the next period is paid.
 		if (payment === 'invoice') return changed ? null : { type: 'invoice_on_send' };
 		if (!changed) return { type: 'charge' };
+		if (creditsNothing) return { type: changed.bills_by_invoice ? 'invoice' : 'charge' };
 		const creditedPlan = changed.plan.type;
 		if (changed.bills_by_invoice) return { type: 'invoice_change', creditedPlan };
-		if (changed.plan_status === 'past_due' || keyKeepsTerm) return { type: 'charge' };
 		return { type: keptRenewal ? 'rest_of_period' : 'new_period', creditedPlan };
 	}
 

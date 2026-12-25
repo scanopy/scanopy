@@ -12,7 +12,7 @@
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
-	import { useCheckoutMutation } from '#lib/features/billing/queries.ts';
+	import { useCheckoutMutation, useInvoicedTermUnpaid } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -88,6 +88,7 @@
 
 	// Mutations
 	const checkoutMutation = useCheckoutMutation();
+	const invoicedTermUnpaid = useInvoicedTermUnpaid();
 
 	function pickerTab(hosting: string | undefined): PlanPickerHosting | null {
 		return hosting === 'SelfHosted' ? 'self_hosted' : hosting === 'Cloud' ? 'cloud' : null;
@@ -156,7 +157,7 @@
 		// charge and is applied at once.
 		if (plan.base_cents > 0 && confirming == null) {
 			confirming = {
-				summary: renewalSummary(plan, organization),
+				summary: renewalSummary(plan, organization, 'card', invoicedTermUnpaid.current),
 				warning: planMoveWarning(organization, plan)
 			};
 			return;

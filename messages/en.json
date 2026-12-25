@@ -141,6 +141,7 @@
 	"billing_renewalFirstCharge": "First charge on {date}, when your trial ends",
 	"billing_renewalInvoiceOnSend": "Billed from the day you send the invoice, due in 30 days",
 	"billing_renewalInvoicedChange": "Invoiced today, due in 30 days. Paid time left on {plan} is credited.",
+	"billing_renewalInvoicedToday": "Invoiced today, due in 30 days",
 	"billing_renewalPriceMonthly": "{price} per month, plus applicable taxes",
 	"billing_renewalPriceYearly": "{price} per year, plus applicable taxes",
 	"billing_renewalSummaryTitle": "Your subscription",
