@@ -72,7 +72,7 @@ fn told_apart(answers: Vec<(UserOrgPermissions, Answer, Answer)>) -> Vec<String>
         .collect()
 }
 
-async fn stored_subnet(state: &AppState, site_id: Uuid) -> Uuid {
+pub(super) async fn stored_subnet(state: &AppState, site_id: Uuid) -> Uuid {
     let service = &state.services.subnet_service;
     let row = subnet(&site_id);
     let created = service.create(row, AuthenticatedEntity::System).await;

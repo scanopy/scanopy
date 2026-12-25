@@ -1,6 +1,6 @@
 //! Which of a credential's assignments a save may change, through the real router.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use reqwest::Method;
@@ -8,9 +8,11 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::api_key_site_access::{send, serve};
-use super::request_body_ids::key_with;
+use super::ip_address;
+use super::request_body_ids::{key_with, stored_subnet};
 use super::self_hosted_licensing::cloud_test_state;
-use super::tenant_isolation::{stored_credential, stored_daemon, stored_site, tenant};
+use super::tenant_isolation::{Tenant, stored_credential, stored_daemon, stored_site, tenant};
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::config::AppState;
 use crate::server::credentials::r#impl::base::Credential;
 use crate::server::credentials::r#impl::types::{
@@ -27,24 +29,31 @@ struct Admin {
     addr: SocketAddr,
     key: String,
     organization_id: Uuid,
-    /// The Admin's own site and host.
-    own: (Uuid, Uuid),
-    other: (Uuid, Uuid),
+    /// The Admin's own site.
+    own: Place,
+    other: Place,
+}
+
+#[derive(Clone, Copy)]
+struct Place {
+    site_id: Uuid,
+    /// The host of the site's daemon.
+    host_id: Uuid,
 }
 
 impl Admin {
     async fn new(state: &Arc<AppState>) -> Self {
         let mut tenant = tenant(state, "a@example.com").await;
         let key = key_with(state, &tenant, UserOrgPermissions::Admin).await;
-        let own = (tenant.site.id, stored_daemon(state, &tenant).await);
+        let own = place(state, &tenant).await;
         tenant.site = stored_site(state, tenant.org.id).await;
-        let other = (tenant.site.id, stored_daemon(state, &tenant).await);
+        let other = place(state, &tenant).await;
         Self {
             addr: serve(state).await,
             key,
             organization_id: tenant.org.id,
-            own: (own.0, own.1.base.host_id),
-            other: (other.0, other.1.base.host_id),
+            own,
+            other,
         }
     }
 
@@ -63,6 +72,19 @@ impl Admin {
         let id = credential["id"].as_str().unwrap();
         self.send(Method::PUT, &format!("/{id}"), Some(credential))
             .await
+    }
+
+    async fn count(&self, state: &AppState) -> usize {
+        let filter = StorableFilter::<Credential>::new_from_org_id(&self.organization_id);
+        let service = &state.services.credential_service;
+        service.get_all(filter).await.unwrap().len()
+    }
+}
+
+async fn place(state: &AppState, tenant: &Tenant) -> Place {
+    Place {
+        site_id: tenant.site.id,
+        host_id: stored_daemon(state, tenant).await.base.host_id,
     }
 }
 
@@ -98,10 +120,10 @@ fn assigned(credential: &Value) -> (Vec<Uuid>, Vec<Uuid>) {
 async fn a_save_keeps_the_assignments_it_does_not_change() {
     let (state, _container) = cloud_test_state().await;
     let admin = Admin::new(&state).await;
-    let ((own_site, own_host), (other_site, other_host)) = (admin.own, admin.other);
+    let (own, other) = (admin.own, admin.other);
 
     let stored = stored_credential(&state, admin.organization_id).await;
-    let (sites, hosts) = ([own_site, other_site], [own_host, other_host]);
+    let (sites, hosts) = ([own.site_id, other.site_id], [own.host_id, other.host_id]);
     assign(&state, stored.id, &sites, &hosts).await;
     let mut credential = admin.read(stored.id).await;
     let before = assigned(&credential);
@@ -113,12 +135,12 @@ async fn a_save_keeps_the_assignments_it_does_not_change() {
     assert_eq!(assigned(&after), before);
 
     // Their own site's assignments are theirs to remove.
-    credential["assigned_site_ids"] = json!([other_site]);
-    credential["host_assignments"] = json!([whole_host(other_host)]);
+    credential["assigned_site_ids"] = json!([other.site_id]);
+    credential["host_assignments"] = json!([whole_host(other.host_id)]);
     let (status, body) = admin.save(&credential).await;
     assert_eq!(status, 200, "{body}");
     let after = admin.read(stored.id).await;
-    assert_eq!(assigned(&after), (vec![other_site], vec![other_host]));
+    assert_eq!(assigned(&after), (vec![other.site_id], vec![other.host_id]));
 }
 
 /// This type goes only on a host that runs a daemon, which the other site's host does.
@@ -131,31 +153,35 @@ async fn a_credential_for_daemon_hosts_keeps_one_on_another_site() {
     let mut credential = json!(stored);
     let (status, body) = admin.save(&credential).await;
     assert_eq!(status, 200, "{body}");
-    assign(&state, stored.id, &[], &[admin.other.1]).await;
+    assign(&state, stored.id, &[], &[admin.other.host_id]).await;
 
     credential = admin.read(stored.id).await;
     credential["name"] = json!("renamed");
     let (status, body) = admin.save(&credential).await;
     assert_eq!(status, 200, "{body}");
     let after = admin.read(stored.id).await;
-    assert_eq!(assigned(&after), (vec![], vec![admin.other.1]));
+    assert_eq!(assigned(&after), (vec![], vec![admin.other.host_id]));
 }
 
 #[tokio::test]
 async fn a_refused_assignment_saves_nothing() {
     let (state, _container) = cloud_test_state().await;
     let admin = Admin::new(&state).await;
-    let ((own_site, own_host), (other_site, other_host)) = (admin.own, admin.other);
+    let (own, other) = (admin.own, admin.other);
     let on_both = stored_credential(&state, admin.organization_id).await.id;
-    let (sites, hosts) = ([own_site, other_site], [own_host, other_host]);
+    let (sites, hosts) = ([own.site_id, other.site_id], [own.host_id, other.host_id]);
     assign(&state, on_both, &sites, &hosts).await;
     let on_own = stored_credential(&state, admin.organization_id).await.id;
-    assign(&state, on_own, &[own_site], &[own_host]).await;
+    assign(&state, on_own, &[own.site_id], &[own.host_id]).await;
 
-    let one_address = json!([whole_host(own_host), { "host_id": other_host, "ip_address_ids": [Uuid::new_v4()] }]);
+    let one_address = json!([whole_host(own.host_id), { "host_id": other.host_id, "ip_address_ids": [Uuid::new_v4()] }]);
     for (id, field, value) in [
-        (on_both, "assigned_site_ids", json!([own_site])),
-        (on_both, "host_assignments", json!([whole_host(own_host)])),
+        (on_both, "assigned_site_ids", json!([own.site_id])),
+        (
+            on_both,
+            "host_assignments",
+            json!([whole_host(own.host_id)]),
+        ),
         (on_both, "host_assignments", one_address),
         (on_own, "assigned_site_ids", json!(sites)),
         (on_own, "host_assignments", json!(hosts.map(whole_host))),
@@ -171,15 +197,10 @@ async fn a_refused_assignment_saves_nothing() {
 
     let mut new = json!(stored_credential(&state, admin.organization_id).await);
     new["id"] = json!(Uuid::nil());
-    let service = &state.services.credential_service;
-    let count = async || {
-        let filter = StorableFilter::<Credential>::new_from_org_id(&admin.organization_id);
-        service.get_all(filter).await.unwrap().len()
-    };
-    let before = count().await;
+    let before = admin.count(&state).await;
     for (field, value) in [
-        ("assigned_site_ids", json!([other_site])),
-        ("host_assignments", json!([whole_host(other_host)])),
+        ("assigned_site_ids", json!([other.site_id])),
+        ("host_assignments", json!([whole_host(other.host_id)])),
     ] {
         let mut refused = new.clone();
         refused[field] = value;
@@ -189,7 +210,7 @@ async fn a_refused_assignment_saves_nothing() {
         let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
         assert_eq!(status, 403, "{field}: {body}");
     }
-    assert_eq!(count().await, before);
+    assert_eq!(admin.count(&state).await, before);
 }
 
 /// An id the caller can't use answers like one that doesn't exist, and nothing is created.
@@ -202,22 +223,17 @@ async fn creating_several_answers_alike_for_a_missing_and_a_foreign_id() {
     let their_host = stored_daemon(&state, &theirs).await.base.host_id;
     let mut new = json!(stored_credential(&state, admin.organization_id).await);
     new["id"] = json!(Uuid::nil());
-    let service = &state.services.credential_service;
-    let count = async || {
-        let filter = StorableFilter::<Credential>::new_from_org_id(&admin.organization_id);
-        service.get_all(filter).await.unwrap().len()
-    };
-    let before = count().await;
+    let before = admin.count(&state).await;
 
     let site: fn(Uuid) -> Value = |id| json!([id]);
     let host: fn(Uuid) -> Value = |id| json!([whole_host(id)]);
     let login: fn(Uuid) -> Value = |id| json!(id);
-    for (field, value, foreign) in [
-        ("assigned_site_ids", site, admin.other.0),
-        ("assigned_site_ids", site, theirs.site.id),
-        ("host_assignments", host, admin.other.1),
-        ("host_assignments", host, their_host),
-        ("login_credential_id", login, their_credential),
+    for (field, value, foreign, expected) in [
+        ("assigned_site_ids", site, admin.other.site_id, 403),
+        ("assigned_site_ids", site, theirs.site.id, 403),
+        ("host_assignments", host, admin.other.host_id, 403),
+        ("host_assignments", host, their_host, 403),
+        ("login_credential_id", login, their_credential, 400),
     ] {
         let mut answers = Vec::new();
         for id in [foreign, Uuid::new_v4()] {
@@ -225,12 +241,12 @@ async fn creating_several_answers_alike_for_a_missing_and_a_foreign_id() {
             refused[field] = value(id);
             let batch = json!([new, refused]);
             let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
-            assert!((400..500).contains(&status), "{field}: {body}");
+            assert_eq!(status, expected, "{field}: {body}");
             answers.push((status, body.to_string().replace(&id.to_string(), "{id}")));
         }
         assert_eq!(answers[0], answers[1], "{field}");
     }
-    assert_eq!(count().await, before);
+    assert_eq!(admin.count(&state).await, before);
 }
 
 /// The path names the credential to save, so it never conflicts with itself, whatever id the body
@@ -249,18 +265,18 @@ async fn a_host_takes_one_credential_of_an_integration_whatever_id_the_body_name
         assert_eq!(status, 200, "{body}");
         ids.push(stored.id);
     }
-    let [on_host, other] = ids[..] else {
+    let [on_host, off_host] = ids[..] else {
         panic!("two credentials");
     };
-    assign(&state, on_host, &[], &[admin.own.1]).await;
+    assign(&state, on_host, &[], &[admin.own.host_id]).await;
 
     for (saved, body_id, expected) in [
         (on_host, Uuid::nil(), 200),
-        (on_host, other, 200),
-        (other, on_host, 400),
+        (on_host, off_host, 200),
+        (off_host, on_host, 400),
     ] {
         let mut credential = admin.read(saved).await;
-        credential["host_assignments"] = json!([whole_host(admin.own.1)]);
+        credential["host_assignments"] = json!([whole_host(admin.own.host_id)]);
         credential["id"] = json!(body_id);
         let path = format!("/{saved}");
         let (status, body) = admin.send(Method::PUT, &path, Some(&credential)).await;
@@ -273,20 +289,15 @@ async fn a_host_takes_one_credential_of_an_integration_whatever_id_the_body_name
 async fn an_invalid_credential_saves_nothing() {
     let (state, _container) = cloud_test_state().await;
     let admin = Admin::new(&state).await;
-    let (own_site, own_host) = admin.own;
+    let own = admin.own;
     let stored = stored_credential(&state, admin.organization_id).await.id;
     let before = admin.read(stored).await;
-    let service = &state.services.credential_service;
-    let count = async || {
-        let filter = StorableFilter::<Credential>::new_from_org_id(&admin.organization_id);
-        service.get_all(filter).await.unwrap().len()
-    };
-    let created = count().await;
+    let created = admin.count(&state).await;
     for (field, value) in [
-        ("assigned_site_ids", json!([own_site, own_site])),
+        ("assigned_site_ids", json!([own.site_id, own.site_id])),
         (
             "host_assignments",
-            json!([own_host, own_host].map(whole_host)),
+            json!([own.host_id, own.host_id].map(whole_host)),
         ),
         ("name", json!("")),
     ] {
@@ -301,6 +312,87 @@ async fn an_invalid_credential_saves_nothing() {
         batch[1]["id"] = json!(Uuid::nil());
         let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
         assert_eq!(status, 400, "{field}: {body}");
-        assert_eq!(count().await, created, "{field}");
+        assert_eq!(admin.count(&state).await, created, "{field}");
     }
+}
+
+/// A host takes one Docker credential, and the stored one is found before the batch is created.
+#[tokio::test]
+async fn a_batch_stops_before_a_conflict_with_a_stored_credential() {
+    let (state, _container) = cloud_test_state().await;
+    let admin = Admin::new(&state).await;
+    let mut docker = stored_credential(&state, admin.organization_id).await;
+    docker.id = Uuid::nil();
+    let valid = json!(docker);
+    docker.base.credential_type = CredentialTypeDiscriminants::DockerProxy.to_credential_type();
+    docker.base.host_assignments = vec![whole_host(admin.own.host_id)];
+    let docker = json!(docker);
+    let (status, body) = admin.send(Method::POST, "", Some(&docker)).await;
+    assert_eq!(status, 200, "{body}");
+
+    let before = admin.count(&state).await;
+    let batch = json!([valid, docker]);
+    let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(admin.count(&state).await, before);
+}
+
+#[tokio::test]
+async fn a_batch_is_created_with_its_assignments_in_the_callers_organization() {
+    let (state, _container) = cloud_test_state().await;
+    let admin = Admin::new(&state).await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let mut on_site = stored_credential(&state, admin.organization_id).await;
+    on_site.id = Uuid::nil();
+    let mut on_host = on_site.clone();
+    on_site.base.assigned_site_ids = vec![admin.own.site_id];
+    on_host.base.host_assignments = vec![whole_host(admin.own.host_id)];
+    on_host.base.organization_id = theirs.org.id;
+    let batch = json!([on_site, on_host]);
+    let (status, body) = admin.send(Method::POST, "/bulk", Some(&batch)).await;
+    assert_eq!(status, 200, "{body}");
+
+    let expected = [
+        (vec![admin.own.site_id], vec![]),
+        (vec![], vec![admin.own.host_id]),
+    ];
+    for (created, expected) in body["data"].as_array().unwrap().iter().zip(expected) {
+        let id = serde_json::from_value(created["id"].clone()).unwrap();
+        let stored = admin.read(id).await;
+        assert_eq!(stored["organization_id"], json!(admin.organization_id));
+        assert_eq!(assigned(&stored), expected);
+    }
+}
+
+#[tokio::test]
+async fn an_assignments_addresses_can_come_back_in_another_order() {
+    let (state, _container) = cloud_test_state().await;
+    let admin = Admin::new(&state).await;
+    let Place { site_id, host_id } = admin.other;
+    let subnet_id = stored_subnet(&state, site_id).await;
+    let mut addresses = Vec::new();
+    for last in [5, 6] {
+        let mut row = ip_address(&site_id, &subnet_id);
+        row.base.host_id = host_id;
+        row.base.ip_address = Ipv4Addr::new(192, 168, 1, last).into();
+        let service = &state.services.ip_address_service;
+        let stored = service.create(row, AuthenticatedEntity::System).await;
+        addresses.push(stored.unwrap().id);
+    }
+    let stored = stored_credential(&state, admin.organization_id).await.id;
+    let limited = CredentialHostAssignment {
+        host_id,
+        ip_address_ids: Some(addresses),
+    };
+    let service = &state.services.credential_service;
+    service
+        .set_credential_host_assignments(&stored, &[limited])
+        .await
+        .unwrap();
+
+    let mut credential = admin.read(stored).await;
+    let ids = &mut credential["host_assignments"][0]["ip_address_ids"];
+    ids.as_array_mut().unwrap().reverse();
+    let (status, body) = admin.save(&credential).await;
+    assert_eq!(status, 200, "{body}");
 }

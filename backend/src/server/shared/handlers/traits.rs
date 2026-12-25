@@ -176,6 +176,46 @@ where
     .await
 }
 
+/// Marks `entity` as made by a person, and checks it before it is created: its fields, that its site
+/// and organization are the caller's, what it names, and whether the plan has the tags it holds.
+pub(crate) async fn check_new<T>(
+    state: &AppState,
+    auth: &Authorized<impl Proves<T, Write>>,
+    entity: &mut T,
+) -> Result<(), ApiError>
+where
+    T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
+    EntityEnum: From<T>,
+{
+    entity.set_source(EntitySource::Manual);
+    let entity = &*entity;
+
+    validate_entity(|| CrudHandlers::validate(entity), T::entity_name())?;
+
+    let service = T::get_service(state);
+    let site_ids = auth.site_ids();
+    let organization_id = auth
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+
+    // A row that is its own site (a `Site`) isn't on any site until it exists.
+    let entity_id = entity.id();
+    validate_access(
+        service.get_site_id(entity).filter(|id| *id != entity_id),
+        service.get_organization_id(entity),
+        &site_ids,
+        organization_id,
+    )?;
+
+    validate_entity_references::<T>(state, entity, None, &auth.entity, organization_id).await?;
+
+    if tags_changed(None, entity.get_tags()) {
+        ensure_tagging_allowed(state, &organization_id).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn create_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Write>>,
@@ -185,34 +225,10 @@ where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
-    // Set source to Manual for user-created entities
-    entity.set_source(EntitySource::Manual);
-
-    validate_entity(|| CrudHandlers::validate(&entity), T::entity_name())?;
-
-    let service = T::get_service(&state);
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
+    check_new(&state, &auth, &mut entity).await?;
 
-    // A row that is its own site (a `Site`) isn't on any site until it exists.
-    let entity_id = entity.id();
-    validate_access(
-        service.get_site_id(&entity).filter(|id| *id != entity_id),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
-
-    validate_entity_references::<T>(&state, &entity, None, &auth.entity, organization_id).await?;
-
-    if tags_changed(None, entity.get_tags()) {
-        ensure_tagging_allowed(&state, &organization_id).await?;
-    }
-
-    let created = service
+    let created = T::get_service(&state)
         .create(entity, auth.into_entity())
         .await
         .map_err(|e| {
@@ -401,14 +417,13 @@ where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
-    // Fetch existing entity and verify ownership BEFORE any updates
     // The path ID is canonical - we use it to find the existing entity
     let existing = load_accessible::<T>(&state, &auth, &id).await?;
     update_loaded(&state, auth, existing, entity).await
 }
 
-/// [`update_handler`] for a handler that has loaded `existing` with [`load_accessible`]. One whose
-/// references are stored in other tables fills them in first, so the ones it holds pass.
+/// [`update_handler`] for a handler that has loaded `existing`. A handler whose entity keeps references
+/// in other tables fills them in on `existing` first. References already stored then pass.
 pub(crate) async fn update_loaded<T>(
     state: &AppState,
     auth: Authorized<impl Proves<T, Write>>,
@@ -420,6 +435,9 @@ where
     EntityEnum: From<T>,
 {
     let id = existing.id();
+    if !is_accessible(state, &auth, &existing)? {
+        return Err(ApiError::entity_not_found::<T>(id));
+    }
     let site_ids = auth.site_ids();
     let organization_id = auth
         .organization_id()

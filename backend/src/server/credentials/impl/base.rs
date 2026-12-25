@@ -91,6 +91,11 @@ impl PartialEq for CredentialBase {
 }
 
 impl CredentialBase {
+    pub fn assigned_host_ids(&self) -> Vec<Uuid> {
+        let assignments = self.host_assignments.iter();
+        assignments.map(|assignment| assignment.host_id).collect()
+    }
+
     /// Everything the API checks about a credential's settings before saving it: the inline
     /// formats its type declares, and every path for the OS of the machine that holds it.
     pub fn validate_settings(&self) -> Result<(), anyhow::Error> {
