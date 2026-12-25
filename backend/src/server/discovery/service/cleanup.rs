@@ -312,7 +312,7 @@ impl DiscoveryService {
     ///
     /// Without a daemon service to ask (never the case outside tests), every session is treated
     /// as pulled, so the flag is set and nothing is lost.
-    async fn deliver_stall_cancellations(
+    pub(crate) async fn deliver_stall_cancellations(
         &self,
         stalled_sessions: &[DiscoveryUpdatePayload],
     ) -> HashSet<Uuid> {

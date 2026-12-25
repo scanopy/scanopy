@@ -189,14 +189,17 @@ impl DaemonService {
 
     /// The daemon's status: from a first contact when the connection to it starts over, otherwise from
     /// a status request. An install with a new key can clear the daemon's id and site, and its status
-    /// doesn't say so. First contact sends both again, and changes nothing on a daemon that has them.
+    /// doesn't say so. First contact sends both again.
     ///
     /// The connection starts over when the server starts, when the daemon's key changes, and after
     /// [`Self::forget_greeting`]. A daemon that never connected gets a first contact every time.
+    /// One that doesn't store its site from first contact gets no second one: it would gain nothing,
+    /// and up to v0.14.19 it would then report no interfaced subnets.
     async fn greet_or_poll_status(&self, daemon: &Daemon, api_key: &str) -> Result<DaemonStatus> {
         let key_hash = hash_api_key(api_key);
         let is_greeted = self.greeted.read().await.get(&daemon.id) == Some(&key_hash);
-        if is_greeted && daemon.base.last_seen.is_some() {
+        let stores_site = supports_server_provisioned_identity(daemon.base.version.as_ref());
+        if daemon.base.last_seen.is_some() && (is_greeted || !stores_site) {
             return self.poll_status(daemon, api_key).await;
         }
         let status = self.send_first_contact(daemon, api_key).await?;

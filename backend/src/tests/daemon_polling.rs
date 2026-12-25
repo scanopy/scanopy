@@ -25,9 +25,13 @@ use crate::daemon::shared::listener::HttpsOrHttpListener;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::config::ServerConfig;
-use crate::server::daemons::r#impl::api::{FirstContactRequest, ProvisionDaemonRequest};
+use crate::server::daemons::r#impl::api::{
+    DiscoveryUpdatePayload, FirstContactRequest, ProvisionDaemonRequest,
+};
 use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::daemons::r#impl::tls::DaemonTlsKey;
+use crate::server::daemons::r#impl::version::last_without_server_provisioned_identity;
+use crate::server::discovery::r#impl::types::DiscoveryType;
 use crate::server::shared::api_key_common::ApiKeyService;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
@@ -298,12 +302,13 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
         .unwrap();
     let (port, host) = forgetful_daemon(&key).await;
     let stored = || async { daemons.get_by_id(&daemon.id).await.unwrap().unwrap() };
-    let change = |is_unreachable: bool| async move {
+    // Older than the daemon's own HTTPS, so the address stays as it is.
+    let newer = Version::new(0, 20, 7);
+    let change = |version: Version, is_unreachable: bool| async move {
         let mut daemon = daemons.get_by_id(&daemon.id).await.unwrap().unwrap();
         daemon.base.url = format!("http://127.0.0.1:{port}");
         daemon.base.last_seen = Some(crate::server::shared::clock::now());
-        // Older than the daemon's own HTTPS, so the address stays as it is.
-        daemon.base.version = Some(Version::new(0, 20, 7));
+        daemon.base.version = Some(version);
         daemon.base.is_unreachable = is_unreachable;
         let reason = UpdateReason::EntityMaintained;
         let system = AuthenticatedEntity::System;
@@ -314,7 +319,7 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
     let mine = Some((daemon.id, Some(site.id)));
 
     // The server has started and knows this daemon: the identity it lost earlier comes back.
-    change(false).await;
+    change(newer.clone(), false).await;
     poll().await.unwrap();
     assert_eq!(identity(), mine);
 
@@ -342,13 +347,26 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
         key: new_key,
         ..Default::default()
     };
-    change(false).await;
+    change(newer, false).await;
     poll().await.unwrap();
     assert_eq!(identity(), mine);
 
     // It lost them under the same key with no failed poll, and its next scan stalled.
     host.lock().unwrap().identity = None;
-    daemons.forget_greeting(&daemon.id).await;
+    let scan = DiscoveryType::SelfReport {
+        host_id: daemon.base.host_id,
+    };
+    let stalled = DiscoveryUpdatePayload::new(Uuid::new_v4(), daemon.id, site.id, scan, None);
+    let stalled = [stalled];
+    let discoveries = &state.services.discovery_service;
+    discoveries.deliver_stall_cancellations(&stalled).await;
     poll().await.unwrap();
     assert_eq!(identity(), mine);
+
+    // A version that doesn't store its site from first contact isn't sent a second one.
+    let contacts = host.lock().unwrap().contacts;
+    change(last_without_server_provisioned_identity(), false).await;
+    discoveries.deliver_stall_cancellations(&stalled).await;
+    poll().await.unwrap();
+    assert_eq!(host.lock().unwrap().contacts, contacts);
 }

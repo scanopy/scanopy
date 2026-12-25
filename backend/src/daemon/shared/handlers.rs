@@ -315,7 +315,8 @@ async fn get_install_report(
 }
 
 /// Tell the install that started this process that the server reached it. The install waits for
-/// that as its last stage: a new daemon gets a first contact, one whose key changed a status request.
+/// that as its last stage: from a first contact or, after a key change, from a server up to v0.20.7,
+/// a status request.
 /// Any other report stays: another stage, a failure, or one for the process that replaces this one.
 async fn record_server_contact(state: &DaemonAppState) {
     const WAITING: InstallReportRequest = InstallReportRequest {
@@ -380,8 +381,8 @@ mod tests {
         std::fs::write(dir.join(DAEMON_INSTALL_REPORT_FILE), bytes).unwrap();
     }
 
-    /// Changing a daemon's key runs the installer again. The server knows the daemon by then, so it
-    /// asks for the status and makes no first contact.
+    /// Changing a daemon's key runs the installer again. A server up to v0.20.7 knows the daemon by
+    /// then, so it asks for the status and makes no first contact.
     #[tokio::test]
     async fn a_status_request_tells_the_install_that_started_the_daemon() {
         let dir = tempfile::tempdir().unwrap();
