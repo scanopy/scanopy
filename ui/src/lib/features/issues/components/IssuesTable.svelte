@@ -17,7 +17,6 @@
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -83,8 +82,6 @@
 			!extendTrial.isPending &&
 			canExtendTrial(organizationQuery.data, getTrialDaysLeft(organizationQuery.data))
 	);
-
-	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
 
 	// The scans a FailedScans Issue's fix path asks to run again: from the Issue email's link the
 	// page loaded with, or from the row's button. Held until the open Issues and running sessions
