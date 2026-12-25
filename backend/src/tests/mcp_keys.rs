@@ -51,7 +51,7 @@ async fn stored(state: &AppState, id: Uuid) -> UserApiKey {
 }
 
 /// Rewrites a key's stored type and hash, leaving its plaintext to the caller.
-async fn retype(state: &AppState, id: Uuid, key_type: ApiKeyType, plaintext: &str) {
+pub(super) async fn retype(state: &AppState, id: Uuid, key_type: ApiKeyType, plaintext: &str) {
     let mut key = stored(state, id).await;
     key.base.key_type = key_type;
     key.base.key = hash_api_key(plaintext);
@@ -158,7 +158,12 @@ async fn an_unknown_address_is_not_the_mcp_server() {
 }
 
 /// Calls an MCP tool over HTTP. Returns whether it succeeded, with its answer or error text.
-async fn call(addr: SocketAddr, key: &str, tool: &str, arguments: Value) -> (bool, String) {
+pub(super) async fn call(
+    addr: SocketAddr,
+    key: &str,
+    tool: &str,
+    arguments: Value,
+) -> (bool, String) {
     let response = crate::server::shared::outbound::local_client()
         .build()
         .unwrap()
@@ -966,7 +971,7 @@ async fn fixable_records(state: &AppState, tenant: &Tenant) -> [Fixable; 6] {
 }
 
 /// Calls `route` on the record `id`. Returns the answer with the id taken out.
-async fn call_on(
+pub(super) async fn call_on(
     addr: SocketAddr,
     key: &str,
     route: ToolRoute,
