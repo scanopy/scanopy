@@ -10,9 +10,8 @@ use crate::server::config::AppState;
 use crate::server::ports::{r#impl::base::Port, service::PortService};
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
-use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Entity;
-use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
+use crate::server::shared::types::api::{ApiErrorResponse, ApiResponse, ApiResult};
 
 impl CrudHandlers for Port {
     type Service = PortService;
