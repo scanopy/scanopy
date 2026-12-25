@@ -3,9 +3,37 @@
 
 use std::path::Path;
 
+/// Bytes this process can still take, read under the filesystem `root`. `None` when neither the
+/// machine nor a cgroup says.
+pub(super) fn available(root: &Path) -> Option<u64> {
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let machine = read("proc/meminfo").lines().find_map(|line| {
+        let kilobytes = line
+            .strip_prefix("MemAvailable:")?
+            .trim()
+            .strip_suffix("kB")?;
+        Some(kilobytes.trim().parse::<u64>().ok()? << 10)
+    });
+    // One line per hierarchy, as `id:controllers:path`. V2 is always hierarchy 0.
+    let cgroups = read("proc/self/cgroup");
+    let limits = cgroups.lines().filter_map(|line| {
+        let mut fields = line.splitn(3, ':');
+        let (id, controllers, path) = (fields.next()?, fields.next()?, fields.next()?);
+        let version = if id == "0" {
+            CgroupVersion::V2
+        } else if controllers.split(',').any(|name| name == "memory") {
+            CgroupVersion::V1
+        } else {
+            return None;
+        };
+        version.left(root, path)
+    });
+    machine.into_iter().chain(limits).min()
+}
+
 /// The two layouts Linux gives a memory cgroup's files.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum CgroupVersion {
+enum CgroupVersion {
     V1,
     V2,
 }
@@ -52,7 +80,7 @@ impl CgroupVersion {
     ///
     /// A container can read its host's path for itself with only its own cgroup mounted. The
     /// mount itself is the last parent, so its limit is found then too.
-    pub(super) fn left(self, root: &Path, path: &str) -> Option<u64> {
+    fn left(self, root: &Path, path: &str) -> Option<u64> {
         let mount = root.join(self.mount());
         mount
             .join(path.trim_start_matches('/'))
@@ -128,6 +156,48 @@ mod tests {
         assert_eq!(CgroupVersion::V2.left(root.path(), "/"), None);
         cgroup(root.path(), CgroupVersion::V2, "", &v2("max", 300 * MB, 0));
         assert_eq!(CgroupVersion::V2.left(root.path(), "/"), None);
+    }
+
+    /// The files a process sees under `/proc`, with a machine that has `free` bytes left.
+    fn proc_files(root: &Path, free: u64, cgroup: &str) {
+        std::fs::create_dir_all(root.join("proc/self")).unwrap();
+        let meminfo = format!(
+            "MemTotal:       16000000 kB\nMemAvailable:   {} kB\nBuffers: 1 kB\n",
+            free >> 10
+        );
+        std::fs::write(root.join("proc/meminfo"), meminfo).unwrap();
+        std::fs::write(root.join("proc/self/cgroup"), cgroup).unwrap();
+    }
+
+    #[test]
+    fn the_machine_and_the_cgroup_each_cap_what_is_available() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(available(root.path()), None);
+        proc_files(root.path(), 800 * MB, "0::/unit\n");
+        assert_eq!(available(root.path()), Some(800 * MB));
+        cgroup(
+            root.path(),
+            CgroupVersion::V2,
+            "unit",
+            &v2(512 * MB, 112 * MB, 0),
+        );
+        assert_eq!(available(root.path()), Some(400 * MB));
+        proc_files(root.path(), 100 * MB, "0::/unit\n");
+        assert_eq!(available(root.path()), Some(100 * MB));
+    }
+
+    /// A v1 machine lists every controller, and mounts v2 beside them without a memory controller.
+    #[test]
+    fn a_v1_machine_is_read_through_its_memory_hierarchy() {
+        let root = tempfile::tempdir().unwrap();
+        let hierarchies = "12:cpu,cpuacct:/docker/abc\n4:memory:/docker/abc\n0::/docker/abc\n";
+        proc_files(root.path(), 800 * MB, hierarchies);
+        let files = [
+            ("memory.limit_in_bytes", (512 * MB).to_string()),
+            ("memory.usage_in_bytes", (212 * MB).to_string()),
+        ];
+        cgroup(root.path(), CgroupVersion::V1, "", &files);
+        assert_eq!(available(root.path()), Some(300 * MB));
     }
 
     /// Docker on cgroup v1 shows the container its path on the host, which isn't mounted inside.

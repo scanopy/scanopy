@@ -242,12 +242,18 @@ impl NetworkScan {
         let available_memory = utils.available_memory();
         let hosts_by_memory = available_memory
             .map(|available| deep_scan_concurrency_in_memory(available, effective_batch_size));
-        let deep_scan_concurrency =
-            hosts_by_memory.map_or(hosts_by_fd_limit, |hosts| hosts.min(hosts_by_fd_limit));
+        let within_memory = |hosts: usize| hosts_by_memory.map_or(hosts, |most| hosts.min(most));
+        let deep_scan_concurrency = within_memory(hosts_by_fd_limit);
+        // Both numbers stay within the memory: where that is what holds the scan back, raising the
+        // file limit gains nothing and there is no warning.
         session.push_warnings(deep_scan_concurrency_warning(
             fd_limit,
-            hosts_by_fd_limit,
-            utils.deep_scan_concurrency_at(TARGET_FD_LIMIT, effective_batch_size, arp_subnet_count),
+            deep_scan_concurrency,
+            within_memory(utils.deep_scan_concurrency_at(
+                TARGET_FD_LIMIT,
+                effective_batch_size,
+                arp_subnet_count,
+            )),
         ));
 
         // Create shared concurrency controller for graceful degradation

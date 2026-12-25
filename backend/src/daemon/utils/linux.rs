@@ -11,27 +11,7 @@ impl DaemonUtils for LinuxDaemonUtils {
     }
 
     fn available_memory(&self) -> Option<u64> {
-        use crate::daemon::utils::memory::CgroupVersion;
-        use procfs::Current;
-
-        let machine = procfs::Meminfo::current()
-            .ok()
-            .and_then(|memory| memory.mem_available);
-        let cgroups = procfs::process::Process::myself()
-            .and_then(|process| process.cgroups())
-            .map(|cgroups| cgroups.0)
-            .unwrap_or_default();
-        let limits = cgroups.iter().filter_map(|cgroup| {
-            let version = if cgroup.hierarchy == 0 {
-                CgroupVersion::V2
-            } else if cgroup.controllers.iter().any(|name| name == "memory") {
-                CgroupVersion::V1
-            } else {
-                return None;
-            };
-            version.left(std::path::Path::new("/"), &cgroup.pathname)
-        });
-        machine.into_iter().chain(limits).min()
+        crate::daemon::utils::memory::available(std::path::Path::new("/"))
     }
 
     fn deep_scan_concurrency_at(

@@ -791,7 +791,7 @@ pub fn deep_scan_concurrency(
     }
 }
 
-/// Kernel and process memory one open probe connection takes. Measured at 38 to 4,032 hosts at once.
+/// Kernel and process memory one open probe connection takes. Measured at 38 to 1,000 hosts at once.
 const MEMORY_PER_CONNECTION: u64 = 9 << 10;
 
 /// Memory a host being deep-scanned takes besides its connections, measured the same way.
