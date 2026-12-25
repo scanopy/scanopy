@@ -274,11 +274,6 @@ async fn get_subnet_by_id(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<SubnetResponse>>> {
     let subnet = load_accessible::<Subnet>(&state, &auth, &id).await?;
-    // SCD2: closed historical copies are not addressable here, as in `get_by_id_handler`.
-    if !subnet.is_live_row() {
-        return Err(ApiError::entity_not_found::<Subnet>(id));
-    }
-
     let response = subnet_responses(&state, vec![subnet], None)
         .await?
         .pop()

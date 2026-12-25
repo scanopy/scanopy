@@ -200,7 +200,13 @@ pub(crate) mod tests {
                 Ok("http://scanopy.example.com")
             );
             // SAFETY: the Jail holds the env lock for this test's duration.
-            unsafe { std::env::remove_var("SCANOPY_PUBLIC_URL") };
+            #[expect(
+                unsafe_code,
+                reason = "The Jail restores only the variables it set, and `dotenvy` set this one"
+            )]
+            unsafe {
+                std::env::remove_var("SCANOPY_PUBLIC_URL")
+            };
             Ok(())
         });
     }

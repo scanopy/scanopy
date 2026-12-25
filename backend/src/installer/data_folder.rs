@@ -137,6 +137,12 @@ fn icacls(path: &str, change: &str) -> Option<String> {
 
 #[cfg(windows)]
 mod windows_acl;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Checks and changes each item through one open handle, which no maintained crate offers and icacls can't do"
+)]
+mod windows_security;
 
 #[cfg(test)]
 mod tests {

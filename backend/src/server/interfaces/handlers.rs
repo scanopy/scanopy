@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
 use crate::server::config::AppState;
-use crate::server::hosts::r#impl::base::Host;
 use crate::server::interface_neighbors::r#impl::base::{
     InterfaceNeighbours, neighbors_by_interface,
 };
@@ -16,7 +15,7 @@ use crate::server::interfaces::service::InterfaceService;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{
-    CrudHandlers, create_handler, load_accessible, update_handler,
+    CrudHandlers, create_handler, load_accessible, update_handler, validate_entity_references,
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
@@ -108,24 +107,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_interface_neighbours))
 }
 
-/// Validate that if entry's host is on the same site as the entry
-async fn validate_interface_site_consistency(
-    state: &AppState,
-    interface: &Interface,
-) -> Result<(), ApiError> {
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&interface.base.host_id)
-        .await?
-        && host.base.site_id != interface.base.site_id
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
-    Ok(())
-}
-
 /// Create interface
 ///
 /// Creates an SNMP ifTable entry for a host. These are typically created by
@@ -146,7 +127,9 @@ async fn create_interface(
     auth: Authorized<Can<Interface, Write>>,
     ApiJson(interface): ApiJson<Interface>,
 ) -> ApiResult<Json<ApiResponse<Interface>>> {
-    validate_interface_site_consistency(&state, &interface).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the check below, which reads the address the body names.
+    validate_entity_references(&state, &interface, None, &auth.entity, organization_id).await?;
     state
         .services
         .interface_service
@@ -176,7 +159,17 @@ async fn update_interface(
     path: Path<Uuid>,
     ApiJson(interface): ApiJson<Interface>,
 ) -> ApiResult<Json<ApiResponse<Interface>>> {
-    validate_interface_site_consistency(&state, &interface).await?;
+    let stored = load_accessible::<Interface>(&state, &auth, &path).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the check below, which reads the address the body names.
+    validate_entity_references(
+        &state,
+        &interface,
+        Some(&stored),
+        &auth.entity,
+        organization_id,
+    )
+    .await?;
     state
         .services
         .interface_service
