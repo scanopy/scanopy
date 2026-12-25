@@ -55,7 +55,7 @@ pub(super) fn generate_shares(
                     topology_id: topology.id,
                     site_id: site.id,
                     created_by: user_id,
-                    name: "HQ Public View - With Inspect Panel".to_string(),
+                    name: "Headquarters".to_string(),
                     is_enabled: true,
                     expires_at: None,
                     password_hash: None,

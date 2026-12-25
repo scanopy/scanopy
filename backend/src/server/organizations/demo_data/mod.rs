@@ -826,7 +826,7 @@ fn create_container_service(
                         container_name: Some(container_name.to_string()),
                         container_id: Some(container_id.to_string()),
                         orchestration: Some(ContainerOrchestration::Compose {
-                            project: "media-stack".to_string(),
+                            project: "platform-tools".to_string(),
                             service: Some(container_name.to_string()),
                             number: Some(1),
                         }),
