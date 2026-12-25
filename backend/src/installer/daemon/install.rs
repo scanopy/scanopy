@@ -195,8 +195,6 @@ impl DaemonInstall {
 
     // Install reports paused: kept compiled, and its tests running, so the reports come back by
     // calling it from `reporter` above.
-    // The config has to load before the first report is sent: loading it can change the environment
-    // (`apply_file_env_vars`), which nothing else may read at that moment.
     #[allow(dead_code)]
     fn sending_reporter(&self) -> Option<Box<dyn Reporter>> {
         if let Some(port_report) = &self.port_report {

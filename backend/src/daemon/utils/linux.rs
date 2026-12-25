@@ -10,6 +10,10 @@ impl DaemonUtils for LinuxDaemonUtils {
         Self {}
     }
 
+    fn available_memory(&self) -> Option<u64> {
+        crate::daemon::utils::memory::available(std::path::Path::new("/"))
+    }
+
     fn deep_scan_concurrency_at(
         &self,
         fd_limit: usize,

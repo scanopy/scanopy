@@ -282,6 +282,7 @@ mod tests {
         )]
         #[test]
         fn crash_child() {
+            #[allow(clippy::disallowed_methods, reason = "Set by the parent test")]
             let (Ok(crash_type), Ok(log)) = (std::env::var(CHILD_ENV), std::env::var(LOG_ENV))
             else {
                 return;

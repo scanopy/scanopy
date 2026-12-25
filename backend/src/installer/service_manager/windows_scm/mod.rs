@@ -28,6 +28,7 @@ pub struct WindowsService<'a> {
 
 /// `%ProgramFiles%\Scanopy`, where both binaries install themselves.
 pub fn program_files_dir() -> std::path::PathBuf {
+    #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
     let program_files =
         std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
     std::path::PathBuf::from(program_files).join("Scanopy")

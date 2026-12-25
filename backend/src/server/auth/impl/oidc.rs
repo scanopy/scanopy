@@ -591,8 +591,8 @@ mod tests {
             .unwrap()
     }
 
-    /// Parse the way `Env::prefixed("SCANOPY_")` parses `SCANOPY_OIDC_PROVIDERS`, which is also
-    /// where `SCANOPY_OIDC_PROVIDERS_FILE` lands after `apply_file_env_vars`.
+    /// Parse the way `EnvSettings::layer` parses `SCANOPY_OIDC_PROVIDERS` and the file that
+    /// `SCANOPY_OIDC_PROVIDERS_FILE` names.
     fn parse_env(value: &str) -> Vec<OidcProviderConfig> {
         let value: figment::value::Value = value.parse().unwrap();
         figment::Figment::from(figment::providers::Serialized::default(

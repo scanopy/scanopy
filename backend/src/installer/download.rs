@@ -250,6 +250,10 @@ fn write_failed(path: &Path, e: std::io::Error) -> StepError {
 pub const RELEASE_DIR_ENV: &str = "SCANOPY_RELEASE_DIR";
 
 /// The release folder from `flag`, else from [`RELEASE_DIR_ENV`].
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Not a config setting: it has no file form"
+)]
 pub fn release_dir(flag: Option<&Path>) -> Option<PathBuf> {
     flag.map(Path::to_path_buf)
         .or_else(|| std::env::var_os(RELEASE_DIR_ENV).map(PathBuf::from))

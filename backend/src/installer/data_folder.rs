@@ -12,6 +12,7 @@ use crate::installer::report::{InstallFailure, InstallStage};
 use crate::installer::runner::{InstallContext, InstallStep, StepError};
 
 /// `%ProgramData%\Scanopy`. `None` on other systems.
+#[allow(clippy::disallowed_methods, reason = "A variable of the host")]
 pub fn data_folder() -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;

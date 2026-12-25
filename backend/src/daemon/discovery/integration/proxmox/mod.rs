@@ -562,6 +562,7 @@ mod lab_tests {
     #[tokio::test]
     #[ignore = "reads a live Proxmox VE lab"]
     async fn reads_the_lab_cluster() {
+        #[allow(clippy::disallowed_methods, reason = "Names the lab for this test")]
         let path = std::env::var("PROXMOX_ENV_FILE").unwrap_or_else(|_| {
             format!(
                 "{}/.config/scanopy-lab/proxmox.env",

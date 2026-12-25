@@ -764,6 +764,7 @@ mod lab_tests {
     const HOST: &str = "192.168.7.172";
 
     async fn inventory_as(user: &str, read_only: bool) -> String {
+        #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
         let key_path = format!("{}/.ssh/libvirt-lab", std::env::var("HOME").unwrap());
         let key = std::fs::read_to_string(&key_path).expect("the lab key (tools/libvirt)");
         let auth = SshAuth::PrivateKey {

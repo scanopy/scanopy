@@ -24,6 +24,10 @@ pub fn encoding_key_from_pem(key_pem: &str) -> anyhow::Result<EncodingKey> {
 /// through `ServerConfig::license_signing_key`; it is never present on
 /// customer servers.
 pub fn encoding_key_from_env() -> anyhow::Result<EncodingKey> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "The license tool has no config to load"
+    )]
     let key_pem = std::env::var("SCANOPY_LICENSE_SIGNING_KEY")
         .map_err(|_| anyhow::anyhow!("SCANOPY_LICENSE_SIGNING_KEY env var not set"))?;
     encoding_key_from_pem(&key_pem)

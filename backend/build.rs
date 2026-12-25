@@ -18,6 +18,7 @@ fn main() {
     // `channel()`, and its `interfaces()` makes no Packet* call at all.
     // (wpcap.dll is not imported, so it needs no delay-load entry.) Applied to every linked target,
     // not just the daemon, so Windows test binaries also start on a host without Npcap.
+    #[allow(clippy::disallowed_methods, reason = "Set by Cargo")]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rustc-link-arg=/DELAYLOAD:packet.dll");
         println!("cargo:rustc-link-arg=delayimp.lib");

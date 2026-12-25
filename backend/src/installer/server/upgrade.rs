@@ -27,7 +27,7 @@ use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{
     Install, InstallContext, InstallStep, Platform, StepError, StepResultExt, failure_line,
 };
-use crate::installer::service_manager;
+use crate::installer::service_manager::{self, windows_scm::program_files_dir};
 use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
 use crate::server::license::install_artifacts::{COMPOSE_FILE, ComposeStack, InstallMethod};
@@ -117,14 +117,14 @@ pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
         return Ok(Some(InstalledServer::Compose(stack.compose())));
     }
     let binary = if cfg!(windows) {
-        std::env::var_os("ProgramFiles")
-            .map(|folder| PathBuf::from(folder).join("Scanopy").join(SERVICE_EXE))
+        program_files_dir().join(SERVICE_EXE)
     } else {
-        Some(server_service().bin_path)
+        server_service().bin_path
     };
-    match binary.filter(|binary| binary.is_file()) {
-        Some(binary) => Ok(Some(InstalledServer::Binary { binary })),
-        None => stacks.map(|_| None),
+    if binary.is_file() {
+        Ok(Some(InstalledServer::Binary { binary }))
+    } else {
+        stacks.map(|_| None)
     }
 }
 
