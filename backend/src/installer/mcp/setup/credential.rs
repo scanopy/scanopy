@@ -100,7 +100,7 @@ fn describe(credential_type: CredentialTypeDiscriminants) -> Value {
                 ("help", json!(field.help_text)),
                 (
                     "only_for",
-                    json!(field.field_set.map(|set| format!("{set:?}"))),
+                    json!(field.field_set.map(|set| set.to_json()["Requires"].clone())),
                 ),
             ];
             for (key, value) in more.into_iter().filter(|(_, value)| !value.is_null()) {
@@ -159,6 +159,26 @@ mod tests {
 
     fn map(value: Value) -> Map<String, Value> {
         serde_json::from_value(value).unwrap()
+    }
+
+    /// The agent picks a value of the dropdown, so it has to recognize it here.
+    #[test]
+    fn a_field_names_the_choices_it_is_for() {
+        let described = describe(CredentialTypeDiscriminants::SnmpV3);
+        let fields = described["fields"].as_array().unwrap();
+        let options: Vec<&Value> = fields
+            .iter()
+            .filter_map(|field| field["options"].as_array())
+            .flatten()
+            .map(|option| &option["value"])
+            .collect();
+        let choices: Vec<&Value> = fields
+            .iter()
+            .filter_map(|field| field.get("only_for"))
+            .flat_map(|choices| choices.as_array().unwrap())
+            .collect();
+        assert!(!choices.is_empty());
+        assert!(choices.iter().all(|choice| options.contains(choice)));
     }
 
     #[test]

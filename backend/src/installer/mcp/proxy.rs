@@ -106,7 +106,8 @@ impl Proxy {
         Ok(serde_json::from_value(result)?)
     }
 
-    /// Saves the export the server named in the user's Downloads folder.
+    /// Saves the export the server named in the user's Downloads folder, or their home folder when
+    /// there is none, as on a server without a desktop.
     async fn save_export(&self, result: &Value) -> anyhow::Result<PathBuf> {
         let answer: Value =
             serde_json::from_str(result["content"][0]["text"].as_str().unwrap_or_default())?;
@@ -116,7 +117,8 @@ impl Proxy {
         let mut response = self.server.download(path).await?;
 
         let dirs = UserDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
-        let folder = dirs.download_dir().unwrap_or(dirs.home_dir());
+        let downloads = dirs.download_dir().filter(|folder| folder.is_dir());
+        let folder = downloads.unwrap_or(dirs.home_dir());
         let file = folder.join(file_name(path, chrono::Local::now()));
         write_body(&file, &mut response).await?;
         Ok(file)
