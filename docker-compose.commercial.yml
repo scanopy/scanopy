@@ -24,7 +24,6 @@ services:
       SCANOPY_LOG_LEVEL: ${SCANOPY_LOG_LEVEL:-info}
       SCANOPY_SERVER_URL: http://127.0.0.1:60072
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:$${SCANOPY_DAEMON_PORT:-60073}/api/health || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 15

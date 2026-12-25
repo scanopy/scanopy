@@ -804,14 +804,18 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
 /// The address a health check calls, found by running it with `curl` replaced by a function that
 /// prints its last argument.
 #[cfg(unix)]
-fn health_check_url(check: &str, port: Option<u16>) -> String {
+fn health_check_url(check: &str, bind_address: Option<&str>, port: Option<u16>) -> String {
     let mut shell = std::process::Command::new("/bin/sh");
     shell
         .arg("-c")
         .arg(format!(
             "curl() {{ shift $(($# - 1)); echo \"$1\"; }}; {check}"
         ))
+        .env_remove("SCANOPY_BIND_ADDRESS")
         .env_remove("SCANOPY_DAEMON_PORT");
+    if let Some(address) = bind_address {
+        shell.env("SCANOPY_BIND_ADDRESS", address);
+    }
     if let Some(port) = port {
         shell.env("SCANOPY_DAEMON_PORT", port.to_string());
     }
@@ -821,37 +825,64 @@ fn health_check_url(check: &str, port: Option<u16>) -> String {
         .to_string()
 }
 
-/// A daemon on another port is healthy only if its container's check calls that port. A fixed port
-/// reports it unhealthy, or healthy because a second daemon on the host answers there.
+/// A daemon on another port or bound to one address is healthy only if its container's check calls
+/// it there. A fixed address reports it unhealthy, or healthy because a second daemon on the host
+/// answers. The check sees only what the environment sets.
 #[cfg(unix)]
 #[test]
-fn every_daemon_health_check_calls_the_daemons_own_port() {
-    let image_check = DAEMON_DOCKERFILE
-        .split_once("HEALTHCHECK")
+fn the_daemon_health_check_calls_the_address_in_the_environment() {
+    let check = DAEMON_DOCKERFILE
+        .split_once("\nHEALTHCHECK ")
         .and_then(|(_, rest)| rest.split_once("CMD "))
         .and_then(|(_, rest)| rest.lines().next())
         .expect("the daemon image has a health check");
-    let mut checks = vec![("Dockerfile.daemon", image_check.to_string())];
-    for (name, text) in SHIPPED_COMPOSES {
-        let test = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("test: "))
-            .find(|test| test.contains("/api/health"))
-            .unwrap_or_else(|| panic!("{name} has no daemon health check"));
-        let [_, check]: [String; 2] = serde_json::from_str(test).unwrap();
-        // Compose reads `$$` as a literal `$`, which the container's shell then expands.
-        checks.push((name, check.replace("$$", "$")));
-    }
 
     let default_port = crate::daemon::shared::config::AppConfig::default().daemon_port;
-    for (name, check) in checks {
-        for (set, listens_on) in [(None, default_port), (Some(60099), 60099)] {
-            assert_eq!(
-                health_check_url(&check, set),
-                format!("http://localhost:{listens_on}/api/health"),
-                "{name} with SCANOPY_DAEMON_PORT {set:?}"
-            );
-        }
+    for (address, port, listens_on) in [
+        (None, None, format!("localhost:{default_port}")),
+        (None, Some(60099), "localhost:60099".to_string()),
+        (
+            Some("192.168.1.10"),
+            Some(60099),
+            "192.168.1.10:60099".to_string(),
+        ),
+        (Some("0.0.0.0"), None, format!("0.0.0.0:{default_port}")),
+        (Some("::"), None, format!("[::]:{default_port}")),
+        (Some("::1"), None, format!("[::1]:{default_port}")),
+        (
+            Some("fd00:78::5"),
+            Some(60099),
+            "[fd00:78::5]:60099".to_string(),
+        ),
+    ] {
+        assert_eq!(
+            health_check_url(check, address, port),
+            format!("http://{listens_on}/api/health"),
+            "bind address {address:?} and port {port:?}"
+        );
+    }
+}
+
+/// A `test:` in a compose file replaces the image's health check. Someone who downloaded that file
+/// then keeps the old command when they update the image.
+#[test]
+fn shipped_composes_inherit_the_daemon_images_health_check() {
+    for (name, text) in SHIPPED_COMPOSES {
+        let daemon: Vec<_> = text
+            .lines()
+            .skip_while(|line| *line != "  daemon:")
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("    "))
+            .map(str::trim)
+            .collect();
+        assert!(
+            daemon.contains(&"healthcheck:"),
+            "{name} sets no timing for the daemon's health check"
+        );
+        assert!(
+            !daemon.iter().any(|line| line.starts_with("test:")),
+            "{name} replaces the daemon image's health check"
+        );
     }
 }
 

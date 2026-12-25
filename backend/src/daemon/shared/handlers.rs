@@ -37,7 +37,7 @@ use std::sync::Arc;
 /// to ServerPoll mode endpoints.
 pub fn create_router(state: Arc<DaemonAppState>, mode: DaemonMode) -> Router<Arc<DaemonAppState>> {
     // Public routes (no auth required). `/api/health` backs the container healthchecks
-    // (docker-compose.yml, Dockerfile.daemon) and the daemon's own service detection.
+    // (Dockerfile.daemon, docker-compose.test.yml) and the daemon's own service detection.
     let public_routes = Router::new().route("/api/health", get(get_health));
 
     // The rest of the surface exists solely so the server can drive a daemon it polls, and
