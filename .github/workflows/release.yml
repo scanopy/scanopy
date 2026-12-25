@@ -7,7 +7,7 @@ name: Release
 # A manual run is a dry run on the chosen branch: it builds and tests everything, unsigned, and
 # skips the publishing jobs and the check against the production database copy.
 #
-# Every job builds the tagged commit, so what ships is what was tested and what the tag names, even
+# Every job checks out `github.sha`, the tagged commit, so what ships is what was tested and what the tag names, even
 # when the branch moves during the run.
 
 on:
@@ -24,12 +24,10 @@ jobs:
     permissions:
       contents: read
     outputs:
-      sha: ${{ steps.commit.outputs.sha }}
       target: ${{ steps.commit.outputs.target }}
       tag: ${{ steps.commit.outputs.tag }}
       deploy_mode: ${{ steps.deploy_mode.outputs.mode }}
     steps:
-      # On a release, `github.sha` is the tagged commit.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -42,7 +40,6 @@ jobs:
         run: |
           VERSION=$(grep -m1 '^version = ' backend/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           {
-            echo "sha=$GITHUB_SHA"
             echo "target=$TARGET"
             echo "tag=${RELEASE_TAG:-v$VERSION}"
           } | tee -a "$GITHUB_OUTPUT"
@@ -85,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
@@ -128,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
@@ -183,7 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -253,7 +250,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -286,7 +283,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -385,7 +382,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download compiled tests
         uses: actions/download-artifact@v8
@@ -619,7 +616,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -683,7 +680,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -740,7 +737,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -863,7 +860,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -1070,7 +1067,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -1132,7 +1129,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download release inputs
         uses: actions/download-artifact@v8
@@ -1210,7 +1207,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download image
         uses: actions/download-artifact@v8
@@ -1419,7 +1416,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download compiled tests
         uses: actions/download-artifact@v8
@@ -1461,7 +1458,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install QEMU
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.qemu }} cpio jq
@@ -1555,7 +1552,7 @@ jobs:
       # its tag, and the baseline has to match the binary that shipped.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download compiled tests
         uses: actions/download-artifact@v8
@@ -1718,7 +1715,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: Compare with the previous release
         env:
