@@ -20,33 +20,51 @@
 	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import { hosts_deviceFacts_edit } from '#lib/paraglide/messages.js';
 
-	interface Props {
+	interface SelectOptions {
+		options: string[];
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any };
-		/** The form field this row edits. */
-		name: string;
+		displayComponent: EntityDisplayComponent<string, any>;
+		nameOf: (value: string) => string;
+	}
+
+	interface RowProps {
 		label: string;
-		/** Free text, or one value picked from `select`. */
-		type: 'text' | 'select';
-		/** The values a `select` row picks from, how each is drawn, and its name. */
-		select?: {
-			options: string[];
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			displayComponent: EntityDisplayComponent<string, any>;
-			nameOf: (value: string) => string;
-		};
-		/** The value the form opened with, which the shown value is compared against. */
-		initial: string;
 		/** Changes when the editor loads another entity, which closes the row and resets it. */
 		resetKey: string | undefined;
-		/** The current value, for a parent that sets it too. `display` and `source` then describe it. */
-		value?: string;
-		onChange?: (value: string) => void;
 		/** The stored value as the facts card draws it. `—` when there is none. */
 		display: Snippet;
 		/** The stored value's source tag. */
 		source: Snippet;
 	}
+
+	/** The row edits a form field, and shows what a person typed in place of the stored value. */
+	interface FieldProps {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		form: { Field: any };
+		/** The form field this row edits. */
+		name: string;
+		/** Free text, or one value picked from `select`. */
+		type: 'text' | 'select';
+		/** The values a `select` row picks from, how each is drawn, and its name. */
+		select?: SelectOptions;
+		/** The value the form opened with, which the shown value is compared against. */
+		initial: string;
+		value?: undefined;
+		onChange?: undefined;
+	}
+
+	/** The parent holds the value, and `display` and `source` describe the current one. */
+	interface ControlledProps {
+		value: string;
+		onChange: (value: string) => void;
+		type: 'select';
+		select: SelectOptions;
+		form?: undefined;
+		name?: undefined;
+		initial?: undefined;
+	}
+
+	type Props = RowProps & (FieldProps | ControlledProps);
 
 	let {
 		form,
@@ -54,9 +72,9 @@
 		label,
 		type,
 		select,
-		initial,
+		initial = '',
 		resetKey,
-		value: controlled,
+		value,
 		onChange,
 		display,
 		source
@@ -77,7 +95,7 @@
 		live = untrack(() => initial);
 	});
 
-	let changed = $derived(controlled === undefined && live !== initial);
+	let changed = $derived(value === undefined && live !== initial);
 	let liveText = $derived(type === 'select' && select ? select.nameOf(live) : live.trim());
 </script>
 
@@ -110,7 +128,15 @@
 		</button>
 	</div>
 
-	{#if editing}
+	{#if editing && value !== undefined && select}
+		<RichSelect
+			selectedValue={value}
+			options={select.options}
+			showSearch
+			displayComponent={select.displayComponent}
+			onSelect={(picked) => onChange?.(picked)}
+		/>
+	{:else if editing && form && name}
 		<div
 			oninput={(event) => {
 				if (event.target instanceof HTMLInputElement) live = event.target.value;
@@ -125,14 +151,13 @@
 				{#snippet children(field: AnyFieldApi)}
 					{#if type === 'select' && select}
 						<RichSelect
-							selectedValue={controlled ?? live}
+							selectedValue={live}
 							options={select.options}
 							showSearch
 							displayComponent={select.displayComponent}
 							onSelect={(value) => {
 								field.handleChange(value);
 								live = value;
-								onChange?.(value);
 							}}
 						/>
 					{:else}
