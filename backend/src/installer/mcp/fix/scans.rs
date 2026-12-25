@@ -61,8 +61,8 @@ impl Scan {
 
 #[derive(PartialEq)]
 enum State {
-    /// A run from before the fixes hasn't ended.
-    WaitingForEarlierRun,
+    /// Ready to run. It starts once no earlier run of it is going and its daemon takes it.
+    Queued,
     /// Its run was started after the fixes. Holds the fixed Issues' keys.
     Running(Vec<Value>),
     Finished,
@@ -90,10 +90,15 @@ impl Record {
         found.next().map(|(_, reason)| reason.as_str())
     }
 
-    /// The open Issues `scan_id` clears that are neither done nor set aside.
+    /// The open Issues `scan_id` clears that are neither done, set aside nor checked by its run now.
     fn unhandled<'a>(&self, scan_id: Uuid, open: &'a [ListedIssue]) -> Vec<&'a ListedIssue> {
+        let checked_now = match self.scans.get(&scan_id).and_then(|s| s.state.as_ref()) {
+            Some(State::Running(keys)) => keys.as_slice(),
+            _ => &[],
+        };
         open.iter()
             .filter(|issue| issue.scans().contains(&scan_id))
+            .filter(|issue| !checked_now.contains(issue.key()))
             .filter(|issue| {
                 !self.is_done(issue.key(), scan_id) && self.set_aside_for(issue.key()).is_none()
             })
@@ -106,12 +111,9 @@ impl Record {
     }
 
     fn is_under_way(&self, scan_id: Uuid) -> bool {
-        self.scans.get(&scan_id).is_some_and(|scan| {
-            matches!(
-                scan.state,
-                Some(State::WaitingForEarlierRun | State::Running(_))
-            )
-        })
+        self.scans
+            .get(&scan_id)
+            .is_some_and(|scan| matches!(scan.state, Some(State::Queued | State::Running(_))))
     }
 
     fn could_not_run(&self, scan_id: Uuid) -> bool {
@@ -157,6 +159,20 @@ impl Fixes {
         record.set_aside.push((key.clone(), reason.to_string()));
     }
 
+    /// Whether no Issue has been recorded as done or set aside yet.
+    pub(super) fn is_empty(&self) -> bool {
+        let record = self.lock();
+        record.scans.is_empty()
+            && record.done.is_empty()
+            && record.done_without_scan.is_empty()
+            && record.set_aside.is_empty()
+    }
+
+    /// Whether this session has queued or started `scan_id` and it hasn't finished.
+    pub(super) fn is_under_way(&self, scan_id: Uuid) -> bool {
+        self.lock().is_under_way(scan_id)
+    }
+
     /// The open Issues `scan_id` clears that nobody has handled yet, by title.
     pub(super) fn waiting_for(&self, scan_id: Uuid, open: &[ListedIssue]) -> Vec<String> {
         let record = self.lock();
@@ -177,7 +193,7 @@ impl Fixes {
             {
                 continue;
             }
-            record.set_state(scan_id, Some(State::WaitingForEarlierRun));
+            record.set_state(scan_id, Some(State::Queued));
             let (fixes, server) = (self.clone(), server.clone());
             tokio::spawn(async move {
                 if let Err(e) = fixes.run(&server, scan_id).await {
@@ -233,14 +249,14 @@ impl Fixes {
                 // The daemon turned the run away, which says nothing about the fixes.
                 let fixed = fixed.into_iter().map(|key| (scan_id, key));
                 record.done.extend(fixed);
-                record.set_state(scan_id, Some(State::WaitingForEarlierRun));
+                record.set_state(scan_id, Some(State::Queued));
                 continue;
             }
             let results = fixed.into_iter().map(|key| judge(key, &run)).collect();
             // A fix made while this ran waits for a run of its own.
             let is_ready = record.done.iter().any(|(scan, _)| *scan == scan_id);
             let state = if is_ready {
-                State::WaitingForEarlierRun
+                State::Queued
             } else {
                 State::Finished
             };
@@ -317,8 +333,9 @@ impl Fixes {
                 let scan = record.scans.get(&scan_id);
                 let mut described = json!({ "scan_id": scan_id });
                 described["state"] = json!(match scan.and_then(|scan| scan.state.as_ref()) {
-                    Some(State::WaitingForEarlierRun) =>
-                        "starts when its earlier run ends".to_string(),
+                    Some(State::Queued) =>
+                        "queued, starts when no earlier run of it is going and its daemon is free"
+                            .to_string(),
                     Some(State::Running(_)) => "running".to_string(),
                     Some(State::Finished) => "finished".to_string(),
                     Some(State::CouldNotRun(why)) => format!("couldn't run: {why}"),

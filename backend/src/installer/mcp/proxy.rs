@@ -116,11 +116,17 @@ impl Proxy {
         let mut response = self.server.download(path).await?;
 
         let dirs = UserDirs::new().ok_or_else(|| anyhow!("This user has no home directory"))?;
-        let folder = dirs.download_dir().unwrap_or(dirs.home_dir());
+        let folder = export_folder(dirs.download_dir(), dirs.home_dir());
         let file = folder.join(file_name(path, chrono::Local::now()));
         write_body(&file, &mut response).await?;
         Ok(file)
     }
+}
+
+/// The home folder stands in for a Downloads folder that isn't there, as on a server without a
+/// desktop.
+fn export_folder<'a>(downloads: Option<&'a Path>, home: &'a Path) -> &'a Path {
+    downloads.filter(|folder| folder.is_dir()).unwrap_or(home)
 }
 
 /// Writes the whole body to a new file. A download that breaks off leaves no file, so a partial
@@ -170,6 +176,15 @@ fn file_name(path: &str, at: chrono::DateTime<chrono::Local>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_export_goes_home_without_a_downloads_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let downloads = home.path().join("Downloads");
+        assert_eq!(export_folder(Some(&downloads), home.path()), home.path());
+        std::fs::create_dir(&downloads).unwrap();
+        assert_eq!(export_folder(Some(&downloads), home.path()), downloads);
+    }
 
     /// The server promises 100 bytes, sends 4 and hangs up.
     #[tokio::test]

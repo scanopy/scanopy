@@ -9,7 +9,7 @@ mod scans;
 #[cfg(all(test, unix))]
 mod tests;
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, bail};
 use rmcp::{
     handler::server::wrapper::Parameters,
     model::CallToolResult,
@@ -31,11 +31,11 @@ use crate::server::mcp::tools::{id_schema, ids_schema};
 
 pub const INSTRUCTIONS: &str = "\n\n\
 Fixing Issues:\n\
-- Start with scanopy_fix_issues and no action. Tell the user in one message what you will \
-change, then fix every Issue you can before you report.\n\
+- Start with scanopy_fix_issues and no action. Find the cause of each Issue you can fix, tell the \
+user in one message what you will change, then fix them all before you report.\n\
 - fixed_by says who makes the fix. agent_in_scanopy: use the change action, scanopy_create_credential or \
-scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host and repair what they \
-show. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
+scanopy_setup_daemon. agent_on_host: run the Issue's checks on that host, tell the user the \
+repair, then make it. agent_after_answer: ask the user first, about all such Issues in one message. user: give the \
 user the link.\n\
 - A check's steps name the hosts they are for in on, and its {slots} stand for the daemon's name, \
 address and the like. The daemon_commands action returns, for each way a daemon can be installed, the \
@@ -50,6 +50,10 @@ yourself to check a fix.\n\
 - A scan can take from minutes to hours. Call scanopy_fix_issues again later to read what each \
 scan cleared. For an Issue it didn't clear, try the next cause.";
 
+const TELL_THE_USER: &str = "Find the cause of each Issue you can fix. Then tell the user in one message what you will change, before the first change in Scanopy or on a host.";
+
+const NOT_OPEN: &str = "No open Issue has the keys in not_open. One the list showed before has cleared. For any other key, call this with no action and copy the key from the list.";
+
 /// The most Issues the server sends at once.
 const PAGE: usize = 100;
 
@@ -62,7 +66,7 @@ fn keys_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     /// List the open Issues, daemons that are down first.
     List {
@@ -79,7 +83,8 @@ pub enum Action {
         #[schemars(schema_with = "id_schema")]
         daemon_id: Uuid,
     },
-    /// Make one change in Scanopy.
+    /// Make one change in Scanopy. Before the first one, write the user a message that names every
+    /// change you will make.
     Change { change: change::Change },
     /// Record Issues as fixed.
     Done {
@@ -98,6 +103,7 @@ pub enum Action {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FixIssuesArgs {
     /// Leave it out to list every open Issue.
     #[serde(default)]
@@ -203,26 +209,37 @@ impl Proxy {
             Action::Change { change } => change.apply(self.server.clone(), &self.fixes).await,
             Action::Done { keys } => {
                 let open = open_issues(&self.server, &[]).await?.issues;
-                let done: Vec<&ListedIssue> = keys
-                    .iter()
-                    .map(|key| find(&open, key))
-                    .collect::<anyhow::Result<_>>()?;
-                done.into_iter()
-                    .for_each(|issue| self.fixes.mark_done(issue));
-                self.start_scans(&open)
+                let mut not_open = Vec::new();
+                for key in keys {
+                    match find(&open, &key) {
+                        Some(issue) => self.fixes.mark_done(issue),
+                        None => not_open.push(key),
+                    }
+                }
+                self.start_scans(&open, not_open)
             }
             Action::SetAside { key, reason } => {
                 let open = open_issues(&self.server, &[]).await?.issues;
-                self.fixes.set_aside(find(&open, &key)?, &reason);
-                self.start_scans(&open)
+                let mut not_open = Vec::new();
+                match find(&open, &key) {
+                    Some(issue) => self.fixes.set_aside(issue, &reason),
+                    None => not_open.push(key),
+                }
+                self.start_scans(&open, not_open)
             }
         }
     }
 
-    fn start_scans(&self, open: &[ListedIssue]) -> anyhow::Result<Value> {
+    /// Starts the scans that are ready. `not_open` holds the keys the call named that no open Issue
+    /// has: a fix on a host can clear its Issue before the agent records it.
+    fn start_scans(&self, open: &[ListedIssue], not_open: Vec<Value>) -> anyhow::Result<Value> {
         self.fixes.start_ready(&self.server, open);
         let scans = json!(self.fixes.describe(open));
-        let answer = Map::from_iter([("scans".to_string(), scans)]);
+        let mut answer = Map::from_iter([("scans".to_string(), scans)]);
+        if !not_open.is_empty() {
+            answer.insert("not_open".to_string(), json!(not_open));
+            answer.insert("note".to_string(), json!(NOT_OPEN));
+        }
         Ok(serde_json::from_str(&fit(answer))?)
     }
 
@@ -258,6 +275,9 @@ impl Proxy {
             ("scans".to_string(), json!(scans)),
             ("checks".to_string(), json!(shown.checks)),
         ]);
+        if total > 0 && self.fixes.is_empty() {
+            answer.insert("next".to_string(), json!(TELL_THE_USER));
+        }
         if shown.too_large > 0 {
             let note = format!(
                 "{} more, too large to list. The user finds them in Scanopy.",
@@ -269,8 +289,6 @@ impl Proxy {
     }
 }
 
-fn find<'a>(open: &'a [ListedIssue], key: &Value) -> anyhow::Result<&'a ListedIssue> {
-    open.iter().find(|issue| issue.key() == key).ok_or_else(|| {
-        anyhow!("No open Issue has the key {key}. Call this with no action to read the open ones")
-    })
+fn find<'a>(open: &'a [ListedIssue], key: &Value) -> Option<&'a ListedIssue> {
+    open.iter().find(|issue| issue.key() == key)
 }

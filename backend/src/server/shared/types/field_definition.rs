@@ -151,6 +151,8 @@ pub fn field_set_options<T: FieldSetValue>() -> Vec<SelectOption> {
 pub trait FieldSetBinding: std::fmt::Debug + Sync {
     /// The role as the frontend reads it: `"Sets"` or `{"Requires": [...]}`.
     fn to_json(&self) -> serde_json::Value;
+    /// The dropdown values a field is shown for. `None` for the dropdown itself.
+    fn required_values(&self) -> Option<serde_json::Value>;
     /// Every value the set's dropdown offers.
     fn set_options(&self) -> &'static [SelectOption];
 }
@@ -158,6 +160,13 @@ pub trait FieldSetBinding: std::fmt::Debug + Sync {
 impl<T: FieldSetValue> FieldSetBinding for FieldSet<T> {
     fn to_json(&self) -> serde_json::Value {
         serde_json::to_value(self).expect("a field set serializes")
+    }
+
+    fn required_values(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::Sets => None,
+            Self::Requires(values) => Some(serde_json::json!(values)),
+        }
     }
 
     fn set_options(&self) -> &'static [SelectOption] {

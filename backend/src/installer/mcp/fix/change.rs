@@ -30,7 +30,7 @@ fn cidr_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     /// Run a daemon's scan, which takes the daemon off standby. A scan that clears other Issues
     /// starts through done instead.
@@ -369,13 +369,20 @@ async fn settle(
     Ok(json!({ name: ids }))
 }
 
-/// Starts one of the daemon's scans. A scan other Issues wait for is left to `done`.
+const LEAVES_STANDBY: &str = "The daemon leaves standby when it next contacts Scanopy. Read the open Issues again in a few minutes.";
+
+/// Starts one of the daemon's scans, unless `done` already has. A scan other Issues wait for is left
+/// to `done`.
 async fn wake(server: &Server, fixes: &Fixes, daemon_id: Uuid) -> anyhow::Result<Value> {
     let query = [
         ("daemon_ids", daemon_id.to_string()),
         ("historical", "false".to_string()),
     ];
     let scans: Vec<Value> = server.api(ToolRoute::Scans, None, &query, None).await?;
+    let is_under_way = |scan: &&Value| uuid(&scan["id"]).is_some_and(|id| fixes.is_under_way(id));
+    if let Some(scan) = scans.iter().find(is_under_way) {
+        return Ok(json!({ "under_way": scan["name"], "next": LEAVES_STANDBY }));
+    }
     let open = open_issues(server, &[]).await?.issues;
     let mut held = Vec::new();
     for scan in &scans {
@@ -390,10 +397,7 @@ async fn wake(server: &Server, fixes: &Fixes, daemon_id: Uuid) -> anyhow::Result
         let _: Value = server
             .api(ToolRoute::StartScan, None, &[], Some(&json!(id)))
             .await?;
-        return Ok(json!({
-            "started": scan["name"],
-            "next": "The daemon leaves standby when it next contacts Scanopy. Read the open Issues again in a few minutes.",
-        }));
+        return Ok(json!({ "started": scan["name"], "next": LEAVES_STANDBY }));
     }
     if held.is_empty() {
         bail!("This daemon has no scan to run. Create one in Scanopy under Scans");

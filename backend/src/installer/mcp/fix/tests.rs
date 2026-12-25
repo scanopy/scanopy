@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
 
-use super::{Action, change::Change};
+use super::{Action, FixIssuesArgs, change::Change};
 use crate::installer::mcp::connection::{Connection, Server};
 use crate::installer::mcp::proxy::Proxy;
 use crate::server::credentials::r#impl::base::{Credential, CredentialBase};
@@ -238,7 +238,8 @@ async fn a_scan_starts_once_after_its_last_issue_is_handled() {
         .until("the scan starts", |s| !s.starts.is_empty())
         .await;
     // Reading and marking again while it runs starts nothing.
-    session.list().await;
+    let running = session.list().await;
+    assert_eq!(running["scans"][0]["waits_for"], Value::Null);
     session.settle().await;
     assert_eq!(session.starts(), [scan]);
 
@@ -258,6 +259,47 @@ async fn a_scan_starts_once_after_its_last_issue_is_handled() {
     assert_eq!(cleared("B"), None, "set aside, so no fix to judge");
     assert_eq!(cleared("C"), Some(json!(false)));
     assert_eq!(session.starts(), [scan]);
+}
+
+/// A fix on a host can clear its Issue before the agent records it, so recording it is no error and
+/// the other Issues of the call still count.
+#[tokio::test]
+async fn an_issue_that_cleared_first_leaves_the_others_recorded() {
+    let set_aside = |key| Action::SetAside {
+        key,
+        reason: "Later".to_string(),
+    };
+    let scan = Uuid::new_v4();
+    let cleared = warning("A", &[]);
+    let fixed = warning("B", &[scan]);
+    let session = Session::open(vec![fixed.clone()]).await;
+
+    let keys = vec![cleared["key"].clone(), fixed["key"].clone()];
+    let answer = session.call(Action::Done { keys }).await;
+    assert_eq!(answer["not_open"], json!([cleared["key"]]));
+    session
+        .until("the scan starts", |s| !s.starts.is_empty())
+        .await;
+    assert_eq!(session.starts(), [scan]);
+
+    let answer = session.call(set_aside(cleared["key"].clone())).await;
+    assert_eq!(answer["not_open"], json!([cleared["key"]]));
+}
+
+/// A site filter beside the action instead of in it would list every site.
+#[test]
+fn a_misplaced_argument_is_refused() {
+    let id = Uuid::new_v4();
+    for misplaced in [
+        json!({ "site_ids": [id] }),
+        json!({ "action": { "type": "list", "site_id": id } }),
+        json!({ "action": { "type": "change", "change": {
+            "type": "credential_targets", "credential_id": id, "remove_hosts": [id],
+        } } }),
+    ] {
+        let read = serde_json::from_value::<FixIssuesArgs>(misplaced.clone());
+        assert!(read.is_err(), "{misplaced}");
+    }
 }
 
 #[tokio::test]
@@ -678,6 +720,36 @@ async fn waking_a_daemon_leaves_a_held_scan_alone() {
     };
     session.call(Action::Change { change: wake }).await;
     assert_eq!(session.starts(), [free]);
+}
+
+/// The scan `done` queued or started takes the daemon off standby too, so waking it starts no other.
+#[tokio::test]
+async fn waking_a_daemon_starts_no_second_run() {
+    let scan = Uuid::new_v4();
+    let fixed = warning("A", &[scan]);
+    let session = Session::open(vec![fixed.clone()]).await;
+    let earlier = (scan, Uuid::new_v4());
+    {
+        let mut scanopy = session.scanopy.lock().unwrap();
+        scanopy.ended = vec![json!({ "id": scan, "name": "Scan" })];
+        scanopy.sessions.push(earlier);
+    }
+    let wake = || Action::Change {
+        change: Change::WakeDaemon {
+            daemon_id: Uuid::nil(),
+        },
+    };
+    session.done(&fixed).await;
+    session.call(wake()).await;
+    assert!(session.starts().is_empty(), "an earlier run is going");
+
+    session.scanopy.lock().unwrap().end(scan);
+    session
+        .until("the scan starts", |s| !s.starts.is_empty())
+        .await;
+    session.call(wake()).await;
+    session.settle().await;
+    assert_eq!(session.starts(), [scan]);
 }
 
 /// The old key stops working at once, so nothing that can fail comes after it is replaced.
