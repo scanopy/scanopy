@@ -189,6 +189,11 @@ async fn a_host_update_checks_only_the_subnets_its_addresses_are_not_already_on(
     let refused = without(out_of_reach, save(out_of_reach).await);
     assert_eq!(refused.0, 403, "{}", refused.1);
     assert_eq!(refused, without(missing, save(missing).await));
+    // Only a new host leaves the choice to the server. The refusal comes before anything is saved.
+    let nil = Uuid::nil();
+    assert_eq!(refused, without(nil, save(nil).await));
+    let kept = services.ip_address_service.get_for_host(&stored.id).await;
+    assert_eq!(kept.unwrap()[0].base.subnet_id, held);
 }
 
 #[tokio::test]

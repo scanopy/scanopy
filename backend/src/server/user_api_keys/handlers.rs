@@ -599,6 +599,13 @@ pub async fn bulk_delete(
         }
     }
 
+    if owned_ids.is_empty() && !ids.is_empty() {
+        return Ok(Json(ApiResponse::success(BulkDeleteResponse {
+            deleted_count: 0,
+            requested_count: ids.len(),
+        })));
+    }
+
     let result = bulk_delete_handler::<UserApiKey>(state, auth, ApiJson(owned_ids)).await?;
 
     // Combine counts

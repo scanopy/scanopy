@@ -683,8 +683,8 @@ async fn validate_host_request(
     let named_subnets: Vec<Uuid> = ip_addresses
         .iter()
         .map(|ip_address| ip_address.subnet_id)
-        // A nil id leaves the choice of subnet to the server.
-        .filter(|id| !id.is_nil())
+        // On a new host, a nil id leaves the choice of subnet to the server.
+        .filter(|id| !(id.is_nil() && stored.is_none()))
         .filter(|id| !stored_addresses.iter().any(|a| a.base.subnet_id == *id))
         .collect();
     // A daemon can name a subnet that was deleted since it learned the id. The create places such
@@ -788,7 +788,13 @@ async fn validate_interface_neighbours(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
+///
+/// ### Subnets
+///
+/// - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+/// - Any other subnet must exist on the host's site
 ///
 #[utoipa::path(
     post,
@@ -799,6 +805,7 @@ async fn validate_interface_neighbours(
         (status = 200, description = "Host created successfully", body = ApiResponse<HostResponse>),
         (status = 400, description = "Validation error: site not found, subnet mismatch, or invalid tags", body = ApiErrorResponse),
         (status = 401, description = "No access to the specified site", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security( ("user_api_key" = []),("session" = []), ("daemon_api_key" = []))
 )]
@@ -1042,7 +1049,8 @@ async fn host_update_changes_tags(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
 #[utoipa::path(
     put,
     path = "/{id}",
@@ -1052,6 +1060,7 @@ async fn host_update_changes_tags(
     responses(
         (status = 200, description = "Host updated", body = ApiResponse<HostResponse>),
         (status = 400, description = "Validation error: invalid tags", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
         (status = 404, description = "Host not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
