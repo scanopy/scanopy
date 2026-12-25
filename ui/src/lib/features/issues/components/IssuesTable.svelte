@@ -2,7 +2,6 @@
 	import { ArrowRight, BookOpen, CalendarPlus, CircleCheck, ScanSearch } from '@lucide/svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
-	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PageTitle from '#lib/shared/components/layout/PageTitle.svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
@@ -86,12 +85,6 @@
 	);
 
 	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
-	// The connection help an Issue's fix opens, from the row or the Issue email's link.
-	let troubleshootDaemon = $derived(
-		$modalState.name === 'daemon-troubleshoot'
-			? (daemonsQuery.data ?? []).find((d) => d.id === $modalState.id)
-			: undefined
-	);
 
 	// The scans a FailedScans Issue's fix path asks to run again: from the Issue email's link the
 	// page loaded with, or from the row's button. Held until the open Issues and running sessions
@@ -220,12 +213,6 @@
 		onCsvExport={handleCsvExport}
 	/>
 {/if}
-
-<DaemonTroubleshootingModal
-	daemon={troubleshootDaemon}
-	isOpen={$modalState.name === 'daemon-troubleshoot'}
-	onClose={closeModal}
-/>
 
 <ReportBugModal
 	context={{

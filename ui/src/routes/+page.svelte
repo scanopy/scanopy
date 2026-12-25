@@ -14,6 +14,7 @@
 	import { attachUrlState, setActiveTab } from '#lib/shared/stores/url-state.ts';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import BillingPlanModal from '#lib/features/billing/BillingPlanModal.svelte';
+	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
 	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
 	import ServerUpgradeModal from '#lib/features/servers/ServerUpgradeModal.svelte';
@@ -161,6 +162,12 @@
 	const daemonsQuery = useDaemonsQuery({
 		enabled: () => isAuthenticated && mainAppAvailable
 	});
+	// The connection help a Setup step or an Issue opens, over whichever tab is open.
+	let troubleshootDaemon = $derived(
+		$modalState.name === 'daemon-troubleshoot'
+			? (daemonsQuery.data ?? []).find((d) => d.id === $modalState.id)
+			: undefined
+	);
 	// A license org whose trial hasn't started has no subscription yet, but has nothing to choose:
 	// its trial starts at server setup.
 	let licenseTrialPending = $derived(isLicenseTrialPending(organization, isCloudDeployment));
@@ -633,6 +640,12 @@
 	<!-- Searches routes a locked org is rejected from, so only with the main app. -->
 	{#if mainAppAvailable}
 		<GlobalSearch />
+		<!-- Here rather than on the Issues tab, which isn't mounted while no Issue is open. -->
+		<DaemonTroubleshootingModal
+			daemon={troubleshootDaemon}
+			isOpen={$modalState.name === 'daemon-troubleshoot'}
+			onClose={closeModal}
+		/>
 	{/if}
 
 	<!-- The install for an org whose app runs on its own server. -->
