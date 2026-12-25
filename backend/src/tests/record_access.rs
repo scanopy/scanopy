@@ -9,10 +9,10 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::api_key_site_access::{send, user_key, user_key_of};
+use super::api_key_site_access::{send, serve, set_user_access, user_key, user_key_of};
 use super::self_hosted_licensing::{cloud_test_state, test_state_from};
 use super::tenant_isolation::{
-    Tenant, scan, serve_as_daemon, stored_daemon, stored_topology, stored_user, tenant,
+    Tenant, scan, serve_as_daemon, stored_daemon, stored_site, stored_topology, stored_user, tenant,
 };
 use super::{host, ip_address, service, subnet};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
@@ -20,6 +20,7 @@ use crate::server::bindings::r#impl::base::{Binding, BindingBase, BindingType};
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::daemon_api_keys::r#impl::base::{DaemonApiKey, DaemonApiKeyBase};
 use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
+use crate::server::invites::r#impl::base::{Invite, InviteBase};
 use crate::server::shared::clock;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
@@ -564,9 +565,73 @@ async fn saving_a_record_to_a_site_the_caller_cannot_access_is_forbidden() {
     }
 }
 
+/// A stored invite to the tenant's organization.
+async fn stored_invite(state: &AppState, tenant: &Tenant) -> Uuid {
+    let invite = Invite::new(InviteBase {
+        organization_id: tenant.org.id,
+        permissions: UserOrgPermissions::Viewer,
+        url: "https://example.com/invite".to_string(),
+        created_by: tenant.owner.id,
+        expires_at: clock::now() + chrono::Duration::days(1),
+        ..Default::default()
+    });
+    let service = &state.services.invite_service;
+    let stored = service.create(invite, AuthenticatedEntity::System).await;
+    stored.unwrap().id
+}
+
+#[tokio::test]
+async fn a_bulk_delete_skips_the_records_the_caller_cannot_access() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let own = records(&state, &mine, Side::Own).await;
+    let foreign = records(&state, &theirs, Side::Foreign).await;
+
+    let of = |record: Record| (own[&record].0, foreign[&record].0);
+    let invites = (
+        stored_invite(&state, &mine).await,
+        stored_invite(&state, &theirs).await,
+    );
+    for (path, (own, foreign)) in [
+        ("bindings", of(Record::Binding)),
+        ("interfaces", of(Record::Interface)),
+        ("ip-addresses", of(Record::IpAddress)),
+        ("shares", of(Record::Share)),
+        ("tags", of(Record::Tag)),
+        ("users", of(Record::User)),
+        ("hosts", of(Record::SpareHost)),
+        ("subnets", of(Record::Subnet)),
+        ("invites", invites),
+    ] {
+        let delete = async |ids: Value| {
+            let request = (Method::POST, format!("/api/v1/{path}/bulk-delete"), ids);
+            answer(&mine, &request, foreign).await
+        };
+        let missing = Uuid::new_v4().to_string();
+        let skipped = delete(json!([ID])).await;
+        assert_eq!(skipped.0, 200, "{path}: {}", skipped.1);
+        assert_eq!(delete(json!([missing])).await, skipped, "{path}");
+
+        let mixed = delete(json!([own, ID, missing])).await;
+        assert_eq!(mixed.0, 200, "{path}: {}", mixed.1);
+        let counts: Value = serde_json::from_str(&mixed.1).unwrap();
+        assert_eq!(counts["data"]["deleted_count"], 1, "{path}: {}", mixed.1);
+        assert_eq!(counts["data"]["requested_count"], 3, "{path}");
+        let alone = (Method::DELETE, format!("/api/v1/{path}/{ID}"), Value::Null);
+        assert_eq!(
+            answer(&mine, &alone, own).await.0,
+            404,
+            "{path}: own row stays"
+        );
+        let theirs = answer(&theirs, &alone, foreign).await;
+        assert_eq!(theirs.0, 200, "{path}: {}", theirs.1);
+    }
+}
+
 /// A key in use and a running scan refuse a delete with 409, which only their own site sees.
 #[tokio::test]
-async fn a_bulk_delete_naming_another_sites_record_is_forbidden() {
+async fn a_bulk_delete_is_refused_for_the_state_of_the_callers_records_only() {
     let (state, _container) = cloud_test_state().await;
     let mine = tenant(&state, "a@example.com").await;
     let theirs = tenant(&state, "b@example.com").await;
@@ -578,12 +643,48 @@ async fn a_bulk_delete_naming_another_sites_record_is_forbidden() {
         (Record::Discovery, "discoveries"),
     ] {
         let path = format!("/api/v1/{path}/bulk-delete");
-        let request = (Method::POST, path, json!([ID]));
-        let refused = answer(&mine, &request, foreign[&record].0).await;
-        assert_eq!(refused.0, 403, "{record:?}: {}", refused.1);
-        let in_use = answer(&mine, &request, own[&record].0).await;
+        let foreign = foreign[&record].0;
+        let request = (Method::POST, path.clone(), json!([ID]));
+        let skipped = answer(&mine, &request, foreign).await;
+        assert_eq!(skipped.0, 200, "{record:?}: {}", skipped.1);
+        assert_eq!(answer(&mine, &request, Uuid::new_v4()).await, skipped);
+        let request = (Method::POST, path, json!([own[&record].0, ID]));
+        let in_use = answer(&mine, &request, foreign).await;
         assert_eq!(in_use.0, 409, "{record:?}: {}", in_use.1);
     }
+}
+
+/// The last site stays, counted over the sites the request really names.
+#[tokio::test]
+async fn a_bulk_delete_of_sites_counts_the_sites_in_reach() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let second = stored_site(&state, mine.org.id).await;
+    let holder = stored_user(&state, mine.org.id, "holder@example.com").await;
+    set_user_access(&state, holder.id, UserOrgPermissions::Owner, &[]).await;
+    let sites = Some(vec![mine.site.id, second.id]);
+    let role = UserOrgPermissions::Admin;
+    let (_, key) = user_key_of(&state, holder.id, mine.org.id, role, sites).await;
+    let addr = serve(&state).await;
+
+    let delete = async |ids: Value| {
+        send(
+            addr,
+            Method::POST,
+            "/api/v1/sites/bulk-delete",
+            &key,
+            Some(&ids),
+        )
+        .await
+    };
+    let foreign = delete(json!([theirs.site.id])).await;
+    assert_eq!(foreign, delete(json!([Uuid::new_v4()])).await);
+    let (status, body) = delete(json!([second.id, theirs.site.id, Uuid::new_v4()])).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["deleted_count"], 1, "{body}");
+    let (status, body) = delete(json!([mine.site.id])).await;
+    assert_eq!(status, 403, "{body}");
 }
 
 /// Deleting an organization needs a browser session, which this router has none of.

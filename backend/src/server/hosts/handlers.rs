@@ -1375,14 +1375,16 @@ pub async fn bulk_delete_hosts(
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     // Access first, so a host outside the caller's sites is never described by its state.
-    for host in load_for_bulk_delete::<Host>(&state, &auth, &ids).await? {
+    let hosts = load_for_bulk_delete::<Host>(&state, &auth, &ids).await?;
+    for host in &hosts {
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     }
 
     let daemon_service = &state.services.daemon_service;
 
-    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&ids);
+    let host_ids: Vec<Uuid> = hosts.iter().map(|host| host.id).collect();
+    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&host_ids);
 
     if !daemon_service.get_all(daemon_filter).await?.is_empty() {
         return Err(ApiError::coded(

@@ -196,12 +196,15 @@ async fn bulk_delete_checks_access_before_confirmation() {
         &json!([foreign_confirmed.id]),
     )
     .await;
-    assert!(!is_ok(unconfirmed_status), "{unconfirmed}");
     assert_eq!(
         unconfirmed_status, confirmed_status,
         "{unconfirmed} vs {confirmed}"
     );
-    assert_eq!(unconfirmed["code"], confirmed["code"]);
+    assert_eq!(unconfirmed["data"], confirmed["data"]);
+    assert_eq!(unconfirmed["data"]["deleted_count"], 0, "{unconfirmed}");
+    for host in [foreign_unconfirmed, foreign_confirmed] {
+        stored_host(&state, host.id).await;
+    }
 }
 
 #[tokio::test]

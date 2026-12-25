@@ -11,6 +11,9 @@ use crate::server::organizations::r#impl::api::CreateInviteRequest;
 use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::BillingOperation;
 use crate::server::shared::events::types::DeletionReason;
+use crate::server::shared::handlers::traits::{
+    BulkDeleteResponse, load_accessible, load_for_bulk_delete,
+};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -285,6 +288,7 @@ async fn get_invites(
         (status = 200, description = "Invite revoked", body = EmptyApiResponse),
         (status = 400, description = "Invalid invite", body = ApiErrorResponse),
         (status = 403, description = "Cannot revoke this invite", body = ApiErrorResponse),
+        (status = 404, description = "Invite not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -293,13 +297,11 @@ async fn revoke_invite(
     auth: Authorized<RequireVerified<Can<Invite, Delete>>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id().ok_or_else(ApiError::user_required)?;
 
     let caller_access = auth.require_access()?;
-    let invite = revocable_invite(&state, id, organization_id, user_id, caller_access).await?;
+    load_accessible::<Invite>(&state, &auth, &id).await?;
+    let invite = revocable_invite(&state, id, user_id, caller_access).await?;
 
     state
         .services
@@ -317,8 +319,9 @@ async fn revoke_invite(
 
 /// Revoke invites
 ///
-/// Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-/// nothing is revoked, if any invite is invalid or one the caller can't revoke.
+/// Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+/// organization is skipped. The request is refused, and nothing is revoked, if any invite is
+/// expired or one the caller can't revoke.
 #[utoipa::path(
     post,
     operation_id = "bulk_delete_invites",
@@ -326,7 +329,7 @@ async fn revoke_invite(
     tag = Invite::ENTITY_NAME_PLURAL,
     request_body(content = Vec<Uuid>, description = "IDs of the invites to revoke"),
     responses(
-        (status = 200, description = "Invites revoked", body = EmptyApiResponse),
+        (status = 200, description = "Invites revoked", body = ApiResponse<BulkDeleteResponse>),
         (status = 400, description = "An invite is invalid", body = ApiErrorResponse),
         (status = 403, description = "An invite can't be revoked by the caller", body = ApiErrorResponse),
     ),
@@ -336,35 +339,37 @@ async fn bulk_revoke_invites(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<Invite, Delete>>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
-) -> ApiResult<Json<ApiResponse<()>>> {
+) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     if ids.is_empty() {
         return Err(ApiError::bulk_empty());
     }
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id().ok_or_else(ApiError::user_required)?;
     let caller_access = auth.require_access()?;
 
+    let invites = load_for_bulk_delete::<Invite>(&state, &auth, &ids).await?;
+    let requested_count = ids.len();
+    let ids: Vec<Uuid> = invites.iter().map(|invite| invite.id).collect();
     for id in &ids {
-        revocable_invite(&state, *id, organization_id, user_id, caller_access).await?;
+        revocable_invite(&state, *id, user_id, caller_access).await?;
     }
 
-    state
+    let deleted_count = state
         .services
         .invite_service
         .delete_many(&ids, auth.into_entity(), DeletionReason::EntityRequested)
         .await
         .map_err(|e| ApiError::internal_error(&e.to_string()))?;
 
-    Ok(Json(ApiResponse::success(())))
+    Ok(Json(ApiResponse::success(BulkDeleteResponse {
+        deleted_count,
+        requested_count,
+    })))
 }
 
-/// The invite, if it is valid, in the caller's organization, and one they may revoke.
+/// The invite, if it is valid and one the caller may revoke. The caller has checked access to it.
 async fn revocable_invite(
     state: &Arc<AppState>,
     id: Uuid,
-    organization_id: Uuid,
     caller_id: Uuid,
     caller_access: &AccessSet,
 ) -> Result<Invite, ApiError> {
@@ -375,9 +380,6 @@ async fn revocable_invite(
         .await
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
 
-    if invite.base.organization_id != organization_id {
-        return Err(ApiError::entity_access_denied::<Invite>(id));
-    }
     let invited = state.services.access_service.invite_access(&invite).await?;
     if !may_revoke(caller_id, caller_access, invite.base.created_by, &invited) {
         return Err(ApiError::permission_denied());
