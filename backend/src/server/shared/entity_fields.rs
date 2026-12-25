@@ -188,7 +188,8 @@ const HOST: &[F] = &[
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")
         .detail(),
-    F::new("guest_state", "Container State", G::Virtualization)
+    // A VM has this one too, so the label names no container.
+    F::new("guest_state", "Run State", G::Virtualization)
         .field("virtualization_metadata.details.state")
         .metadata(Fx::GuestStates)
         .detail(),
