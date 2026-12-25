@@ -4758,19 +4758,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-24T23:54:08.127998Z",
+             *       "created_at": "2026-12-25T01:21:11.499481Z",
              *       "first_discovery_id": null,
-             *       "id": "5c2a9a1f-9e22-4a0a-8120-902033cb2d3d",
+             *       "id": "4da390c3-f93d-48db-be8f-cc9b6c2fb10b",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-24T23:54:08.127998Z",
+             *       "last_seen_at": "2026-12-25T01:21:11.499481Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-24T23:54:08.127998Z",
-             *       "valid_from": "2026-12-24T23:54:08.127998Z",
+             *       "updated_at": "2026-12-25T01:21:11.499481Z",
+             *       "valid_from": "2026-12-25T01:21:11.499481Z",
              *       "valid_to": null
              *     }
              */
@@ -5565,7 +5565,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "DeviceServer",
+             *       "device_type": "Firewall",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5698,19 +5698,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-24T23:54:08.081991Z",
+             *               "created_at": "2026-12-25T01:21:11.455041Z",
              *               "first_discovery_id": null,
-             *               "id": "a284d69b-3bbb-444d-8853-b7fbdba1daf7",
+             *               "id": "dd0578bb-c212-449b-b672-c3402050e5c2",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-24T23:54:08.081991Z",
+             *               "last_seen_at": "2026-12-25T01:21:11.455041Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-24T23:54:08.081991Z",
-             *               "valid_from": "2026-12-24T23:54:08.081991Z",
+             *               "updated_at": "2026-12-25T01:21:11.455041Z",
+             *               "valid_from": "2026-12-25T01:21:11.455041Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5723,7 +5723,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Opengear Console Server",
+             *           "service_definition": "Cisco ASDM",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7057,19 +7057,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-24T23:54:08.119384Z",
+             *           "created_at": "2026-12-25T01:21:11.490656Z",
              *           "first_discovery_id": null,
-             *           "id": "078ee395-a902-40a7-aefa-09c0d305498a",
+             *           "id": "1a7756ab-95c7-4310-b354-d9cb1e70a4e9",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-24T23:54:08.119384Z",
+             *           "last_seen_at": "2026-12-25T01:21:11.490656Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-24T23:54:08.119384Z",
-             *           "valid_from": "2026-12-24T23:54:08.119384Z",
+             *           "updated_at": "2026-12-25T01:21:11.490656Z",
+             *           "valid_from": "2026-12-25T01:21:11.490656Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7082,7 +7082,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Opengear Console Server",
+             *       "service_definition": "Cisco ASDM",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9179,19 +9179,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-24T23:54:08.082751Z",
+         *       "created_at": "2026-12-25T01:21:11.455808Z",
          *       "first_discovery_id": null,
-         *       "id": "003a2149-953e-46f6-92f9-5e204a782210",
+         *       "id": "a5cc77cd-3df4-443d-b712-fe948259bc46",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-24T23:54:08.082751Z",
+         *       "last_seen_at": "2026-12-25T01:21:11.455808Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-24T23:54:08.082751Z",
-         *       "valid_from": "2026-12-24T23:54:08.082751Z",
+         *       "updated_at": "2026-12-25T01:21:11.455808Z",
+         *       "valid_from": "2026-12-25T01:21:11.455808Z",
          *       "valid_to": null
          *     }
          */
@@ -9465,8 +9465,11 @@ export interface components {
         };
         /** @description A log error with its cause and fix. */
         CheckError: {
+            /** @description What usually causes it. */
             cause: string;
+            /** @description How to fix it. */
             fix: string;
+            /** @description What the error is called. */
             name: string;
             type: components["schemas"]["DaemonLogError"];
         };
@@ -9482,8 +9485,11 @@ export interface components {
         CheckSlot: "daemon_name" | "daemon_url" | "log_path" | "custom_log_path" | "log_command" | "restart_command" | "server_url" | "server_host" | "server_port";
         /** @description One step of a check, for the hosts in `on`. */
         CheckStep: {
+            /** @description The command to run on the host. */
             command: string | null;
+            /** @description The hosts the step is for. */
             on: components["schemas"]["CheckHost"][];
+            /** @description What to do, or what the command's output means. */
             text: string | null;
             type: components["schemas"]["CheckStepType"];
         };
@@ -9721,7 +9727,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Opengear Console Server",
+         *           "service_definition": "Cisco ASDM",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13166,7 +13172,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "DeviceServer",
+         *       "device_type": "Firewall",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13299,19 +13305,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-24T23:54:08.081076Z",
+         *               "created_at": "2026-12-25T01:21:11.454128Z",
          *               "first_discovery_id": null,
-         *               "id": "f79a6018-1a6c-4ca5-8b60-d415afee8c92",
+         *               "id": "baa177d3-0af9-4d0e-817b-4263dcffad45",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-24T23:54:08.081076Z",
+         *               "last_seen_at": "2026-12-25T01:21:11.454128Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-24T23:54:08.081076Z",
-         *               "valid_from": "2026-12-24T23:54:08.081076Z",
+         *               "updated_at": "2026-12-25T01:21:11.454128Z",
+         *               "valid_from": "2026-12-25T01:21:11.454128Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13324,7 +13330,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Opengear Console Server",
+         *           "service_definition": "Cisco ASDM",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14889,11 +14895,10 @@ export interface components {
              */
             discovery_id: string;
             /**
-             * Format: uuid
-             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
-             *     recorded before runs carried it.
+             * @description The scans whose latest runs raised the code, newest run first. Their settings answer
+             *     some codes. A rescan, and a run recorded before runs carried their scan, add none.
              */
-            scan_id?: string | null;
+            scan_ids: string[];
             /**
              * Format: uuid
              * @description The site the daemon scans.
@@ -17844,9 +17849,13 @@ export interface components {
         RestartCommands: {
             /** @description Run in the folder that holds the compose file. */
             docker: string;
+            /** @description For an rc.d service. */
             freebsd: string;
+            /** @description For a systemd service. */
             linux: string;
+            /** @description For a launchd service. */
             macos: string;
+            /** @description For a Windows service, in PowerShell. */
             windows: string;
         };
         RunType: {
@@ -18401,19 +18410,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-24T23:54:08.082455Z",
+         *           "created_at": "2026-12-25T01:21:11.455519Z",
          *           "first_discovery_id": null,
-         *           "id": "3d5cf0dc-42b4-4b0a-ae8f-528a89edbad1",
+         *           "id": "735e78d8-4d6f-4fd4-ade9-0eb891027ece",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-24T23:54:08.082455Z",
+         *           "last_seen_at": "2026-12-25T01:21:11.455519Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-24T23:54:08.082455Z",
-         *           "valid_from": "2026-12-24T23:54:08.082455Z",
+         *           "updated_at": "2026-12-25T01:21:11.455519Z",
+         *           "valid_from": "2026-12-25T01:21:11.455519Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18426,7 +18435,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Opengear Console Server",
+         *       "service_definition": "Cisco ASDM",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19917,7 +19926,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "dd3f73cc-d3d0-411c-a496-8a009b267ea9",
+             *           "id": "3d290b81-94f8-438e-bc35-ef99a9c534f4",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19927,23 +19936,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "47958984-46bd-41a7-9cd8-fbde99806127",
+             *           "id": "63c5f3c7-28ed-4f9a-82a3-e2840a16fe38",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "333ce932-9e9e-4fd7-a32d-1c2cad1d26e6",
+             *           "id": "776e5db9-7b24-4429-bf7f-942e5f6dfcbe",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "b0d65e22-d11d-4897-889d-e87e12987b82",
+             *           "id": "74456afc-b669-44c9-8ebb-dfc734373d27",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "47958984-46bd-41a7-9cd8-fbde99806127",
+             *           "id": "63c5f3c7-28ed-4f9a-82a3-e2840a16fe38",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19957,19 +19966,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "f565a3af-32f0-4812-a4fa-d2a2952fbfc1",
+             *         "id": "d84945ba-1b24-4aa2-a2e5-8998ebf37b81",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "1fd469c1-3d7c-4cee-9609-56d28f22b5d6",
+             *         "id": "72bfbf36-69ec-4166-a963-461ae72e9ef5",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "06750aed-56b0-4ffc-bac7-49812a8666bd",
+             *         "id": "b1cf2839-4583-4570-aecd-4e0457dd4da6",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "fcaaee93-eec7-40ed-b03f-68771935e08f",
+             *         "id": "2cf36fdf-4c72-4256-ab5c-9627a55f3954",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19990,7 +19999,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "8bf2f95a-2820-4039-a257-f374af16b2f0",
+             *         "id": "206990d4-b900-4fec-a4bd-59e09e567753",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19999,19 +20008,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "3cf1edc3-711d-4153-aaad-16485912367d",
+             *         "id": "88dc4388-9b11-48a1-816a-168d90f735e1",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f01a6048-3af0-4849-9de6-7c405343fb30",
+             *         "id": "be0bf1f5-db78-4d30-b196-d558b3e15e96",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ab745ec4-85ad-4de5-ad8d-5e37d965f157",
+             *         "id": "1992c69f-f759-4b21-a7ac-c4a2b799c678",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "7a957129-25de-475f-a749-d002b6b43e9a",
+             *         "id": "2f4c9dc5-4c75-4282-8c61-bcf6de11f7ad",
              *         "rule": "ByStack"
              *       }
              *     ]

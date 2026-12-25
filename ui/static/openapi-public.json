@@ -16827,19 +16827,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T23:54:08.246822Z",
+              "created_at": "2026-12-25T01:21:11.615996Z",
               "first_discovery_id": null,
-              "id": "373cf33e-90ce-447f-a785-d6590dec5e60",
+              "id": "a14bd810-a5e4-42b6-9e7d-71e9c0f01962",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:54:08.246822Z",
+              "last_seen_at": "2026-12-25T01:21:11.615996Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:54:08.246822Z",
-              "valid_from": "2026-12-24T23:54:08.246822Z",
+              "updated_at": "2026-12-25T01:21:11.615996Z",
+              "valid_from": "2026-12-25T01:21:11.615996Z",
               "valid_to": null
             }
           },
@@ -18624,7 +18624,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "DeviceServer",
+              "device_type": "Firewall",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18757,19 +18757,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T23:54:08.208390Z",
+                      "created_at": "2026-12-25T01:21:11.577083Z",
                       "first_discovery_id": null,
-                      "id": "04372cdb-6414-47f8-8794-eda061dab3b9",
+                      "id": "4023efe4-329e-476d-ac3a-7b56e01c6ee9",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T23:54:08.208390Z",
+                      "last_seen_at": "2026-12-25T01:21:11.577083Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T23:54:08.208390Z",
-                      "valid_from": "2026-12-24T23:54:08.208390Z",
+                      "updated_at": "2026-12-25T01:21:11.577083Z",
+                      "valid_from": "2026-12-25T01:21:11.577083Z",
                       "valid_to": null
                     }
                   ],
@@ -18782,7 +18782,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Opengear Console Server",
+                  "service_definition": "Cisco ASDM",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20858,19 +20858,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:54:08.239080Z",
+                  "created_at": "2026-12-25T01:21:11.608415Z",
                   "first_discovery_id": null,
-                  "id": "090a0d99-2873-42d9-931d-5c77571e685e",
+                  "id": "43f1dd78-d575-4d42-af84-36347527b8ec",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:54:08.239080Z",
+                  "last_seen_at": "2026-12-25T01:21:11.608415Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:54:08.239080Z",
-                  "valid_from": "2026-12-24T23:54:08.239080Z",
+                  "updated_at": "2026-12-25T01:21:11.608415Z",
+                  "valid_from": "2026-12-25T01:21:11.608415Z",
                   "valid_to": null
                 }
               ],
@@ -20883,7 +20883,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Opengear Console Server",
+              "service_definition": "Cisco ASDM",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -24329,7 +24329,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "DeviceServer",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24462,19 +24462,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:54:08.204937Z",
+                        "created_at": "2026-12-25T01:21:11.573821Z",
                         "first_discovery_id": null,
-                        "id": "8f57857e-b033-4d6e-8cb0-6dc5abd9e1df",
+                        "id": "a007fa6f-cc14-4613-b133-42ac57a104f4",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:54:08.204937Z",
+                        "last_seen_at": "2026-12-25T01:21:11.573821Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:54:08.204937Z",
-                        "valid_from": "2026-12-24T23:54:08.204937Z",
+                        "updated_at": "2026-12-25T01:21:11.573821Z",
+                        "valid_from": "2026-12-25T01:21:11.573821Z",
                         "valid_to": null
                       }
                     ],
@@ -24487,7 +24487,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Opengear Console Server",
+                    "service_definition": "Cisco ASDM",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25789,19 +25789,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T23:54:08.209151Z",
+          "created_at": "2026-12-25T01:21:11.577826Z",
           "first_discovery_id": null,
-          "id": "3aa603bd-928d-418c-8154-8ec72ad6b57a",
+          "id": "91876136-4bd5-4d64-90c2-a0e9e80b0ef6",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T23:54:08.209151Z",
+          "last_seen_at": "2026-12-25T01:21:11.577826Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T23:54:08.209151Z",
-          "valid_from": "2026-12-24T23:54:08.209151Z",
+          "updated_at": "2026-12-25T01:21:11.577826Z",
+          "valid_from": "2026-12-25T01:21:11.577826Z",
           "valid_to": null
         }
       },
@@ -26300,13 +26300,16 @@
         ],
         "properties": {
           "cause": {
-            "type": "string"
+            "type": "string",
+            "description": "What usually causes it."
           },
           "fix": {
-            "type": "string"
+            "type": "string",
+            "description": "How to fix it."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "What the error is called."
           },
           "type": {
             "$ref": "#/components/schemas/DaemonLogError"
@@ -26354,19 +26357,22 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The command to run on the host."
           },
           "on": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CheckHost"
-            }
+            },
+            "description": "The hosts the step is for."
           },
           "text": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "What to do, or what the command's output means."
           },
           "type": {
             "$ref": "#/components/schemas/CheckStepType"
@@ -27108,7 +27114,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Opengear Console Server",
+              "service_definition": "Cisco ASDM",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36355,7 +36361,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "DeviceServer",
+          "device_type": "Firewall",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36488,19 +36494,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:54:08.207471Z",
+                  "created_at": "2026-12-25T01:21:11.576189Z",
                   "first_discovery_id": null,
-                  "id": "66b0a24f-2842-4f26-91f7-f146e651207b",
+                  "id": "c3cd2379-c433-4d82-bda0-79a32af6d311",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:54:08.207471Z",
+                  "last_seen_at": "2026-12-25T01:21:11.576189Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:54:08.207471Z",
-                  "valid_from": "2026-12-24T23:54:08.207471Z",
+                  "updated_at": "2026-12-25T01:21:11.576189Z",
+                  "valid_from": "2026-12-25T01:21:11.576189Z",
                   "valid_to": null
                 }
               ],
@@ -36513,7 +36519,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Opengear Console Server",
+              "service_definition": "Cisco ASDM",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39534,6 +39540,7 @@
               "daemon_name",
               "site_id",
               "discovery_id",
+              "scan_ids",
               "code",
               "warnings",
               "type"
@@ -39557,13 +39564,13 @@
                 "format": "uuid",
                 "description": "The newest run that raised the code."
               },
-              "scan_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The scan that run belongs to, whose settings answer some codes. `None` for a run\nrecorded before runs carried it."
+              "scan_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The scans whose latest runs raised the code, newest run first. Their settings answer\nsome codes. A rescan, and a run recorded before runs carried their scan, add none."
               },
               "site_id": {
                 "type": "string",
@@ -44157,7 +44164,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "DeviceServer",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44290,19 +44297,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:54:08.183303Z",
+                        "created_at": "2026-12-25T01:21:11.553329Z",
                         "first_discovery_id": null,
-                        "id": "7103f626-4687-4ece-94b2-0c3a6e60469d",
+                        "id": "24e2a5a2-5587-425c-acf8-2b9545a962db",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:54:08.183303Z",
+                        "last_seen_at": "2026-12-25T01:21:11.553329Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:54:08.183303Z",
-                        "valid_from": "2026-12-24T23:54:08.183303Z",
+                        "updated_at": "2026-12-25T01:21:11.553329Z",
+                        "valid_from": "2026-12-25T01:21:11.553329Z",
                         "valid_to": null
                       }
                     ],
@@ -44315,7 +44322,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Opengear Console Server",
+                    "service_definition": "Cisco ASDM",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44652,19 +44659,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T23:54:08.238089Z",
+                    "created_at": "2026-12-25T01:21:11.607464Z",
                     "first_discovery_id": null,
-                    "id": "61b94cfd-7302-4ce3-afcf-b4947fa0adcb",
+                    "id": "c9e5e6f8-c9bd-4deb-8195-413a66780e65",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T23:54:08.238089Z",
+                    "last_seen_at": "2026-12-25T01:21:11.607464Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T23:54:08.238089Z",
-                    "valid_from": "2026-12-24T23:54:08.238089Z",
+                    "updated_at": "2026-12-25T01:21:11.607464Z",
+                    "valid_from": "2026-12-25T01:21:11.607464Z",
                     "valid_to": null
                   }
                 ],
@@ -44677,7 +44684,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Opengear Console Server",
+                "service_definition": "Cisco ASDM",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -46727,16 +46734,20 @@
             "description": "Run in the folder that holds the compose file."
           },
           "freebsd": {
-            "type": "string"
+            "type": "string",
+            "description": "For an rc.d service."
           },
           "linux": {
-            "type": "string"
+            "type": "string",
+            "description": "For a systemd service."
           },
           "macos": {
-            "type": "string"
+            "type": "string",
+            "description": "For a launchd service."
           },
           "windows": {
-            "type": "string"
+            "type": "string",
+            "description": "For a Windows service, in PowerShell."
           }
         }
       },
@@ -48117,19 +48128,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T23:54:08.208863Z",
+              "created_at": "2026-12-25T01:21:11.577541Z",
               "first_discovery_id": null,
-              "id": "62e79e02-4e92-4794-9ea8-10beb7e8c0d2",
+              "id": "400e04aa-49a5-472c-8489-1f6b74f4908f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:54:08.208863Z",
+              "last_seen_at": "2026-12-25T01:21:11.577541Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:54:08.208863Z",
-              "valid_from": "2026-12-24T23:54:08.208863Z",
+              "updated_at": "2026-12-25T01:21:11.577541Z",
+              "valid_from": "2026-12-25T01:21:11.577541Z",
               "valid_to": null
             }
           ],
@@ -48142,7 +48153,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Opengear Console Server",
+          "service_definition": "Cisco ASDM",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51350,7 +51361,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "3b3645a8-b587-4538-b903-298406c76eb0",
+                  "id": "2d33136f-4014-46e5-8ddd-a9cdb4188c05",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51360,23 +51371,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "e67b1d6b-38a2-4617-b02b-863d6e09a5cf",
+                  "id": "df13b56d-0717-485d-9757-a60f40e5fb35",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "9af49650-6173-4630-88fb-b71a0d906806",
+                  "id": "704e82fc-1a10-477a-a7e3-cc3ad64a432c",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "0e967663-ee4a-4de3-af3a-91ce07aba9e1",
+                  "id": "661e52ca-f633-4722-ad94-66fda12aa917",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "e67b1d6b-38a2-4617-b02b-863d6e09a5cf",
+                  "id": "df13b56d-0717-485d-9757-a60f40e5fb35",
                   "rule": "ByHost"
                 }
               ]
@@ -51406,19 +51417,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "12e5555c-77fe-471e-8bb6-3a4d35bb09e1",
+                "id": "aacff1f1-b4fe-4c69-8598-f4a964e44ac5",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "6d587545-971c-4336-88eb-6130d87cc65c",
+                "id": "5b8c9b61-f0b6-4ff0-b40e-514c18155107",
                 "rule": "ByVLAN"
               },
               {
-                "id": "b199b07e-808a-40a0-9e98-efb5ba783815",
+                "id": "80bf6628-acae-4752-b078-bce17fa981e7",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "18a16972-f96f-49dd-be4d-6ba1b89939de",
+                "id": "9c785411-a8eb-4552-8e98-e74dd53d7d6f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51439,7 +51450,7 @@
                 }
               },
               {
-                "id": "a908154f-53cf-4cd1-850c-4accdeb0b612",
+                "id": "68f5596c-965c-4123-8bf3-be1d1c902ff5",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51448,19 +51459,19 @@
                 }
               },
               {
-                "id": "49c3c774-1a1f-43fb-84da-34b7b2c76006",
+                "id": "a4c3b542-ccc0-4c3e-bbb7-2f0bbb977927",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ba38e09f-232f-4aeb-a8e4-73b0fb6875c6",
+                "id": "0dbd97d8-00cd-4264-8818-a4fc63a3adb5",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "034d5f9e-019e-45ed-8d0f-72f5c012fece",
+                "id": "c6443858-04da-437a-9ff8-df68973103ec",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "d701b7b2-6388-4666-849a-7058ae22be62",
+                "id": "ce392d79-033a-4496-b527-06be619c7555",
                 "rule": "ByStack"
               }
             ]
