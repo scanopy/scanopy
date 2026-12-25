@@ -533,3 +533,4 @@
   ],
   "_note": "The names the last release can write to the database. release.yml regenerates this file after each release. A name the code no longer has leaves the list then."
 }
+
