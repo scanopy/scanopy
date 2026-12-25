@@ -397,6 +397,21 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .collect();
     write_fixture(&network_problems, output_dir, "network-problems.json");
 
+    // The rows of the daemon and server troubleshooting checklists, keyed by
+    // `TroubleshootingCheck`.
+    let checks: Vec<TypeMetadata> = crate::installer::checks::TroubleshootingCheck::iter()
+        .map(|c| c.to_metadata())
+        .collect();
+    write_fixture(&checks, output_dir, "troubleshooting-checks.json");
+
+    // Why a self-hosted server has no working license, keyed by `LicenseProblem`.
+    let license_problems: Vec<TypeMetadata> =
+        crate::server::license::problem::LicenseProblem::all()
+            .iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(&license_problems, output_dir, "license-problems.json");
+
     // Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`.
     let daemon_reach_problems: Vec<TypeMetadata> =
         crate::server::daemons::r#impl::api::DaemonReachProblem::iter()

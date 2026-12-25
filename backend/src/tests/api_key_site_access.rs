@@ -34,7 +34,9 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 /// Serve the whole API on a local port.
 pub(super) async fn serve(state: &Arc<AppState>) -> SocketAddr {
     let (router, _) = create_router(state.clone());
-    let app = router.with_state(state.clone());
+    let app = router
+        .layer(axum_client_ip::ClientIpSource::ConnectInfo.into_extension())
+        .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {

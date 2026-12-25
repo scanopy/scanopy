@@ -4768,19 +4768,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-25T06:00:12.706392Z",
+             *       "created_at": "2026-12-25T06:37:12.434733Z",
              *       "first_discovery_id": null,
-             *       "id": "c56245b7-186c-487e-8371-cef2f570dfe6",
+             *       "id": "a7397830-d348-4844-8bbc-72899808b007",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-25T06:00:12.706392Z",
+             *       "last_seen_at": "2026-12-25T06:37:12.434733Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-25T06:00:12.706392Z",
-             *       "valid_from": "2026-12-25T06:00:12.706392Z",
+             *       "updated_at": "2026-12-25T06:37:12.434733Z",
+             *       "valid_from": "2026-12-25T06:37:12.434733Z",
              *       "valid_to": null
              *     }
              */
@@ -5578,7 +5578,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Printer",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5711,19 +5711,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-25T06:00:12.623630Z",
+             *               "created_at": "2026-12-25T06:37:12.390581Z",
              *               "first_discovery_id": null,
-             *               "id": "b119f549-2f6f-4735-b13d-5680a3e89e53",
+             *               "id": "38322c46-8160-47b7-a545-6fd301d54aba",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-25T06:00:12.623630Z",
+             *               "last_seen_at": "2026-12-25T06:37:12.390581Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-25T06:00:12.623630Z",
-             *               "valid_from": "2026-12-25T06:00:12.623630Z",
+             *               "updated_at": "2026-12-25T06:37:12.390581Z",
+             *               "valid_from": "2026-12-25T06:37:12.390581Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5737,7 +5737,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "JetDirect",
+             *           "service_definition": "LinkStack",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -7071,19 +7071,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-25T06:00:12.696344Z",
+             *           "created_at": "2026-12-25T06:37:12.426201Z",
              *           "first_discovery_id": null,
-             *           "id": "ca4e3742-91ce-4a7b-b7df-094e8c7856d5",
+             *           "id": "cd20b9b2-90b7-4277-a1e5-1336ed5c4d3f",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-25T06:00:12.696344Z",
+             *           "last_seen_at": "2026-12-25T06:37:12.426201Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-25T06:00:12.696344Z",
-             *           "valid_from": "2026-12-25T06:00:12.696344Z",
+             *           "updated_at": "2026-12-25T06:37:12.426201Z",
+             *           "valid_from": "2026-12-25T06:37:12.426201Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7097,7 +7097,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "JetDirect",
+             *       "service_definition": "LinkStack",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7940,6 +7940,8 @@ export interface components {
                 linux: components["schemas"]["UpgradeStep"][];
                 /** @description Binary upgrade steps on macOS. */
                 macos: components["schemas"]["UpgradeStep"][];
+                /** @description Restarts the daemon as it is installed now, without upgrading it. */
+                restart: components["schemas"]["RestartCommands"];
                 /** @description Binary upgrade steps on Windows. */
                 windows: components["schemas"]["UpgradeStep"][];
             };
@@ -9192,19 +9194,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-25T06:00:12.624884Z",
+         *       "created_at": "2026-12-25T06:37:12.391388Z",
          *       "first_discovery_id": null,
-         *       "id": "b5e15549-5d4e-4bbb-a479-2e63db93226a",
+         *       "id": "c353d9a9-82cb-466a-aaf8-a304f9c5fbba",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-25T06:00:12.624884Z",
+         *       "last_seen_at": "2026-12-25T06:37:12.391388Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-25T06:00:12.624884Z",
-         *       "valid_from": "2026-12-25T06:00:12.624884Z",
+         *       "updated_at": "2026-12-25T06:37:12.391388Z",
+         *       "valid_from": "2026-12-25T06:37:12.391388Z",
          *       "valid_to": null
          *     }
          */
@@ -9479,6 +9481,41 @@ export interface components {
             /** @description Whether the address has no account yet, and so can be registered. */
             available: boolean;
         };
+        /** @description A log error with its cause and fix. */
+        CheckError: {
+            /** @description What usually causes it. */
+            cause: string;
+            /** @description How to fix it. */
+            fix: string;
+            /** @description What the error is called. */
+            name: string;
+            type: components["schemas"]["DaemonLogError"];
+        };
+        /**
+         * @description Where the checked daemon or server runs.
+         * @enum {string}
+         */
+        CheckHost: "linux" | "macos" | "freebsd" | "windows" | "docker" | "docker_windows";
+        /**
+         * @description A value the reader fills into a check's `{slot}`.
+         * @enum {string}
+         */
+        CheckSlot: "daemon_name" | "daemon_url" | "log_path" | "custom_log_path" | "log_command" | "restart_command" | "server_url" | "server_host" | "server_port";
+        /** @description One step of a check, for the hosts in `on`. */
+        CheckStep: {
+            /** @description The command to run on the host. */
+            command: string | null;
+            /** @description The hosts the step is for. */
+            on: components["schemas"]["CheckHost"][];
+            /** @description What to do, or what the command's output means. */
+            text: string | null;
+            type: components["schemas"]["CheckStepType"];
+        };
+        /**
+         * @description What a step of a check does.
+         * @enum {string}
+         */
+        CheckStepType: "find_process" | "find_port" | "restart" | "reinstall" | "call_server" | "resolve_server" | "open_outbound" | "read_container_log" | "read_mounted_log" | "read_log" | "read_custom_log" | "read_journal" | "read_edition" | "repair_edition_linux" | "repair_edition_windows" | "repair_edition_docker" | "read_key" | "call_cloud" | "read_server_log";
         ChoosePlanRequest: {
             agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description Plan to move to. */
@@ -9708,7 +9745,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "JetDirect",
+         *           "service_definition": "LinkStack",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -10432,6 +10469,11 @@ export interface components {
             connected: boolean;
             refusal?: components["schemas"]["InstallFailure"] | null;
         };
+        /**
+         * @description An error a daemon's log names.
+         * @enum {string}
+         */
+        DaemonLogError: "connection_refused" | "timed_out" | "certificate" | "key_rejected" | "dns" | "not_scanopy";
         /**
          * @description Daemon operating mode that determines the communication pattern.
          *
@@ -13157,7 +13199,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Printer",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13290,19 +13332,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-25T06:00:12.622176Z",
+         *               "created_at": "2026-12-25T06:37:12.389589Z",
          *               "first_discovery_id": null,
-         *               "id": "301c8628-59ce-4a0e-a24f-d7dbe0817cbb",
+         *               "id": "4b78383d-9735-45a0-8e40-0a899ae74ecf",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-25T06:00:12.622176Z",
+         *               "last_seen_at": "2026-12-25T06:37:12.389589Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-25T06:00:12.622176Z",
-         *               "valid_from": "2026-12-25T06:00:12.622176Z",
+         *               "updated_at": "2026-12-25T06:37:12.389589Z",
+         *               "valid_from": "2026-12-25T06:37:12.389589Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13316,7 +13358,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "JetDirect",
+         *           "service_definition": "LinkStack",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14881,11 +14923,10 @@ export interface components {
              */
             discovery_id: string;
             /**
-             * Format: uuid
-             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
-             *     recorded before runs carried it.
+             * @description The scans whose latest runs raised the code, newest run first. Their settings answer
+             *     some codes. A rescan, and a run recorded before runs carried their scan, add none.
              */
-            scan_id?: string | null;
+            scan_ids: string[];
             /**
              * Format: uuid
              * @description The site the daemon scans.
@@ -15488,6 +15529,11 @@ export interface components {
          *     same values the UI has always read.
          */
         LicenseProblem: components["schemas"]["NetworkProblem"] | components["schemas"]["LicenseRefusal"];
+        /**
+         * @description A link in a [`LicenseProblem`]'s description, as `{license}`.
+         * @enum {string}
+         */
+        LicenseProblemSlot: "license" | "plans" | "email" | "proxy" | "ca_bundle";
         /**
          * @description A refusal of the license key itself.
          * @enum {string}
@@ -17838,6 +17884,19 @@ export interface components {
          * @enum {string}
          */
         Resource: "Site" | "Host" | "Service" | "Subnet" | "Vlan" | "Dependency" | "Topology" | "Share" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "Member" | "UserApiKey" | "Organization" | "Billing" | "License" | "Server" | "NewSite" | "Setup";
+        /** @description The command that restarts a daemon, per way it can be installed. */
+        RestartCommands: {
+            /** @description Run in the folder that holds the compose file. */
+            docker: string;
+            /** @description For an rc.d service. */
+            freebsd: string;
+            /** @description For a systemd service. */
+            linux: string;
+            /** @description For a launchd service. */
+            macos: string;
+            /** @description For a Windows service, in PowerShell. */
+            windows: string;
+        };
         RunType: {
             /** @description Cron expression deciding when the scan runs. */
             cron_schedule: string;
@@ -18390,19 +18449,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-25T06:00:12.624272Z",
+         *           "created_at": "2026-12-25T06:37:12.391081Z",
          *           "first_discovery_id": null,
-         *           "id": "6502c590-8adf-43bd-be80-ac79fa408f29",
+         *           "id": "16d95d53-9cca-4a50-85f9-49338c229ca2",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-25T06:00:12.624272Z",
+         *           "last_seen_at": "2026-12-25T06:37:12.391081Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-25T06:00:12.624272Z",
-         *           "valid_from": "2026-12-25T06:00:12.624272Z",
+         *           "updated_at": "2026-12-25T06:37:12.391081Z",
+         *           "valid_from": "2026-12-25T06:37:12.391081Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18416,7 +18475,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "JetDirect",
+         *       "service_definition": "LinkStack",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19926,7 +19985,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "774f549d-ae86-4303-8fcc-39111420b271",
+             *           "id": "5648f44f-00a8-4834-8c22-fe244179bd1c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19936,23 +19995,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "41ea4dcf-a3e7-4a2d-8884-7fea0d54ae25",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "973dce23-3c0b-47cb-8e90-e3068732d5bb",
+             *           "id": "f928008c-7a26-4016-8b22-ef958131b6b5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "098ee341-8da5-4e1a-9918-6b79ac46f754",
+             *           "id": "1174ef34-3e4a-4759-8186-676715d9304c",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "41ea4dcf-a3e7-4a2d-8884-7fea0d54ae25",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19966,19 +20025,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "169b6503-8903-47f8-800e-ada6aa831e4e",
+             *         "id": "cebb28f4-41e8-4ee5-8ee6-18ea2a732d73",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "83df99b6-cda4-4f97-ac76-e28f7f506d40",
+             *         "id": "566401d1-2659-4fa2-8be3-093c7130a984",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "20f32323-6ebd-42bc-b37f-c5f4ab8c65b9",
+             *         "id": "0d45066c-7e68-44f6-bfe9-45cf32ab7bc3",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "5554fd3f-b187-48b6-a6de-5cab289266da",
+             *         "id": "b6434273-24a5-4705-8172-4b082465bc25",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19999,7 +20058,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a26854d9-dfa7-43c4-88bf-cbba43cb277d",
+             *         "id": "cca61df2-a230-430b-90a5-c4e2d0d4b64e",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -20008,19 +20067,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "80402d67-8404-4e33-b07d-074caba7c1d9",
+             *         "id": "bbd33db6-12fa-4f9d-9c94-e17645ee92bd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "21011b60-5ad6-49f6-83b4-69c0eec20cb4",
+             *         "id": "9ac50621-960b-4172-9681-36eb690dda87",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "0667c75b-09f9-451b-9a37-95067c706cca",
+             *         "id": "6d02ba55-3103-47ff-9169-5b5100ae3851",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "b4fd4e03-8eaf-48b8-a86e-9e87794ed826",
+             *         "id": "002a6a76-2bd9-4ba7-b4c1-029421170180",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20138,6 +20197,11 @@ export interface components {
         TopologyView: "L2Physical" | "L3Logical" | "Workloads" | "Application";
         /** @enum {string} */
         TransportProtocol: "Udp" | "Tcp";
+        /**
+         * @description A row of a troubleshooting checklist. Declared in the order the checklists show them.
+         * @enum {string}
+         */
+        TroubleshootingCheck: "daemon_running" | "daemon_listening" | "daemon_firewall" | "server_reaches_daemon" | "daemon_reaches_server" | "daemon_logs" | "server_edition" | "server_key" | "server_reaches_cloud" | "server_logs";
         /** @description No payload. Present only so the envelope keeps its shape. */
         TupleUnit: Record<string, never>;
         /**
@@ -20351,6 +20415,8 @@ export interface components {
             linux: components["schemas"]["UpgradeStep"][];
             /** @description Binary upgrade steps on macOS. */
             macos: components["schemas"]["UpgradeStep"][];
+            /** @description Restarts the daemon as it is installed now, without upgrading it. */
+            restart: components["schemas"]["RestartCommands"];
             /** @description Binary upgrade steps on Windows. */
             windows: components["schemas"]["UpgradeStep"][];
         };

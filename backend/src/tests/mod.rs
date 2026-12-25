@@ -106,6 +106,7 @@ pub mod license_trial;
 pub mod link_resolution_contention;
 pub mod list_pages;
 pub mod lldp_resolution;
+mod mcp_fixes;
 mod mcp_keys;
 pub mod org_provisioning;
 pub mod org_reset;

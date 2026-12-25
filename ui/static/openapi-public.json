@@ -16927,19 +16927,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-25T06:00:12.848281Z",
+              "created_at": "2026-12-25T06:37:12.552612Z",
               "first_discovery_id": null,
-              "id": "f0203d42-ca4f-444a-8e0a-8c9852514403",
+              "id": "849aec8c-f46a-4be2-96b0-78cb9050ca47",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T06:00:12.848281Z",
+              "last_seen_at": "2026-12-25T06:37:12.552612Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T06:00:12.848281Z",
-              "valid_from": "2026-12-25T06:00:12.848281Z",
+              "updated_at": "2026-12-25T06:37:12.552612Z",
+              "valid_from": "2026-12-25T06:37:12.552612Z",
               "valid_to": null
             }
           },
@@ -18724,7 +18724,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Printer",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18857,19 +18857,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-25T06:00:12.799312Z",
+                      "created_at": "2026-12-25T06:37:12.513833Z",
                       "first_discovery_id": null,
-                      "id": "074d5c96-d017-4639-a1a2-1db18163d3a3",
+                      "id": "49769ee8-95ea-40a2-be90-0be47b4c7251",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-25T06:00:12.799312Z",
+                      "last_seen_at": "2026-12-25T06:37:12.513833Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-25T06:00:12.799312Z",
-                      "valid_from": "2026-12-25T06:00:12.799312Z",
+                      "updated_at": "2026-12-25T06:37:12.513833Z",
+                      "valid_from": "2026-12-25T06:37:12.513833Z",
                       "valid_to": null
                     }
                   ],
@@ -18883,7 +18883,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "JetDirect",
+                  "service_definition": "LinkStack",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -20959,19 +20959,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T06:00:12.840317Z",
+                  "created_at": "2026-12-25T06:37:12.544774Z",
                   "first_discovery_id": null,
-                  "id": "0b15f7d3-a084-49db-9bca-7ed46fca8344",
+                  "id": "0005430d-2571-45b8-b935-0f588cd1825b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T06:00:12.840317Z",
+                  "last_seen_at": "2026-12-25T06:37:12.544774Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T06:00:12.840317Z",
-                  "valid_from": "2026-12-25T06:00:12.840317Z",
+                  "updated_at": "2026-12-25T06:37:12.544774Z",
+                  "valid_from": "2026-12-25T06:37:12.544774Z",
                   "valid_to": null
                 }
               ],
@@ -20985,7 +20985,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "JetDirect",
+              "service_definition": "LinkStack",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -22415,6 +22415,7 @@
               "windows",
               "freebsd",
               "docker",
+              "restart",
               "legacy_service_name"
             ],
             "properties": {
@@ -22445,6 +22446,10 @@
                   "$ref": "#/components/schemas/UpgradeStep"
                 },
                 "description": "Binary upgrade steps on macOS."
+              },
+              "restart": {
+                "$ref": "#/components/schemas/RestartCommands",
+                "description": "Restarts the daemon as it is installed now, without upgrading it."
               },
               "windows": {
                 "type": "array",
@@ -24426,7 +24431,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Printer",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -24559,19 +24564,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T06:00:12.794760Z",
+                        "created_at": "2026-12-25T06:37:12.510321Z",
                         "first_discovery_id": null,
-                        "id": "060ef28c-58ad-492e-abfd-cb403d2957f2",
+                        "id": "fc69a63e-55b3-4987-90e2-915a26c745e4",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T06:00:12.794760Z",
+                        "last_seen_at": "2026-12-25T06:37:12.510321Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T06:00:12.794760Z",
-                        "valid_from": "2026-12-25T06:00:12.794760Z",
+                        "updated_at": "2026-12-25T06:37:12.510321Z",
+                        "valid_from": "2026-12-25T06:37:12.510321Z",
                         "valid_to": null
                       }
                     ],
@@ -24585,7 +24590,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "JetDirect",
+                    "service_definition": "LinkStack",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25887,19 +25892,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-25T06:00:12.800768Z",
+          "created_at": "2026-12-25T06:37:12.514610Z",
           "first_discovery_id": null,
-          "id": "cea3593f-c822-4510-80c9-d54c6caa43e4",
+          "id": "08030a56-3313-483a-8bbe-7da805214ef4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-25T06:00:12.800768Z",
+          "last_seen_at": "2026-12-25T06:37:12.514610Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-25T06:00:12.800768Z",
-          "valid_from": "2026-12-25T06:00:12.800768Z",
+          "updated_at": "2026-12-25T06:37:12.514610Z",
+          "valid_from": "2026-12-25T06:37:12.514610Z",
           "valid_to": null
         }
       },
@@ -26386,6 +26391,121 @@
             "description": "Whether the address has no account yet, and so can be registered."
           }
         }
+      },
+      "CheckError": {
+        "type": "object",
+        "description": "A log error with its cause and fix.",
+        "required": [
+          "type",
+          "name",
+          "cause",
+          "fix"
+        ],
+        "properties": {
+          "cause": {
+            "type": "string",
+            "description": "What usually causes it."
+          },
+          "fix": {
+            "type": "string",
+            "description": "How to fix it."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the error is called."
+          },
+          "type": {
+            "$ref": "#/components/schemas/DaemonLogError"
+          }
+        }
+      },
+      "CheckHost": {
+        "type": "string",
+        "description": "Where the checked daemon or server runs.",
+        "enum": [
+          "linux",
+          "macos",
+          "freebsd",
+          "windows",
+          "docker",
+          "docker_windows"
+        ]
+      },
+      "CheckSlot": {
+        "type": "string",
+        "description": "A value the reader fills into a check's `{slot}`.",
+        "enum": [
+          "daemon_name",
+          "daemon_url",
+          "log_path",
+          "custom_log_path",
+          "log_command",
+          "restart_command",
+          "server_url",
+          "server_host",
+          "server_port"
+        ]
+      },
+      "CheckStep": {
+        "type": "object",
+        "description": "One step of a check, for the hosts in `on`.",
+        "required": [
+          "type",
+          "on",
+          "text",
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command to run on the host."
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckHost"
+            },
+            "description": "The hosts the step is for."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to do, or what the command's output means."
+          },
+          "type": {
+            "$ref": "#/components/schemas/CheckStepType"
+          }
+        }
+      },
+      "CheckStepType": {
+        "type": "string",
+        "description": "What a step of a check does.",
+        "enum": [
+          "find_process",
+          "find_port",
+          "restart",
+          "reinstall",
+          "call_server",
+          "resolve_server",
+          "open_outbound",
+          "read_container_log",
+          "read_mounted_log",
+          "read_log",
+          "read_custom_log",
+          "read_journal",
+          "read_edition",
+          "repair_edition_linux",
+          "repair_edition_windows",
+          "repair_edition_docker",
+          "read_key",
+          "call_cloud",
+          "read_server_log"
+        ]
       },
       "ChoosePlanRequest": {
         "type": "object",
@@ -27097,7 +27217,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "JetDirect",
+              "service_definition": "LinkStack",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28765,6 +28885,18 @@
             ]
           }
         }
+      },
+      "DaemonLogError": {
+        "type": "string",
+        "description": "An error a daemon's log names.",
+        "enum": [
+          "connection_refused",
+          "timed_out",
+          "certificate",
+          "key_rejected",
+          "dns",
+          "not_scanopy"
+        ]
       },
       "DaemonMode": {
         "type": "string",
@@ -36350,7 +36482,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Printer",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -36483,19 +36615,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-25T06:00:12.797526Z",
+                  "created_at": "2026-12-25T06:37:12.512875Z",
                   "first_discovery_id": null,
-                  "id": "88e4f794-f153-4fa6-82eb-3075fb0a6adf",
+                  "id": "bd1095a4-df53-4bcc-a367-f727f1f39278",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-25T06:00:12.797526Z",
+                  "last_seen_at": "2026-12-25T06:37:12.512875Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-25T06:00:12.797526Z",
-                  "valid_from": "2026-12-25T06:00:12.797526Z",
+                  "updated_at": "2026-12-25T06:37:12.512875Z",
+                  "valid_from": "2026-12-25T06:37:12.512875Z",
                   "valid_to": null
                 }
               ],
@@ -36509,7 +36641,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "JetDirect",
+              "service_definition": "LinkStack",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39530,6 +39662,7 @@
               "daemon_name",
               "site_id",
               "discovery_id",
+              "scan_ids",
               "code",
               "warnings",
               "type"
@@ -39553,13 +39686,13 @@
                 "format": "uuid",
                 "description": "The newest run that raised the code."
               },
-              "scan_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The scan that run belongs to, whose settings answer some codes. `None` for a run\nrecorded before runs carried it."
+              "scan_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The scans whose latest runs raised the code, newest run first. Their settings answer\nsome codes. A rescan, and a run recorded before runs carried their scan, add none."
               },
               "site_id": {
                 "type": "string",
@@ -41559,6 +41692,17 @@
           }
         ],
         "description": "Why this server has no working entitlement, as the public config endpoint\nreports it. `/api/config` needs no login, so it carries this type alone:\naddresses, URLs and raw error text stay in the server log.\n\nUntagged, so it serializes as one flat snake_case value (`\"dns\"`, `\"key_regenerated\"`), the\nsame values the UI has always read."
+      },
+      "LicenseProblemSlot": {
+        "type": "string",
+        "description": "A link in a [`LicenseProblem`]'s description, as `{license}`.",
+        "enum": [
+          "license",
+          "plans",
+          "email",
+          "proxy",
+          "ca_bundle"
+        ]
       },
       "LicenseRefusal": {
         "type": "string",
@@ -44153,7 +44297,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Printer",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -44286,19 +44430,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-25T06:00:12.769128Z",
+                        "created_at": "2026-12-25T06:37:12.488717Z",
                         "first_discovery_id": null,
-                        "id": "aea12912-1d64-480d-90f4-4c6992c9d016",
+                        "id": "6b57eea8-8fdb-48b8-8569-b3688832fe01",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-25T06:00:12.769128Z",
+                        "last_seen_at": "2026-12-25T06:37:12.488717Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-25T06:00:12.769128Z",
-                        "valid_from": "2026-12-25T06:00:12.769128Z",
+                        "updated_at": "2026-12-25T06:37:12.488717Z",
+                        "valid_from": "2026-12-25T06:37:12.488717Z",
                         "valid_to": null
                       }
                     ],
@@ -44312,7 +44456,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "JetDirect",
+                    "service_definition": "LinkStack",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44649,19 +44793,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-25T06:00:12.839229Z",
+                    "created_at": "2026-12-25T06:37:12.543767Z",
                     "first_discovery_id": null,
-                    "id": "2dd10880-a0c0-43e4-9f36-dae213f69ce0",
+                    "id": "bf4bd3b6-eb71-4967-ae27-23be4503b9d8",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-25T06:00:12.839229Z",
+                    "last_seen_at": "2026-12-25T06:37:12.543767Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-25T06:00:12.839229Z",
-                    "valid_from": "2026-12-25T06:00:12.839229Z",
+                    "updated_at": "2026-12-25T06:37:12.543767Z",
+                    "valid_from": "2026-12-25T06:37:12.543767Z",
                     "valid_to": null
                   }
                 ],
@@ -44675,7 +44819,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "JetDirect",
+                "service_definition": "LinkStack",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -46718,6 +46862,39 @@
           "Setup"
         ]
       },
+      "RestartCommands": {
+        "type": "object",
+        "description": "The command that restarts a daemon, per way it can be installed.",
+        "required": [
+          "linux",
+          "macos",
+          "freebsd",
+          "windows",
+          "docker"
+        ],
+        "properties": {
+          "docker": {
+            "type": "string",
+            "description": "Run in the folder that holds the compose file."
+          },
+          "freebsd": {
+            "type": "string",
+            "description": "For an rc.d service."
+          },
+          "linux": {
+            "type": "string",
+            "description": "For a systemd service."
+          },
+          "macos": {
+            "type": "string",
+            "description": "For a launchd service."
+          },
+          "windows": {
+            "type": "string",
+            "description": "For a Windows service, in PowerShell."
+          }
+        }
+      },
       "RunType": {
         "oneOf": [
           {
@@ -48095,19 +48272,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-25T06:00:12.800011Z",
+              "created_at": "2026-12-25T06:37:12.514318Z",
               "first_discovery_id": null,
-              "id": "00e156c8-60d2-48a8-854d-db08c8d66abd",
+              "id": "b0c5c42b-4fbe-4862-9b10-bf7caf969328",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-25T06:00:12.800011Z",
+              "last_seen_at": "2026-12-25T06:37:12.514318Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-25T06:00:12.800011Z",
-              "valid_from": "2026-12-25T06:00:12.800011Z",
+              "updated_at": "2026-12-25T06:37:12.514318Z",
+              "valid_from": "2026-12-25T06:37:12.514318Z",
               "valid_to": null
             }
           ],
@@ -48121,7 +48298,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "JetDirect",
+          "service_definition": "LinkStack",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -51352,7 +51529,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "cc15ad69-1a77-457d-b9be-cef966b78b58",
+                  "id": "834a4bbb-4d8b-46d8-97cf-29afb9f4e2d0",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -51362,23 +51539,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
+                  "id": "31883764-7422-4287-baeb-02d3f4cc9fe7",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "319ecd9c-644f-4ca6-a149-098e9c99c814",
+                  "id": "78bbe6ac-9b62-4e6a-806e-fd6675aa462e",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "eb930e88-f687-443b-b064-207a2045c4d3",
+                  "id": "11bdd72f-1209-4a12-8024-869758b2f418",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "44e00fa0-f23d-4d69-9e1e-16b35472568e",
+                  "id": "31883764-7422-4287-baeb-02d3f4cc9fe7",
                   "rule": "ByHost"
                 }
               ]
@@ -51408,19 +51585,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d60a1c55-ba4f-44cb-a0da-78b0aafa9ed8",
+                "id": "d0dddf84-b975-42ba-84a3-46c0b775ff41",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "a01b07cf-5e1d-474f-8178-f79cf5adf8e7",
+                "id": "48e6df9b-c1ed-4496-a869-e1a8d540a061",
                 "rule": "ByVLAN"
               },
               {
-                "id": "d04de31d-534e-4991-815b-587ba11b8509",
+                "id": "2fa8b7c6-db18-4af7-a1a2-12d41855c1cd",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "83e7f57b-0457-424e-aae1-cb23022be5f0",
+                "id": "2b960c51-12bd-4841-b92e-df85f48e1b8f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -51441,7 +51618,7 @@
                 }
               },
               {
-                "id": "e9519658-6d86-4cdd-985e-03ca96a19486",
+                "id": "050a633d-a8cb-4b88-ade7-ee13c0ff4660",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -51450,19 +51627,19 @@
                 }
               },
               {
-                "id": "479cda30-acf0-46f8-ae58-eb04b9b841a7",
+                "id": "9df39541-c667-462d-8963-f3b226cf21ab",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "9304ed77-11cb-4e00-94f2-3bb4b4265d11",
+                "id": "b5784b13-98a7-444f-b3b4-5617b12f6240",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "08d759bd-d711-437d-a42c-df7be991152c",
+                "id": "a10f23cb-291f-4da6-aeef-84da22f84b18",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e3f471ad-b36f-49fe-baa3-b06bd8a40b8f",
+                "id": "015d810f-f0a4-4ee3-ae78-213a00ce2854",
                 "rule": "ByStack"
               }
             ]
@@ -51751,6 +51928,22 @@
         "enum": [
           "Udp",
           "Tcp"
+        ]
+      },
+      "TroubleshootingCheck": {
+        "type": "string",
+        "description": "A row of a troubleshooting checklist. Declared in the order the checklists show them.",
+        "enum": [
+          "daemon_running",
+          "daemon_listening",
+          "daemon_firewall",
+          "server_reaches_daemon",
+          "daemon_reaches_server",
+          "daemon_logs",
+          "server_edition",
+          "server_key",
+          "server_reaches_cloud",
+          "server_logs"
         ]
       },
       "TupleUnit": {
@@ -52172,6 +52365,7 @@
           "windows",
           "freebsd",
           "docker",
+          "restart",
           "legacy_service_name"
         ],
         "properties": {
@@ -52202,6 +52396,10 @@
               "$ref": "#/components/schemas/UpgradeStep"
             },
             "description": "Binary upgrade steps on macOS."
+          },
+          "restart": {
+            "$ref": "#/components/schemas/RestartCommands",
+            "description": "Restarts the daemon as it is installed now, without upgrading it."
           },
           "windows": {
             "type": "array",

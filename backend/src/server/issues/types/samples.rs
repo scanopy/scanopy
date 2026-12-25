@@ -190,7 +190,7 @@ impl IssueDiscriminants {
                     daemon_name: "edge-01".to_string(),
                     site_id: SITE,
                     discovery_id: RUN,
-                    scan_id: Some(SCAN),
+                    scan_ids: vec![SCAN],
                     code,
                     warnings: vec![sample_warning(code)],
                 })

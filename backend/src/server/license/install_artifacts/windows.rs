@@ -51,11 +51,11 @@ pub(crate) fn in_powershell(script: &str) -> String {
     format!("& {{\n{PREAMBLE}\n{script}\n}}")
 }
 
-/// Polls the local server every 5 seconds for up to 3 minutes, then prints the edition and
-/// license fields of `/api/config`. 127.0.0.1, because the server listens on IPv4 and `localhost`
-/// resolves to IPv6 first on Windows.
-const WAIT_AND_VERIFY: &str = r#"foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }
-[regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
+/// Polls the local server every 5 seconds for up to 3 minutes.
+const WAIT_FOR_SERVER: &str = r#"foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }"#;
+/// Prints the edition and license fields of `/api/config`. 127.0.0.1, because the server listens
+/// on IPv4 and `localhost` resolves to IPv6 first on Windows.
+pub(crate) const VERIFY_COMMAND: &str = r#"[regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
 
 /// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
 /// and the service registration all fail partway, so stop before anything runs and say why.
@@ -223,7 +223,8 @@ if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # {} {SERVER_PORT}
 if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
 # {}
-{WAIT_AND_VERIFY}{daemon_step}"#,
+{WAIT_FOR_SERVER}
+{VERIFY_COMMAND}{daemon_step}"#,
         ScriptStep::RegisterWindowsService,
         ScriptStep::OpenPort,
         ScriptStep::WaitForServer

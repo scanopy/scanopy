@@ -23,7 +23,7 @@ use crate::server::license::install_artifacts::{
     SMTP_PASSWORD_PLACEHOLDER, ServerInstallCommand, ServerInstallSettings, ServerOs,
 };
 use crate::server::license::types::LicenseKeyType;
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::servers::r#impl::setup_change::{
     AgreedServerSetup, ServerSetupChange, ServerSetupPreviewRequest,
 };
@@ -238,7 +238,7 @@ async fn preview(
 ) -> anyhow::Result<Option<ServerSetupChange>> {
     let body = serde_json::to_value(request)?;
     server
-        .api(SetupRoute::PreviewServerSetup, None, &[], Some(&body))
+        .api(ToolRoute::PreviewServerSetup, None, &[], Some(&body))
         .await
 }
 
@@ -251,7 +251,7 @@ async fn move_to(
 ) -> anyhow::Result<Option<ServerSetupChange>> {
     let _: Value = server
         .api(
-            SetupRoute::ChoosePlan,
+            ToolRoute::ChoosePlan,
             None,
             &[],
             Some(&json!({ "plan": plan, "agreed": agreed })),
@@ -277,7 +277,7 @@ async fn install(
     let ssh_host = args.ssh_host.as_deref();
     let issued: Value = server
         .api(
-            SetupRoute::CreateLicenseKey,
+            ToolRoute::CreateLicenseKey,
             None,
             &[],
             Some(&json!({ "key_type": args.key_type(), "agreed": agreed })),
@@ -288,12 +288,12 @@ async fn install(
         .ok_or_else(|| anyhow!("The server issued no license key"))?;
     let mut setup = serde_json::to_value(args.settings())?;
     let mut artifacts: Value = server
-        .api(SetupRoute::ServerInstallCommand, None, &[], Some(&setup))
+        .api(ToolRoute::ServerInstallCommand, None, &[], Some(&setup))
         .await?;
     setup["name"] = json!(args.name);
     setup["agreed"] = json!(agreed);
     let saved: Value = server
-        .api(SetupRoute::SaveServerSetup, None, &[], Some(&setup))
+        .api(ToolRoute::SaveServerSetup, None, &[], Some(&setup))
         .await?;
     let id: Uuid = serde_json::from_value(saved["id"].clone())
         .context("The server's setup was saved without an id")?;

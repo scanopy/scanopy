@@ -4,7 +4,9 @@
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import {
+		useDaemonUpgradeCommandQuery,
 		useRetryDaemonConnectionMutation,
 		useTestReachabilityMutation
 	} from '#lib/features/daemons/queries.ts';
@@ -24,6 +26,15 @@
 	} = $props();
 
 	const configQuery = useConfigQuery();
+	const can = useCan();
+	const commandsQuery = useDaemonUpgradeCommandQuery(
+		() => daemon?.id ?? '',
+		() => false,
+		{
+			enabled: () =>
+				isOpen && daemon?.version != null && can('DaemonApiKey', 'Read', daemon.site_id)
+		}
+	);
 	const healthCheckMutation = useTestReachabilityMutation();
 	const retryConnectionMutation = useRetryDaemonConnectionMutation();
 
@@ -75,6 +86,7 @@
 					daemonUrl={daemon.url}
 					daemonName={daemon.name}
 					selectedOS={daemon.os ?? 'linux'}
+					restartCommand={commandsQuery.data?.restart[daemon.os ?? 'linux']}
 					daemonId={daemon.id}
 					onHealthCheck={handleHealthCheck}
 					{isCheckingHealth}

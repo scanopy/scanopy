@@ -27,14 +27,14 @@ use super::{
     shape,
 };
 use crate::{
-    installer::report::InstallFailure,
+    installer::{checks::TroubleshootingCheck, report::InstallFailure},
     server::{
         auth::middleware::auth::AuthenticatedEntity,
         bindings::r#impl::base::Binding,
         dependencies::r#impl::base::{Dependency, DependencyMembers},
         hosts::r#impl::api::HostResponse,
         interfaces::r#impl::base::{IfOperStatus, Interface},
-        issues::types::IssueEntry,
+        issues::types::{IssueEntry, IssueFixTarget},
         services::definitions::ServiceDefinitionRegistry,
         shared::{
             entities::EntityDiscriminants as E,
@@ -529,10 +529,7 @@ impl ScanopyTools {
             .finish();
         let path = format!("{}/export/{format}?{query}", record.list_path);
         Ok(object([
-            (
-                "url",
-                json!(format!("{}{path}", self.public_url.trim_end_matches('/'))),
-            ),
+            ("url", json!(self.app_link(&path))),
             ("path", json!(path)),
             (
                 "next",
@@ -547,13 +544,20 @@ impl ScanopyTools {
         let mut query = id_params("site_ids", &args.site_ids);
         query.extend(page_params(args.limit, args.offset)?);
         let Page { records, total } = self.api(parts)?.list("/api/v1/issues", &query).await?;
+        let mut checks = BTreeSet::new();
         let issues = records
             .into_iter()
             .map(|record| {
                 let entry: IssueEntry =
                     serde_json::from_value(record).map_err(|e| e.to_string())?;
                 let fix = entry.item.fix();
+                let link = match &entry.fix_target {
+                    IssueFixTarget::App(path) => self.app_link(&format!("/{path}")),
+                    IssueFixTarget::External(url) => url.clone(),
+                };
+                checks.extend(fix.action.checks());
                 Ok(json!({
+                    "key": entry.key,
                     "issue": entry.item.title(),
                     "cause": entry.item.sentence(),
                     "priority": entry.item.priority(),
@@ -562,7 +566,11 @@ impl ScanopyTools {
                         "action": fix.action,
                         "label": entry.item.fix_label(),
                         "docs": fix.docs_url,
+                        "link": link,
+                        "fixed_by": fix.action.carried_out_by(),
+                        "checks": fix.action.checks(),
                     },
+                    "cleared_by_scans": entry.item.cleared_by_scans(),
                     "about": entry.subjects,
                     "site_ids": entry.site_ids,
                 }))
@@ -572,12 +580,39 @@ impl ScanopyTools {
             ("total", json!(total)),
             ("offset", json!(args.offset)),
             ("issues", json!(issues)),
+            (
+                "checks",
+                checks
+                    .into_iter()
+                    .map(|check: TroubleshootingCheck| {
+                        let id: &str = check.into();
+                        (id.to_string(), check_content(check))
+                    })
+                    .collect(),
+            ),
         ]))
+    }
+
+    fn app_link(&self, path: &str) -> String {
+        format!("{}{path}", self.public_url.trim_end_matches('/'))
     }
 
     fn api(&self, parts: &Parts) -> Result<Api, String> {
         Api::new(self.api.clone(), parts)
     }
+}
+
+/// A check as the agent reads it: its steps carry the hosts they are for, and `{slots}` for the
+/// daemon's name and address.
+fn check_content(check: TroubleshootingCheck) -> Value {
+    json!({
+        "question": check.name(),
+        "how": check.description(),
+        "daemon_mode": check.daemon_mode(),
+        "steps": check.steps(),
+        "note": check.note(),
+        "errors": check.errors(),
+    })
 }
 
 /// The host `text` names: its id, or the one host whose name, hostname or address it is. Search

@@ -76,9 +76,24 @@ fn native_database_url(password: &str) -> String {
 /// answers rather than straight after the start command.
 const WAIT_FOR_SERVER: &str = r#"api() { exec 3<>/dev/tcp/127.0.0.1/60072 && printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$1" >&3 && cat <&3; }
 for i in $(seq 36); do api /api/health 2>/dev/null | grep -q '"success":true' && break; sleep 5; done"#;
-/// Prints the edition and license fields of `/api/config`. `grep`, because `jq` is missing from a
-/// stock Debian, Ubuntu or Docker host.
-const VERIFY_COMMAND: &str = "api /api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
+/// Prints the edition and license fields of `/api/config`, which `read` requests with the path put
+/// after it. `grep`, because `jq` is missing from a stock Debian, Ubuntu or Docker host.
+fn verify_with(read: &str) -> String {
+    format!(
+        "{read}/api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'"
+    )
+}
+
+/// The verify line of an install script, after [`WAIT_FOR_SERVER`] has defined `api`.
+fn verify_in_script() -> String {
+    verify_with("api ")
+}
+
+/// The verify command on its own.
+pub(crate) fn verify_command() -> String {
+    verify_with("curl -s http://localhost:60072")
+}
+
 const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag
@@ -664,7 +679,9 @@ pub use requirements::*;
 pub(crate) use settings_file::InstallerSetting;
 pub use settings_file::SettingsFile;
 pub(crate) use steps::ScriptStep;
-pub(crate) use windows::{POSTGRES_SETUP_FILE, in_powershell};
+pub(crate) use windows::{
+    POSTGRES_SETUP_FILE, VERIFY_COMMAND as WINDOWS_VERIFY_COMMAND, in_powershell,
+};
 
 #[cfg(test)]
 mod tests;

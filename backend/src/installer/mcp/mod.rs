@@ -3,6 +3,7 @@
 //! configuration holds no key.
 
 mod connection;
+mod fix;
 mod install;
 mod proxy;
 mod setup;

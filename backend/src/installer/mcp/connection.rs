@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::installer::server::download::replace_private;
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::mcp::api::error_text;
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::shared::api_key_common::{ApiKeyType, MCP_PATH};
 use crate::server::shared::outbound::{is_loopback, local_client};
 use crate::server::shared::pinned_certificate::accepting_only;
@@ -202,7 +202,7 @@ impl Server {
     /// Calls one REST route for a setup tool and returns the answer's `data`.
     pub async fn api<T: DeserializeOwned>(
         &self,
-        route: SetupRoute,
+        route: ToolRoute,
         id: Option<uuid::Uuid>,
         query: &[(&str, String)],
         body: Option<&Value>,
