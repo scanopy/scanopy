@@ -209,17 +209,16 @@ async fn creating_several_answers_alike_for_a_missing_and_a_foreign_id() {
     };
     let before = count().await;
 
-    let site = |id: Uuid| json!([id]);
-    let host = |id: Uuid| json!([whole_host(id)]);
-    let login = |id: Uuid| json!(id);
-    let cases: [(&str, &dyn Fn(Uuid) -> Value, Uuid); 5] = [
-        ("assigned_site_ids", &site, admin.other.0),
-        ("assigned_site_ids", &site, theirs.site.id),
-        ("host_assignments", &host, admin.other.1),
-        ("host_assignments", &host, their_host),
-        ("login_credential_id", &login, their_credential),
-    ];
-    for (field, value, foreign) in cases {
+    let site: fn(Uuid) -> Value = |id| json!([id]);
+    let host: fn(Uuid) -> Value = |id| json!([whole_host(id)]);
+    let login: fn(Uuid) -> Value = |id| json!(id);
+    for (field, value, foreign) in [
+        ("assigned_site_ids", site, admin.other.0),
+        ("assigned_site_ids", site, theirs.site.id),
+        ("host_assignments", host, admin.other.1),
+        ("host_assignments", host, their_host),
+        ("login_credential_id", login, their_credential),
+    ] {
         let mut answers = Vec::new();
         for id in [foreign, Uuid::new_v4()] {
             let mut refused = new.clone();
