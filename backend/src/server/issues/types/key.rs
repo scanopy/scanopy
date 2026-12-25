@@ -16,7 +16,7 @@ use super::*;
     Ord,
     EnumDiscriminants,
 )]
-#[strum_discriminants(derive(strum::VariantNames))]
+#[strum_discriminants(derive(strum::VariantNames, strum::AsRefStr))]
 #[serde(tag = "type")]
 pub enum IssueKey {
     /// An Issue about one entity: a daemon's health, a credential, a site, an integration's hosts.

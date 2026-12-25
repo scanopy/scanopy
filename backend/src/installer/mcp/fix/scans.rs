@@ -12,8 +12,10 @@ use anyhow::anyhow;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{OpenIssue, open_issues, uuid};
+use super::{ListedIssue, open_issues, uuid};
+use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::installer::mcp::connection::Server;
+use crate::server::issues::types::IssueKeyDiscriminants;
 use crate::server::mcp::tool_routes::ToolRoute;
 
 #[cfg(not(test))]
@@ -43,19 +45,28 @@ struct Record {
 /// A scan this session starts, or has started.
 #[derive(Default)]
 struct Scan {
-    state: State,
-    /// What its last run said about each Issue.
+    /// `None` until its Issues are handled.
+    state: Option<State>,
+    /// What its runs said about each Issue, the latest run that judged it.
     results: Vec<Verdict>,
 }
 
-#[derive(Default, PartialEq)]
+impl Scan {
+    fn add_results(&mut self, new: Vec<Verdict>) {
+        self.results
+            .retain(|old| new.iter().all(|verdict| verdict.key != old.key));
+        self.results.extend(new);
+    }
+}
+
+#[derive(PartialEq)]
 enum State {
     /// A run from before the fixes hasn't ended.
-    #[default]
     WaitingForEarlierRun,
     /// Its run was started after the fixes. Holds the fixed Issues' keys.
     Running(Vec<Value>),
     Finished,
+    /// It starts again when another of its fixes is marked done.
     CouldNotRun(String),
 }
 
@@ -80,7 +91,7 @@ impl Record {
     }
 
     /// The open Issues `scan_id` clears that are neither done nor set aside.
-    fn unhandled<'a>(&self, scan_id: Uuid, open: &'a [OpenIssue]) -> Vec<&'a OpenIssue> {
+    fn unhandled<'a>(&self, scan_id: Uuid, open: &'a [ListedIssue]) -> Vec<&'a ListedIssue> {
         open.iter()
             .filter(|issue| issue.scans().contains(&scan_id))
             .filter(|issue| {
@@ -89,18 +100,27 @@ impl Record {
             .collect()
     }
 
-    fn is_ready(&self, scan_id: Uuid, open: &[OpenIssue]) -> bool {
+    fn is_ready(&self, scan_id: Uuid, open: &[ListedIssue]) -> bool {
         self.done.iter().any(|(scan, _)| *scan == scan_id)
             && self.unhandled(scan_id, open).is_empty()
     }
 
     fn is_under_way(&self, scan_id: Uuid) -> bool {
         self.scans.get(&scan_id).is_some_and(|scan| {
-            matches!(scan.state, State::WaitingForEarlierRun | State::Running(_))
+            matches!(
+                scan.state,
+                Some(State::WaitingForEarlierRun | State::Running(_))
+            )
         })
     }
 
-    fn set_state(&mut self, scan_id: Uuid, state: State) {
+    fn could_not_run(&self, scan_id: Uuid) -> bool {
+        self.scans
+            .get(&scan_id)
+            .is_some_and(|scan| matches!(scan.state, Some(State::CouldNotRun(_))))
+    }
+
+    fn set_state(&mut self, scan_id: Uuid, state: Option<State>) {
         self.scans.entry(scan_id).or_default().state = state;
     }
 }
@@ -110,7 +130,7 @@ impl Fixes {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(super) fn mark_done(&self, issue: &OpenIssue) {
+    pub(super) fn mark_done(&self, issue: &ListedIssue) {
         let mut record = self.lock();
         let key = issue.key();
         record.set_aside.retain(|(aside, _)| aside != key);
@@ -122,10 +142,13 @@ impl Fixes {
             if !record.is_done(key, scan_id) {
                 record.done.push((scan_id, key.clone()));
             }
+            if record.could_not_run(scan_id) {
+                record.set_state(scan_id, None);
+            }
         }
     }
 
-    pub(super) fn set_aside(&self, issue: &OpenIssue, reason: &str) {
+    pub(super) fn set_aside(&self, issue: &ListedIssue, reason: &str) {
         let mut record = self.lock();
         let key = issue.key();
         record.done.retain(|(_, done)| done != key);
@@ -135,37 +158,37 @@ impl Fixes {
     }
 
     /// The open Issues `scan_id` clears that nobody has handled yet, by title.
-    pub(super) fn waiting_for(&self, scan_id: Uuid, open: &[OpenIssue]) -> Vec<String> {
+    pub(super) fn waiting_for(&self, scan_id: Uuid, open: &[ListedIssue]) -> Vec<String> {
         let record = self.lock();
         let unhandled = record.unhandled(scan_id, open).into_iter();
         unhandled.map(|issue| issue.title().to_string()).collect()
     }
 
     /// Starts every scan whose Issues are all handled.
-    pub(super) fn start_ready(&self, server: &Arc<Server>, open: &[OpenIssue]) {
+    pub(super) fn start_ready(&self, server: &Arc<Server>, open: &[ListedIssue]) {
         let mut record = self.lock();
         let mut scan_ids: Vec<Uuid> = record.done.iter().map(|(scan, _)| *scan).collect();
         scan_ids.sort();
         scan_ids.dedup();
         for scan_id in scan_ids {
-            if record.is_under_way(scan_id) || !record.is_ready(scan_id, open) {
+            if record.is_under_way(scan_id)
+                || record.could_not_run(scan_id)
+                || !record.is_ready(scan_id, open)
+            {
                 continue;
             }
-            record.set_state(scan_id, State::WaitingForEarlierRun);
+            record.set_state(scan_id, Some(State::WaitingForEarlierRun));
             let (fixes, server) = (self.clone(), server.clone());
             tokio::spawn(async move {
                 if let Err(e) = fixes.run(&server, scan_id).await {
                     let mut record = fixes.lock();
-                    // The fixes still wait for a run, so the next call can start one.
-                    if let Some(State::Running(keys)) = record
-                        .scans
-                        .get_mut(&scan_id)
-                        .map(|s| std::mem::take(&mut s.state))
-                    {
+                    // The fixes still wait for a run.
+                    let state = record.scans.get_mut(&scan_id).and_then(|s| s.state.take());
+                    if let Some(State::Running(keys)) = state {
                         let keys = keys.into_iter().map(|key| (scan_id, key));
                         record.done.extend(keys);
                     }
-                    record.set_state(scan_id, State::CouldNotRun(format!("{e:#}")));
+                    record.set_state(scan_id, Some(State::CouldNotRun(format!("{e:#}"))));
                 }
             });
         }
@@ -178,11 +201,11 @@ impl Fixes {
             let is_this_scan = |session: &Value| uuid(&session["discovery_id"]) == Some(scan_id);
             wait_until_ended(server, is_this_scan).await?;
             // Issues found since the last fix hold the scan too.
-            let (open, _) = open_issues(server, &[]).await?;
+            let open = open_issues(server, &[]).await?.issues;
             let fixed: Vec<Value> = {
                 let mut record = self.lock();
                 if !record.is_ready(scan_id, &open) {
-                    record.scans.remove(&scan_id);
+                    record.set_state(scan_id, None);
                     return Ok(());
                 }
                 let (now, later) = std::mem::take(&mut record.done)
@@ -191,7 +214,7 @@ impl Fixes {
                 record.done = later;
                 let now: Vec<(Uuid, Value)> = now;
                 let keys: Vec<Value> = now.into_iter().map(|(_, key)| key).collect();
-                record.set_state(scan_id, State::Running(keys.clone()));
+                record.set_state(scan_id, Some(State::Running(keys.clone())));
                 keys
             };
 
@@ -203,14 +226,14 @@ impl Fixes {
             wait_until_ended(server, |s| uuid(&s["session_id"]) == Some(session)).await?;
             let run = finished_run(server, &started["daemon_id"], session).await?;
 
-            let is_busy = run["reason"] == "DaemonBusy";
+            let is_busy = run["reason"] == json!(DiscoveryTerminalReason::DaemonBusy);
             busy_runs = if is_busy { busy_runs + 1 } else { 0 };
             let mut record = self.lock();
             if is_busy && busy_runs < MAX_BUSY_RUNS {
                 // The daemon turned the run away, which says nothing about the fixes.
                 let fixed = fixed.into_iter().map(|key| (scan_id, key));
                 record.done.extend(fixed);
-                record.set_state(scan_id, State::WaitingForEarlierRun);
+                record.set_state(scan_id, Some(State::WaitingForEarlierRun));
                 continue;
             }
             let results = fixed.into_iter().map(|key| judge(key, &run)).collect();
@@ -221,7 +244,9 @@ impl Fixes {
             } else {
                 State::Finished
             };
-            record.scans.insert(scan_id, Scan { state, results });
+            let scan = record.scans.entry(scan_id).or_default();
+            scan.state = Some(state);
+            scan.add_results(results);
             if !is_ready {
                 return Ok(());
             }
@@ -229,7 +254,7 @@ impl Fixes {
     }
 
     /// Where an open Issue stands in this session.
-    pub(super) fn status(&self, issue: &OpenIssue) -> String {
+    pub(super) fn status(&self, issue: &ListedIssue) -> String {
         let record = self.lock();
         let key = issue.key();
         if let Some(reason) = record.set_aside_for(key) {
@@ -238,7 +263,7 @@ impl Fixes {
         let scans = issue.scans();
         let in_run = |scan_id: &Uuid| {
             record.scans.get(scan_id).is_some_and(
-                |scan| matches!(&scan.state, State::Running(keys) if keys.contains(key)),
+                |scan| matches!(&scan.state, Some(State::Running(keys)) if keys.contains(key)),
             )
         };
         if scans.iter().any(in_run) {
@@ -250,22 +275,29 @@ impl Fixes {
         if record.done_without_scan.contains(key) {
             return "done, but still open. No known scan clears it: read it again after the daemon's next scan or contact".to_string();
         }
-        let judged = scans
+        let verdicts: Vec<&Verdict> = scans
             .iter()
             .filter_map(|scan_id| record.scans.get(scan_id))
-            .flat_map(|scan| &scan.results);
-        let mut left =
-            judged.filter(|verdict| verdict.key == *key && verdict.cleared == Some(false));
-        match left.next() {
-            Some(verdict) => format!("not cleared: {}", verdict.why),
+            .flat_map(|scan| &scan.results)
+            .filter(|verdict| verdict.key == *key)
+            .collect();
+        let with = |cleared| verdicts.iter().find(|verdict| verdict.cleared == cleared);
+        if let Some(verdict) = with(Some(false)) {
+            return format!("not cleared: {}", verdict.why);
+        }
+        match with(None) {
+            Some(verdict) => format!(
+                "not known: {}. Pass it in done again to run its scan once more",
+                verdict.why
+            ),
             None => "open".to_string(),
         }
     }
 
     /// Each scan the fixes wait for: what holds it, or what its run cleared.
-    pub(super) fn describe(&self, open: &[OpenIssue]) -> Vec<Value> {
+    pub(super) fn describe(&self, open: &[ListedIssue]) -> Vec<Value> {
         let record = self.lock();
-        let mut scan_ids: Vec<Uuid> = open.iter().flat_map(OpenIssue::scans).collect();
+        let mut scan_ids: Vec<Uuid> = open.iter().flat_map(ListedIssue::scans).collect();
         scan_ids.extend(record.scans.keys());
         scan_ids.sort();
         scan_ids.dedup();
@@ -278,7 +310,7 @@ impl Fixes {
             .map(|scan_id| {
                 let scan = record.scans.get(&scan_id);
                 let mut described = json!({ "scan_id": scan_id });
-                described["state"] = json!(match scan.map(|scan| &scan.state) {
+                described["state"] = json!(match scan.and_then(|scan| scan.state.as_ref()) {
                     Some(State::WaitingForEarlierRun) =>
                         "starts when its earlier run ends".to_string(),
                     Some(State::Running(_)) => "running".to_string(),
@@ -289,7 +321,7 @@ impl Fixes {
                 let waits_for: Vec<&str> = record
                     .unhandled(scan_id, open)
                     .into_iter()
-                    .map(OpenIssue::title)
+                    .map(ListedIssue::title)
                     .collect();
                 if !waits_for.is_empty() {
                     described["waits_for"] = json!(waits_for);
@@ -316,7 +348,8 @@ impl Fixes {
 
 /// What a finished run says about the Issue `key` names.
 fn judge(key: Value, run: &Value) -> Verdict {
-    let is_complete = run["phase"] == "Complete";
+    let is_complete = run["phase"] == json!(DiscoveryPhase::Complete);
+    let is_type = |r#type: IssueKeyDiscriminants| key["type"] == r#type.as_ref();
     let ended = || {
         let text = |field: &str| run[field].as_str().unwrap_or_default().to_string();
         format!(
@@ -327,20 +360,35 @@ fn judge(key: Value, run: &Value) -> Verdict {
         .trim_end()
         .to_string()
     };
-    let (cleared, why) = match key["type"].as_str() {
-        Some("RunWarning") if is_complete => {
-            let mut warnings = run["warnings"].as_array().into_iter().flatten();
-            if warnings.any(|warning| warning["code"] == key["code"]) {
-                (Some(false), "the new run still reports it".to_string())
-            } else {
-                (Some(true), "the new run no longer reports it".to_string())
-            }
+    let (cleared, why) = if is_type(IssueKeyDiscriminants::RunWarning) {
+        let mut warnings = run["warnings"].as_array().into_iter().flatten();
+        if !is_complete {
+            (None, ended())
+        } else if warnings.any(|warning| warning["code"] == key["code"]) {
+            (Some(false), "the new run still reports it".to_string())
+        } else {
+            (Some(true), "the new run no longer reports it".to_string())
         }
-        Some("FailedScans") if is_complete => (Some(true), "the scan finished".to_string()),
-        Some("RunWarning" | "FailedScans") => (Some(false), ended()),
-        _ => (None, "read the open Issues again".to_string()),
+    } else if is_type(IssueKeyDiscriminants::FailedScans) {
+        if is_complete {
+            (Some(true), "the scan finished".to_string())
+        } else if run["reason"] != key["reason"] && is_interrupted(run) {
+            (None, ended())
+        } else {
+            (Some(false), ended())
+        }
+    } else {
+        (None, "read the open Issues again".to_string())
     };
     Verdict { key, cleared, why }
+}
+
+/// Whether something other than the scan ended the run, so it says nothing about a fix.
+fn is_interrupted(run: &Value) -> bool {
+    let reason = serde_json::from_value(run["reason"].clone());
+    reason.is_ok_and(|reason: DiscoveryTerminalReason| {
+        reason == DiscoveryTerminalReason::UserCancelled || reason.clears_on_next_run()
+    })
 }
 
 /// Waits until no session `is_awaited` matches is left on the server.
@@ -375,18 +423,25 @@ async fn finished_run(server: &Server, daemon_id: &Value, session: Uuid) -> anyh
         ("order_direction", "desc".to_string()),
         ("limit", "50".to_string()),
     ];
+    let mut failure = None;
     for _ in 0..MAX_FAILED_READS {
         let runs = server
             .api::<Vec<Value>>(ToolRoute::Scans, None, &query, None)
             .await;
-        let found = runs.unwrap_or_default().into_iter().find_map(|mut run| {
-            let results = run["run_type"]["results"].take();
-            (uuid(&results["session_id"]) == Some(session)).then_some(results)
-        });
-        if let Some(run) = found {
-            return Ok(run);
+        match runs {
+            Ok(runs) => {
+                let found = runs.into_iter().find_map(|mut run| {
+                    let results = run["run_type"]["results"].take();
+                    (uuid(&results["session_id"]) == Some(session)).then_some(results)
+                });
+                if let Some(run) = found {
+                    return Ok(run);
+                }
+                failure = None;
+            }
+            Err(e) => failure = Some(e),
         }
         tokio::time::sleep(POLL).await;
     }
-    Err(anyhow!("Scanopy has no record of the run"))
+    Err(failure.unwrap_or_else(|| anyhow!("Scanopy has no record of the run")))
 }

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail};
-use rmcp::schemars::{self, JsonSchema};
+use cidr::IpCidr;
+use rmcp::schemars::{self, JsonSchema, Schema, SchemaGenerator};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -17,8 +18,16 @@ use crate::installer::mcp::connection::Server;
 use crate::installer::mcp::setup::{credential, daemon};
 use crate::server::credentials::r#impl::types::{CredentialTypeDiscriminants, OsFamily};
 use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::discovery::r#impl::types::RunType;
 use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::{id_schema, ids_schema};
+
+/// The longest prefix of an IPv4 subnet.
+const MAX_PREFIX: u8 = 32;
+
+fn cidr_schema(_: &mut SchemaGenerator) -> Schema {
+    schemars::json_schema!({ "type": "string", "description": "Such as 10.0.4.0/22." })
+}
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -117,8 +126,8 @@ pub enum Change {
     CorrectSubnet {
         #[schemars(schema_with = "id_schema")]
         subnet_id: Uuid,
-        /// Such as 10.0.4.0/22.
-        cidr: String,
+        #[schemars(schema_with = "cidr_schema")]
+        cidr: IpCidr,
     },
     /// Give a daemon a new key and return the command that installs it. The old key stops working
     /// at once. Ask the user first.
@@ -138,7 +147,8 @@ pub enum Change {
     },
 }
 
-const MARK_DONE: &str = "Pass the Issue's key in done once everything it needs is changed.";
+const MARK_DONE: &str =
+    "Pass the Issue's key to the done action once everything it needs is changed.";
 
 impl Change {
     pub async fn apply(self, server: Arc<Server>, fixes: &Fixes) -> anyhow::Result<Value> {
@@ -158,7 +168,8 @@ impl Change {
                 cron_schedule,
             } => {
                 edit(&server, SCAN, scan_id, |scan| {
-                    if scan["run_type"]["type"] != "Scheduled" {
+                    let run_type = serde_json::from_value(scan["run_type"].clone());
+                    if !matches!(run_type, Ok(RunType::Scheduled { .. })) {
                         bail!("This scan has no schedule");
                     }
                     scan["run_type"]["cron_schedule"] = json!(cron_schedule);
@@ -167,10 +178,16 @@ impl Change {
                 .await?
             }
             Self::ScanTimeLimit { scan_id, minutes } => {
+                if minutes == 0 {
+                    bail!("A scan needs at least one minute");
+                }
                 let seconds = u64::from(minutes) * 60;
                 set_scan_setting(&server, scan_id, "max_discovery_duration", json!(seconds)).await?
             }
             Self::ScanArpCutoff { scan_id, prefix } => {
+                if prefix > MAX_PREFIX {
+                    bail!("A prefix is at most {MAX_PREFIX}");
+                }
                 set_scan_setting(&server, scan_id, "arp_scan_cutoff", json!(prefix)).await?
             }
             Self::ScanSubnets {
@@ -357,7 +374,7 @@ async fn wake(server: &Server, fixes: &Fixes, daemon_id: Uuid) -> anyhow::Result
         ("historical", "false".to_string()),
     ];
     let scans: Vec<Value> = server.api(ToolRoute::Scans, None, &query, None).await?;
-    let (open, _) = open_issues(server, &[]).await?;
+    let open = open_issues(server, &[]).await?.issues;
     let mut held = Vec::new();
     for scan in &scans {
         let Some(id) = uuid(&scan["id"]) else {

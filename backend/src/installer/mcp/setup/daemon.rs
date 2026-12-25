@@ -1,7 +1,7 @@
 //! `scanopy_setup_daemon`.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, anyhow, bail};
@@ -179,7 +179,23 @@ pub async fn replace_key(
     let artifacts: InstallArtifacts = server
         .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
         .await?;
-    // Last, since the old key of a daemon with its own stops working at once.
+    let command = artifacts.command(os, false);
+    // Whatever can fail comes first: the old key of a daemon with its own stops working at once.
+    let compose = match (docker, ssh_host) {
+        (true, None) => {
+            let file = compose_file()?;
+            let compose = std::fs::read_to_string(&file).with_context(|| {
+                format!("Can't read the daemon's compose file {}", file.display())
+            })?;
+            with_key(&compose, id, "")?;
+            Some((file, compose))
+        }
+        (true, Some(_)) => None,
+        (false, _) => {
+            read_key_from(command, Path::new("key"), ssh_host)?;
+            None
+        }
+    };
     let key = match own_key {
         Some(own_key) => {
             server
@@ -195,16 +211,23 @@ pub async fn replace_key(
             provisioned.daemon_api_key
         }
     };
-    let command = if docker {
-        compose_command(server, id, &key, artifacts.docker.compose, ssh_host).await?
-    } else {
-        service_command(server, id, &key, artifacts.command(os, false), ssh_host).await?
+    let command = match (compose, ssh_host) {
+        (Some((file, compose)), _) => {
+            key_file::write(&file, &with_key(&compose, id, &key)?)?;
+            start_compose(&file)
+        }
+        (None, Some(host)) if docker => {
+            let file = save_until_connected(server, id, &key).await?;
+            let replace_and_start = format!("{} && docker compose up -d", replace_compose_key(id));
+            key_file::then_delete(&key_file::over_ssh(host, &replace_and_start, &file), &file)
+        }
+        _ => service_command(server, id, &key, command, ssh_host).await?,
     };
     Ok(json!({
         "needs": key_file::needs(ssh_host, docker),
         "command": command,
         "runs_on": ssh_host.unwrap_or("this machine"),
-        "next": format!("Run the command now. A daemon that had its own key can't connect until it has the new one. Then call scanopy_get for daemon {id} until last_seen moves on."),
+        "next": format!("Run the command now. A daemon that had its own key can't connect until it has the new one. If the command fails, fix what it names and run it again within the hour. Then call scanopy_get for daemon {id} until last_seen moves on."),
     }))
 }
 
@@ -238,14 +261,22 @@ async fn service_command(
     command: Option<&str>,
     ssh_host: Option<&str>,
 ) -> anyhow::Result<String> {
+    let file = save_until_connected(server, id, key).await?;
+    read_key_from(command, &file, ssh_host)
+}
+
+fn read_key_from(
+    command: Option<&str>,
+    file: &Path,
+    ssh_host: Option<&str>,
+) -> anyhow::Result<String> {
     let command =
         command.ok_or_else(|| anyhow!("Scanopy has no install command for this system"))?;
-    let file = save_until_connected(server, id, key).await?;
     key_file::read_from_file(
         command,
         "--daemon-api-key",
         API_KEY_PLACEHOLDER,
-        &file,
+        file,
         ssh_host,
     )
 }
@@ -272,15 +303,49 @@ async fn compose_command(
     }
     let file = compose_file()?;
     key_file::write(&file, &compose)?;
-    Ok(format!(
-        "docker compose -f {} up -d",
-        quote_for_shell(&file.to_string_lossy())
-    ))
+    Ok(start_compose(&file))
 }
 
-/// The compose file's first line, which tells this daemon's file from another daemon's.
+fn start_compose(file: &Path) -> String {
+    format!(
+        "docker compose -f {} up -d",
+        quote_for_shell(&file.to_string_lossy())
+    )
+}
+
+const KEY_VARIABLE: &str = "SCANOPY_DAEMON_API_KEY";
+const COMPOSE_MARKER: &str = "# Scanopy daemon ";
+
+/// The compose file's first line, which tells this daemon's file from another daemon's. A file
+/// written from the app's own command has none.
 fn compose_marker(id: Uuid) -> String {
-    format!("# Scanopy daemon {id}")
+    format!("{COMPOSE_MARKER}{id}")
+}
+
+/// `compose` with the daemon's key replaced and the rest as the user left it. Refuses another
+/// daemon's file, and one that doesn't hold the key itself.
+fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
+    let marker = compose_marker(id);
+    if compose
+        .lines()
+        .any(|line| line.starts_with(COMPOSE_MARKER) && line != marker)
+    {
+        bail!("The compose file is another daemon's");
+    }
+    let Some((head, tail)) = compose.split_once(KEY_VARIABLE) else {
+        bail!(
+            "The compose file doesn't set {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
+        );
+    };
+    let value = tail.trim_start_matches(['=', ':', ' ', '"', '\'']);
+    let rest = value.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || "_-".contains(c));
+    if rest.len() == value.len() {
+        bail!(
+            "The compose file reads {KEY_VARIABLE} from elsewhere. The user puts the new key there, from the app"
+        );
+    }
+    let separator = &tail[..tail.len() - value.len()];
+    Ok(format!("{head}{KEY_VARIABLE}{separator}{key}{rest}"))
 }
 
 /// Writes the compose file from standard input, readable only by its owner. Leaves another daemon's
@@ -288,6 +353,16 @@ fn compose_marker(id: Uuid) -> String {
 fn write_compose(marker: &str) -> String {
     format!(
         "mkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR} && if [ -e docker-compose.yml ] && ! grep -qxF '{marker}' docker-compose.yml; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file. Remove that daemon first.' >&2; exit 1; fi && umask 077 && rm -f docker-compose.yml && cat > docker-compose.yml"
+    )
+}
+
+/// [`with_key`] for the compose file on another machine, with the key on standard input. Checks the
+/// file before it changes it, and never names the key in a command.
+fn replace_compose_key(id: Uuid) -> String {
+    let marker = compose_marker(id);
+    let set_key = format!("{KEY_VARIABLE}[=: \"]*");
+    format!(
+        "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && if ! grep -qE '{set_key}[A-Za-z0-9_-]' docker-compose.yml; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold the daemon key.' >&2; exit 1; fi && umask 077 && awk 'NR == FNR {{ key = $0; next }} match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); sub(/^[A-Za-z0-9_-]+/, key, rest); $0 = substr($0, 1, end - 1) rest }} {{ print }}' - docker-compose.yml > docker-compose.yml.new && mv docker-compose.yml.new docker-compose.yml"
     )
 }
 
@@ -311,6 +386,64 @@ async fn save_until_connected(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Here and over SSH, only the key changes in a compose file the user may have edited.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_key_leaves_the_rest_of_the_compose_file() {
+        use std::io::Write;
+        let id = Uuid::new_v4();
+        let over_ssh = |compose: &str| {
+            let home = tempfile::tempdir().unwrap();
+            let folder = home.path().join(DOCKER_INSTALL_DIR);
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = folder.join("docker-compose.yml");
+            std::fs::write(&file, compose).unwrap();
+            let mut shell = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(replace_compose_key(id))
+                .current_dir(home.path())
+                .stdin(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            // A refusal can end the shell before it reads the key.
+            let _ = shell.stdin.take().unwrap().write_all(b"scp_d_new");
+            let replaced = shell.wait().unwrap().success();
+            let after = std::fs::read_to_string(&file).unwrap();
+            assert!(replaced || after == compose);
+            replaced.then_some(after)
+        };
+        let own = compose_marker(id);
+        let other = compose_marker(Uuid::new_v4());
+        for (compose, expected) in [
+            (
+                "    environment:\n      - SCANOPY_DAEMON_API_KEY=scp_d_old\n      - MINE=1\n"
+                    .to_string(),
+                Some(
+                    "    environment:\n      - SCANOPY_DAEMON_API_KEY=scp_d_new\n      - MINE=1\n"
+                        .to_string(),
+                ),
+            ),
+            (
+                format!("{own}\n  SCANOPY_DAEMON_API_KEY: \"0a1b\"\n"),
+                Some(format!("{own}\n  SCANOPY_DAEMON_API_KEY: \"scp_d_new\"\n")),
+            ),
+            (
+                format!("{other}\n- SCANOPY_DAEMON_API_KEY=scp_d_old\n"),
+                None,
+            ),
+            ("- SCANOPY_DAEMON_API_KEY=${KEY}\n".to_string(), None),
+            ("services:\n".to_string(), None),
+        ] {
+            assert_eq!(
+                with_key(&compose, id, "scp_d_new").ok(),
+                expected,
+                "{compose}"
+            );
+            assert_eq!(over_ssh(&compose), expected, "{compose}");
+        }
+    }
 
     #[cfg(unix)]
     #[test]
