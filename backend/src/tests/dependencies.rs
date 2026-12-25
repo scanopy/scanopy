@@ -53,3 +53,8 @@ mod dependency_tests {
         );
     }
 }
+
+#[test]
+fn ci_check_fails() {
+    panic!("CI check");
+}
