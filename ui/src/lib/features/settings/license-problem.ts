@@ -1,53 +1,35 @@
 import type { components } from '#lib/api/schema';
 import {
-	license_problem_certificateDates,
-	license_problem_connect,
-	license_problem_dns,
-	license_problem_instanceLimit,
-	license_problem_keyMalformed,
-	license_problem_keyRefused,
-	license_problem_keyRegenerated,
 	license_problem_licenseLinkText,
-	license_problem_organizationMissing,
-	license_problem_planHasNoKey,
 	license_problem_plansLinkText,
-	license_problem_proxy,
-	license_problem_rateLimited,
-	license_problem_serverError,
-	license_problem_timeout,
-	license_problem_untrustedCertificate,
 	common_troubleshooting
 } from '#lib/paraglide/messages.js';
+import { metaDescriptionWith } from '#lib/i18n/metadata.ts';
 import { slot } from '#lib/shared/components/data/MessageWithSlots.svelte';
 import type { MessageLink } from '#lib/shared/components/data/MessageWithLinks.svelte';
+import { licenseProblems } from '#lib/shared/stores/metadata.ts';
 import { docsUrl } from '#lib/shared/utils/docs.ts';
 import { LICENSE_PORTAL_URL, PLAN_PICKER_PORTAL_URL } from '#lib/shared/utils/site-links.ts';
 
 export type LicenseProblem = components['schemas']['LicenseProblem'];
 
-const messages: Record<LicenseProblem, () => string> = {
-	dns: () => license_problem_dns(),
-	connect: () => license_problem_connect({ proxy: slot('proxy') }),
-	timeout: () => license_problem_timeout({ proxy: slot('proxy') }),
-	untrusted_certificate: () => license_problem_untrustedCertificate({ caBundle: slot('caBundle') }),
-	certificate_dates: () => license_problem_certificateDates(),
-	proxy: () => license_problem_proxy(),
-	server_error: () => license_problem_serverError(),
-	rate_limited: () => license_problem_rateLimited(),
-	key_malformed: () => license_problem_keyMalformed({ license: slot('license') }),
-	key_regenerated: () => license_problem_keyRegenerated({ license: slot('license') }),
-	organization_missing: () => license_problem_organizationMissing({ email: slot('email') }),
-	plan_has_no_key: () => license_problem_planHasNoKey({ plans: slot('plans') }),
-	instance_limit: () => license_problem_instanceLimit({ license: slot('license') }),
-	key_refused: () => license_problem_keyRefused({ license: slot('license') })
+const LINK_SLOTS: Record<components['schemas']['LicenseProblemSlot'], string> = {
+	proxy: slot('proxy'),
+	ca_bundle: slot('ca_bundle'),
+	email: slot('email'),
+	license: slot('license'),
+	plans: slot('plans')
 };
-
-/** Every problem a server can report, from the exhaustive map above. */
-export const LICENSE_PROBLEMS = Object.keys(messages) as LicenseProblem[];
 
 /** The cause and next step, with `slot()` markers for its links. Render it with
  *  `licenseBannerLinks`, or with in-app actions for the `license` and `plans` slots. */
-export const licenseProblemMessage = (problem: LicenseProblem): string => messages[problem]();
+export const licenseProblemMessage = (problem: LicenseProblem): string =>
+	metaDescriptionWith(
+		'license_problems',
+		problem,
+		LINK_SLOTS,
+		licenseProblems.getItem(problem)?.description ?? ''
+	);
 
 /** The cause and next step, ending with a link to the troubleshooting guide. Render it with
  *  `licenseBannerLinks`. */
@@ -64,7 +46,7 @@ export const licenseProblemExternalLinks = (): Record<string, MessageLink> => ({
 		),
 		label: 'HTTPS_PROXY'
 	},
-	caBundle: {
+	ca_bundle: {
 		href: docsUrl('/docs/reference/server-configuration/#trusted-ca-certificates'),
 		label: 'SCANOPY_TRUSTED_CA_BUNDLE'
 	},

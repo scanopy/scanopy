@@ -152,7 +152,7 @@ mod tests {
             daemon_name: "edge-01".to_string(),
             site_id: Uuid::new_v4(),
             discovery_id: Uuid::new_v4(),
-            scan_id: None,
+            scan_ids: Vec::new(),
             code,
             warnings: vec![sample_warning(code)],
         };

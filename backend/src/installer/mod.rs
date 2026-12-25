@@ -5,6 +5,7 @@
 //! the server or the daemon, which is why it sits beside both.
 
 pub mod bundle;
+pub mod checks;
 pub mod cli;
 pub mod daemon;
 pub mod data_folder;

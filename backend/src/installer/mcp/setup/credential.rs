@@ -14,7 +14,7 @@ use crate::installer::mcp::connection::Server;
 use crate::server::credentials::r#impl::types::{
     CredentialTypeDiscriminants, DaemonPath, OsFamily, ScriptSource, SecretValue,
 };
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::{id_schema, ids_schema};
 use crate::server::shared::types::field_definition::FieldType;
 
@@ -27,7 +27,7 @@ fn type_schema(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "string", "enum": names })
 }
 
-fn os_schema(_: &mut SchemaGenerator) -> Schema {
+pub fn os_schema(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({ "type": "string", "enum": OsFamily::VARIANTS })
 }
 
@@ -76,7 +76,7 @@ pub async fn create(server: &Server, args: CreateCredentialArgs) -> anyhow::Resu
         body["daemon_os"] = json!(args.daemon_os.unwrap_or_default());
     }
     let created: Value = server
-        .api(SetupRoute::CreateCredential, None, &[], Some(&body))
+        .api(ToolRoute::CreateCredential, None, &[], Some(&body))
         .await?;
     Ok(json!({ "id": created["id"], "name": created["name"] }))
 }
@@ -118,7 +118,7 @@ fn describe(credential_type: CredentialTypeDiscriminants) -> Value {
 }
 
 /// The credential's own settings as the API takes them, with a file path for every secret.
-fn credential_body(
+pub fn credential_body(
     credential_type: CredentialTypeDiscriminants,
     fields: Map<String, Value>,
     files: &BTreeMap<String, String>,

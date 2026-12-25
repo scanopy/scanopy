@@ -30,7 +30,7 @@ use crate::server::daemons::r#impl::install_artifacts::{
 };
 use crate::server::daemons::r#impl::version::DaemonVersionPolicy;
 use crate::server::license::install_artifacts::build_server_install_artifacts_with_license_server;
-use crate::server::mcp::setup_routes::SetupRoute;
+use crate::server::mcp::tool_routes::ToolRoute;
 
 const SECRET: &str = "the-secret-key";
 const CHANGE: &str = "move-to-SelfHostedStandard-pay-now";
@@ -40,7 +40,7 @@ const NEWER_PREREQUISITE: &str = "from_a_newer_server";
 
 #[derive(Default)]
 struct Scanopy {
-    calls: Vec<(SetupRoute, Value)>,
+    calls: Vec<(ToolRoute, Value)>,
     has_moved: bool,
     /// The preview once the plan has changed.
     left_after_move: Value,
@@ -50,33 +50,33 @@ struct Scanopy {
 }
 
 impl Scanopy {
-    fn count(&self, route: SetupRoute) -> usize {
+    fn count(&self, route: ToolRoute) -> usize {
         self.calls
             .iter()
             .filter(|(called, _)| *called == route)
             .count()
     }
 
-    fn answer(&mut self, route: SetupRoute, body: &Value) -> (StatusCode, Value) {
+    fn answer(&mut self, route: ToolRoute, body: &Value) -> (StatusCode, Value) {
         let data = match route {
-            SetupRoute::PreviewServerSetup if self.has_moved => self.left_after_move.clone(),
-            SetupRoute::PreviewServerSetup => json!({
+            ToolRoute::PreviewServerSetup if self.has_moved => self.left_after_move.clone(),
+            ToolRoute::PreviewServerSetup => json!({
                 "name": CHANGE,
                 "questions": ([&["Pay now?".to_string()], self.more_questions.as_slice()].concat()),
                 "effects": ["Charges you now."],
                 "link": PLAN_PAGE,
                 "plan": get_self_hosted_standard_plan(),
             }),
-            SetupRoute::ChoosePlan if self.payment_is_open => {
+            ToolRoute::ChoosePlan if self.payment_is_open => {
                 let error = json!({ "error": "Not finished.", "params": { "url": PAY_PAGE } });
                 return (StatusCode::PAYMENT_REQUIRED, error);
             }
-            SetupRoute::ChoosePlan => {
+            ToolRoute::ChoosePlan => {
                 self.has_moved = true;
                 json!("Plan changed.")
             }
-            SetupRoute::CreateLicenseKey => json!({ "key": SECRET }),
-            SetupRoute::ServerInstallCommand => {
+            ToolRoute::CreateLicenseKey => json!({ "key": SECRET }),
+            ToolRoute::ServerInstallCommand => {
                 let settings = serde_json::from_value(body.clone()).unwrap();
                 let made = build_server_install_artifacts_with_license_server(
                     &settings,
@@ -91,10 +91,10 @@ impl Scanopy {
                     .push(json!({ "type": NEWER_PREREQUISITE }));
                 made
             }
-            SetupRoute::SaveServerSetup | SetupRoute::Server => {
+            ToolRoute::SaveServerSetup | ToolRoute::Server => {
                 json!({ "id": Uuid::nil(), "last_seen_at": null })
             }
-            SetupRoute::ProvisionDaemon => {
+            ToolRoute::ProvisionDaemon => {
                 let daemon = crate::tests::daemon(&Uuid::nil(), &Uuid::nil());
                 let daemon = DaemonResponse::new(
                     daemon,
@@ -104,7 +104,7 @@ impl Scanopy {
                 );
                 json!({ "daemon": daemon, "daemon_api_key": SECRET })
             }
-            SetupRoute::DaemonInstallCommand => {
+            ToolRoute::DaemonInstallCommand => {
                 let daemon = crate::tests::daemon(&Uuid::nil(), &Uuid::nil());
                 let made = build_install_artifacts(
                     "https://scanopy.test",
@@ -116,8 +116,8 @@ impl Scanopy {
                 );
                 serde_json::to_value(made).unwrap()
             }
-            SetupRoute::Daemon => json!({ "last_seen": null }),
-            SetupRoute::CreateSite | SetupRoute::CreateCredential => unreachable!(),
+            ToolRoute::Daemon => json!({ "last_seen": null }),
+            _ => unreachable!("no setup tool calls {route:?}"),
         };
         (StatusCode::OK, json!({ "data": data }))
     }
@@ -125,7 +125,7 @@ impl Scanopy {
 
 async fn serve(scanopy: Arc<Mutex<Scanopy>>) -> Arc<Server> {
     let app = Router::new().fallback(move |method: Method, uri: Uri, body: String| async move {
-        let route = SetupRoute::iter()
+        let route = ToolRoute::iter()
             .filter(|route| route.method() == method)
             .find(|route| {
                 let id = uri.path().split('/').find_map(|part| part.parse().ok());
@@ -286,7 +286,7 @@ async fn a_server_setup_changes_nothing_until_the_user_agrees_to_that_change() {
         assert_eq!(change.name, CHANGE);
     }
     let scanopy = scanopy.lock().unwrap();
-    assert_eq!(scanopy.count(SetupRoute::PreviewServerSetup), 2);
+    assert_eq!(scanopy.count(ToolRoute::PreviewServerSetup), 2);
     assert_eq!(scanopy.calls.len(), 2, "{:?}", scanopy.calls);
 }
 
@@ -307,13 +307,13 @@ async fn repeating_an_agreed_setup_buys_the_plan_once_and_shows_no_key() {
         std::fs::remove_file(file).unwrap();
     }
     let scanopy = scanopy.lock().unwrap();
-    assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
+    assert_eq!(scanopy.count(ToolRoute::ChoosePlan), 1);
     let mut calls = scanopy.calls.iter();
     // Each step carries the agreement, for the server to check.
     for step in [
-        SetupRoute::ChoosePlan,
-        SetupRoute::CreateLicenseKey,
-        SetupRoute::SaveServerSetup,
+        ToolRoute::ChoosePlan,
+        ToolRoute::CreateLicenseKey,
+        ToolRoute::SaveServerSetup,
     ] {
         let (_, sent) = calls.find(|(r, _)| *r == step).unwrap();
         assert_eq!(sent["agreed"]["change"], CHANGE, "{step:?}");
@@ -340,8 +340,8 @@ async fn an_effect_that_appears_after_the_plan_change_stops_the_setup() {
     };
     assert_eq!(change.name, "replace-license-key");
     let scanopy = scanopy.lock().unwrap();
-    assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 1);
-    assert_eq!(scanopy.count(SetupRoute::CreateLicenseKey), 0);
+    assert_eq!(scanopy.count(ToolRoute::ChoosePlan), 1);
+    assert_eq!(scanopy.count(ToolRoute::CreateLicenseKey), 0);
 }
 
 #[tokio::test]
@@ -357,7 +357,7 @@ async fn an_unfinished_payment_issues_no_key_and_names_the_page_to_pay_on() {
     };
     assert!(refused.to_string().contains(PAY_PAGE));
     assert_eq!(
-        scanopy.lock().unwrap().count(SetupRoute::CreateLicenseKey),
+        scanopy.lock().unwrap().count(ToolRoute::CreateLicenseKey),
         0
     );
 }
@@ -432,12 +432,8 @@ async fn only_the_users_yes_in_the_dialog_changes_the_plan() {
 
             let scanopy = scanopy.lock().unwrap();
             let bought = usize::from(action == Some(Accept));
-            assert_eq!(scanopy.count(SetupRoute::ChoosePlan), bought, "{case}");
-            assert_eq!(
-                scanopy.count(SetupRoute::CreateLicenseKey),
-                bought,
-                "{case}"
-            );
+            assert_eq!(scanopy.count(ToolRoute::ChoosePlan), bought, "{case}");
+            assert_eq!(scanopy.count(ToolRoute::CreateLicenseKey), bought, "{case}");
             let shown = app.shown.lock().unwrap();
             assert_eq!(shown.len(), usize::from(action.is_some()), "{case}");
             assert!(shown.iter().all(|text| text == "Pay now?"), "{case}");
@@ -464,7 +460,7 @@ async fn a_call_that_writes_its_own_agreement_changes_nothing() {
     call.input_responses = Some(Default::default());
     send_setup(serve(scanopy.clone()).await, &app, call).await;
     assert_eq!(app.shown.lock().unwrap().len(), 1);
-    assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 0);
+    assert_eq!(scanopy.lock().unwrap().count(ToolRoute::ChoosePlan), 0);
 }
 
 /// A yes to one setup doesn't count for a setup with other arguments.
@@ -490,7 +486,7 @@ async fn a_yes_counts_only_for_the_call_it_was_given_to() {
         let answer = in_time(client.call_tool_once(call)).await.unwrap();
         let asks_again = matches!(answer, CallToolResponse::InputRequired(_));
         assert_eq!(asks_again, bought == 0, "{host}");
-        let calls = scanopy.lock().unwrap().count(SetupRoute::ChoosePlan);
+        let calls = scanopy.lock().unwrap().count(ToolRoute::ChoosePlan);
         assert_eq!(calls, bought, "{host}");
         if let CallToolResponse::Complete(answer) = answer {
             std::fs::remove_file(key_file(&json!(answer).to_string())).unwrap();
@@ -522,7 +518,7 @@ async fn one_yes_of_two_changes_nothing() {
             let case = format!("{protocol:?} {first:?} {then:?}: {answer}");
             let agreed = first == Accept && then == Accept;
             let scanopy = scanopy.lock().unwrap();
-            for step in [SetupRoute::ChoosePlan, SetupRoute::CreateLicenseKey] {
+            for step in [ToolRoute::ChoosePlan, ToolRoute::CreateLicenseKey] {
                 assert_eq!(scanopy.count(step), usize::from(agreed), "{case}");
             }
             if agreed {
@@ -545,7 +541,7 @@ async fn a_dialog_without_an_answer_changes_nothing() {
         let answer = call_setup(serve(scanopy.clone()).await, &app).await;
         assert!(answer.contains(PLAN_PAGE), "{fault:?}: {answer}");
         let scanopy = scanopy.lock().unwrap();
-        assert_eq!(scanopy.count(SetupRoute::ChoosePlan), 0, "{fault:?}");
+        assert_eq!(scanopy.count(ToolRoute::ChoosePlan), 0, "{fault:?}");
     }
 }
 
@@ -568,5 +564,5 @@ async fn an_effect_that_appears_after_the_yes_is_asked_for_too() {
     let shown = app.shown.lock().unwrap();
     assert_eq!(shown.len(), 2);
     assert_eq!(shown[1], "Replace the license key?");
-    assert_eq!(scanopy.lock().unwrap().count(SetupRoute::ChoosePlan), 1);
+    assert_eq!(scanopy.lock().unwrap().count(ToolRoute::ChoosePlan), 1);
 }
