@@ -10,6 +10,7 @@ import type { components } from '#lib/api/schema';
 import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 import { requireSuccess, unwrapData } from '#lib/api/query-helpers.ts';
 import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+import { isTermUnpaid } from '#lib/features/billing/renewal.ts';
 import { hasLicensedPlan, type Organization } from '#lib/features/organizations/types.ts';
 import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 import { useCan } from '#lib/features/auth/access.ts';
@@ -436,25 +437,20 @@ export function useWrittenOffInvoice(): { current: InvoiceSummary | null } {
 }
 
 /**
- * Whether an org that pays by invoice has one open, taken as the one for its current term: a plan
- * change voids that invoice and credits nothing. Asked anew each time, because the customer pays on
- * Stripe's own page. Throws when the state can't be read, so no caller takes that for "paid".
- *
- * The server decides from more than the response carries (`drop_unpaid_term`), so this is wrong for:
- * - An open invoice for the difference after an earlier plan change. The server refuses the next
- *   change until it is paid.
- * - An open invoice of a subscription that ended. The server voids it and credits the current plan.
- * - An org that moved to a cloud plan with its invoice open. The endpoint answers only for a
- *   licensed plan, so this says false.
+ * Whether the invoice for the org's current term is unpaid ({@link isTermUnpaid}). Asked anew each
+ * time, because the customer pays on Stripe's own page. Null when it can't be told, which includes
+ * every org that pays for a cloud plan by invoice: the endpoint answers only for a licensed plan.
+ * Throws when the state can't be read.
  */
-export async function isInvoicedTermUnpaid(org: Organization): Promise<boolean> {
-	if (!org.bills_by_invoice || !hasLicensedPlan(org)) return false;
+export async function fetchTermUnpaid(org: Organization): Promise<boolean | null> {
+	if (!org.bills_by_invoice) return false;
+	if (!hasLicensedPlan(org)) return null;
 	const status = await queryClient.fetchQuery({
 		queryKey: queryKeys.billing.invoiceBilling(),
 		queryFn: fetchInvoiceBillingStatus,
 		staleTime: 0
 	});
-	return status.open_invoice != null;
+	return isTermUnpaid(org, status.open_invoice);
 }
 
 /**

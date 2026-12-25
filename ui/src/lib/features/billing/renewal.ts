@@ -54,8 +54,8 @@ export type PurchasePayment = 'method_on_file' | 'new_invoice' | 'air_gapped_key
 /** What the caller has established about a purchase. Neither fact has a safe default. */
 export interface PurchaseTerms {
 	payment: PurchasePayment;
-	/** The invoice for the org's current term is unpaid (`isInvoicedTermUnpaid`). */
-	termUnpaid: boolean;
+	/** The invoice for the org's current term is unpaid. Null when that can't be told. */
+	termUnpaid: boolean | null;
 }
 
 /** Whether a plan change at the same rate keeps the running billing period. */
@@ -112,7 +112,8 @@ export interface RenewalSummary {
 	trialEnds: boolean;
 	/**
 	 * Null when a trial defers the charge, when the card is for an air-gapped key and is charged as
-	 * the key is issued, and when an invoice only changes how a paid subscription's next period is paid.
+	 * the key is issued, when an invoice only changes how a paid subscription's next period is paid,
+	 * and when it can't be told whether the current term is paid.
 	 */
 	today: TodaysCharge | null;
 }
@@ -131,12 +132,37 @@ function periodEnd(from: number, rate: BillingPlan['rate']): Date {
 	return end;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Days a customer has to pay an invoice: the server's `INVOICE_DAYS_UNTIL_DUE`. */
+const INVOICE_DUE_DAYS = 30;
+
+/**
+ * Whether `openInvoice` bills the org's whole current term, which a plan change then voids without a
+ * credit. The invoice for a term is sent as the term starts, so one sent at another time is for the
+ * difference after a plan change, or for a subscription that ended. The server treats those two
+ * differently and the response doesn't tell them apart, so the answer is null. A difference invoice
+ * sent within a day of the term's start reads as the term's own.
+ */
+export function isTermUnpaid(
+	org: Organization,
+	openInvoice: components['schemas']['InvoiceSummary'] | null | undefined
+): boolean | null {
+	if (openInvoice == null) return false;
+	if (openInvoice.due_date == null || org.next_renewal_at == null) return null;
+	const sent = new Date(openInvoice.due_date).getTime() - INVOICE_DUE_DAYS * DAY_MS;
+	const offBy = Math.abs(
+		periodEnd(sent, org.plan.rate).getTime() - new Date(org.next_renewal_at).getTime()
+	);
+	return offBy <= DAY_MS ? true : null;
+}
+
 /**
  * The renewal terms of buying `plan` at `now`. A trial defers the first charge to its end, unless
  * an invoice ends the trial. A plan change at the org's current rate keeps its billing period, so
  * the next renewal stays where it was. Anything else starts a new period today. So does a move to
  * a cloud plan under a current air-gapped key, which keeps the license term, and a change while the
- * invoice for the current term is unpaid (`termUnpaid`), which the server voids.
+ * invoice for the current term is unpaid (`termUnpaid`), which the server voids. When that can't be
+ * told, the summary names no charge and no credit.
  */
 export function renewalSummary(
 	plan: BillingPlan,
@@ -156,7 +182,7 @@ export function renewalSummary(
 		isLicensed(changed.plan.type) &&
 		!isLicensed(plan.type);
 	// No time is left to credit: the current term was never paid, or the key keeps it.
-	const creditsNothing = changed?.plan_status === 'past_due' || termUnpaid || keyKeepsTerm;
+	const creditsNothing = changed?.plan_status === 'past_due' || termUnpaid === true || keyKeepsTerm;
 	const keptRenewal =
 		changed?.plan_status != null &&
 		KEEPS_BILLING_PERIOD[changed.plan_status] &&
@@ -171,6 +197,7 @@ export function renewalSummary(
 		if (payment === 'new_invoice') return changed ? null : { type: 'invoice_on_send' };
 		if (!changed) return { type: 'charge' };
 		if (creditsNothing) return { type: changed.bills_by_invoice ? 'invoice' : 'charge' };
+		if (termUnpaid == null) return null;
 		const creditedPlan = changed.plan.type;
 		if (changed.bills_by_invoice) return { type: 'invoice_change', creditedPlan };
 		return { type: keptRenewal ? 'rest_of_period' : 'new_period', creditedPlan };

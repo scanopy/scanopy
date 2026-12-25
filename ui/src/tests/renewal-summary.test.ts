@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
 import {
+	isTermUnpaid,
 	linkedPlan,
 	paymentSummaryPlan,
 	planMoveWarning,
@@ -201,6 +202,25 @@ describe('renewalSummary', () => {
 		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
 	});
 
+	it('names no charge and no credit when it cannot tell whether the term is paid', () => {
+		const invoiced = org({
+			plan: plan('Year'),
+			plan_status: 'active',
+			trial_available: false,
+			bills_by_invoice: true,
+			next_renewal_at: '2027-05-01T00:00:00Z'
+		});
+		const business = plan('Year', { type: 'Business' });
+		const summary = renewalSummary(
+			business,
+			invoiced,
+			{ payment: 'method_on_file', termUnpaid: null },
+			now
+		);
+		expect(summary.today).toBeNull();
+		expect(summary.nextChargeAt).toEqual(new Date('2027-05-01T00:00:00Z'));
+	});
+
 	it('bills nothing today for a card that waits for an air-gapped key', () => {
 		const active = org({ plan_status: 'active', trial_available: false });
 		expect(
@@ -219,6 +239,25 @@ describe('renewalSummary', () => {
 			renewalSummary(plan(rate), lapsed, { payment: 'method_on_file', termUnpaid: false }, bought)
 				.nextChargeAt
 		).toEqual(new Date(renews));
+	});
+});
+
+describe('isTermUnpaid', () => {
+	const holder = org({ plan: plan('Year'), next_renewal_at: '2027-05-01T10:00:00Z' });
+	const due = (due_date: string | null) => ({ amount_due_cents: 1, currency: 'usd', due_date });
+
+	it("knows the term's own invoice by when it was sent, and a paid term by none being open", () => {
+		expect(isTermUnpaid(holder, null)).toBe(false);
+		// Sent on May 1, 2026, an hour after the term started.
+		expect(isTermUnpaid(holder, due('2026-05-31T11:00:00Z'))).toBe(true);
+	});
+
+	it.each([
+		['sent mid-term for the difference after a plan change', '2026-10-15T00:00:00Z'],
+		['sent before the term started, for a subscription that ended', '2026-05-10T00:00:00Z'],
+		['with no due date', null]
+	])('cannot tell for an invoice %s', (_, date) => {
+		expect(isTermUnpaid(holder, due(date))).toBeNull();
 	});
 });
 

@@ -12,7 +12,7 @@
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
-	import { isInvoicedTermUnpaid, useCheckoutMutation } from '#lib/features/billing/queries.ts';
+	import { fetchTermUnpaid, useCheckoutMutation } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -159,9 +159,9 @@
 	}
 
 	async function openConfirmStep(plan: BillingPlan) {
-		let termUnpaid: boolean;
+		let termUnpaid: boolean | null;
 		try {
-			termUnpaid = organization != null && (await isInvoicedTermUnpaid(organization));
+			termUnpaid = organization != null && (await fetchTermUnpaid(organization));
 		} catch {
 			// The API client toasts the failure. No confirm step: its terms could be wrong.
 			return;
