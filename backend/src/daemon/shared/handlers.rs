@@ -138,7 +138,8 @@ async fn get_status(
 }
 
 /// Handle first contact from server (for ServerPoll mode).
-/// Server calls this on first poll to assign the daemon its server-side ID.
+/// Server calls this on first poll to assign the daemon its server-side ID, and again whenever its
+/// connection to the daemon starts over, also during a scan. Handling it has to be repeatable.
 /// Returns daemon status (same as GET /api/status) to avoid extra round-trip.
 async fn handle_first_contact(
     State(state): State<Arc<DaemonAppState>>,

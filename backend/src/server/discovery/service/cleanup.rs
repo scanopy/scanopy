@@ -308,7 +308,8 @@ impl DiscoveryService {
     }
 
     /// Ask each stalled session's daemon to stop, concurrently. Returns the sessions whose daemon
-    /// polls for its cancellations, which the caller flags.
+    /// polls for its cancellations, which the caller flags. Each daemon also gets its first contact
+    /// again on its next poll, which restores an id or site it lost.
     ///
     /// Without a daemon service to ask (never the case outside tests), every session is treated
     /// as pulled, so the flag is set and nothing is lost.
@@ -322,7 +323,9 @@ impl DiscoveryService {
 
         let deliveries = stalled_sessions.iter().map(|session| async move {
             // A daemon without its id or site stalls every scan.
-            daemon_service.forget_greeting(&session.daemon_id).await;
+            daemon_service
+                .forget_first_contact(&session.daemon_id)
+                .await;
             let delivery = daemon_service
                 .deliver_cancellation(session.daemon_id, session.session_id)
                 .await;

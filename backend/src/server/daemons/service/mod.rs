@@ -173,8 +173,8 @@ pub struct DaemonService {
     /// See `interface_refresh`.
     classified_interfaces: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
     /// The hash of the API key each ServerPoll daemon had when it last got its first contact.
-    /// See `greet_or_poll_status`.
-    greeted: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
+    /// See `first_contact_or_status`.
+    first_contact_keys: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
     /// Never-connected ServerPoll daemons a setup is waiting on, polled every
     /// [`INSTALL_WATCH_POLL_SECS`] until the time each maps to. Held in memory: a restart drops it,
     /// and the setup asks again.

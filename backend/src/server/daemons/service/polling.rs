@@ -189,27 +189,36 @@ impl DaemonService {
 
     /// The daemon's status: from a first contact when the connection to it starts over, otherwise from
     /// a status request. An install with a new key can clear the daemon's id and site, and its status
-    /// doesn't say so. First contact sends both again.
+    /// doesn't say so. First contact sends both again. Without them the server doesn't recognize what
+    /// the daemon reports, so a failed one ends the poll.
     ///
     /// The connection starts over when the server starts, when the daemon's key changes, and after
-    /// [`Self::forget_greeting`]. A daemon that never connected gets a first contact every time.
-    /// One that doesn't store its site from first contact gets no second one: it would gain nothing,
-    /// and up to v0.14.19 it would then report no interfaced subnets.
-    async fn greet_or_poll_status(&self, daemon: &Daemon, api_key: &str) -> Result<DaemonStatus> {
+    /// [`Self::forget_first_contact`]. A daemon that never connected gets a first contact every time.
+    /// One that doesn't store its site from first contact gets no second one: no release that
+    /// old clears its identity, and up to v0.14.19 it would then report no interfaced subnets.
+    async fn first_contact_or_status(
+        &self,
+        daemon: &Daemon,
+        api_key: &str,
+    ) -> Result<DaemonStatus> {
         let key_hash = hash_api_key(api_key);
-        let is_greeted = self.greeted.read().await.get(&daemon.id) == Some(&key_hash);
+        let had_first_contact =
+            self.first_contact_keys.read().await.get(&daemon.id) == Some(&key_hash);
         let stores_site = supports_server_provisioned_identity(daemon.base.version.as_ref());
-        if daemon.base.last_seen.is_some() && (is_greeted || !stores_site) {
+        if daemon.base.last_seen.is_some() && (had_first_contact || !stores_site) {
             return self.poll_status(daemon, api_key).await;
         }
         let status = self.send_first_contact(daemon, api_key).await?;
-        self.greeted.write().await.insert(daemon.id, key_hash);
+        self.first_contact_keys
+            .write()
+            .await
+            .insert(daemon.id, key_hash);
         Ok(status)
     }
 
     /// Send the daemon its first contact again on the next poll.
-    pub(crate) async fn forget_greeting(&self, daemon_id: &Uuid) {
-        self.greeted.write().await.remove(daemon_id);
+    pub(crate) async fn forget_first_contact(&self, daemon_id: &Uuid) {
+        self.first_contact_keys.write().await.remove(daemon_id);
     }
 
     async fn mark_daemon_reachable(&self, daemon_id: Uuid) -> Result<()> {
@@ -244,7 +253,7 @@ impl DaemonService {
             .ok_or_else(|| anyhow::anyhow!("Daemon {} not found", daemon_id))?;
 
         daemon.base.is_unreachable = true;
-        self.forget_greeting(&daemon_id).await;
+        self.forget_first_contact(&daemon_id).await;
 
         self.update(
             &mut daemon,
@@ -421,18 +430,16 @@ impl DaemonService {
         // Check if this is first contact (last_seen was None)
         let is_first_contact = daemon.base.last_seen.is_none();
 
-        let status = if is_first_contact {
-            // A daemon that has never connected is being installed: its port offers the
-            // install's report, from the installer while it holds the port or the daemon after.
-            //
-            // Install reports paused until the Terms of Service update that allows install
-            // reports. To bring them back, call `self.collect_install_report(daemon, &api_key)`.
-            // Send first contact to assign daemon its server-side ID
-            // This must succeed before we can proceed - without the correct ID,
-            // discovery updates from the daemon won't be recognized by the server
-            match self.greet_or_poll_status(daemon, &api_key).await {
-                Ok(status) => status,
-                Err(e) => {
+        // A daemon that has never connected is being installed: its port offers the
+        // install's report, from the installer while it holds the port or the daemon after.
+        //
+        // Install reports paused until the Terms of Service update that allows install
+        // reports. To bring them back, call `self.collect_install_report(daemon, &api_key)`
+        // here when `is_first_contact`.
+        let status = match self.first_contact_or_status(daemon, &api_key).await {
+            Ok(status) => status,
+            Err(e) => {
+                if is_first_contact {
                     // First contact failed - abort the poll; retried next cycle. A daemon that
                     // has never connected stays in the poll, unflagged: it is being installed,
                     // its health comes from its install report, and the next poll collects the
@@ -442,14 +449,7 @@ impl DaemonService {
                         error = %e,
                         "First contact with a daemon being installed failed; polling again next cycle"
                     );
-                    return Err(e);
-                }
-            }
-        } else {
-            // Regular status poll (retry is built into the helper)
-            match self.greet_or_poll_status(daemon, &api_key).await {
-                Ok(status) => status,
-                Err(e) => {
+                } else {
                     // A 4xx (e.g. 401 key mismatch) is a definitive misconfiguration, not a
                     // transient network failure; `DaemonPollFailed` says so on the unreachable
                     // WARN line, with the fix. Either way we mark the daemon unreachable to stop
@@ -467,8 +467,8 @@ impl DaemonService {
                             mark_err
                         );
                     }
-                    return Err(e);
                 }
+                return Err(e);
             }
         };
 

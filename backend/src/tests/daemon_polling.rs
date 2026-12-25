@@ -235,8 +235,9 @@ async fn a_daemon_is_reached_only_over_its_own_https() {
 /// that clears them leaves it. Its status doesn't say whether it has them.
 #[derive(Default)]
 struct ForgetfulDaemon {
-    /// The key it accepts, then the identity it holds.
+    /// The key it accepts.
     key: String,
+    /// The daemon id and site id from its last first contact.
     identity: Option<(Uuid, Option<Uuid>)>,
     contacts: usize,
 }
@@ -253,13 +254,13 @@ async fn forgetful_daemon(key: &str) -> (u16, Arc<Mutex<ForgetfulDaemon>>) {
             json!({ "name": "polled", "mode": "server_poll" }),
         ))
     };
-    let (greeted, guard) = (daemon.clone(), daemon.clone());
+    let (contacted, guard) = (daemon.clone(), daemon.clone());
     let app = Router::new()
         .route("/api/status", get(move || async move { status() }))
         .route(
             "/api/first-contact",
             post_route(move |Json(request): Json<FirstContactRequest>| async move {
-                let mut daemon = greeted.lock().unwrap();
+                let mut daemon = contacted.lock().unwrap();
                 daemon.identity = Some((request.daemon_id, request.site_id));
                 daemon.contacts += 1;
                 status()
@@ -304,12 +305,12 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
     let stored = || async { daemons.get_by_id(&daemon.id).await.unwrap().unwrap() };
     // Older than the daemon's own HTTPS, so the address stays as it is.
     let newer = Version::new(0, 20, 7);
-    let change = |version: Version, is_unreachable: bool| async move {
+    let store_reachable = |version: Version| async move {
         let mut daemon = daemons.get_by_id(&daemon.id).await.unwrap().unwrap();
         daemon.base.url = format!("http://127.0.0.1:{port}");
         daemon.base.last_seen = Some(crate::server::shared::clock::now());
         daemon.base.version = Some(version);
-        daemon.base.is_unreachable = is_unreachable;
+        daemon.base.is_unreachable = false;
         let reason = UpdateReason::EntityMaintained;
         let system = AuthenticatedEntity::System;
         daemons.update(&mut daemon, system, reason).await.unwrap();
@@ -319,7 +320,7 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
     let mine = Some((daemon.id, Some(site.id)));
 
     // The server has started and knows this daemon: the identity it lost earlier comes back.
-    change(newer.clone(), false).await;
+    store_reachable(newer.clone()).await;
     poll().await.unwrap();
     assert_eq!(identity(), mine);
 
@@ -347,7 +348,7 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
         key: new_key,
         ..Default::default()
     };
-    change(newer, false).await;
+    store_reachable(newer).await;
     poll().await.unwrap();
     assert_eq!(identity(), mine);
 
@@ -365,7 +366,7 @@ async fn a_daemon_gets_its_identity_back_when_its_connection_starts_over() {
 
     // A version that doesn't store its site from first contact isn't sent a second one.
     let contacts = host.lock().unwrap().contacts;
-    change(last_without_server_provisioned_identity(), false).await;
+    store_reachable(last_without_server_provisioned_identity()).await;
     discoveries.deliver_stall_cancellations(&stalled).await;
     poll().await.unwrap();
     assert_eq!(host.lock().unwrap().contacts, contacts);
