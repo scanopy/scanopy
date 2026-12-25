@@ -318,7 +318,7 @@ impl Fixes {
                 let mut described = json!({ "scan_id": scan_id });
                 described["state"] = json!(match scan.and_then(|scan| scan.state.as_ref()) {
                     Some(State::WaitingForEarlierRun) =>
-                        "starts when its earlier run ends".to_string(),
+                        "starting, or waiting for an earlier run of it to end".to_string(),
                     Some(State::Running(_)) => "running".to_string(),
                     Some(State::Finished) => "finished".to_string(),
                     Some(State::CouldNotRun(why)) => format!("couldn't run: {why}"),
