@@ -4,20 +4,30 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Pull requests read this list too (pr_scope.yml). A file the tests read but the list lacks
+    # passes a pull request untested.
     paths:
       - 'ui/**'
       - 'messages/**'
       - 'npm/**'
+      # The tests read the data generate-fixtures writes from it.
+      - 'backend/src/server/**'
+      - 'backend/src/tests/interface-list-cases.json'
+      # The build copies it into the bundle.
+      - 'backend/THIRD-PARTY-NOTICES.txt'
       - '.github/workflows/ui-ci.yml'
+      - '.github/workflows/pr_scope.yml'
+      - '.github/scripts/notes-only.sh'
+      - '.github/scripts/paths-changed.sh'
   pull_request:
-    paths:
-      - 'ui/**'
-      - 'messages/**'
-      - 'npm/**'
-      - '.github/workflows/ui-ci.yml'
 
 permissions:
   contents: read
+
+# A newer push to a pull request replaces its run. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -25,7 +35,9 @@ defaults:
 
 jobs:
   scope:
-    uses: ./.github/workflows/notes_only.yml
+    uses: ./.github/workflows/pr_scope.yml
+    with:
+      workflow: ui-ci.yml
     permissions:
       contents: read
       pull-requests: read
@@ -34,7 +46,7 @@ jobs:
     name: ui-lint-and-test
     needs: scope
     # A skipped job satisfies the required check. If the scope lookup fails, this runs.
-    if: ${{ !cancelled() && needs.scope.outputs.notes_only != 'true' }}
+    if: ${{ !cancelled() && needs.scope.outputs.affected != 'false' && needs.scope.outputs.notes_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,6 +71,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install system dependencies
         if: steps.fixture-cache.outputs.cache-hit != 'true'

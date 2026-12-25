@@ -4,28 +4,35 @@ on:
   workflow_dispatch:
   push:
     branches: [main, dev]
+    # Pull requests read this list too (pr_scope.yml). A file the tests read but the list lacks
+    # passes a pull request untested.
     paths:
-      - 'backend/src/server.rs'
-      - 'backend/src/server/**'
-      - 'backend/src/*.rs'
-      - 'backend/*'
-      - 'backend/migrations/**'
-      - 'backend/scripts/lint-migrations.sh'
+      - 'backend/**'
+      # daemon-ci.yml runs the same library tests for these.
+      - '!backend/src/daemon/**'
+      # Only the release workflows run the tests that read it.
+      - '!backend/tests/fixtures/db_enum_baseline.json'
       - '.squawk.toml'
+      # Files outside backend/ that the tests read.
+      - 'README.md'
+      - 'docker-compose*.yml'
+      - 'ui/static/openapi.json'
+      - 'ui/static/logos/catalog/**'
+      - '.github/workflows/release.yml'
       - '.github/workflows/server-ci.yml'
+      - '.github/workflows/pr_scope.yml'
+      - '.github/scripts/notes-only.sh'
+      - '.github/scripts/paths-changed.sh'
+      - '.github/scripts/release-pr-covers.sh'
   pull_request:
-    paths:
-      - 'backend/src/server.rs'
-      - 'backend/src/server/**'
-      - 'backend/src/*.rs'
-      - 'backend/*'
-      - 'backend/migrations/**'
-      - 'backend/scripts/lint-migrations.sh'
-      - '.squawk.toml'
-      - '.github/workflows/server-ci.yml'
 
 permissions:
   contents: read
+
+# A newer push to a pull request replaces its run. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -33,57 +40,54 @@ defaults:
 
 jobs:
   scope:
-    uses: ./.github/workflows/notes_only.yml
+    uses: ./.github/workflows/pr_scope.yml
+    with:
+      workflow: server-ci.yml
     permissions:
       contents: read
       pull-requests: read
 
-  test:
-    name: server-lint-and-test
+  lint:
+    name: server-lint
     needs: scope
-    if: ${{ !cancelled() }}
-    env:
-      NOTES_ONLY: ${{ needs.scope.outputs.notes_only }}
+    if: ${{ !cancelled() && needs.scope.outputs.affected != 'false' && needs.scope.outputs.notes_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
     steps:
       - uses: actions/checkout@v7
-      
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.90.0
         with:
           components: rustfmt, clippy
-      
-      - name: Cache Rust dependencies
+
+      - name: Restore Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-          # release.yml reads this cache. A run can read only its own branch's caches and main's.
           shared-key: backend-debug
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      
+          save-if: false
+
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
-      
-      - name: Test the release notes
-        if: env.NOTES_ONLY == 'true'
-        run: cargo test --lib release_notes
 
       - name: Check formatting
-        if: env.NOTES_ONLY != 'true'
         run: cargo fmt -- --check
+
+      - name: Install squawk
+        run: npm install -g squawk-cli@2.47.0
+
+      - name: Lint migrations
+        run: ./scripts/lint-migrations.sh
 
       # Fails when a dependency's licence is not in about.toml (GPL, LGPL, AGPL...). Checks the
       # licences only: the release workflow regenerates THIRD-PARTY-NOTICES.txt itself, so a new
       # dependency needs no local regeneration.
       - name: Install cargo-about
-        if: env.NOTES_ONLY != 'true'
         run: cargo install cargo-about --version 0.9.3 --locked --features cli
 
       - name: Check dependency licences
-        if: env.NOTES_ONLY != 'true'
         run: cargo about generate --locked --fail about.hbs -o /dev/null
 
       # `--all-features` turns on `embed-ui`, whose `#[derive(Embed)]` reads `ui/build` at compile
@@ -93,21 +97,43 @@ jobs:
       # A stub is enough for the derive to generate, which keeps the module inside clippy's reach;
       # building the real UI here would cost minutes to lint a handful of lines.
       - name: Stub the embedded UI directory
-        if: env.NOTES_ONLY != 'true'
         run: mkdir -p ../ui/build && { [ -f ../ui/build/index.html ] || echo '<!doctype html>' > ../ui/build/index.html; }
 
       - name: Clippy server
-        if: env.NOTES_ONLY != 'true'
         run: cargo clippy --bin server --all-features -- -D warnings
 
-      # Compiles without running. Nothing else on a PR builds this target, so a changed signature
-      # would otherwise surface at release.
-      - name: Compile integration tests
-        if: env.NOTES_ONLY != 'true'
-        run: cargo test --no-run --test integration
+  test:
+    name: server-test
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.affected != 'false' }}
+    env:
+      NOTES_ONLY: ${{ needs.scope.outputs.notes_only }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
 
-      # The OpenAPI documentation gate, ahead of the full test run so a gap fails in seconds
-      # rather than after every other test. The full run below reuses this build.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          # release.yml reads this cache. A run can read only its own branch's caches and main's.
+          shared-key: backend-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
+      - name: Test the release notes
+        if: env.NOTES_ONLY == 'true'
+        run: cargo test --lib release_notes
+
+      # The OpenAPI documentation gate, ahead of the full test run so a gap fails before every
+      # other test. The full run below reuses this build.
       - name: Lint OpenAPI spec
         if: env.NOTES_ONLY != 'true'
         run: cargo test --lib openapi::lint
@@ -116,14 +142,73 @@ jobs:
         if: env.NOTES_ONLY != 'true'
         run: cargo test --lib
 
-      - name: Install squawk
-        if: env.NOTES_ONLY != 'true'
-        run: npm install -g squawk-cli@2.47.0
+  # Compiles without running. Nothing else on a PR builds this target, so a changed signature
+  # would otherwise surface at release.
+  integration:
+    name: server-integration-compile
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.affected != 'false' && needs.scope.outputs.notes_only != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Lint migrations
-        if: env.NOTES_ONLY != 'true'
-        run: ./scripts/lint-migrations.sh
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Restore Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          shared-key: backend-debug
+          save-if: false
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
+      - name: Compile integration tests
+        run: cargo test --no-run --test integration
+
+  # Pushes only: the release builds it again, and it takes longer than all the tests.
+  release-build:
+    name: server-release-build
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.scope.outputs.affected != 'false' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
 
       - name: Build server (release)
-        if: env.NOTES_ONLY != 'true'
         run: cargo build --release --bin server
+
+  # The required check. GitHub counts a job skipped after a failed one as a success, so this
+  # always runs and reads the results itself.
+  result:
+    name: server-lint-and-test
+    needs: [scope, lint, test, integration, release-build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Check the results
+        env:
+          AFFECTED: ${{ needs.scope.outputs.affected }}
+          TEST: ${{ needs.test.result }}
+          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.integration.result }} ${{ needs.release-build.result }}
+        run: |
+          echo "affected: ${AFFECTED:-unknown}. lint, test, integration, release build: $RESULTS"
+          case "$RESULTS" in *failure*|*cancelled*) exit 1 ;; esac
+          # The tests are skipped only when the run needs none.
+          [ "$AFFECTED" = "false" ] || [ "$TEST" = "success" ]

@@ -4,22 +4,29 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Pull requests read this list too (pr_scope.yml). server-ci.yml runs the same library tests
+    # for the rest of backend/.
     paths:
-      - 'backend/src/daemon.rs'
       - 'backend/src/daemon/**'
+      - 'backend/src/installer/**'
+      - 'backend/src/bin/**'
       - 'backend/src/*.rs'
+      - 'backend/macros/**'
+      - 'backend/vendor/**'
       - 'backend/*'
       - '.github/workflows/daemon-ci.yml'
+      - '.github/workflows/pr_scope.yml'
+      - '.github/scripts/notes-only.sh'
+      - '.github/scripts/paths-changed.sh'
   pull_request:
-    paths:
-      - 'backend/src/daemon.rs'
-      - 'backend/src/daemon/**'
-      - 'backend/src/*.rs'
-      - 'backend/*'
-      - '.github/workflows/daemon-ci.yml'
 
 permissions:
   contents: read
+
+# A newer push to a pull request replaces its run. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -27,7 +34,9 @@ defaults:
 
 jobs:
   scope:
-    uses: ./.github/workflows/notes_only.yml
+    uses: ./.github/workflows/pr_scope.yml
+    with:
+      workflow: daemon-ci.yml
     permissions:
       contents: read
       pull-requests: read
@@ -36,7 +45,7 @@ jobs:
     name: daemon-lint-and-test
     needs: scope
     # A skipped job satisfies the required check. If the scope lookup fails, this runs.
-    if: ${{ !cancelled() && needs.scope.outputs.notes_only != 'true' }}
+    if: ${{ !cancelled() && needs.scope.outputs.affected != 'false' && needs.scope.outputs.notes_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,6 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
@@ -75,5 +85,7 @@ jobs:
       - name: Test daemon binary
         run: cargo test --lib
       
+      # Pushes only: the release builds it again.
       - name: Build daemon (release)
+        if: github.event_name == 'push'
         run: cargo build --release --bin daemon
