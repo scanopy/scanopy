@@ -1,6 +1,9 @@
 //! Changing the plan of a subscription paid by card while the payment fails, waits, or a renewal is
 //! overdue, against a stand-in Stripe that holds a change back until its invoice is paid.
 
+mod failed_payments;
+mod fresh_terms;
+
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -11,32 +14,41 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::TestDb;
+use super::api_key_site_access::{send, serve, user_key_of};
 use super::billing_period::{MONTHLY, YEARLY, pro};
-use super::paid_subscription::{logged, save};
+use super::logged;
+use super::mcp_keys::{mcp_key, owner_of};
+use super::paid_subscription::save;
 use super::self_hosted_licensing::{
-    reload, request_entitlement, test_state_with_email_dir, whole_seconds_from_now,
+    reload, request_entitlement, test_state_from, test_state_with_email_dir, whole_seconds_from_now,
 };
 use super::site;
-use super::stripe_webhooks::{billing_with, checked_out_org, subscription_for};
+use super::stripe_webhooks::{
+    billing_events, billing_with, checked_out_org, published, subscription_for,
+};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::billing::plans::{get_self_hosted_plus_plan, get_self_hosted_standard_plan};
+use crate::server::billing::plans::{
+    get_purchasable_plans, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
+};
 use crate::server::billing::service::BillingService;
 use crate::server::billing::types::base::{BillingInvoice, BillingPlan, PlanStatus};
-use crate::server::config::AppState;
+use crate::server::config::{AppState, ServerConfig};
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::test_decoding_key;
-use crate::server::license::types::{LicensePlan, LicenseStatus};
+use crate::server::license::types::{LicenseKeyType, LicensePlan, LicenseStatus};
+use crate::server::shared::events::types::BillingOperation;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 use crate::server::shared::types::error_codes::ErrorCode;
+use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
-const INVOICE: &str = include_str!("../server/billing/service/fixtures/invoice.dahlia.json");
+const INVOICE: &str = include_str!("../../server/billing/service/fixtures/invoice.dahlia.json");
 const INVOICE_PAYMENT: &str =
-    include_str!("../server/billing/service/fixtures/invoice_payment.dahlia.json");
+    include_str!("../../server/billing/service/fixtures/invoice_payment.dahlia.json");
 const PAYMENT_METHOD: &str =
-    include_str!("../server/billing/service/fixtures/payment_method_attached.dahlia.json");
+    include_str!("../../server/billing/service/fixtures/payment_method_attached.dahlia.json");
 const SETUP_INTENT: &str =
-    include_str!("../server/billing/service/fixtures/setup_intent_succeeded.dahlia.json");
+    include_str!("../../server/billing/service/fixtures/setup_intent_succeeded.dahlia.json");
 const PAY_PAGE: &str = "https://invoice.stripe.test/";
 
 const RENEWAL: &str = "in_renewal";
@@ -52,6 +64,8 @@ struct Stripe {
     card_works: bool,
     /// Answers a subscription update with an error.
     refuses_updates: bool,
+    /// The price of the plan the subscription is on.
+    plan_cents: i64,
     /// The type of the default payment method.
     pays_with: &'static str,
     /// The form of each subscription update.
@@ -66,15 +80,78 @@ impl Stripe {
         subscription["status"] = "active".into();
         subscription["latest_invoice"] = "in_paid".into();
         subscription["metadata"]["plan"] = serde_json::to_string(&pro(MONTHLY)).unwrap().into();
-        Self {
+        let mut stripe = Self {
             subscription,
             invoices: vec![],
             card_works: false,
             refuses_updates: false,
+            plan_cents: pro(MONTHLY).config().base_cents,
             pays_with: "card",
             updates: vec![],
             retried: vec![],
+        };
+        stripe.add_invoice("in_paid", "subscription_cycle", "paid");
+        stripe
+    }
+
+    fn sells(&mut self, plan: BillingPlan) {
+        self.subscription["metadata"]["plan"] = serde_json::to_string(&plan).unwrap().into();
+        self.plan_cents = plan.config().base_cents;
+    }
+
+    fn sends_invoices(&mut self) {
+        self.subscription["collection_method"] = "send_invoice".into();
+    }
+
+    fn is(&self, key: &str, value: &str) -> bool {
+        self.subscription[key] == value
+    }
+
+    /// The price an update moves the subscription to.
+    fn new_plan_cents(&self, form: &Form) -> Option<i64> {
+        let item = self.subscription["items"]["data"][0]["id"]
+            .as_str()
+            .unwrap();
+        let of = |key: &str| Some(form.iter().find(|(k, _)| k == key)?.1.as_str());
+        if of("items[0][id]") != Some(item) {
+            return None;
         }
+        // A stand-in price's id is its lookup key: product, cents, period.
+        of("items[0][price]")?.rsplit('_').nth(1)?.parse().ok()
+    }
+
+    /// Bills invoice `id` as Stripe does for a change to a plan at `cents`, in the first moment of
+    /// the term: the whole price for a fresh term, or a credit for the old plan beside it.
+    fn bill_change(&mut self, id: &str, form: &Form, cents: i64) {
+        let amounts = if self.is("status", "trialing") {
+            vec![0]
+        } else if restarts_term(form) {
+            vec![cents]
+        } else {
+            vec![-self.plan_cents, cents]
+        };
+        let invoice = self.invoice(id);
+        invoice["total"] = amounts.iter().sum::<i64>().into();
+        let lines = &mut invoice["lines"]["data"];
+        let line = lines[0].clone();
+        *lines = amounts
+            .into_iter()
+            .map(|amount| {
+                let mut line = line.clone();
+                line["amount"] = amount.into();
+                line
+            })
+            .collect();
+    }
+
+    /// What the plan changes cost the customer: the total of their invoices that are paid or open.
+    fn charged_for_changes(&self) -> i64 {
+        self.invoices
+            .iter()
+            .filter(|invoice| [CHANGE, NEXT_CHANGE].iter().any(|id| invoice["id"] == *id))
+            .filter(|invoice| invoice["status"] != "void")
+            .map(|invoice| invoice["total"].as_i64().unwrap())
+            .sum()
     }
 
     fn add_invoice(&mut self, id: &str, reason: &str, status: &str) {
@@ -148,8 +225,18 @@ impl Stripe {
         let has_changed = self.invoices.iter().any(|i| i["id"] == CHANGE);
         let id = if has_changed { NEXT_CHANGE } else { CHANGE };
         self.add_invoice(id, "subscription_update", "open");
-        self.subscription["pending_update"] =
-            json!({ "expires_at": 1_900_000_000, "metadata": metadata_of(&form) });
+        let cents = self.new_plan_cents(&form);
+        if let Some(cents) = cents {
+            self.bill_change(id, &form, cents);
+        }
+        // A change billed by invoice applies at once, and its invoice waits for the customer.
+        if self.is("collection_method", "send_invoice") {
+            self.plan_cents = cents.unwrap_or(self.plan_cents);
+            return self.write_metadata(&metadata_of(&form));
+        }
+        self.subscription["pending_update"] = json!({
+            "expires_at": 1_900_000_000, "metadata": metadata_of(&form), "cents": cents
+        });
         if self.card_works || !waits {
             self.pay(id);
         }
@@ -160,6 +247,7 @@ impl Stripe {
         let pending = self.subscription["pending_update"].clone();
         if self.subscription["latest_invoice"] == id && !pending.is_null() {
             self.write_metadata(&pending["metadata"]);
+            self.plan_cents = pending["cents"].as_i64().unwrap_or(self.plan_cents);
             self.subscription["pending_update"] = Value::Null;
             self.subscription["status"] = "active".into();
         }
@@ -229,6 +317,10 @@ impl Stripe {
                 intent["customer"] = self.subscription["customer"].clone();
                 intent
             }
+            (Method::GET, ["customers", _, "payment_methods"]) => {
+                let attached: Value = serde_json::from_str(PAYMENT_METHOD).unwrap();
+                list(vec![attached["data"]["object"].clone()])
+            }
             (_, ["customers", id]) => {
                 json!({ "id": id, "object": "customer", "created": 1_790_000_000, "livemode": false })
             }
@@ -242,6 +334,10 @@ impl Stripe {
             .find(|(k, _)| k == key)
             .map(|(_, value)| value.as_str())
     }
+}
+
+fn restarts_term(form: &Form) -> bool {
+    form.contains(&("billing_cycle_anchor".into(), "now".into()))
 }
 
 fn metadata_of(form: &Form) -> Value {
@@ -264,7 +360,14 @@ struct Setup {
 
 /// An org on monthly Pro, with `prepare` applied to its Stripe side.
 async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup {
-    let (state, db) = test_state_with_email_dir(None).await;
+    org_on_pro_in(test_state_with_email_dir(None).await, status, prepare).await
+}
+
+async fn org_on_pro_in(
+    (state, db): (Arc<AppState>, TestDb),
+    status: PlanStatus,
+    prepare: impl Fn(&mut Stripe),
+) -> Setup {
     let org_id = Uuid::new_v4();
     let mut org = checked_out_org(&state, org_id).await;
     org.base.plan = pro(MONTHLY);
@@ -285,7 +388,9 @@ async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup 
             .collect();
         let mut stripe = served.lock().unwrap();
         let is_update = method == Method::POST && uri.path().starts_with("/v1/subscriptions/");
-        let answer = if stripe.refuses_updates && is_update {
+        // "Trial end cannot be after billing_cycle_anchor", seen in a Stripe sandbox.
+        let restarts_in_trial = stripe.is("status", "trialing") && restarts_term(&form);
+        let answer = if is_update && (stripe.refuses_updates || restarts_in_trial) {
             let error =
                 json!({ "error": { "type": "invalid_request_error", "message": "Refused" } });
             (StatusCode::BAD_REQUEST, error.to_string())
@@ -307,10 +412,30 @@ async fn org_on_pro(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup 
     }
 }
 
+/// An org on a Plus license whose air-gapped key runs for another 200 days.
+async fn org_with_air_gapped_key(status: PlanStatus, prepare: impl Fn(&mut Stripe)) -> Setup {
+    let license = get_self_hosted_plus_plan();
+    let org = org_on_pro(status, |stripe| {
+        stripe.sells(license);
+        prepare(stripe);
+    })
+    .await;
+    let mut row = reload(&org.state, org.org_id).await;
+    row.base.plan = license;
+    row.base.license_key_type = Some(LicenseKeyType::Offline);
+    row.base.license_paid_through = Some(whole_seconds_from_now(200));
+    save(&org.state, &mut row).await;
+    org
+}
+
 impl Setup {
     async fn go_yearly(&self) -> Result<String, anyhow::Error> {
+        self.change_to(pro(YEARLY)).await
+    }
+
+    async fn change_to(&self, plan: BillingPlan) -> Result<String, anyhow::Error> {
         self.billing
-            .change_plan(self.org_id, pro(YEARLY), AuthenticatedEntity::System)
+            .change_plan(self.org_id, plan, AuthenticatedEntity::System)
             .await
     }
 
@@ -393,45 +518,65 @@ fn code(error: anyhow::Error) -> Option<ErrorCode> {
     error.downcast::<ApiError>().unwrap().error_code
 }
 
+/// The app shows the decline beside its own payment form. An agent has only the answer to go on.
 #[tokio::test]
-async fn a_declined_plan_change_leaves_the_org_as_it_was() {
-    let org = org_on_pro(PlanStatus::Active, |_| {}).await;
+async fn an_agent_hears_that_a_declined_change_left_the_plan() {
+    let cloud = test_state_from(ServerConfig {
+        stripe_secret: Some("sk_test_unused".to_string()),
+        ..ServerConfig::default()
+    })
+    .await;
+    let Setup {
+        state,
+        billing,
+        org_id,
+        _db,
+        ..
+    } = org_on_pro_in(cloud, PlanStatus::Active, |_| {}).await;
+    billing.plans.set(get_purchasable_plans()).unwrap();
+    let mut state = Arc::try_unwrap(state).ok().unwrap();
+    state.services.billing_service = Some(Arc::new(billing));
+    let state = Arc::new(state);
+    let owner = owner_of(&state, org_id).await;
+    let level = UserOrgPermissions::Owner;
+    let agent = mcp_key(&state, owner, org_id, level).await;
+    let (_, app) = user_key_of(&state, owner, org_id, level, None).await;
+    let addr = serve(&state).await;
 
-    let error = org.go_yearly().await.unwrap_err();
-    assert!(matches!(code(error), Some(ErrorCode::BillingCardDeclined)));
-    org.report_subscription().await;
-    let failed = org.read(CHANGE);
-    org.billing
-        .handle_invoice_payment_failed(failed.clone())
+    let setup = json!({ "key_type": "Online" });
+    let preview = "/api/v1/servers/setup/preview";
+    let (status, answer) = send(addr, Method::POST, preview, &agent, Some(&setup)).await;
+    assert_eq!(status, 200, "{answer}");
+    let change = &answer["data"];
+    let agreed = json!({ "setup": setup, "change": change["name"] });
+    let checkout = async |key: &str, body: Value| {
+        send(
+            addr,
+            Method::POST,
+            "/api/billing/checkout",
+            key,
+            Some(&body),
+        )
         .await
-        .unwrap();
-    org.billing
-        .handle_invoice_payment_action_required(failed)
-        .await
-        .unwrap();
-    assert_eq!(org.plan().await, (pro(MONTHLY), Some(PlanStatus::Active)));
+    };
 
-    // Paid later on Stripe's page, with the app closed.
-    org.pay(CHANGE).await;
-    org.report_subscription().await;
-    assert_eq!(org.plan().await, (pro(YEARLY), Some(PlanStatus::Active)));
-}
+    let (status, answer) =
+        checkout(&agent, json!({ "plan": change["plan"], "agreed": agreed })).await;
+    assert_eq!(status, 402, "{answer}");
+    let said = answer["error"].as_str().unwrap();
+    assert!(said.contains("hasn't changed"), "{said}");
+    // The declined change is dropped, so Billing has nothing to pay.
+    assert!(said.contains("updates the payment method"), "{said}");
+    assert!(!said.contains("pays"), "{said}");
 
-#[tokio::test]
-async fn a_failed_renewal_makes_the_org_past_due_beside_a_waiting_change() {
-    let org = org_on_pro(PlanStatus::Active, |stripe| stripe.overdue()).await;
-    org.go_yearly().await.unwrap_err();
+    let (status, answer) = checkout(&app, json!({ "plan": change["plan"] })).await;
+    assert_eq!(status, 402, "{answer}");
+    let declined = ApiError::card_declined();
+    assert_eq!(answer["error"], declined.message);
+    assert_eq!(answer["code"], json!(declined.error_code.unwrap().code()));
 
-    org.billing
-        .handle_invoice_payment_failed(org.read(CHANGE))
-        .await
-        .unwrap();
-    assert_eq!(org.plan().await.1, Some(PlanStatus::Active));
-    org.billing
-        .handle_invoice_payment_failed(org.read(RENEWAL))
-        .await
-        .unwrap();
-    assert_eq!(org.plan().await.1, Some(PlanStatus::PastDue));
+    let org = reload(&state, org_id).await;
+    assert_eq!(org.base.plan, pro(MONTHLY));
 }
 
 #[tokio::test]

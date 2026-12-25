@@ -1,13 +1,13 @@
 import { defineRegistryFields } from '#lib/shared/entity-fields/table.ts';
 import type { EntityLookup } from '#lib/shared/entity-fields/index.ts';
 import { siteItems } from '#lib/features/sites/columns.ts';
-import { entities, permissions } from '#lib/shared/stores/metadata.ts';
+import { apiKeyTypes, entities, permissions } from '#lib/shared/stores/metadata.ts';
 import type { LabelledCardFieldItem } from '#lib/shared/components/data/types.ts';
 import { NO_VALUE } from '#lib/shared/components/data/controls/listQuery.ts';
 import type { components, operations } from '#lib/api/schema';
 import type { Site } from '#lib/features/sites/types.ts';
 import type { Tag } from '#lib/features/tags/types/base.ts';
-import type { UserApiKey } from '../queries';
+import { USER_KEY_TYPES, mcpShipped, type UserApiKey } from '../queries';
 import {
 	common_allSites,
 	common_enabled,
@@ -59,6 +59,29 @@ export function userApiKeyColumns(ctx: UserApiKeyColumnsContext) {
 				searchable: true,
 				// One header per key.
 				groupable: false
+			},
+			key_type: {
+				type: 'string',
+				filterable: true,
+				serverFiltered: true,
+				// A daemon key is in its own list.
+				filterOptions: USER_KEY_TYPES.filter((type) => type !== 'mcp' || mcpShipped()),
+				filterLabel: (type) => apiKeyTypes.getName(type),
+				getFilterValue: (item) => item.key_type ?? null,
+				getGroupValue: (item) => item.key_type ?? null,
+				getValue: (item) => apiKeyTypes.getName(item.key_type ?? null),
+				display: {
+					getItems: (item) =>
+						item.key_type
+							? [
+									{
+										id: item.key_type,
+										label: apiKeyTypes.getName(item.key_type),
+										color: apiKeyTypes.getColorHelper(item.key_type).color
+									}
+								]
+							: []
+				}
 			},
 			permissions: {
 				type: 'string',

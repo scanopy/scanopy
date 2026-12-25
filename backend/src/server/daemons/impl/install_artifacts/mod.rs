@@ -69,7 +69,7 @@ const DOCKER_PULL_HELP: &str = "# Pull fails? https://scanopy.net/docs/troublesh
 /// registry the download step saved it from, though compose never contacts it.
 const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
 /// The folder the Docker install command writes its compose file into.
-const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
+pub(crate) const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
 /// Ends the compose file's heredoc inside the Docker install command.
 const COMPOSE_END: &str = "SCANOPY_COMPOSE";
 
@@ -478,17 +478,19 @@ fn install_args(
 
     // Both types carry the server-held connectivity. Only DaemonPoll dials the server, so only
     // it gets a server url; its absence is also how the daemon infers ServerPoll, which is why
-    // no command needs `--mode`. ServerPoll instead needs the port the server dials, taken from
-    // the record. `url` is empty for DaemonPoll.
+    // no command needs `--mode`. ServerPoll instead needs the port to listen on: the one the server
+    // dials, unless a reverse proxy answers there. `url` is empty for DaemonPoll.
     args.server_url = match daemon.base.mode {
         DaemonMode::DaemonPoll if !public_url.is_empty() => Some(public_url.to_string()),
         _ => None,
     };
     args.daemon_port = (daemon.base.mode == DaemonMode::ServerPoll)
         .then(|| {
-            url::Url::parse(&daemon.base.url)
-                .ok()
-                .and_then(|u| u.port_or_known_default())
+            daemon.base.listen_port.or_else(|| {
+                url::Url::parse(&daemon.base.url)
+                    .ok()
+                    .and_then(|u| u.port_or_known_default())
+            })
         })
         .flatten();
 
@@ -612,6 +614,15 @@ pub fn encode_msi_filename(
     )
 }
 
+/// Quote a value for the shell a user of this machine pastes a command into.
+pub(crate) fn quote_for_shell(value: &str) -> String {
+    if cfg!(windows) {
+        quote_powershell(value)
+    } else {
+        quote_posix(value)
+    }
+}
+
 /// Quote a value for a POSIX shell, leaving already-safe values bare so the common command
 /// stays readable. Values like a Windows log path or an interface name can contain spaces.
 fn quote_posix(value: &str) -> String {
@@ -622,9 +633,10 @@ fn quote_posix(value: &str) -> String {
 }
 
 /// Quote a value for PowerShell. Same intent as [`quote_posix`], but a literal single quote is
-/// escaped by doubling rather than by the POSIX close-escape-reopen dance.
+/// escaped by doubling rather than by the POSIX close-escape-reopen dance. PowerShell drops a bare
+/// `--` before a script such as the ones npm installs, and passes a quoted one on.
 fn quote_powershell(value: &str) -> String {
-    if is_shell_safe(value) {
+    if value != "--" && is_shell_safe(value) {
         return value.to_string();
     }
     format!("'{}'", value.replace('\'', "''"))
@@ -865,8 +877,11 @@ pub struct UpgradeStep {
 }
 
 impl UpgradeStep {
-    fn new(r#type: UpgradeStepType, command: String) -> Self {
-        Self { r#type, command }
+    fn new(r#type: UpgradeStepType, command: impl Into<String>) -> Self {
+        Self {
+            r#type,
+            command: command.into(),
+        }
     }
 }
 
@@ -898,10 +913,72 @@ pub struct UpgradeArtifacts {
     /// Binary upgrade steps on FreeBSD.
     pub freebsd: Vec<UpgradeStep>,
     pub docker: DockerUpgrade,
+    /// Restarts the daemon as it is installed now, without upgrading it.
+    pub restart: RestartCommands,
     /// The restart step names the service after the daemon, as installs from before the install
     /// engine were named. Such a daemon may have been set up differently, so the UI points the
     /// operator to `scanopy-daemon list` for the real service.
     pub legacy_service_name: bool,
+}
+
+/// The command that restarts a daemon, per way it can be installed.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RestartCommands {
+    /// For a systemd service.
+    pub linux: String,
+    /// For a launchd service.
+    pub macos: String,
+    /// For an rc.d service.
+    pub freebsd: String,
+    /// For a Windows service, in PowerShell.
+    pub windows: String,
+    /// Run in the folder that holds the compose file.
+    pub docker: String,
+}
+
+/// How `daemon` restarts, by the version that installed it. The upgrade steps end with the same
+/// restart, except for a daemon the `scanopy` CLI upgrades, which that upgrade restarts itself.
+fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands {
+    use crate::installer::daemon::{launchd_label, service_id};
+
+    let version = daemon.base.version.as_ref();
+    let docker = "docker compose restart daemon".to_string();
+    if !installed_by_install_engine(version) {
+        let name = &daemon.base.name;
+        let service = quote_posix(&service_id(name));
+        return RestartCommands {
+            linux: format!("sudo systemctl restart {service}"),
+            macos: format!(
+                "sudo launchctl kickstart -k {}",
+                quote_posix(&format!("system/{}", launchd_label(name)))
+            ),
+            freebsd: format!("sudo service {service} restart"),
+            // Waits for the stop, which `sc.exe stop` followed by `sc.exe start` does not.
+            windows: format!("Restart-Service {}", quote_powershell(&service_id(name))),
+            docker,
+        };
+    }
+    let has_cli =
+        matches!(source, DaemonDownload::Internet(_)) && upgrades_through_installer_cli(version);
+    let restart = format!("restart --instance {}", daemon.id);
+    let (unix, windows) = if has_cli {
+        (
+            format!("{UNIX_CLI} daemon {restart}"),
+            format!("{WINDOWS_CLI} daemon {restart}"),
+        )
+    } else {
+        (
+            format!("sudo scanopy-daemon {restart}"),
+            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+        )
+    };
+    RestartCommands {
+        linux: unix.clone(),
+        macos: unix.clone(),
+        freebsd: unix,
+        windows,
+        docker,
+    }
 }
 
 /// Program Files directory the Windows installer places the daemon binary in.
@@ -918,36 +995,22 @@ pub fn build_upgrade_artifacts(
     daemon: &Daemon,
     source: impl Into<DaemonDownload>,
 ) -> UpgradeArtifacts {
-    use crate::installer::daemon::{launchd_label, service_id};
+    use crate::installer::daemon::service_id;
     use UpgradeStepType::{Download, Restart, Start, Stop};
 
     let source = source.into();
     let version = daemon.base.version.as_ref();
     let legacy_service_name = !installed_by_install_engine(version);
     let unix_download = |os| UpgradeStep::new(Download, source.unix_upgrade_download(os));
+    let restart = restart_commands(daemon, &source);
+    let unix = |os, restart: &str| vec![unix_download(os), UpgradeStep::new(Restart, restart)];
 
     let (linux, macos, freebsd, windows) = if legacy_service_name {
-        let name = &daemon.base.name;
-        let unix_service = quote_posix(&service_id(name));
-        let windows_service = quote_powershell(&service_id(name));
-        let unix =
-            |os, restart: String| vec![unix_download(os), UpgradeStep::new(Restart, restart)];
+        let windows_service = quote_powershell(&service_id(&daemon.base.name));
         (
-            unix(
-                DaemonOs::Linux,
-                format!("sudo systemctl restart {unix_service}"),
-            ),
-            unix(
-                DaemonOs::MacOS,
-                format!(
-                    "sudo launchctl kickstart -k {}",
-                    quote_posix(&format!("system/{}", launchd_label(name)))
-                ),
-            ),
-            unix(
-                DaemonOs::FreeBsd,
-                format!("sudo service {unix_service} restart"),
-            ),
+            unix(DaemonOs::Linux, &restart.linux),
+            unix(DaemonOs::MacOS, &restart.macos),
+            unix(DaemonOs::FreeBsd, &restart.freebsd),
             // The running exe is locked, so it is stopped before being overwritten in place.
             vec![
                 UpgradeStep::new(Stop, format!("sc.exe stop {windows_service}")),
@@ -984,16 +1047,6 @@ pub fn build_upgrade_artifacts(
             ],
         )
     } else {
-        let instance = daemon.id.to_string();
-        let unix = |os| {
-            vec![
-                unix_download(os),
-                UpgradeStep::new(
-                    Restart,
-                    format!("sudo scanopy-daemon restart --instance {instance}"),
-                ),
-            ]
-        };
         let windows = vec![
             // Windows refuses to overwrite a running exe but lets it be renamed, and every daemon
             // on the host runs the same one. Download beside it, move the running copy aside, and
@@ -1014,17 +1067,12 @@ pub fn build_upgrade_artifacts(
                     )
                 ),
             ),
-            UpgradeStep::new(
-                Restart,
-                format!(
-                    "& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" restart --instance {instance}"
-                ),
-            ),
+            UpgradeStep::new(Restart, &restart.windows),
         ];
         (
-            unix(DaemonOs::Linux),
-            unix(DaemonOs::MacOS),
-            unix(DaemonOs::FreeBsd),
+            unix(DaemonOs::Linux, &restart.linux),
+            unix(DaemonOs::MacOS, &restart.macos),
+            unix(DaemonOs::FreeBsd, &restart.freebsd),
             windows,
         )
     };
@@ -1053,6 +1101,7 @@ pub fn build_upgrade_artifacts(
                 .daemon_image_lines(&format!("v{}", own_version()))
                 .join("\n"),
         },
+        restart,
         legacy_service_name,
     }
 }

@@ -22,12 +22,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEV_SERVER_PID="${TMPDIR:-/tmp}/scanopy-dev-server.pid"
 DEV_SERVER_LOG="${TMPDIR:-/tmp}/scanopy-dev-server.log"
 
+# The Linux machine's release: debian12 or ubuntu2404.
+DISTRO="${DISTRO:-debian12}"
+
 usage() {
 	cat <<EOF
 Usage: $0 <command>
   start               Ask which machine and builds, then set everything up and open its shell
   up [docker]         Start the Linux stand-in machine, with Docker when given (replaces a
-                      running one)
+                      running one). DISTRO=ubuntu2404 starts Ubuntu 24.04 in place of Debian 12
   docker              Add Docker to the running machine, keeping what is installed on it
   shell               Open a shell on it, to paste the wizard's command into
   copy <dir>          Copy an air-gapped download folder (scanopy/) into /root on it
@@ -48,11 +51,13 @@ EOF
 
 # The Mac's LAN address, which its browser and the stand-in both reach, so a command the dev server
 # builds works pasted into either. Off a network, what host.docker.internal resolves to inside a
-# container, which only containers reach.
+# container, which only containers reach. SCANOPY_DEV_SERVER_IP overrides it, such as with the VM network's
+# address of this Mac, which containers and the VM both reach.
 dev_server_url() {
-	local ip
-	ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent hosts host.docker.internal | awk '{print $1}')
+	local ip=${SCANOPY_DEV_SERVER_IP:-}
+	[ -n "$ip" ] || ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+	# IPv4 only: an IPv6 address would need brackets in the URL.
+	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent ahostsv4 host.docker.internal | awk 'NR == 1 {print $1}')
 	echo "http://${ip}:60072"
 }
 
@@ -103,16 +108,17 @@ install_docker() {
 	docker exec "$NAME" bash -c '
 		set -e
 		install -m 0755 -d /etc/apt/keyrings
-		curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+		. /etc/os-release
+		curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
 		chmod a+r /etc/apt/keyrings/docker.asc
-		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" >/etc/apt/sources.list.d/docker.list
+		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" >/etc/apt/sources.list.d/docker.list
 		apt-get update -qq
 		apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
 		systemctl enable --now docker >/dev/null 2>&1
 		until docker info >/dev/null 2>&1; do sleep 1; done'
 }
 
-# Starts a fresh machine: Debian 12 with systemd, and with Docker when `docker` is true. Replaces a
+# Starts a fresh machine: $DISTRO with systemd, and with Docker when `docker` is true. Replaces a
 # running one, and with it Docker's storage.
 up() {
 	local docker=${1:-false}
@@ -128,7 +134,7 @@ up() {
 			exit 1
 		fi
 	done
-	run_machine geerlingguy/docker-debian12-ansible:latest "$docker"
+	run_machine "geerlingguy/docker-$DISTRO-ansible:latest" "$docker"
 	# The command expects curl, iptables and sudo, which this image leaves out.
 	docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
 	# The image stops installed packages from starting services, which a real server doesn't.
@@ -137,13 +143,12 @@ up() {
 	install_curl_wrapper
 	local arch
 	arch=$(docker exec "$NAME" uname -m)
-	local parts="Debian 12, systemd"
+	local parts
+	parts="$(docker exec "$NAME" sh -c '. /etc/os-release; echo "$PRETTY_NAME"'), systemd"
 	if $docker; then parts="$parts, Docker"; fi
 	echo "Stand-in machine is up ($parts, $arch)."
 	echo "  Paste the wizard's command into: make install-test-shell"
 	echo "  Its UI, once installed:          http://localhost:$UI_PORT"
-	[ "$arch" = aarch64 ] && echo "  Air-gapped: pick ARM64 (and Debian 12 for the binary) in the wizard."
-	true
 }
 
 # Adds Docker to the running machine, keeping what is installed on it. A machine created without
@@ -615,7 +620,7 @@ notify() {
 # MACHINE, FRESH, BUILDS and RESTART answer its questions, so it runs without a terminal:
 #   make install-test MACHINE=linux DOCKER=1 FRESH=1 BUILDS="daemon server-binary" RESTART=1
 start() {
-	local usage='Usage: make install-test MACHINE=<linux|windows> [DOCKER=1] [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
+	local usage='Usage: make install-test MACHINE=<linux|ubuntu|windows> [DOCKER=1] [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
 	# `binary` and `compose` name the two Linux machines this replaced. The compose one had Docker.
 	local machine_answer=${MACHINE:-} docker_answer=${DOCKER:-}
 	case "$machine_answer" in
@@ -625,7 +630,9 @@ start() {
 	local machine
 	machine=$(choose "$machine_answer" "Which machine?" "$usage" \
 		$'linux\tLinux (Debian 12 with systemd)' \
+		$'ubuntu\tLinux (Ubuntu 24.04 with systemd)' \
 		$'windows\tWindows (the VMware VM)')
+	if [ "$machine" = ubuntu ]; then machine=linux DISTRO=ubuntu2404; fi
 
 	# Every question comes first, so the rest runs unattended.
 	local docker=false

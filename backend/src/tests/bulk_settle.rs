@@ -20,7 +20,7 @@ use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::entities::{EntitySource, InferredVia};
 use crate::server::subnets::r#impl::base::{Subnet, SubnetCidr, SubnetCidrValue};
 
-async fn unconfirmed_host(state: &AppState, site_id: Uuid) -> Host {
+pub(super) async fn unconfirmed_host(state: &AppState, site_id: Uuid) -> Host {
     let mut row = host(&site_id);
     row.base.source = EntitySource::Inferred {
         via: InferredVia::Neighbour,
@@ -54,7 +54,7 @@ async fn stored_host(state: &AppState, id: Uuid) -> Host {
         .unwrap()
 }
 
-async fn assumed_subnet(state: &AppState, site_id: Uuid, third_octet: u8) -> Subnet {
+pub(super) async fn assumed_subnet(state: &AppState, site_id: Uuid, third_octet: u8) -> Subnet {
     let mut row = subnet(&site_id);
     row.base.cidr = SubnetCidr::new(
         SubnetCidrValue(IpCidr::V4(
@@ -196,12 +196,15 @@ async fn bulk_delete_checks_access_before_confirmation() {
         &json!([foreign_confirmed.id]),
     )
     .await;
-    assert!(!is_ok(unconfirmed_status), "{unconfirmed}");
     assert_eq!(
         unconfirmed_status, confirmed_status,
         "{unconfirmed} vs {confirmed}"
     );
-    assert_eq!(unconfirmed["code"], confirmed["code"]);
+    assert_eq!(unconfirmed["data"], confirmed["data"]);
+    assert_eq!(unconfirmed["data"]["deleted_count"], 0, "{unconfirmed}");
+    for host in [foreign_unconfirmed, foreign_confirmed] {
+        stored_host(&state, host.id).await;
+    }
 }
 
 #[tokio::test]

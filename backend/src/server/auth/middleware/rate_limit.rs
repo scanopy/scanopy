@@ -1,6 +1,7 @@
 use crate::server::config::{AppState, get_deployment_type};
-use crate::server::shared::extractors::RequestOrigin;
 #[cfg(not(feature = "generate-fixtures"))]
+use crate::server::shared::api_key_common::MCP_PATH;
+use crate::server::shared::extractors::RequestOrigin;
 use crate::server::{auth::middleware::auth::AuthenticatedEntity, shared::types::api::ApiError};
 #[cfg(not(feature = "generate-fixtures"))]
 use axum::{extract::FromRequestParts, response::IntoResponse};
@@ -235,6 +236,23 @@ fn check_external_service(ip: IpAddr) -> Result<RateLimitInfo, RateLimitInfo> {
     }
 }
 
+/// Counts a request the server makes for `caller`, outside the middleware: each read behind an MCP
+/// tool costs what the same read costs over the API.
+pub(crate) fn count_request(caller: &AuthenticatedEntity) -> Result<(), ApiError> {
+    #[cfg(not(feature = "generate-fixtures"))]
+    if let AuthenticatedEntity::ApiKey { user_id, .. } = caller {
+        check_user(*user_id).map_err(|info| {
+            ApiError::too_many_requests(format!(
+                "Rate limit exceeded. Try again in {} seconds.",
+                info.reset_in_secs
+            ))
+        })?;
+    }
+    #[cfg(feature = "generate-fixtures")]
+    let _ = caller;
+    Ok(())
+}
+
 pub async fn rate_limit_middleware(
     State(state): State<Arc<AppState>>,
     ClientIp(ip): ClientIp,
@@ -291,7 +309,7 @@ pub async fn rate_limit_middleware(
 
         // Exempt static file serving, billing webhooks, SES feedback, config and metadata,
         // and one-click unsubscribes, which mail providers POST from shared addresses
-        if !path.starts_with("/api/")
+        if !(path.starts_with("/api/") || path == MCP_PATH)
             || exempt_paths.contains(&path)
             || path.starts_with(UNSUBSCRIBE_PATH_PREFIX)
         {

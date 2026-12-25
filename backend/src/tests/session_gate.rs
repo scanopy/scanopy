@@ -135,6 +135,7 @@ async fn a_user_who_accepted_earlier_terms_is_refused_until_they_accept_again() 
         user_id: stale.id,
         organization_id: org.id,
         permissions: UserOrgPermissions::Owner,
+        key_type: Default::default(),
         access: access_on(UserOrgPermissions::Owner, &[Uuid::new_v4()]),
     };
     assert_eq!(

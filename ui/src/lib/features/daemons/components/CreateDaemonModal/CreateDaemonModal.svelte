@@ -3,11 +3,29 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
-	import { newerReport } from '#lib/shared/components/setup/connection-status.ts';
+	import {
+		connectedIds,
+		newerReport,
+		newlyConnected
+	} from '#lib/shared/components/setup/connection-status.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
+	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
+	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
+	import {
+		agentActions,
+		agentInstallActions,
+		agentSetupStatus,
+		backToMethod,
+		isAgentStep,
+		newAgentSetup,
+		offersAiSetup,
+		setupTabs,
+		type AgentSetup,
+		type SetupMethod
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -15,7 +33,8 @@
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import { daemonReachProblems, entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import type { components } from '#lib/api/schema';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
 		Settings,
@@ -33,6 +52,7 @@
 	import {
 		useProvisionDaemonMutation,
 		useDaemonQuery,
+		useDaemonsQuery,
 		useDaemonInstallCommandQuery,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
@@ -45,7 +65,8 @@
 	import {
 		buildDefaultValues,
 		buildInstallConfig,
-		constructDaemonUrl,
+		daemonAddress,
+		DEFAULT_DAEMON_PORT,
 		detectOS,
 		slugifySiteName,
 		type DaemonOS
@@ -247,7 +268,9 @@
 	// ServerPoll reachability state
 	let serverPollReachable = $state<boolean | null>(null);
 	let isTestingReachability = $state(false);
-	let serverPollReachabilityResult = $state<{ reachable: boolean; error?: string } | null>(null);
+	let serverPollReachabilityResult = $state<
+		components['schemas']['TestReachabilityResponse'] | null
+	>(null);
 	const testReachabilityMutation = useTestReachabilityMutation();
 
 	// Connection waiting state
@@ -438,6 +461,13 @@
 	);
 	// Check for form validation errors (only visible fields)
 	let visibleFields = $derived(getVisibleFieldIds(formValues));
+	let serverPollAddress = $derived(
+		daemonAddress(
+			String(formValues.daemonUrl ?? ''),
+			Number(formValues.daemonPort) || DEFAULT_DAEMON_PORT,
+			formValues.behindProxy === true
+		)
+	);
 	let hasErrors = $derived.by(() => {
 		const fieldMeta = form.state.fieldMeta;
 		for (const fieldKey of Object.keys(fieldMeta)) {
@@ -451,12 +481,17 @@
 	});
 
 	// --- Tab / step state ---
-	// Steps: Configure -> Credentials (optional) -> Install
-	let activeTab = $state('configure');
+	// Steps: Setup method, then Connect your agent -> Install, or Configure -> Credentials (optional) -> Install.
+	// Until AI setup ships there is one method, so the steps start at Configure.
+	const firstStep = offersAiSetup() ? 'method' : 'configure';
+	const initialMethod = offersAiSetup() ? null : 'manual';
+	let setupMethod = $state<SetupMethod | null>(initialMethod);
+	let agentSetup = $state<AgentSetup>(newAgentSetup());
+	let activeTab = $state(firstStep);
 	let furthestReached = $state(0);
 	let showAdvanced = $state(false);
 
-	let tabs: ModalTab[] = $derived([
+	let manualTabs: ModalTab[] = $derived([
 		{ id: 'configure', label: common_configure(), icon: Settings },
 		{
 			id: 'credentials',
@@ -472,8 +507,30 @@
 		}
 	]);
 
+	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup, connectionStatus));
+
+	function handleMethodNext() {
+		if (setupMethod == null) return;
+		trackEvent('setup_method_chosen', { target: 'daemon', method: setupMethod });
+		activeTab = setupMethod === 'ai' ? 'agent' : 'configure';
+	}
+
+	function switchToManual() {
+		trackEvent('setup_with_ai_switched_to_manual', {
+			target: 'daemon',
+			command: agentSetupStatus(agentSetup)
+		});
+		setupMethod = 'manual';
+		handleTabChange('configure');
+	}
+
 	function handleTabChange(tabId: string) {
 		showAdvanced = false;
+		if (connectionStatus !== 'connected') {
+			// The wait for the agent's daemon starts with its step and ends when the user leaves the agent.
+			if (tabId === 'agent-install') setConnectionStatus('waiting');
+			else if (isAgentStep(activeTab) && !isAgentStep(tabId)) setConnectionStatus('idle');
+		}
 		activeTab = tabId;
 		// The Install step needs a provisioned daemon regardless of how it's reached — including
 		// jumping straight here from the tab strip, skipping Credentials entirely. Kicked off
@@ -501,11 +558,6 @@
 
 		const daemonName = (form.state.values['name'] as string) ?? 'daemon';
 		const mode = (form.state.values['mode'] as DaemonMode) ?? 'daemon_poll';
-		const daemonUrlBase = (form.state.values['daemonUrl'] as string) ?? '';
-		const daemonPort = (() => {
-			const port = form.state.values['daemonPort'];
-			return typeof port === 'number' ? port : 60073;
-		})();
 
 		// Both modes provision a record bound 1:1 to a fresh key. ServerPoll also
 		// captures the reachable URL the server dials; DaemonPoll dials out, so it
@@ -517,7 +569,7 @@
 				name: daemonName,
 				site_id: selectedSiteId,
 				mode,
-				url: isServerPoll ? constructDaemonUrl(daemonUrlBase, daemonPort) : null,
+				...(isServerPoll ? serverPollAddress : { url: null }),
 				seed_credential_refs: seedCredentialRefs,
 				os: selectedOS
 			});
@@ -580,7 +632,7 @@
 			bind_address: cfg.bind_address ?? undefined,
 			allow_self_signed_certs: cfg.allow_self_signed_certs ?? undefined,
 			accept_invalid_scan_certs: cfg.accept_invalid_scan_certs ?? undefined,
-			interfaces: cfg.interfaces?.length ? cfg.interfaces.join(',') : undefined
+			interfaces: cfg.interfaces ?? undefined
 			// No credential_refs: the install command never carries targeting. That param is for
 			// manual seeding only; UI installs get their targeting from the daemon's discovery row.
 		};
@@ -605,31 +657,41 @@
 
 			if (!isValid) return;
 
-			// ServerPoll: run reachability test from Next button (cloud only — self-hosted doesn't need port forwarding)
-			if (formValues.mode === 'server_poll' && isCloudDeployment && serverPollReachable !== true) {
+			// ServerPoll: Next tests the address. On Cloud it has to be reachable. A self-hosted server
+			// tests only a reverse proxy's certificate, because the proxy may not be set up yet.
+			const isBehindProxy = serverPollAddress.listen_port != null;
+			if (
+				formValues.mode === 'server_poll' &&
+				(isCloudDeployment || isBehindProxy) &&
+				serverPollReachable !== true
+			) {
 				const daemonUrlBase = String(formValues.daemonUrl ?? '');
 				if (!daemonUrlBase) return;
-				const port = Number(formValues.daemonPort) || 60073;
-				const fullUrl = constructDaemonUrl(daemonUrlBase, port);
 				isTestingReachability = true;
+				serverPollReachabilityResult = null;
 				try {
 					const result = await testReachabilityMutation.mutateAsync({
-						url: fullUrl,
-						check_health: false
+						url: serverPollAddress.url,
+						check_health: false,
+						behind_proxy: isBehindProxy
 					});
-					serverPollReachable = result.reachable;
-					serverPollReachabilityResult = {
-						reachable: result.reachable,
-						error: result.error ?? undefined
-					};
-					if (!result.reachable) return; // stay on step, result shown inline
+					const isProxyCertificate =
+						result.problem != null &&
+						daemonReachProblems.getMetadata(result.problem).is_proxy_certificate;
+					if (isCloudDeployment || isProxyCertificate) {
+						serverPollReachable = result.reachable;
+						serverPollReachabilityResult = result;
+						if (!result.reachable) return; // stay on step, result shown inline
+					}
 				} catch {
-					serverPollReachable = false;
-					serverPollReachabilityResult = {
-						reachable: false,
-						error: 'Failed to test reachability'
-					};
-					return;
+					if (isCloudDeployment) {
+						serverPollReachable = false;
+						serverPollReachabilityResult = {
+							reachable: false,
+							error: 'Failed to test reachability'
+						};
+						return;
+					}
 				} finally {
 					isTestingReachability = false;
 				}
@@ -654,6 +716,12 @@
 	}
 
 	// --- Connection waiting ---
+	/** The Setup page polls for the daemon while its install runs, so it gets the status too. */
+	function setConnectionStatus(status: DaemonConnectionStatus) {
+		connectionStatus = status;
+		daemonSetupState.set({ connectionStatus: status });
+	}
+
 	function startWaitingTimeout() {
 		waitProgressing = true;
 	}
@@ -679,8 +747,7 @@
 	}
 
 	function handleInstalled() {
-		connectionStatus = 'waiting';
-		daemonSetupState.set({ connectionStatus: 'waiting' });
+		setConnectionStatus('waiting');
 		trackEvent('daemon_install_confirmed');
 
 		// Every mode starts the wait at once. A ServerPoll wait that runs out tests the daemon's URL,
@@ -708,12 +775,12 @@
 
 	function handleProgressComplete(reason?: 'troubleshoot') {
 		if (connectionStatus === 'waiting') {
-			connectionStatus = 'trouble';
-			daemonSetupState.set({ connectionStatus: 'trouble' });
+			setConnectionStatus('trouble');
 			trackEvent(
 				reason === 'troubleshoot'
 					? 'daemon_install_troubleshoot_opened'
-					: 'daemon_connection_timeout'
+					: 'daemon_connection_timeout',
+				{ setup_method: setupMethod }
 			);
 		}
 	}
@@ -735,9 +802,31 @@
 		trackEvent('daemon_trouble_enable_self_signed');
 	}
 
+	// Setup by the user's AI agent. The agent creates the daemon and picks its site, so the one it
+	// set up is the first to connect of those that hadn't when the step opened.
+	let knownDaemons = $state<Set<string> | null>(null);
+	const daemonsQuery = useDaemonsQuery({ enabled: () => isOpen && isAgentStep(activeTab) });
+	$effect(() => {
+		if (!isAgentStep(activeTab) || knownDaemons != null) return;
+		if (!daemonsQuery.isSuccess || daemonsQuery.isFetching) return;
+		knownDaemons = connectedIds(daemonsQuery.data);
+	});
+	let agentDaemon = $derived.by(() => {
+		if (!isAgentStep(activeTab) || connectionStatus === 'connected') return null;
+		if (agentSetup.state.type !== 'ready') return null;
+		return newlyConnected(daemonsQuery.data ?? [], knownDaemons);
+	});
+	$effect(() => {
+		if (!agentDaemon) return;
+		provisionedDaemonId = agentDaemon.id;
+		selectedSiteId = agentDaemon.site_id;
+		if (agentSetup.state.type === 'ready') agentSetup.state.command = 'connected';
+		activeTab = 'agent-install';
+		untrack(markConnected);
+	});
+
 	function markConnected() {
-		connectionStatus = 'connected';
-		daemonSetupState.set({ connectionStatus: 'connected' });
+		setConnectionStatus('connected');
 		// The connection poll refreshes only this daemon's own query. The Daemons table reads the list
 		// pages, which still hold the daemon as never seen. Refetch rather than patch: the server
 		// derives its status.
@@ -789,7 +878,9 @@
 		isProvisioning = false;
 		configureCommitted = false;
 		nameManuallyEdited = false;
-		activeTab = 'configure';
+		activeTab = firstStep;
+		setupMethod = initialMethod;
+		agentSetup = newAgentSetup();
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -810,11 +901,14 @@
 	}
 
 	function handleOpen() {
+		knownDaemons = null;
 		trackEvent('daemon_wizard_opened');
 		staleReportAt = null;
 		downloadCopied = false;
 		nameManuallyEdited = false;
-		activeTab = 'configure';
+		activeTab = firstStep;
+		setupMethod = initialMethod;
+		agentSetup = newAgentSetup();
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -876,6 +970,27 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
+		if (activeTab === 'method') {
+			return [
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleMethodNext,
+					disabled: provisionRefused || setupMethod == null,
+					large: true
+				}
+			];
+		}
+		if (activeTab === 'agent') {
+			return agentActions(agentSetup, 'daemon', connectionStatus, {
+				onBack: () => handleTabChange('method'),
+				onNext: () => handleTabChange('agent-install'),
+				onClose: handleOnClose
+			});
+		}
+		if (activeTab === 'agent-install' && connectionStatus !== 'connected') {
+			return agentInstallActions(() => handleTabChange('agent'), handleOnClose);
+		}
 		if (activeTab === 'credentials') {
 			return [
 				{
@@ -901,12 +1016,13 @@
 		}
 		if (activeTab === 'configure') {
 			return [
+				...backToMethod(() => handleTabChange('method')),
 				{
 					role: 'primary',
 					label: isTestingReachability
 						? daemons_testingConnectionTo({
 								url: String(formValues.daemonUrl ?? ''),
-								port: String(formValues.daemonPort || 60073)
+								port: String(formValues.daemonPort || DEFAULT_DAEMON_PORT)
 							})
 						: common_next(),
 					onClick: handleNext,
@@ -916,7 +1032,7 @@
 				}
 			];
 		}
-		if (activeTab !== 'install') return [];
+		if (activeTab !== 'install' && activeTab !== 'agent-install') return [];
 		if (connectionStatus === 'connected') {
 			return [{ role: 'primary', label: common_close(), onClick: handleOnClose }];
 		}
@@ -997,13 +1113,15 @@
 		{:else}
 			<div class="flex-1 overflow-auto p-4 sm:p-6">
 				{#key activeTab}
-					{#if activeTab === 'configure'}
+					{#if activeTab === 'method' || activeTab === 'configure'}
 						{#if provisionRefused && provisionEligibilityQuery.data}
 							<!-- The configure fields stay hidden: none of the options uses them. -->
 							<ProvisionRefusedNotice
 								eligibility={provisionEligibilityQuery.data}
 								onClose={() => onClose()}
 							/>
+						{:else if activeTab === 'method'}
+							<SetupMethodStep bind:method={setupMethod} target="daemon" />
 						{:else}
 							<ConfigureStep
 								{form}
@@ -1023,8 +1141,13 @@
 								bind:reachabilityResult={serverPollReachabilityResult}
 							/>
 						{/if}
-					{:else if activeTab === 'install' && installStepShown}
+					{:else if activeTab === 'agent'}
+						<SetupWithAi target="daemon" bind:progress={agentSetup} onManual={switchToManual} />
+					{:else if activeTab === 'agent-install' || installStepShown}
 						<InstallStep
+							installer={activeTab === 'agent-install'
+								? { type: 'agent', onManual: switchToManual }
+								: { type: 'user' }}
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
 							{linuxMethod}
@@ -1051,10 +1174,7 @@
 							daemonMode={(formValues.mode as DaemonMode) ?? 'daemon_poll'}
 							daemonName={String(formValues.name ?? 'scanopy-daemon')}
 							logFilePath={String(formValues.logFile ?? '')}
-							daemonUrl={constructDaemonUrl(
-								String(formValues.daemonUrl ?? ''),
-								Number(formValues.daemonPort) || 60073
-							)}
+							daemonUrl={serverPollAddress.url}
 							{provisionedDaemonId}
 							{installReport}
 							{waitProgressing}
@@ -1074,7 +1194,7 @@
 								{/if}
 							{/snippet}
 						</InstallStep>
-					{:else if activeTab === 'install'}
+					{:else}
 						<!-- Provisioning or the install-command fetch is in flight (reaching Install via
 						     the tab strip doesn't await it). Show nothing until the server's command and
 						     the key both exist. -->

@@ -303,6 +303,10 @@ relay-tool perl
         use crate::daemon::utils::app_probe::{ProbeContext, probe_runs};
         use std::sync::Arc;
 
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "Names the container for this test"
+        )]
         let container = std::env::var("SCANOPY_LIVE_RELAY_CONTAINER").expect("name a container");
         let client = Docker::connect_with_local_defaults().expect("a local Docker");
         let survey = client

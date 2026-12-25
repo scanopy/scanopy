@@ -305,7 +305,7 @@ fn reference_ids(reference: &EntityReference, object: &Value) -> Vec<Uuid> {
 /// both have one. A missing id and another tenant's are refused alike.
 ///
 /// `stored` is the row being updated. Ids already on it pass, so an edit to another field can't
-/// fail on what the row already holds. `own_ids` are rows the same request creates, which no read
+/// fail on what the row already holds. An update that moves the row to another site checks them all. `own_ids` are rows the same request creates, which no read
 /// can find yet. Each target is read as `caller`, so it needs `Read` on the target's resource.
 /// Sites themselves are checked across the organization: a key limited to one site can still save
 /// a user who holds others.
@@ -319,6 +319,7 @@ pub async fn validate_references(
     organization_id: Uuid,
 ) -> Result<(), ApiError> {
     let entity_site = incoming.get("site_id").and_then(uuid_of);
+    let stored = stored.filter(|row| row.get("site_id") == incoming.get("site_id"));
     let mut organization_sites: Option<Vec<Uuid>> = None;
     let source = ServiceSource {
         services,
@@ -374,6 +375,17 @@ pub async fn validate_references(
     Ok(())
 }
 
+/// `text` as a CSV cell. A spreadsheet reads a cell that starts with one of these characters as a
+/// formula, and a leading quote makes it text. A number keeps its sign.
+fn csv_cell(text: String) -> String {
+    let is_number = text.parse::<f64>().is_ok_and(f64::is_finite);
+    if text.starts_with(['=', '+', '-', '@', '\t', '\r']) && !is_number {
+        format!("'{text}")
+    } else {
+        text
+    }
+}
+
 /// Columns every CSV leads with, ahead of the entity's registry fields.
 pub const CSV_SYSTEM_COLUMNS: &[&str] = &["id", "created_at", "updated_at"];
 
@@ -426,7 +438,7 @@ pub async fn build_csv<S: RelatedSource>(
             .iter()
             .map(|c| root.get(*c).map(scalar_text).unwrap_or_default());
         let values = columns.iter().map(|column| column[row].clone());
-        writer.write_record(leading.chain(values))?;
+        writer.write_record(leading.chain(values).map(csv_cell))?;
     }
     writer
         .into_inner()

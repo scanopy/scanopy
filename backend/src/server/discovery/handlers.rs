@@ -7,7 +7,9 @@ use crate::server::{
     auth::access::{Action, Resource},
     auth::middleware::permissions::{Authorized, Can, Delete, IsDaemon, Read, Write},
     config::AppState,
-    daemons::r#impl::{api::DiscoveryUpdatePayload, version::supports_unified_discovery},
+    daemons::r#impl::{
+        api::DiscoveryUpdatePayload, base::Daemon, version::supports_unified_discovery,
+    },
     discovery::r#impl::{base::Discovery, types::DiscoveryType},
     discovery::service::start_refusal,
     shared::{
@@ -19,7 +21,10 @@ use crate::server::{
                 FilterQueryExtractor, OrderDirection, PaginationParams, deserialize_bool_values,
             },
             traits::ListScope,
-            traits::{create_handler, update_handler, validate_entity_references},
+            traits::{
+                create_handler, load_accessible, load_for_bulk_delete, update_handler,
+                validate_entity_references,
+            },
         },
         services::traits::CrudService,
         storage::{
@@ -33,9 +38,7 @@ use crate::server::{
             },
             error_codes::ErrorCode,
         },
-        validation::validate_site_access,
     },
-    sites::r#impl::Site,
 };
 use axum::http::StatusCode;
 use axum::{
@@ -371,6 +374,7 @@ async fn delete_discovery(
     auth: Authorized<Can<Discovery, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    load_accessible::<Discovery>(&state, &auth, &id).await?;
     if state
         .services
         .discovery_service
@@ -401,11 +405,11 @@ async fn bulk_delete_discoveries(
     auth: Authorized<Can<Discovery, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<crate::server::shared::handlers::traits::BulkDeleteResponse>>> {
-    for id in &ids {
+    for discovery in load_for_bulk_delete::<Discovery>(&state, &auth, &ids).await? {
         if state
             .services
             .discovery_service
-            .has_active_session_for_discovery(id)
+            .has_active_session_for_discovery(&discovery.id)
             .await
         {
             return Err(active_session_error());
@@ -563,25 +567,21 @@ pub async fn update_discovery(
         ));
     }
 
-    let existing = state.services.discovery_service.get_by_id(&id).await?;
-
     // Ahead of the gates below, which read the daemon and credentials the body names and quote
     // them in their refusals.
-    if let Some(existing) = &existing {
-        validate_site_access(Some(existing.base.site_id), &auth.site_ids(), "update")?;
-    }
+    let organization_id = auth.require_organization_id()?;
+    let existing = load_accessible::<Discovery>(&state, &auth, &id).await?;
     validate_entity_references::<Discovery>(
         &state,
         &discovery,
-        existing.as_ref(),
+        Some(&existing),
         &auth.entity,
-        auth.require_organization_id()?,
+        organization_id,
     )
     .await?;
 
     // Reject changing a legacy discovery's type
-    if let Some(existing) = &existing
-        && existing.base.discovery_type.is_legacy()
+    if existing.base.discovery_type.is_legacy()
         && std::mem::discriminant(&existing.base.discovery_type)
             != std::mem::discriminant(&discovery.base.discovery_type)
     {
@@ -698,7 +698,7 @@ pub(crate) async fn receive_discovery_update(
     responses(
         (status = 200, description = "Discovery session started", body = ApiResponse<DiscoveryUpdatePayload>),
         (status = 404, description = "Discovery not found", body = ApiErrorResponse),
-        (status = 409, description = "A session is already running for this discovery", body = ApiErrorResponse),
+        (status = 409, description = "A session is already running for this discovery, or its daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
 )]
@@ -707,22 +707,8 @@ async fn start_session(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(discovery_id): ApiJson<Uuid>,
 ) -> ApiResult<Json<ApiResponse<DiscoveryUpdatePayload>>> {
-    let site_ids = auth.site_ids();
+    let discovery = load_accessible::<Discovery>(&state, &auth, &discovery_id).await?;
     let entity = auth.into_entity();
-
-    let discovery = state
-        .services
-        .discovery_service
-        .get_by_id(&discovery_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Discovery>(discovery_id))?;
-
-    // Validate user has access to this discovery's site
-    if !site_ids.contains(&discovery.base.site_id) {
-        return Err(ApiError::entity_access_denied::<Site>(
-            discovery.base.site_id,
-        ));
-    }
     let running = state
         .services
         .discovery_service
@@ -732,7 +718,7 @@ async fn start_session(
         return Err(refusal.into_api_error(&discovery.base.name));
     }
 
-    wake_daemon(&state, discovery.base.daemon_id).await?;
+    wake_daemons(&state, &[discovery.base.daemon_id]).await?;
 
     let update = state
         .services
@@ -743,14 +729,21 @@ async fn start_session(
     Ok(Json(ApiResponse::success(update)))
 }
 
-/// Takes the discovery's daemon off standby, so it picks up the session about to be queued.
-pub(super) async fn wake_daemon(state: &Arc<AppState>, daemon_id: Uuid) -> Result<(), ApiError> {
-    if let Some(mut daemon) = state.services.daemon_service.get_by_id(&daemon_id).await? {
-        state
-            .services
-            .daemon_service
-            .wake_from_standby(&mut daemon)
-            .await?;
+/// Takes the discoveries' daemons off standby, so they pick up the sessions about to be queued.
+/// Refused, and none is woken, if one of them needs a restart first.
+pub(super) async fn wake_daemons(
+    state: &Arc<AppState>,
+    daemon_ids: &[Uuid],
+) -> Result<(), ApiError> {
+    let service = &state.services.daemon_service;
+    let daemons = service
+        .get_all(StorableFilter::<Daemon>::new_from_entity_ids(daemon_ids))
+        .await?;
+    for daemon in &daemons {
+        daemon.base.require_not_parked()?;
+    }
+    for mut daemon in daemons {
+        service.wake_from_standby(&mut daemon).await?;
     }
     Ok(())
 }
@@ -840,17 +833,15 @@ async fn cancel_discovery(
     auth: Authorized<Can<Discovery, Write>>,
     Path(session_id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    // Get session and validate user has access to this session's site
+    let site_ids = auth.site_ids();
     let session = state
         .services
         .discovery_service
         .get_session(&session_id)
         .await
+        .filter(|session| site_ids.contains(&session.site_id))
         .ok_or_else(|| ApiError::discovery_session_not_found(session_id))?;
 
-    if !auth.site_ids().contains(&session.site_id) {
-        return Err(ApiError::entity_access_denied::<Site>(session.site_id));
-    }
     if session.phase == DiscoveryPhase::Starting {
         return Err(session_starting_error());
     }

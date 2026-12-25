@@ -73,13 +73,9 @@ impl OrganizationLifecycleService {
             + Duration::days(FIRST_NOTICE_DAYS + RECENT_SIGN_IN_SLACK_DAYS);
         Ok(self
             .user_service
-            .count_by_group(
-                StorableFilter::<User>::new().last_login_since(since),
-                "users.organization_id::text",
-            )
+            .count_by_organization(StorableFilter::<User>::new().last_login_since(since))
             .await?
-            .into_iter()
-            .filter_map(|group| group.value?.parse().ok())
+            .into_keys()
             .collect())
     }
 

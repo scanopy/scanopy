@@ -35,6 +35,8 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
+use crate::server::servers::handlers::require_agreed;
+use crate::server::servers::r#impl::setup_change::AgreedServerSetup;
 use crate::server::servers::service::CheckIn;
 use crate::server::shared::events::install_command::ServerInstallChoices;
 use crate::server::shared::events::traits::{Event, OrgScope};
@@ -59,6 +61,10 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateLicenseKeyRequest {
     pub key_type: LicenseKeyType,
+    /// The server setup this belongs to and the change its user agreed to. An MCP key has to send
+    /// it.
+    #[serde(default)]
+    pub agreed: Option<AgreedServerSetup>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -268,6 +274,7 @@ pub async fn get_entitlement(
         (status = 200, description = "Signed license key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, the plan has no license key, or the plan does not include this key type", body = ApiErrorResponse),
         (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
+        (status = 409, description = "The setup does more than the user agreed to", body = ApiErrorResponse),
         (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -278,6 +285,15 @@ pub async fn create_license_key(
     ApiJson(request): ApiJson<CreateLicenseKeyRequest>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
+    // Before the organization is loaded, which starts its trial.
+    require_agreed(
+        &state,
+        &auth.entity,
+        request.agreed.as_ref(),
+        None,
+        |setup| setup.key_type == request.key_type,
+    )
+    .await?;
     let (organization, started_trial) =
         load_keyed_organization(&state, &auth.entity, organization_id).await?;
     let issuer = license_issuer(&state)?;

@@ -2,7 +2,9 @@
 //! lifted on a server with no email transport. Also covers how a new account starts
 //! (verified or not) and the verify, resend, reset and email-change paths.
 
-use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::events::bus::BusChannel;
+use crate::server::shared::events::traits::Event;
+use crate::server::shared::events::types::{AuthOperation, UpdateReason};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,6 +15,7 @@ use axum::http::Request;
 use axum::middleware::{self, Next};
 use chrono::Duration;
 use email_address::EmailAddress;
+use tokio::sync::broadcast::Receiver;
 use uuid::Uuid;
 
 use super::{TestDb, access_on, organization, setup_migrated_test_db, site, user};
@@ -213,6 +216,7 @@ pub(super) fn provision_request(site_id: Uuid, name: &str) -> ProvisionDaemonReq
         site_id: Some(site_id),
         mode: DaemonMode::DaemonPoll,
         url: None,
+        listen_port: None,
         seed_credential_refs: vec![],
         os: None,
         daemon_id: None,
@@ -788,8 +792,8 @@ async fn license_key_gate_is_lifted_without_an_email_transport() {
 // Emailing the install command
 // ============================================================================
 
-/// Serve the daemon routes with `entity` already authenticated, and return the address.
-async fn serve_routes(
+/// Serve `router` with `entity` already authenticated, and return the address.
+pub(super) async fn serve_routes(
     router: utoipa_axum::router::OpenApiRouter<Arc<AppState>>,
     state: &Arc<AppState>,
     entity: AuthenticatedEntity,
@@ -949,4 +953,83 @@ async fn second_daemon_is_refused_on_free_even_once_an_owner_is_verified() {
         wire_code(&refused),
         Some(ErrorCode::DaemonPlanRequired.code())
     );
+}
+
+/// The reset links sent since the last call.
+fn resets_sent(events: &mut Receiver<Event<AuthOperation>>) -> usize {
+    let mut count = 0;
+    while let Ok(event) = events.try_recv() {
+        if matches!(
+            event.operation,
+            AuthOperation::PasswordResetRequested { .. }
+        ) {
+            count += 1;
+        }
+    }
+    count
+}
+
+/// No link went out, so the next request sends one instead of waiting out the minute.
+#[tokio::test]
+async fn a_reset_that_could_not_be_saved_starts_no_wait() {
+    let (state, db, _dir) = state_with_email().await;
+    let auth = &state.services.auth_service;
+    let org = create_org(&state).await;
+    let owner = UserOrgPermissions::Owner;
+    let member = create_user(&state, org.id, "forgot@example.com", owner, true).await;
+    let mut events =
+        BusChannel::<AuthOperation>::channel(&*state.services.event_bus).subscribe_channel();
+    let pool = sqlx::PgPool::connect(&db.url()).await.unwrap();
+
+    let refuse = "ALTER TABLE users ADD CONSTRAINT refused CHECK (password_reset_token IS NULL)";
+    sqlx::query(refuse).execute(&pool).await.unwrap();
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap_err();
+    assert_eq!(resets_sent(&mut events), 0);
+
+    let accept = "ALTER TABLE users DROP CONSTRAINT refused";
+    sqlx::query(accept).execute(&pool).await.unwrap();
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap();
+    assert_eq!(resets_sent(&mut events), 1);
+}
+
+/// Anyone can ask for a reset of any address, so a repeat inside a minute sends nothing and
+/// keeps the link already sent. It answers as the first request and an unknown address do.
+#[tokio::test]
+async fn a_repeated_password_reset_keeps_the_link_already_sent() {
+    let (state, _container, _dir) = state_with_email().await;
+    let auth = &state.services.auth_service;
+    let org = create_org(&state).await;
+    let member = create_user(
+        &state,
+        org.id,
+        "forgot@example.com",
+        UserOrgPermissions::Owner,
+        true,
+    )
+    .await;
+
+    let mut events =
+        BusChannel::<AuthOperation>::channel(&*state.services.event_bus).subscribe_channel();
+
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap();
+    let first = reload_user(&state, member.id).await;
+    let token = first.base.password_reset_token.unwrap();
+
+    auth.initiate_password_reset(&member.base.email, IP, None)
+        .await
+        .unwrap();
+    auth.initiate_password_reset(&EmailAddress::new_unchecked("nobody@example.com"), IP, None)
+        .await
+        .unwrap();
+
+    assert_eq!(resets_sent(&mut events), 1);
+    auth.complete_password_reset(&token, "Correct-Horse-Battery-9", IP, None)
+        .await
+        .expect("the first link still works");
 }

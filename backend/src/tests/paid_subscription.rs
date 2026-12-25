@@ -12,6 +12,7 @@ use axum::routing::{delete, get, post};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::logged;
 use super::plan_choice::pro;
 use super::plan_choice::quote;
 use super::self_hosted_licensing::{reload, test_state_with_email_dir};
@@ -830,25 +831,6 @@ async fn a_replaced_plan_that_may_have_been_paid_for_is_logged_as_an_error() {
         let is_paid = is_read && invoice == "paid";
         assert_eq!(log.contains("600000"), is_paid, "{case}");
     }
-}
-
-/// What `work` returns, and what it logs at `level` and above.
-pub(super) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
-    let log = tempfile::NamedTempFile::new().unwrap();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(level)
-        .with_ansi(false)
-        .with_writer(Arc::new(log.reopen().unwrap()))
-        .finish();
-    // With only one dispatcher alive, tracing asks the thread that first reaches a log line
-    // whether it is wanted. That can be another test's thread, which has none, and the answer
-    // is kept. A second dispatcher makes it ask them all.
-    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
-    let logging = tracing::subscriber::set_default(subscriber);
-    tracing::callsite::rebuild_interest_cache();
-    let output = work.await;
-    drop(logging);
-    (output, std::fs::read_to_string(log.path()).unwrap())
 }
 
 #[tokio::test]

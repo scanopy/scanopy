@@ -3,7 +3,10 @@ use crate::server::billing::plans::{
     get_enterprise_plan, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
 };
 use crate::server::billing::types::base::UpcomingInvoice;
-use crate::server::digest::payload::DiscoveryDigestPayload;
+use crate::server::digest::payload::{
+    AffectedHostCard, DiscoveryDigestPayload, EntityFreshness, HostSummary, InterfaceSummary,
+    ServiceSummary,
+};
 use crate::server::email::dispatch::LimitResource;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::entities::EntityDiscriminants;
@@ -126,6 +129,46 @@ fn assert_fully_rendered(name: &str, email: &dyn Email) {
     }
 }
 
+/// What the samples below hold wherever an email shows text a person or another service supplied.
+const UNTRUSTED: &str = "<img src=x onerror=alert(1)>";
+
+#[test]
+fn no_email_renders_supplied_text_as_markup() {
+    for_each_email(|name, email| {
+        let html = email.render_html("https://app.example.test", false);
+        assert!(!html.contains(UNTRUSTED), "{name}");
+    });
+}
+
+/// The tests that visit every email are only as good as the list they visit.
+#[test]
+fn every_email_is_in_the_list() {
+    let messages = concat!(env!("CARGO_MANIFEST_DIR"), "/src/server/email/messages");
+    let samples = include_str!("tests.rs");
+    for file in std::fs::read_dir(messages).unwrap() {
+        let path = file.unwrap().path();
+        if path.ends_with("tests.rs") {
+            continue;
+        }
+        assert!(
+            path.is_file(),
+            "{} is a folder: read it too",
+            path.display()
+        );
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (_, implementor) in source
+            .lines()
+            .filter(|line| line.starts_with("impl"))
+            .filter_map(|line| line.split_once(" Email for "))
+        {
+            let email = implementor.split(['<', ' ']).next().unwrap();
+            let sampled = samples.contains(&format!("&{email} {{"))
+                || samples.contains(&format!("&{email})"));
+            assert!(sampled, "for_each_email has no {email}");
+        }
+    }
+}
+
 #[test]
 fn every_email_fully_renders() {
     for_each_email(assert_fully_rendered);
@@ -210,26 +253,26 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "oidc_linked",
         &OidcLinked {
-            provider_name: "Google",
+            provider_name: UNTRUSTED,
         },
     );
     f(
         "oidc_unlinked",
         &OidcUnlinked {
-            provider_name: "Google",
+            provider_name: UNTRUSTED,
         },
     );
     f(
         "email_changed_old",
         &EmailChangedOld {
-            new_email: "new@example.test",
+            new_email: UNTRUSTED,
         },
     );
     f(
         "invite",
         &Invite {
             url: "https://app.example.test/invite/abc",
-            inviter: "owner@example.test",
+            inviter: UNTRUSTED,
         },
     );
     f(
@@ -257,15 +300,10 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             },
         },
     );
-    let arch_check = crate::server::license::install_artifacts::HostCheck {
-        command: "uname -m".to_string(),
-        expected: "aarch64".to_string(),
-    };
     f(
         "server_install_command_air_gapped",
         &InstallCommand {
             steps: install_command::InstallSteps {
-                arch_check: Some(&arch_check),
                 download: Some("scanopy server download --license-key 'key'".to_string()),
                 remove_download: Some("rm -rf scanopy".to_string()),
                 install: "sudo ./scanopy server install".to_string(),
@@ -291,7 +329,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             priority: crate::server::issues::types::IssuePriority::Critical,
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
-                chip("Office LAN", EntityDiscriminants::Discovery),
+                chip(UNTRUSTED, EntityDiscriminants::Discovery),
                 chip("daemon-1", EntityDiscriminants::Daemon),
             ],
             action: "Run scan again".to_string(),
@@ -309,7 +347,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             category: crate::server::issues::types::IssueCategory::Daemons,
             chips: vec![
                 chip("daemon-2", EntityDiscriminants::Daemon),
-                chip("Home", EntityDiscriminants::Site),
+                chip(UNTRUSTED, EntityDiscriminants::Site),
             ],
             action: "Upgrade daemon".to_string(),
             link: links::APP_ISSUES.to_string(),
@@ -379,7 +417,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         f(
             "inactive_organization_notice",
             &InactiveOrganizationNotice {
-                organization_name: "Acme <Labs>",
+                organization_name: UNTRUSTED,
                 deletion_date: "March 1, 2029",
                 final_notice,
             },
@@ -388,7 +426,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "inactive_organization_deleted",
         &InactiveOrganizationDeleted {
-            organization_name: "Acme",
+            organization_name: UNTRUSTED,
         },
     );
     f(
@@ -434,16 +472,23 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             ExtendedTrialEnd::NoPaymentMethod,
             ExtendedTrialEnd::CancellationScheduled,
         ] {
-            for key_expires in [None, Some("March 3, 2027")] {
+            for (plan, key_stops_at) in [
+                (pro(), None),
+                (get_self_hosted_plus_plan(), Some(date(2027, 3, 15))),
+                (get_self_hosted_plus_plan(), None),
+            ] {
                 f(
-                    &format!("trial_extended_{source}_{end:?}_{key_expires:?}"),
+                    &format!(
+                        "trial_extended_{source}_{end:?}_{}_{key_stops_at:?}",
+                        plan.name()
+                    ),
                     &TrialExtended {
                         source,
-                        plan: pro(),
+                        plan,
                         days_added: 7,
                         new_trial_end: date(2027, 3, 1),
                         end,
-                        key_expires,
+                        key_stops_at,
                     },
                 );
             }
@@ -502,7 +547,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            po_number: Some("PO-4471"),
+            po_number: Some(UNTRUSTED),
             cta_href: "https://billing.example.test/invoice/abc",
         },
     );
@@ -522,7 +567,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "invoice_finalization_failed",
         &InvoiceFinalizationFailed {
             plan: get_self_hosted_standard_plan(),
-            reason: "We could not determine the customer's tax location.",
+            reason: UNTRUSTED,
         },
     );
     f(
@@ -542,8 +587,8 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            key_expires: "November 17, 2026",
-            po_number: Some("PO-4471"),
+            key_stops_at: Some(date(2026, 11, 17)),
+            po_number: Some(UNTRUSTED),
             cta_href: "https://billing.example.test/invoice/abc",
         },
     );
@@ -555,23 +600,55 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             currency: "usd",
             invoice_id: "in_123",
             due_date: Some(date(2026, 10, 18)),
-            key_expires: "November 17, 2026",
+            key_stops_at: Some(date(2026, 11, 17)),
             po_number: None,
             cta_href: "https://billing.example.test/invoice/abc",
+        },
+    );
+    f(
+        "invoice_overdue_no_date",
+        &InvoiceOverdue {
+            plan: get_self_hosted_standard_plan(),
+            amount_cents: 400_000,
+            currency: "usd",
+            invoice_id: "in_123",
+            due_date: Some(date(2026, 10, 18)),
+            key_stops_at: None,
+            po_number: None,
+            cta_href: "https://billing.example.test/invoice/abc",
+        },
+    );
+    f(
+        "airgap_renewal_no_date",
+        &AirgapRenewal {
+            plan: get_self_hosted_plus_plan(),
+            current_key_stops_at: None,
+            renewed_through: "October 1, 2027",
+        },
+    );
+    f(
+        "self_hosted_trial_ending_no_date",
+        &SelfHostedTrialEnding {
+            plan: get_self_hosted_standard_plan(),
+            key_stops_at: None,
+            can_extend: false,
+            server_connected: true,
+            air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
         "cancellation_initiated",
         &CancellationInitiated {
             period_end: "January 1, 2026",
-            licensed: false,
+            key_stops_at: None,
         },
     );
     f(
         "cancellation_initiated_self_hosted",
         &CancellationInitiated {
             period_end: "January 1, 2026",
-            licensed: true,
+            key_stops_at: Some(date(2026, 1, 15)),
         },
     );
     f("subscription_reactivated", &SubscriptionReactivated);
@@ -618,7 +695,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_renewal",
         &AirgapRenewal {
             plan: get_self_hosted_plus_plan(),
-            current_key_expires: "October 15, 2026",
+            current_key_stops_at: Some(date(2026, 10, 15)),
             renewed_through: "October 1, 2027",
         },
     );
@@ -626,7 +703,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: Some(exact(get_self_hosted_plus_plan(), false, date(2026, 10, 1))),
         },
     );
@@ -634,7 +711,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_invoice",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: Some(at_plan_price(
                 get_self_hosted_plus_plan(),
                 true,
@@ -646,7 +723,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "airgap_expiring_no_renewal",
         &AirgapExpiring {
             plan: get_self_hosted_plus_plan(),
-            key_expires: "October 15, 2026",
+            paid_through: date(2026, 10, 1),
             renewal: None,
         },
     );
@@ -659,14 +736,21 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "self_hosted_payment_failed_airgapped",
         &SelfHostedPaymentFailed {
-            key_expires: "October 1, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 10, 1))),
             air_gapped: true,
         },
     );
     f(
         "self_hosted_payment_failed_online",
         &SelfHostedPaymentFailed {
-            key_expires: "October 1, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 10, 1))),
+            air_gapped: false,
+        },
+    );
+    f(
+        "self_hosted_payment_failed_stopped",
+        &SelfHostedPaymentFailed {
+            key_end: Some(KeyEnd::StoppedOn(date(2026, 10, 1))),
             air_gapped: false,
         },
     );
@@ -674,7 +758,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "self_hosted_trial_ending_no_payment",
         &SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: true,
             server_connected: true,
             air_gapped: false,
@@ -685,7 +769,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         "self_hosted_trial_ending_no_server",
         &SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: true,
             server_connected: false,
             air_gapped: false,
@@ -698,7 +782,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
@@ -709,7 +793,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: true,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: false,
         },
@@ -720,18 +804,41 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
     );
+    for (name, key_end) in [
+        ("stopped", Some(KeyEnd::StoppedOn(date(2026, 3, 22)))),
+        ("no_date", None),
+    ] {
+        f(
+            &format!("self_hosted_license_ended_{name}"),
+            &SelfHostedLicenseEnded {
+                plan: get_self_hosted_plus_plan(),
+                was_trial: false,
+                air_gapped: false,
+                key_end,
+                defaulted: false,
+                server_connected: true,
+            },
+        );
+        f(
+            &format!("self_hosted_payment_failed_{name}_airgapped"),
+            &SelfHostedPaymentFailed {
+                key_end,
+                air_gapped: true,
+            },
+        );
+    }
     f(
         "self_hosted_license_ended_cancelled_airgapped",
         &SelfHostedLicenseEnded {
             plan: get_self_hosted_plus_plan(),
             was_trial: false,
             air_gapped: true,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: false,
             server_connected: true,
         },
@@ -742,7 +849,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             plan: get_self_hosted_standard_plan(),
             was_trial: false,
             air_gapped: false,
-            key_expires: "March 22, 2026",
+            key_end: Some(KeyEnd::WorksUntil(date(2026, 3, 22))),
             defaulted: true,
             server_connected: true,
         },
@@ -826,7 +933,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_approaching_overage",
         &PlanLimitApproaching {
-            first_name: None,
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 8,
             limit: 10,
@@ -848,7 +955,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_reached_overage",
         &PlanLimitReached {
-            first_name: Some("Ada"),
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,
@@ -859,7 +966,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "plan_limit_reached_no_overage",
         &PlanLimitReached {
-            first_name: Some("Ada"),
+            first_name: Some(UNTRUSTED),
             resource: LimitResource::Hosts,
             current_count: 10,
             limit: 10,
@@ -880,16 +987,16 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     let payload = DiscoveryDigestPayload {
         session_id: Uuid::nil(),
         site_id: Uuid::nil(),
-        site_name: "Home <Lab>".to_string(),
+        site_name: UNTRUSTED.to_string(),
         started_at: crate::server::shared::clock::now(),
         finished_at: crate::server::shared::clock::now(),
         stale_after_hours: DEFAULT_STALE_AFTER_HOURS,
         subnets_scanned: vec![],
-        hosts_added: vec![],
+        hosts_added: vec![untrusted_host()],
         hosts_stale: vec![],
         hosts_changed: vec![],
-        vlans_added: vec![vlan(10, "Cameras")],
-        vlans_stale: vec![vlan(20, "Guests"), vlan(30, "Lab")],
+        vlans_added: vec![vlan(10, UNTRUSTED)],
+        vlans_stale: vec![vlan(20, UNTRUSTED), vlan(30, "Lab")],
         recipients: vec![],
         discovery_id: Some(Uuid::nil()),
     };
@@ -905,6 +1012,36 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         crate::server::release_notes::terms::tests::terms_file("2026-12-01", "2026-10-20");
     let update = crate::server::release_notes::terms::TermsUpdate::parse(&terms).unwrap();
     f("terms_update", &TermsUpdate { update: &update });
+}
+
+/// A new host whose every name came from the device.
+fn untrusted_host() -> AffectedHostCard {
+    let host_id = Uuid::nil();
+    AffectedHostCard {
+        host: HostSummary {
+            id: host_id,
+            label: UNTRUSTED.to_string(),
+        },
+        status: EntityFreshness::New,
+        services: vec![ServiceSummary {
+            id: Uuid::nil(),
+            host_id,
+            name: UNTRUSTED.to_string(),
+            is_container: false,
+            logo: None,
+            status: EntityFreshness::New,
+            is_fresh: true,
+        }],
+        ip_addresses: vec![],
+        interfaces: vec![InterfaceSummary {
+            id: Uuid::nil(),
+            host_id,
+            label: UNTRUSTED.to_string(),
+            status: EntityFreshness::New,
+            is_fresh: true,
+        }],
+        ports: vec![],
+    }
 }
 
 fn vlan(vlan_number: u16, name: &str) -> crate::server::digest::payload::VlanSummary {
@@ -1007,7 +1144,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
         };
         let self_hosted = SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend,
             server_connected: true,
             air_gapped: false,
@@ -1026,7 +1163,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
     for server_connected in [true, false] {
         let ending = SelfHostedTrialEnding {
             plan: get_self_hosted_standard_plan(),
-            key_expires: "October 8, 2026",
+            key_stops_at: Some(date(2026, 10, 8)),
             can_extend: false,
             server_connected,
             air_gapped: false,
@@ -1036,16 +1173,23 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
         assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);
         assert_eq!(ending.contains("October 8, 2026"), server_connected);
 
-        let ended = SelfHostedLicenseEnded {
-            plan: get_self_hosted_standard_plan(),
-            was_trial: true,
-            air_gapped: false,
-            key_expires: "March 22, 2026",
-            defaulted: false,
-            server_connected,
+        let day = date(2026, 3, 22);
+        for key_end in [KeyEnd::WorksUntil(day), KeyEnd::StoppedOn(day)] {
+            for was_trial in [true, false] {
+                let ended = SelfHostedLicenseEnded {
+                    plan: get_self_hosted_standard_plan(),
+                    was_trial,
+                    air_gapped: false,
+                    key_end: Some(key_end),
+                    defaulted: false,
+                    server_connected,
+                };
+                for text in [ended.preview(), ended.body_html()] {
+                    assert_eq!(text.contains("March 22, 2026"), server_connected, "{text}");
+                    assert!(server_connected || !text.contains("read-only"), "{text}");
+                }
+            }
         }
-        .body_html();
-        assert_eq!(ended.contains("March 22, 2026"), server_connected);
     }
 }
 
@@ -1055,7 +1199,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
 fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice() {
     let email = |bills_by_invoice| AirgapExpiring {
         plan: get_self_hosted_plus_plan(),
-        key_expires: "October 15, 2026",
+        paid_through: date(2026, 10, 1),
         renewal: Some(exact(
             get_self_hosted_plus_plan(),
             bills_by_invoice,
@@ -1068,7 +1212,7 @@ fn the_air_gapped_expiry_email_tells_an_invoice_org_to_pay_the_renewal_invoice()
         "{invoice}"
     );
     assert!(
-        invoice.contains("valid until 30 days after the invoice's due date"),
+        invoice.contains("it works until 44 days after the invoice's due date"),
         "{invoice}"
     );
     let card = email(false).body_html();

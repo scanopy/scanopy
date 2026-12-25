@@ -254,6 +254,18 @@ pub fn upgrades_through_installer_cli(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_installer_cli())
 }
 
+/// The last release whose daemon serves only HTTP. A later ServerPoll daemon serves HTTPS on the
+/// same port, so the server moves its `http://` address to `https://`.
+pub fn last_without_daemon_https() -> Version {
+    Version::new(0, 20, 7)
+}
+
+/// Whether a daemon at this version can serve HTTPS. A daemon without a recorded version has never
+/// connected, so it can be a new one.
+pub fn may_serve_https(version: Option<&Version>) -> bool {
+    version.is_none_or(|v| v > &last_without_daemon_https())
+}
+
 /// The last release that does not understand `DiscoveryType::Rescan`.
 ///
 /// This gate is not cosmetic — it is required for correctness. `DiscoveryType` has no
@@ -423,6 +435,19 @@ pub fn tags_log_lines_with_session(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_session_log_lines())
 }
 
+/// The last release whose DaemonPoll daemon stops asking for work once it hears it is on standby, so
+/// a scan started in the app never reaches it and only a restart ends its standby. Later daemons
+/// keep asking.
+pub fn last_without_standby_polling() -> Version {
+    Version::new(0, 20, 7)
+}
+
+/// Whether a DaemonPoll daemon at this version keeps asking for work on standby. A daemon without a
+/// recorded version is assumed not to.
+pub fn asks_for_work_on_standby(version: Option<&Version>) -> bool {
+    version.is_some_and(|v| v > &last_without_standby_polling())
+}
+
 /// The gates the UI names in its copy ("installed at v0.17.4 or earlier") or checks a version
 /// against, written to `daemon-version-gates.json` by `generate_ui_data_fixtures` so no version is
 /// typed into the UI.
@@ -467,6 +492,7 @@ fn capability_gates() -> Vec<(String, Version)> {
     use strum::IntoEnumIterator;
 
     let mut gates: Vec<(String, Version)> = [
+        ("last_without_daemon_https", last_without_daemon_https()),
         (
             "last_without_unified_discovery",
             last_without_unified_discovery(),
@@ -479,6 +505,10 @@ fn capability_gates() -> Vec<(String, Version)> {
         (
             "last_without_session_log_lines",
             last_without_session_log_lines(),
+        ),
+        (
+            "last_without_standby_polling",
+            last_without_standby_polling(),
         ),
         ("last_without_version_header", last_without_version_header()),
         (

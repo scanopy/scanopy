@@ -241,8 +241,10 @@ pub enum ErrorCode {
     DaemonSiteMismatch,
     /// Cannot send updates for a different daemon
     DaemonIdentityMismatch,
-    /// Daemon is on standby due to plan restrictions
+    /// Daemon is on standby after 30 days without a completed scan. Answers its work requests.
     DaemonStandby,
+    /// A scan was started on a daemon on standby whose version only a restart wakes
+    DaemonRestartNeeded { daemon: String },
     /// Daemon record not found — deleted or database was reset
     DaemonNotRegistered,
     /// The plan runs one daemon, and the organization already has it
@@ -511,7 +513,10 @@ impl ErrorCode {
             Self::DaemonSiteMismatch => "Cannot send updates for a different site",
             Self::DaemonIdentityMismatch => "Cannot send updates for a different daemon",
             Self::DaemonStandby => {
-                "The daemon is on standby because it has not completed a discovery in over 30 days. Restart the daemon or start a discovery to resume."
+                "The daemon is on standby because it has completed no scan in 30 days. Start a scan to wake it. If the scan does not begin within a few minutes, restart the daemon."
+            }
+            Self::DaemonRestartNeeded { .. } => {
+                "{daemon} is on standby, and its version can't be woken from the app. Restart the daemon, then start the scan."
             }
             Self::DaemonNotRegistered => {
                 "Daemon not found on server. It may have been deleted or the database was reset. Reinstall or reconfigure the daemon."
@@ -524,7 +529,7 @@ impl ErrorCode {
                 "This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for."
             }
             Self::DaemonUrlRequiresHttps => {
-                "Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address."
+                "Scanopy Cloud connects to daemons over HTTPS only. Enter an https:// address. The daemon serves HTTPS itself."
             }
 
             // User
@@ -560,7 +565,7 @@ impl ErrorCode {
                 "Your air-gapped key is still valid. You can switch back to an online key once the current license period ends."
             }
             Self::BillingAirGappedPlanChangeBlocked { .. } => {
-                "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
+                "Your air-gapped key runs until {date}. You can choose another self-hosted plan from that date."
             }
             Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
             Self::BillingCardDeclined => "Your card was declined. Try again, or use another card.",
@@ -674,6 +679,8 @@ impl ErrorCode {
             Self::ValidationMaxLength { field, max } => {
                 Some(json_map! { "field" => field, "max" => max })
             }
+
+            Self::DaemonRestartNeeded { daemon } => Some(json_map! { "daemon" => daemon }),
 
             // Auth with params
             Self::AuthOidcProviderError { provider } => Some(json_map! { "provider" => provider }),

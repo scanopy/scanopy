@@ -34,6 +34,10 @@ const LOOPBACK: std::net::Ipv4Addr = std::net::Ipv4Addr::new(127, 0, 0, 1);
 /// Loopback unless `SCANOPY_LIVE_TARGET` and `SCANOPY_LIVE_SUBNET` name a server on a real segment.
 /// The DHCP probe broadcasts on the subnet, so it can only be exercised that way, from a host on
 /// the same segment as the server.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Names the server for these tests"
+)]
 fn context() -> ProbeContext {
     let target = std::env::var("SCANOPY_LIVE_TARGET").ok();
     let subnet = std::env::var("SCANOPY_LIVE_SUBNET").ok();
@@ -105,6 +109,7 @@ async fn every_tcp_probe_recognises_its_own_reference_server() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs UDP reference servers; name their ports in SCANOPY_LIVE_UDP_PORTS"]
 async fn named_udp_probes_recognise_their_own_reference_server() {
+    #[allow(clippy::disallowed_methods, reason = "Names the servers for this test")]
     let Ok(named) = std::env::var("SCANOPY_LIVE_UDP_PORTS") else {
         panic!(
             "set SCANOPY_LIVE_UDP_PORTS to the ports a UDP reference server is listening on, \

@@ -1,3 +1,7 @@
+# release.yml sets this to the runner's Ubuntu, to run binaries it already built
+# (docker-compose.test.prebuilt.yml).
+ARG RUNTIME_IMAGE=rust:1.90-bookworm
+
 FROM lukemathwalker/cargo-chef:latest-rust-1.90 AS chef
 WORKDIR /app
 
@@ -10,7 +14,7 @@ COPY --from=planner /app/recipe.json recipe.json
 # Build dependencies only (not the final binary)
 RUN cargo chef cook --recipe-path recipe.json
 
-FROM rust:1.90-bookworm AS runtime
+FROM ${RUNTIME_IMAGE} AS runtime
 RUN apt-get update && apt-get install -y \
     ca-certificates \
     curl \

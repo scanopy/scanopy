@@ -15,16 +15,14 @@ use crate::daemon::discovery::types::base::DiscoveryPhase;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Write};
 use crate::server::config::AppState;
 use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
-use crate::server::discovery::handlers::{session_starting_error, wake_daemon};
+use crate::server::discovery::handlers::{session_starting_error, wake_daemons};
 use crate::server::discovery::r#impl::base::Discovery;
 use crate::server::discovery::service::{order_for_cancel, set_enabled_refusal, start_refusal};
-use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
+use crate::server::shared::handlers::traits::load_all_accessible;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
 };
-use crate::server::sites::r#impl::Site;
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -33,42 +31,12 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(bulk_set_enabled))
 }
 
-/// Every requested discovery, refusing an empty list, a missing id, or one on a site the caller
-/// can't reach.
-async fn load_all(
-    state: &Arc<AppState>,
-    ids: &[Uuid],
-    site_ids: &[Uuid],
-) -> Result<Vec<Discovery>, ApiError> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    let discoveries = state
-        .services
-        .discovery_service
-        .get_all(StorableFilter::<Discovery>::new_from_entity_ids(ids))
-        .await?;
-    if let Some(missing) = ids
-        .iter()
-        .find(|id| !discoveries.iter().any(|d| d.id == **id))
-    {
-        return Err(ApiError::entity_not_found::<Discovery>(missing));
-    }
-    if let Some(outside) = discoveries
-        .iter()
-        .find(|d| !site_ids.contains(&d.base.site_id))
-    {
-        return Err(ApiError::entity_access_denied::<Site>(outside.base.site_id));
-    }
-    Ok(discoveries)
-}
-
 /// Start discovery sessions
 ///
 /// Starts a session for each discovery, as `POST /start-session` does for one. Sessions start
 /// in turn: on a daemon running several, the first is dispatched and the rest queue behind it.
 /// The request is refused, and nothing starts, if any discovery is a past run, a rescan, or
-/// already running.
+/// already running, or if its daemon is on standby and needs a restart.
 #[utoipa::path(
     post,
     operation_id = "bulk_start_discovery_sessions",
@@ -79,7 +47,7 @@ async fn load_all(
         (status = 200, description = "Sessions started, in the order given", body = ApiResponse<Vec<DiscoveryUpdatePayload>>),
         (status = 400, description = "A discovery can't be started; the message names it", body = ApiErrorResponse),
         (status = 404, description = "A discovery was not found", body = ApiErrorResponse),
-        (status = 409, description = "A discovery is already running", body = ApiErrorResponse),
+        (status = 409, description = "A discovery is already running, or its daemon is on standby and needs a restart", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -88,7 +56,7 @@ async fn bulk_start_sessions(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<Vec<DiscoveryUpdatePayload>>>> {
-    let discoveries = load_all(&state, &ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &ids).await?;
     let service = &state.services.discovery_service;
     for discovery in &discoveries {
         let running = service
@@ -99,12 +67,8 @@ async fn bulk_start_sessions(
         }
     }
 
-    let mut daemon_ids: Vec<Uuid> = discoveries.iter().map(|d| d.base.daemon_id).collect();
-    daemon_ids.sort();
-    daemon_ids.dedup();
-    for daemon_id in daemon_ids {
-        wake_daemon(&state, daemon_id).await?;
-    }
+    let daemon_ids: Vec<Uuid> = discoveries.iter().map(|d| d.base.daemon_id).collect();
+    wake_daemons(&state, &daemon_ids).await?;
 
     // One at a time: concurrent starts on an idle daemon can each see an empty queue and all
     // become Pending, and the extras are then reaped as stalled.
@@ -141,7 +105,7 @@ async fn bulk_cancel_sessions(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let discoveries = load_all(&state, &ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &ids).await?;
     let service = &state.services.discovery_service;
     let mut sessions = Vec::with_capacity(discoveries.len());
     for discovery in &discoveries {
@@ -199,7 +163,7 @@ async fn bulk_set_enabled(
     auth: Authorized<Can<Discovery, Write>>,
     ApiJson(request): ApiJson<BulkSetEnabledRequest>,
 ) -> ApiResult<Json<ApiResponse<Vec<Discovery>>>> {
-    let discoveries = load_all(&state, &request.ids, &auth.site_ids()).await?;
+    let discoveries = load_all_accessible::<Discovery>(&state, &auth, &request.ids).await?;
     let service = &state.services.discovery_service;
     for discovery in &discoveries {
         let running = service

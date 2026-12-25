@@ -32,8 +32,18 @@ defaults:
     working-directory: ./backend
 
 jobs:
+  scope:
+    uses: ./.github/workflows/notes_only.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   test:
     name: server-lint-and-test
+    needs: scope
+    if: ${{ !cancelled() }}
+    env:
+      NOTES_ONLY: ${{ needs.scope.outputs.notes_only }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -50,20 +60,30 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+          # release.yml reads this cache. A run can read only its own branch's caches and main's.
+          shared-key: backend-debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
       
+      - name: Test the release notes
+        if: env.NOTES_ONLY == 'true'
+        run: cargo test --lib release_notes
+
       - name: Check formatting
+        if: env.NOTES_ONLY != 'true'
         run: cargo fmt -- --check
 
       # Fails when a dependency's licence is not in about.toml (GPL, LGPL, AGPL...). Checks the
       # licences only: the release workflow regenerates THIRD-PARTY-NOTICES.txt itself, so a new
       # dependency needs no local regeneration.
       - name: Install cargo-about
+        if: env.NOTES_ONLY != 'true'
         run: cargo install cargo-about --version 0.9.3 --locked --features cli
 
       - name: Check dependency licences
+        if: env.NOTES_ONLY != 'true'
         run: cargo about generate --locked --fail about.hbs -o /dev/null
 
       # `--all-features` turns on `embed-ui`, whose `#[derive(Embed)]` reads `ui/build` at compile
@@ -73,29 +93,37 @@ jobs:
       # A stub is enough for the derive to generate, which keeps the module inside clippy's reach;
       # building the real UI here would cost minutes to lint a handful of lines.
       - name: Stub the embedded UI directory
+        if: env.NOTES_ONLY != 'true'
         run: mkdir -p ../ui/build && { [ -f ../ui/build/index.html ] || echo '<!doctype html>' > ../ui/build/index.html; }
 
       - name: Clippy server
+        if: env.NOTES_ONLY != 'true'
         run: cargo clippy --bin server --all-features -- -D warnings
 
       # Compiles without running. Nothing else on a PR builds this target, so a changed signature
       # would otherwise surface at release.
       - name: Compile integration tests
+        if: env.NOTES_ONLY != 'true'
         run: cargo test --no-run --test integration
 
       # The OpenAPI documentation gate, ahead of the full test run so a gap fails in seconds
       # rather than after every other test. The full run below reuses this build.
       - name: Lint OpenAPI spec
+        if: env.NOTES_ONLY != 'true'
         run: cargo test --lib openapi::lint
 
       - name: Test server binary
+        if: env.NOTES_ONLY != 'true'
         run: cargo test --lib
 
       - name: Install squawk
+        if: env.NOTES_ONLY != 'true'
         run: npm install -g squawk-cli@2.47.0
 
       - name: Lint migrations
+        if: env.NOTES_ONLY != 'true'
         run: ./scripts/lint-migrations.sh
 
       - name: Build server (release)
+        if: env.NOTES_ONLY != 'true'
         run: cargo build --release --bin server

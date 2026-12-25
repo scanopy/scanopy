@@ -17,6 +17,7 @@ use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::live_updates::types::LiveServerUpdate;
 use crate::server::servers::r#impl::base::{Server, ServerBase};
+use crate::server::servers::r#impl::setup_change::AgreedServerSetup;
 use crate::server::servers::r#impl::slots::{InstanceLimits, is_refused, usage};
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{Event, OrgScope};
@@ -268,12 +269,14 @@ impl ServerService {
     /// Save the setup form's settings on the row the install will use, and return it. An online
     /// install takes its class's installing row, which carries the instance id Scanopy Cloud minted
     /// for the server to adopt. An air-gapped install takes its class's unconfirmed row. Either is
-    /// created when none waits, so saving again updates one row instead of adding another.
+    /// created when none waits, so saving again updates one row instead of adding another. With
+    /// `agreed`, a waiting row the user did not agree to take over is refused.
     pub async fn save_setup(
         &self,
         organization_id: Uuid,
         settings: ServerInstallSettings,
         name: Option<String>,
+        agreed: Option<&AgreedServerSetup>,
         authentication: AuthenticatedEntity,
     ) -> Result<Server> {
         let guard = self
@@ -284,7 +287,7 @@ impl ServerService {
             )
             .await?;
         let result = self
-            .save_setup_locked(organization_id, settings, name, authentication)
+            .save_setup_locked(organization_id, settings, name, agreed, authentication)
             .await;
         guard.release().await?;
         result
@@ -295,6 +298,7 @@ impl ServerService {
         organization_id: Uuid,
         settings: ServerInstallSettings,
         name: Option<String>,
+        agreed: Option<&AgreedServerSetup>,
         authentication: AuthenticatedEntity,
     ) -> Result<Server> {
         let key_type = if settings.air_gapped {
@@ -308,6 +312,12 @@ impl ServerService {
             .await?
             .into_iter()
             .find(|server| server.awaits_install(key_type, non_production));
+        // Another setup can have saved its server since this one was checked.
+        if let (Some(agreed), Some(server)) = (agreed, &waiting)
+            && !agreed.takes_over(server)
+        {
+            return Err(AgreedServerSetup::refusal().into());
+        }
         match waiting {
             Some(mut server) => {
                 server.base.install_settings = Some(settings);
@@ -394,32 +404,39 @@ impl ServerService {
             .find(|server| server.awaits_install(key_type, non_production)))
     }
 
-    /// The setup an installer for `key_type` and its class downloads with: the class's installing
-    /// server's, else, air-gapped, the confirmed server's, whose upgrade downloads with the setup
-    /// it was installed with. An online server checks in, so an online key gets no fallback: a new
-    /// install would adopt the running server's instance id.
+    /// The setup an installer for `key_type` and its class downloads with: the `installed` server's
+    /// own, when its host sends its instance id, else the class's installing server's, else,
+    /// air-gapped, the confirmed server's, whose upgrade downloads with the setup it was installed
+    /// with. Without the id, a checked-in server's setup never comes back: a new host would adopt
+    /// that server's id.
     pub async fn setup_for_download(
         &self,
         organization_id: Uuid,
         key_type: LicenseKeyType,
         non_production: bool,
+        installed: Option<Uuid>,
     ) -> Result<Option<Server>> {
         let servers = self.list(organization_id).await?;
         let in_class = |server: &&Server| {
             server.base.key_type == key_type && server.is_non_production() == non_production
         };
-        Ok(servers
-            .iter()
-            .find(|server| server.awaits_install(key_type, non_production))
+        let with_setup = || {
+            servers
+                .iter()
+                .filter(in_class)
+                .filter(|server| server.base.install_settings.is_some())
+        };
+        Ok(with_setup()
+            .find(|server| installed.is_some() && server.base.instance_id == installed)
             .or_else(|| {
-                (key_type == LicenseKeyType::Offline)
-                    .then(|| {
-                        servers
-                            .iter()
-                            .filter(in_class)
-                            .find(|server| server.base.install_settings.is_some())
-                    })
-                    .flatten()
+                servers
+                    .iter()
+                    .find(|server| server.awaits_install(key_type, non_production))
+            })
+            .or_else(|| {
+                with_setup()
+                    .next()
+                    .filter(|_| key_type == LicenseKeyType::Offline)
             })
             .cloned())
     }

@@ -207,6 +207,8 @@ async fn every_documented_host_filter_narrows_the_rows() {
             ("tag_sets", id.as_str()),
             ("search", "nas"),
             ("at", "2026-01-01T00:00:00Z"),
+            ("last_seen_after", "2026-01-01T00:00:00Z"),
+            ("last_seen_before", "2026-01-01T00:00:00Z"),
         ],
         &[
             // Paging, ordering and response shape.

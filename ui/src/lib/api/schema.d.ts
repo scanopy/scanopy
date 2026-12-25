@@ -1013,7 +1013,7 @@ export interface paths {
         };
         /**
          * Export bindings to CSV
-         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all bindings matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_bindings_csv"];
         put?: never;
@@ -1088,8 +1088,9 @@ export interface paths {
         /**
          * Bulk create credentials
          * @description Creates multiple credentials in one request. Validation is atomic — if any
-         *     credential has an invalid type, none are created. Individual creates are
-         *     sequential, so a mid-batch DB error leaves earlier credentials committed.
+         *     credential has an invalid type or assignment, none are created. Credentials are then created one at
+         *     a time. One refused for its login, for being a second default, for a conflict with another member,
+         *     or by a database error leaves the earlier ones created.
          */
         post: operations["bulk_create_credentials"];
         delete?: never;
@@ -1124,7 +1125,7 @@ export interface paths {
         };
         /**
          * Export credentials to CSV
-         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all credentials matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_credentials_csv"];
         put?: never;
@@ -1201,7 +1202,7 @@ export interface paths {
         };
         /**
          * Export daemon API keys to CSV
-         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemon API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemon_api_keys_csv"];
         put?: never;
@@ -1390,7 +1391,7 @@ export interface paths {
         };
         /**
          * Export daemons to CSV
-         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all daemons matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_daemons_csv"];
         put?: never;
@@ -1485,7 +1486,8 @@ export interface paths {
         /**
          * Test reachability of a daemon URL
          * @description Performs a TCP connection test and optionally an HTTP health check
-         *     to verify that a daemon URL is reachable from the server.
+         *     to verify that a daemon URL is reachable from the server. With `daemon_id` it tests that daemon's
+         *     stored address, and checks its certificate the way the server's polls do.
          */
         post: operations["test_daemon_reachability"];
         delete?: never;
@@ -1509,9 +1511,9 @@ export interface paths {
         /**
          * Update daemon
          * @description Edits the server-side daemon record: its name, maintainer, tags, and — for ServerPoll —
-         *     the url the server dials. Identity and server-managed fields (site, mode, host, key
-         *     binding, version, liveness) are restored from the existing record by
-         *     `preserve_immutable_fields`.
+         *     the url the server dials and the port the daemon listens on behind a reverse proxy.
+         *     Identity and server-managed fields (site, mode, host, key binding, version, liveness) are
+         *     restored from the existing record by `preserve_immutable_fields`.
          */
         put: operations["update_daemon"];
         post?: never;
@@ -1663,7 +1665,7 @@ export interface paths {
         };
         /**
          * Export dependencies to CSV
-         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all dependencies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_dependencies_csv"];
         put?: never;
@@ -1809,7 +1811,7 @@ export interface paths {
          * @description Starts a session for each discovery, as `POST /start-session` does for one. Sessions start
          *     in turn: on a daemon running several, the first is dispatched and the rest queue behind it.
          *     The request is refused, and nothing starts, if any discovery is a past run, a rescan, or
-         *     already running.
+         *     already running, or if its daemon is on standby and needs a restart.
          */
         post: operations["bulk_start_discovery_sessions"];
         delete?: never;
@@ -1827,7 +1829,7 @@ export interface paths {
         };
         /**
          * Export discoveries to CSV
-         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all discoveries matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_discoveries_csv"];
         put?: never;
@@ -1958,7 +1960,13 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
+         *
+         *     ### Subnets
+         *
+         *     - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+         *     - Any other subnet must exist on the host's site
          */
         post: operations["create_host"];
         delete?: never;
@@ -2089,7 +2097,7 @@ export interface paths {
         };
         /**
          * Export hosts to CSV
-         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all hosts matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_hosts_csv"];
         put?: never;
@@ -2111,7 +2119,8 @@ export interface paths {
          * Export hosts with children to ZIP
          * @description Exports all hosts matching the filter criteria along with their children
          *     (ip_addresses, ports, services, interfaces) as a ZIP archive containing
-         *     separate CSV files for each entity type.
+         *     separate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+         *     carriage return gets a leading single quote.
          */
         get: operations["export_hosts_zip"];
         put?: never;
@@ -2164,7 +2173,8 @@ export interface paths {
          *
          *     - Tags must exist and belong to your organization
          *     - Duplicate tag UUIDs are automatically deduplicated
-         *     - Invalid or cross-organization tag UUIDs return a 400 error
+         *     - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+         *       one of its services
          */
         put: operations["update_host"];
         post?: never;
@@ -2342,7 +2352,7 @@ export interface paths {
         };
         /**
          * Export interfaces to CSV
-         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all interfaces matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_interfaces_csv"];
         put?: never;
@@ -2422,8 +2432,9 @@ export interface paths {
         put?: never;
         /**
          * Revoke invites
-         * @description Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and
-         *     nothing is revoked, if any invite is invalid or one the caller can't revoke.
+         * @description Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the
+         *     organization is skipped. The request is refused, and nothing is revoked, if any invite is
+         *     expired or one the caller can't revoke.
          */
         post: operations["bulk_delete_invites"];
         delete?: never;
@@ -2503,7 +2514,7 @@ export interface paths {
         };
         /**
          * Export IP addresses to CSV
-         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all IP addresses matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ip_addresses_csv"];
         put?: never;
@@ -2942,7 +2953,7 @@ export interface paths {
         };
         /**
          * Export ports to CSV
-         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all ports matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_ports_csv"];
         put?: never;
@@ -3080,7 +3091,7 @@ export interface paths {
         };
         /**
          * Export servers to CSV
-         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all servers matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_servers_csv"];
         put?: never;
@@ -3175,6 +3186,28 @@ export interface paths {
          *     settings carry no passwords.
          */
         post: operations["save_server_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/setup/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview server setup
+         * @description What setting up a server changes in the organization's plan, trial and license key, or `null`
+         *     when it changes none of them. Changes nothing itself. Refuses a setup that couldn't finish, such
+         *     as one past the license key's server limit.
+         */
+        post: operations["preview_server_setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3328,7 +3361,7 @@ export interface paths {
         };
         /**
          * Export services to CSV
-         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all services matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_services_csv"];
         put?: never;
@@ -3455,7 +3488,7 @@ export interface paths {
         };
         /**
          * Export shares to CSV
-         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all shares matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_shares_csv"];
         put?: never;
@@ -3614,7 +3647,7 @@ export interface paths {
         };
         /**
          * Export sites to CSV
-         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all sites matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_sites_csv"];
         put?: never;
@@ -3779,7 +3812,7 @@ export interface paths {
         };
         /**
          * Export subnets to CSV
-         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all subnets matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_subnets_csv"];
         put?: never;
@@ -4077,7 +4110,7 @@ export interface paths {
         };
         /**
          * Export tags to CSV
-         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all tags matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_tags_csv"];
         put?: never;
@@ -4184,7 +4217,7 @@ export interface paths {
         };
         /**
          * Export topologies to CSV
-         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_topologies_csv"];
         put?: never;
@@ -4318,7 +4351,7 @@ export interface paths {
         };
         /**
          * Export user API keys to CSV
-         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all user API keys matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_user_api_keys_csv"];
         put?: never;
@@ -4428,7 +4461,7 @@ export interface paths {
         };
         /**
          * Export users to CSV
-         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all users matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_users_csv"];
         put?: never;
@@ -4571,7 +4604,7 @@ export interface paths {
         };
         /**
          * Export VLANs to CSV
-         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
+         * @description Export all VLANs matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading single quote.
          */
         get: operations["export_vlans_csv"];
         put?: never;
@@ -4664,6 +4697,13 @@ export interface components {
          * @enum {string}
          */
         Action: "Read" | "Write" | "Delete";
+        /** @description A change the user agreed to, sent with each step of its setup so that nothing else happens. */
+        AgreedServerSetup: {
+            /** @description The change's name. Unset when the preview named none. */
+            change?: string | null;
+            /** @description The setup the change was previewed for. */
+            setup: components["schemas"]["ServerSetupPreviewRequest"];
+        };
         /** @description Error response type for API errors (no data field) */
         ApiErrorResponse: {
             /** @description Machine-readable error code for i18n translation */
@@ -4680,10 +4720,15 @@ export interface components {
             success: boolean;
         };
         /**
+         * @description The type of API key, which sets its prefix and the routes it opens.
+         * @enum {string}
+         */
+        ApiKeyType: "daemon" | "user" | "mcp";
+        /**
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.5"
+         *       "server_version": "0.20.7"
          *     }
          */
         ApiMeta: {
@@ -4694,7 +4739,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.5
+             * @example 0.20.7
              */
             server_version: string;
         };
@@ -4723,19 +4768,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-20T16:15:52.176080Z",
+             *       "created_at": "2026-12-25T06:37:12.434733Z",
              *       "first_discovery_id": null,
-             *       "id": "0c87dcfa-a780-480c-971e-aefef104ad8b",
+             *       "id": "a7397830-d348-4844-8bbc-72899808b007",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-20T16:15:52.176080Z",
+             *       "last_seen_at": "2026-12-25T06:37:12.434733Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-20T16:15:52.176080Z",
-             *       "valid_from": "2026-12-20T16:15:52.176080Z",
+             *       "updated_at": "2026-12-25T06:37:12.434733Z",
+             *       "valid_from": "2026-12-25T06:37:12.434733Z",
              *       "valid_to": null
              *     }
              */
@@ -4803,7 +4848,10 @@ export interface components {
         ApiResponse_BulkDeleteResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
-                /** @description How many records were actually deleted. */
+                /**
+                 * @description How many records were actually deleted. An ID that names no record the caller can access is
+                 *     skipped.
+                 */
                 deleted_count: number;
                 /** @description How many IDs the request asked to delete. */
                 requested_count: number;
@@ -5663,23 +5711,24 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-20T16:15:52.129462Z",
+             *               "created_at": "2026-12-25T06:37:12.390581Z",
              *               "first_discovery_id": null,
-             *               "id": "675ff76f-99c3-4ddf-8240-193cb653be28",
+             *               "id": "38322c46-8160-47b7-a545-6fd301d54aba",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-20T16:15:52.129462Z",
+             *               "last_seen_at": "2026-12-25T06:37:12.390581Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-20T16:15:52.129462Z",
-             *               "valid_from": "2026-12-20T16:15:52.129462Z",
+             *               "updated_at": "2026-12-25T06:37:12.390581Z",
+             *               "valid_from": "2026-12-25T06:37:12.390581Z",
              *               "valid_to": null
              *             }
              *           ],
              *           "created_at": "2026-01-15T10:30:00Z",
+             *           "detected_definition": null,
              *           "first_discovery_id": null,
              *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -5688,7 +5737,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Ghost",
+             *           "service_definition": "LinkStack",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6470,6 +6519,33 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Option_ServerSetupChange: {
+            /** @description The result payload. Omitted on failure. */
+            data?: null | {
+                /** @description Each effect in full, for a user whose agent shows no questions. */
+                effects: string[];
+                /** @description The page in the app where the user can make the change themselves. */
+                link: string;
+                /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
+                name: string;
+                plan?: components["schemas"]["BillingPlan"] | null;
+                /** @description What to ask the user before the change. They agree by saying yes to every question. */
+                questions: string[];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_OrganizationResponse: {
             /** @description The signed-in user's organization, with what the server derives about it. */
             data?: components["schemas"]["Organization"] & {
@@ -6920,7 +6996,8 @@ export interface components {
                 /**
                  * Format: uuid
                  * @description The id a new online server takes, so its install reports and first check-in land on the row
-                 *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+                 *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+                 *     downloaded folder's server from another one on its host.
                  */
                 instance_id?: string | null;
                 /** @description The settings saved in the setup form. They carry no passwords. */
@@ -6994,23 +7071,24 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-20T16:15:52.167410Z",
+             *           "created_at": "2026-12-25T06:37:12.426201Z",
              *           "first_discovery_id": null,
-             *           "id": "72b898f2-89de-41e1-a15d-e40f602e1416",
+             *           "id": "cd20b9b2-90b7-4277-a1e5-1336ed5c4d3f",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-20T16:15:52.167410Z",
+             *           "last_seen_at": "2026-12-25T06:37:12.426201Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-20T16:15:52.167410Z",
-             *           "valid_from": "2026-12-20T16:15:52.167410Z",
+             *           "updated_at": "2026-12-25T06:37:12.426201Z",
+             *           "valid_from": "2026-12-25T06:37:12.426201Z",
              *           "valid_to": null
              *         }
              *       ],
              *       "created_at": "2026-01-15T10:30:00Z",
+             *       "detected_definition": null,
              *       "first_discovery_id": null,
              *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
              *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -7019,7 +7097,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Ghost",
+             *       "service_definition": "LinkStack",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7862,6 +7940,8 @@ export interface components {
                 linux: components["schemas"]["UpgradeStep"][];
                 /** @description Binary upgrade steps on macOS. */
                 macos: components["schemas"]["UpgradeStep"][];
+                /** @description Restarts the daemon as it is installed now, without upgrading it. */
+                restart: components["schemas"]["RestartCommands"];
                 /** @description Binary upgrade steps on Windows. */
                 windows: components["schemas"]["UpgradeStep"][];
             };
@@ -7958,6 +8038,7 @@ export interface components {
                  * @description The plaintext API key - only returned once during creation or rotation
                  */
                 readonly key: string;
+                mcp_install?: components["schemas"]["McpInstallCommands"] | null;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -8458,7 +8539,7 @@ export interface components {
                  * @description Fields the user API key list can be ordered and grouped by.
                  * @enum {string}
                  */
-                field: "created_at" | "name" | "updated_at" | "permissions" | "is_enabled" | "last_used" | "expires_at";
+                field: "created_at" | "name" | "updated_at" | "key_type" | "permissions" | "is_enabled" | "last_used" | "expires_at";
                 /** @description Each distinct value of the field and how many rows hold it. */
                 values: components["schemas"]["GroupCount"][];
             }[];
@@ -9113,19 +9194,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-20T16:15:52.130314Z",
+         *       "created_at": "2026-12-25T06:37:12.391388Z",
          *       "first_discovery_id": null,
-         *       "id": "b2abcc6e-61ab-48c8-ae8c-f6cf8910a879",
+         *       "id": "c353d9a9-82cb-466a-aaf8-a304f9c5fbba",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-20T16:15:52.130314Z",
+         *       "last_seen_at": "2026-12-25T06:37:12.391388Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-20T16:15:52.130314Z",
-         *       "valid_from": "2026-12-20T16:15:52.130314Z",
+         *       "updated_at": "2026-12-25T06:37:12.391388Z",
+         *       "valid_from": "2026-12-25T06:37:12.391388Z",
          *       "valid_to": null
          *     }
          */
@@ -9274,7 +9355,10 @@ export interface components {
             priority: number;
         };
         BulkDeleteResponse: {
-            /** @description How many records were actually deleted. */
+            /**
+             * @description How many records were actually deleted. An ID that names no record the caller can access is
+             *     skipped.
+             */
             deleted_count: number;
             /** @description How many IDs the request asked to delete. */
             requested_count: number;
@@ -9397,7 +9481,43 @@ export interface components {
             /** @description Whether the address has no account yet, and so can be registered. */
             available: boolean;
         };
+        /** @description A log error with its cause and fix. */
+        CheckError: {
+            /** @description What usually causes it. */
+            cause: string;
+            /** @description How to fix it. */
+            fix: string;
+            /** @description What the error is called. */
+            name: string;
+            type: components["schemas"]["DaemonLogError"];
+        };
+        /**
+         * @description Where the checked daemon or server runs.
+         * @enum {string}
+         */
+        CheckHost: "linux" | "macos" | "freebsd" | "windows" | "docker" | "docker_windows";
+        /**
+         * @description A value the reader fills into a check's `{slot}`.
+         * @enum {string}
+         */
+        CheckSlot: "daemon_name" | "daemon_url" | "log_path" | "custom_log_path" | "log_command" | "restart_command" | "server_url" | "server_host" | "server_port";
+        /** @description One step of a check, for the hosts in `on`. */
+        CheckStep: {
+            /** @description The command to run on the host. */
+            command: string | null;
+            /** @description The hosts the step is for. */
+            on: components["schemas"]["CheckHost"][];
+            /** @description What to do, or what the command's output means. */
+            text: string | null;
+            type: components["schemas"]["CheckStepType"];
+        };
+        /**
+         * @description What a step of a check does.
+         * @enum {string}
+         */
+        CheckStepType: "find_process" | "find_port" | "restart" | "reinstall" | "call_server" | "resolve_server" | "open_outbound" | "read_container_log" | "read_mounted_log" | "read_log" | "read_custom_log" | "read_journal" | "read_edition" | "repair_edition_linux" | "repair_edition_windows" | "repair_edition_docker" | "read_key" | "call_cloud" | "read_server_log";
         ChoosePlanRequest: {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description Plan to move to. */
             plan: components["schemas"]["BillingPlan"];
         };
@@ -9625,7 +9745,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "LinkStack",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9701,6 +9821,7 @@ export interface components {
         };
         /** @description The license key to mint. */
         CreateLicenseKeyRequest: {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             key_type: components["schemas"]["LicenseKeyType"];
         };
         /**
@@ -9747,6 +9868,10 @@ export interface components {
         CreateUpdateShareRequest: {
             /** @description The share to create or replace. */
             share: components["schemas"]["Share"];
+        };
+        /** @description A key to create. */
+        CreateUserApiKeyRequest: components["schemas"]["UserApiKey"] & {
+            set_up?: components["schemas"]["SetupTarget"] | null;
         };
         Credential: components["schemas"]["CredentialBase"] & {
             /**
@@ -9831,7 +9956,7 @@ export interface components {
             name: string;
             /**
              * Format: uuid
-             * @description The organization that owns this record.
+             * @description The organization that owns this record. Left out on create, it is the caller's.
              */
             organization_id: string;
             /**
@@ -10236,6 +10361,14 @@ export interface components {
              *     NULL for provisioned ServerPoll daemons that haven't been contacted yet.
              */
             readonly last_seen?: string | null;
+            /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. The server then
+             *     checks the proxy's certificate. `None` when the daemon itself answers at `url`: it listens
+             *     on that port, and over `https://` the server accepts only the certificate derived from the
+             *     daemon's API key.
+             */
+            listen_port: number | null;
             /** @description How the daemon connects: it polls the server, or the server polls it. */
             mode: components["schemas"]["DaemonMode"];
             /** @description Human-facing name for this daemon. */
@@ -10255,7 +10388,7 @@ export interface components {
              *     the discovery auto-wake path. The nightly inactivity check skips
              *     daemons within the grace window (see `STANDBY_GRACE_PERIOD_DAYS`)
              *     to prevent the "restart → cleared → re-standby'd before discovery
-             *     runs" race.
+             *     runs" race. `is_parked` compares it with `last_seen`.
              */
             readonly standby_cleared_at?: string | null;
             /** @description Tags assigned to this entity. */
@@ -10309,11 +10442,12 @@ export interface components {
          * @description A daemon's status, the most severe that applies, in that order.
          *
          *     Unsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a
-         *     symptom and the version is the actionable cause. The daemons list sorts and groups by it, and
+         *     symptom and the version is the actionable cause. Restart needed ranks above Not checking in for the
+         *     same reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and
          *     filters on its value, which reads the same in every language.
          * @enum {string}
          */
-        DaemonHealth: "unsupported" | "unreachable" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
+        DaemonHealth: "unsupported" | "unreachable" | "restart_needed" | "not_checking_in" | "install_failed" | "standby" | "installing" | "awaiting_connection" | "deprecated" | "outdated" | "unknown" | "healthy";
         /**
          * @description Legacy heartbeat payload for backwards compatibility with pre-v0.14.0 daemons.
          *     Old daemons call POST /api/daemons/{id}/heartbeat with this payload.
@@ -10335,6 +10469,11 @@ export interface components {
             connected: boolean;
             refusal?: components["schemas"]["InstallFailure"] | null;
         };
+        /**
+         * @description An error a daemon's log names.
+         * @enum {string}
+         */
+        DaemonLogError: "connection_refused" | "timed_out" | "certificate" | "key_rejected" | "dns" | "not_scanopy";
         /**
          * @description Daemon operating mode that determines the communication pattern.
          *
@@ -10364,7 +10503,7 @@ export interface components {
          *     daemon's port, so when the server can't reach it, this is what the setup wizard shows.
          * @enum {string}
          */
-        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other";
+        DaemonReachProblem: "dns" | "refused" | "timed_out" | "address_unavailable" | "not_scanopy" | "other_certificate" | "no_https" | "proxy_certificate_untrusted" | "proxy_certificate_not_current" | "proxy_certificate_other_name" | "proxy_no_https" | "proxy_handshake_failed" | "other";
         /** @description Daemon registration request from daemon to server */
         DaemonRegistrationRequest: {
             /**
@@ -12895,13 +13034,6 @@ export interface components {
             chassis_id?: string;
             chassis_id_source?: components["schemas"]["AttributeSource"];
         };
-        /** @description A command to run on the server, and what it prints when the server matches the setup. */
-        HostCheck: {
-            /** @description The command to run on the server. */
-            command: string;
-            /** @description What the command prints on a server that matches the setup. */
-            expected: string;
-        };
         /**
          * @description Which rung of [`Host::device_type`] decided a host's device type, and the evidence on it.
          *
@@ -13200,23 +13332,24 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-20T16:15:52.128447Z",
+         *               "created_at": "2026-12-25T06:37:12.389589Z",
          *               "first_discovery_id": null,
-         *               "id": "ae30549a-ef33-4d30-a3d1-11c3ac0c92ea",
+         *               "id": "4b78383d-9735-45a0-8e40-0a899ae74ecf",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-20T16:15:52.128447Z",
+         *               "last_seen_at": "2026-12-25T06:37:12.389589Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-20T16:15:52.128447Z",
-         *               "valid_from": "2026-12-20T16:15:52.128447Z",
+         *               "updated_at": "2026-12-25T06:37:12.389589Z",
+         *               "valid_from": "2026-12-25T06:37:12.389589Z",
          *               "valid_to": null
          *             }
          *           ],
          *           "created_at": "2026-01-15T10:30:00Z",
+         *           "detected_definition": null,
          *           "first_discovery_id": null,
          *           "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -13225,7 +13358,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "LinkStack",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13907,7 +14040,7 @@ export interface components {
              * @description How often the daemon reports in, in seconds.
              */
             heartbeat_interval?: number | null;
-            /** @description Comma-separated interface names. */
+            /** @description Comma-separated interface names. `\,` is a comma inside a name. */
             interfaces?: string | null;
             /** @description Path the daemon should write its log file to. */
             log_file?: string | null;
@@ -13955,6 +14088,9 @@ export interface components {
             type: "service_manager_missing";
         } | {
             /** @enum {string} */
+            type: "curl_missing";
+        } | {
+            /** @enum {string} */
             type: "docker_missing";
         } | {
             /** @enum {string} */
@@ -13980,7 +14116,16 @@ export interface components {
             type: "settings_missing";
         } | {
             /** @enum {string} */
+            type: "server_installed";
+        } | {
+            /** @enum {string} */
             type: "folder_mismatch";
+        } | {
+            /** @enum {string} */
+            type: "postgresql_not_ready";
+        } | {
+            /** @enum {string} */
+            type: "read_failed";
         } | {
             /** @enum {string} */
             type: "database_install_failed";
@@ -14007,6 +14152,9 @@ export interface components {
             type: "crashed";
         } | {
             /** @enum {string} */
+            type: "release_unconfirmed";
+        } | {
+            /** @enum {string} */
             type: "key_rejected";
         } | {
             /** @enum {string} */
@@ -14028,6 +14176,15 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "server_cant_reach";
+        } | {
+            /** @enum {string} */
+            type: "agent_missing";
+        } | {
+            /** @enum {string} */
+            type: "agent_not_chosen";
+        } | {
+            /** @enum {string} */
+            type: "agent_refused";
         };
         /**
          * @description How a server or a daemon is installed.
@@ -14051,13 +14208,13 @@ export interface components {
          * @description Something the user installs before running a command, which the setup shows as its own step.
          * @enum {string}
          */
-        InstallPrerequisite: "docker_compose";
+        InstallPrerequisite: "docker_compose" | "postgresql";
         /**
          * @description What a prerequisite is for in one install, which the setup says before how to get it. The same
          *     prerequisite serves different ends in different installs, so the reason goes with the use.
          * @enum {string}
          */
-        InstallPurpose: "server_containers";
+        InstallPurpose: "server_containers" | "server_database";
         /** @description The latest stage an install reported, and how it went. */
         InstallReport: {
             /**
@@ -14085,12 +14242,12 @@ export interface components {
          *     stage means every earlier stage that applies to its target passed.
          * @enum {string}
          */
-        InstallStage: "preflight" | "settings" | "download" | "database" | "place" | "write_config" | "service" | "start" | "connect";
+        InstallStage: "preflight" | "settings" | "download" | "database" | "place" | "write_config" | "service" | "start" | "connect" | "add_to_agent";
         /**
          * @description What an install is installing.
          * @enum {string}
          */
-        InstallTarget: "daemon" | "server";
+        InstallTarget: "daemon" | "server" | "agent";
         /**
          * @description Server instances an online key has checked in from within the last
          *     `LICENSE_SILENCE_THRESHOLD_DAYS`, and how many the organization's licence
@@ -14766,11 +14923,10 @@ export interface components {
              */
             discovery_id: string;
             /**
-             * Format: uuid
-             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
-             *     recorded before runs carried it.
+             * @description The scans whose latest runs raised the code, newest run first. Their settings answer
+             *     some codes. A rescan, and a run recorded before runs carried their scan, add none.
              */
-            scan_id?: string | null;
+            scan_ids: string[];
             /**
              * Format: uuid
              * @description The site the daemon scans.
@@ -15347,7 +15503,7 @@ export interface components {
          *     come from this one declaration.
          * @enum {string}
          */
-        LicenseHomeTab: "setup" | "issues" | "users" | "servers";
+        LicenseHomeTab: "setup" | "issues" | "users" | "servers" | "api-keys";
         LicenseKeyResponse: {
             /** @description Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server. */
             key: string;
@@ -15373,6 +15529,11 @@ export interface components {
          *     same values the UI has always read.
          */
         LicenseProblem: components["schemas"]["NetworkProblem"] | components["schemas"]["LicenseRefusal"];
+        /**
+         * @description A link in a [`LicenseProblem`]'s description, as `{license}`.
+         * @enum {string}
+         */
+        LicenseProblemSlot: "license" | "plans" | "email" | "proxy" | "ca_bundle";
         /**
          * @description A refusal of the license key itself.
          * @enum {string}
@@ -15636,6 +15797,15 @@ export interface components {
             /** @enum {string} */
             type: "container";
         };
+        /** @description The command that connects an AI agent on a machine, with the key in it. */
+        McpInstallCommands: {
+            /** @description For a terminal on Linux, macOS or FreeBSD. */
+            unix: string;
+            /** @description The address of the MCP server, for an agent that connects with the key and without the CLI. */
+            url: string;
+            /** @description For PowerShell on Windows, opened as administrator: the CLI goes to Program Files. */
+            windows: string;
+        };
         /** @description One row of the members list: a user, or an invite still waiting to be accepted. */
         Member: {
             /**
@@ -15722,7 +15892,7 @@ export interface components {
          *     name for the raw value. Serializes to the fixture key.
          * @enum {string}
          */
-        MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types";
+        MetadataFixture: "if_oper_statuses" | "guest_states" | "subnet_types" | "entity_sources" | "dependency_types" | "discovery_types" | "service_definitions" | "discovery_protocols" | "permissions" | "credential_types" | "api_key_types";
         /**
          * @description One published OS floor. Travels in `daemon-os.json`'s `minimum_versions`, which the install
          *     wizard and the website's docs table read.
@@ -16108,7 +16278,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.5"
+         *       "server_version": "0.20.7"
          *     }
          */
         PaginatedApiMeta: {
@@ -16121,7 +16291,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.5
+             * @example 0.20.7
              */
             server_version: string;
         };
@@ -17263,6 +17433,12 @@ export interface components {
              */
             daemon_id?: string | null;
             /**
+             * Format: int32
+             * @description The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+             *     itself answers at `url` and listens on that port. ServerPoll only.
+             */
+            listen_port?: number | null;
+            /**
              * @description How the daemon communicates with the server. Defaults to DaemonPoll
              *     (the daemon dials out) for forward-compat with older clients.
              */
@@ -17708,6 +17884,19 @@ export interface components {
          * @enum {string}
          */
         Resource: "Site" | "Host" | "Service" | "Subnet" | "Vlan" | "Dependency" | "Topology" | "Share" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "Member" | "UserApiKey" | "Organization" | "Billing" | "License" | "Server" | "NewSite" | "Setup";
+        /** @description The command that restarts a daemon, per way it can be installed. */
+        RestartCommands: {
+            /** @description Run in the folder that holds the compose file. */
+            docker: string;
+            /** @description For an rc.d service. */
+            freebsd: string;
+            /** @description For a systemd service. */
+            linux: string;
+            /** @description For a launchd service. */
+            macos: string;
+            /** @description For a Windows service, in PowerShell. */
+            windows: string;
+        };
         RunType: {
             /** @description Cron expression deciding when the scan runs. */
             cron_schedule: string;
@@ -18081,12 +18270,6 @@ export interface components {
             server_version: string;
         };
         /**
-         * @description The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
-         *     downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
-         * @enum {string}
-         */
-        ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404" | "other";
-        /**
          * @description A server's status, the most severe that applies, in that order. The Servers table sorts and
          *     filters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.
          * @enum {string}
@@ -18097,7 +18280,8 @@ export interface components {
             /**
              * Format: uuid
              * @description The id a new online server takes, so its install reports and first check-in land on the row
-             *     the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+             *     the setup created. For an air-gapped setup, the id of its server's row, which tells the
+             *     downloaded folder's server from another one on its host.
              */
             instance_id?: string | null;
             /** @description The settings saved in the setup form. They carry no passwords. */
@@ -18114,12 +18298,10 @@ export interface components {
         };
         /** @description One method's command. An air-gapped install has a download step to run first. */
         ServerInstallCommand: {
-            arch_check?: components["schemas"]["HostCheck"] | null;
             /** @description Run on the server. */
             install: string;
             /** @description What the server needs before `install` runs. */
             install_requires: components["schemas"]["InstallRequirement"][];
-            os_check?: components["schemas"]["HostCheck"] | null;
             /**
              * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
              *     it creates to the server.
@@ -18153,11 +18335,6 @@ export interface components {
              *     machine that has it and an install step on the server.
              */
             air_gapped?: boolean;
-            /**
-             * @description Air-gapped only: the server's CPU architecture. The download step runs on another machine,
-             *     so it fetches the binary and images for this one.
-             */
-            arch?: components["schemas"]["ServerArch"];
             /** @description The user chose to run daemons behind NAT, recorded like `invites`. */
             daemon_poll?: boolean | null;
             /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
@@ -18168,11 +18345,6 @@ export interface components {
             disable_registration?: boolean;
             /** @description No release check against GitHub. */
             disable_update_check?: boolean;
-            /**
-             * @description Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
-             *     are downloaded for.
-             */
-            distro?: components["schemas"]["ServerDistro"];
             external_database?: components["schemas"]["ExternalDatabase"] | null;
             /**
              * @description Run a daemon on the server's host, which the server provisions for the first site at
@@ -18230,8 +18402,33 @@ export interface components {
          * @enum {string}
          */
         ServerOs: "linux" | "windows";
+        /** @description What the user must agree to before the setup. */
+        ServerSetupChange: {
+            /** @description Each effect in full, for a user whose agent shows no questions. */
+            effects: string[];
+            /** @description The page in the app where the user can make the change themselves. */
+            link: string;
+            /** @description Names this change. A setup agreed to under one name isn't agreed to under another. */
+            name: string;
+            plan?: components["schemas"]["BillingPlan"] | null;
+            /** @description What to ask the user before the change. They agree by saying yes to every question. */
+            questions: string[];
+        };
+        /** @description The server someone is about to set up. */
+        ServerSetupPreviewRequest: {
+            /** @description `Offline` for an air-gapped server. */
+            key_type: components["schemas"]["LicenseKeyType"];
+            /** @description The server is for staging, testing or recovery. */
+            non_production?: boolean;
+            /**
+             * @description The self-hosted plan to run it on, by id. Unset keeps the organization's own, or takes the
+             *     cheapest that fits.
+             */
+            plan?: string | null;
+        };
         /** @description The setup form: the settings the install carries, and the server's name in the Servers list. */
         ServerSetupRequest: components["schemas"]["ServerInstallSettings"] & {
+            agreed?: components["schemas"]["AgreedServerSetup"] | null;
             /** @description The server's name. Unset or blank keeps the name the server has. */
             name?: string | null;
         };
@@ -18252,23 +18449,24 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-20T16:15:52.129989Z",
+         *           "created_at": "2026-12-25T06:37:12.391081Z",
          *           "first_discovery_id": null,
-         *           "id": "e0683388-68a8-48b5-9869-12de3ce9b9f7",
+         *           "id": "16d95d53-9cca-4a50-85f9-49338c229ca2",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-20T16:15:52.129989Z",
+         *           "last_seen_at": "2026-12-25T06:37:12.391081Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-20T16:15:52.129989Z",
-         *           "valid_from": "2026-12-20T16:15:52.129989Z",
+         *           "updated_at": "2026-12-25T06:37:12.391081Z",
+         *           "valid_from": "2026-12-25T06:37:12.391081Z",
          *           "valid_to": null
          *         }
          *       ],
          *       "created_at": "2026-01-15T10:30:00Z",
+         *       "detected_definition": null,
          *       "first_discovery_id": null,
          *       "host_id": "550e8400-e29b-41d4-a716-446655440003",
          *       "id": "550e8400-e29b-41d4-a716-446655440007",
@@ -18277,7 +18475,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Ghost",
+         *       "service_definition": "LinkStack",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18341,6 +18539,11 @@ export interface components {
             /** @description Ports and IP addresses this service is reachable on. */
             bindings: components["schemas"]["Binding"][];
             /**
+             * @description The type scans detect, set only while a person's choice of `service_definition` is in effect.
+             *     Setting `service_definition` to this type hands it back to scans.
+             */
+            readonly detected_definition: string | null;
+            /**
              * Format: uuid
              * @description The host this entity belongs to.
              */
@@ -18396,8 +18599,11 @@ export interface components {
              *     Must be all specified or all omitted across all services in the request.
              */
             position?: number | null;
-            /** @description Service definition ID (e.g., "Nginx", "PostgreSQL") */
-            service_definition: string;
+            /**
+             * @description Service definition ID (e.g., "Nginx", "PostgreSQL"). Required for a new service. For an
+             *     existing one, send it only to change the type, which then stays whatever scans detect.
+             */
+            service_definition?: string | null;
             /** @description Tags for categorization */
             tags?: string[];
             virtualization_metadata?: components["schemas"]["ServiceVirtualization"] | null;
@@ -18550,6 +18756,11 @@ export interface components {
              */
             site_id?: string | null;
         };
+        /**
+         * @description What an AI agent sets up for its user.
+         * @enum {string}
+         */
+        SetupTarget: "daemon" | "server";
         Share: components["schemas"]["ShareBase"] & {
             /**
              * Format: date-time
@@ -19419,10 +19630,21 @@ export interface components {
         Target: "DaemonHost" | "Site" | "Hosts";
         /** @description Request to test reachability of a daemon URL. */
         TestReachabilityRequest: {
+            /**
+             * @description A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the
+             *     stored daemon says who answers.
+             */
+            behind_proxy?: boolean;
             /** @description If true, also perform an HTTP GET to {url}/health after the TCP check */
             check_health?: boolean;
-            /** @description Full URL of the daemon (e.g. "https://daemon.example.com:60073") */
-            url: string;
+            /**
+             * Format: uuid
+             * @description Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon
+             *     itself serves, the health check then also verifies that its certificate matches its API key.
+             */
+            daemon_id?: string | null;
+            /** @description Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Send this or `daemon_id`. */
+            url?: string | null;
         };
         /** @description Response from a reachability test. */
         TestReachabilityResponse: {
@@ -19763,7 +19985,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "ccaa5363-1245-4af4-9856-4f612c9ce694",
+             *           "id": "5648f44f-00a8-4834-8c22-fe244179bd1c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19773,23 +19995,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "41497e3b-d097-4a8c-898c-3ebfbdf79087",
+             *           "id": "f928008c-7a26-4016-8b22-ef958131b6b5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "81db98bd-899d-4fde-a51f-25d5d809f665",
+             *           "id": "1174ef34-3e4a-4759-8186-676715d9304c",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "962a7768-562e-49f6-b666-b83616605d68",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19803,19 +20025,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "d1f7662c-dc2b-4259-9623-6e56a7d39c50",
+             *         "id": "cebb28f4-41e8-4ee5-8ee6-18ea2a732d73",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "691fb77c-8016-4009-97d2-1524f3d81ec2",
+             *         "id": "566401d1-2659-4fa2-8be3-093c7130a984",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f3dbb66d-2f6c-4cb6-90af-cded666a19e1",
+             *         "id": "0d45066c-7e68-44f6-bfe9-45cf32ab7bc3",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "ed5ad63f-edfc-4bd1-93d2-2e26561f4441",
+             *         "id": "b6434273-24a5-4705-8172-4b082465bc25",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19836,7 +20058,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f9bb666f-b717-4e18-8b78-97be125653b0",
+             *         "id": "cca61df2-a230-430b-90a5-c4e2d0d4b64e",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19845,19 +20067,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "67c6b37b-f46b-4413-9059-7dca6715e607",
+             *         "id": "bbd33db6-12fa-4f9d-9c94-e17645ee92bd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fb3ec367-ff36-42a5-ab6c-032a33d8b232",
+             *         "id": "9ac50621-960b-4172-9681-36eb690dda87",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "17d269d1-49aa-468d-8657-15460de390f5",
+             *         "id": "6d02ba55-3103-47ff-9169-5b5100ae3851",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "a184b004-2470-4e38-b866-4feddb3a5356",
+             *         "id": "002a6a76-2bd9-4ba7-b4c1-029421170180",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -19975,6 +20197,11 @@ export interface components {
         TopologyView: "L2Physical" | "L3Logical" | "Workloads" | "Application";
         /** @enum {string} */
         TransportProtocol: "Udp" | "Tcp";
+        /**
+         * @description A row of a troubleshooting checklist. Declared in the order the checklists show them.
+         * @enum {string}
+         */
+        TroubleshootingCheck: "daemon_running" | "daemon_listening" | "daemon_firewall" | "server_reaches_daemon" | "daemon_reaches_server" | "daemon_logs" | "server_edition" | "server_key" | "server_reaches_cloud" | "server_logs";
         /** @description No payload. Present only so the envelope keeps its shape. */
         TupleUnit: Record<string, never>;
         /**
@@ -20188,6 +20415,8 @@ export interface components {
             linux: components["schemas"]["UpgradeStep"][];
             /** @description Binary upgrade steps on macOS. */
             macos: components["schemas"]["UpgradeStep"][];
+            /** @description Restarts the daemon as it is installed now, without upgrading it. */
+            restart: components["schemas"]["RestartCommands"];
             /** @description Binary upgrade steps on Windows. */
             windows: components["schemas"]["UpgradeStep"][];
         };
@@ -20265,6 +20494,11 @@ export interface components {
             /** @description The stored key. Returned redacted except on creation and rotation. */
             readonly key: string;
             /**
+             * @description What the key is for: `user` calls the REST API, `mcp` connects an MCP client. Set on
+             *     creation.
+             */
+            key_type?: components["schemas"]["ApiKeyType"];
+            /**
              * Format: date-time
              * @description When this key was last used to authenticate.
              */
@@ -20297,7 +20531,7 @@ export interface components {
          * @description Fields the user API key list can be ordered and grouped by.
          * @enum {string}
          */
-        UserApiKeyOrderField: "created_at" | "name" | "updated_at" | "permissions" | "is_enabled" | "last_used" | "expires_at";
+        UserApiKeyOrderField: "created_at" | "name" | "updated_at" | "key_type" | "permissions" | "is_enabled" | "last_used" | "expires_at";
         /**
          * @description Response for user API key creation/rotation
          *     Contains the full API key record plus the plaintext key (shown only once)
@@ -20310,6 +20544,7 @@ export interface components {
              * @description The plaintext API key - only returned once during creation or rotation
              */
             readonly key: string;
+            mcp_install?: components["schemas"]["McpInstallCommands"] | null;
         };
         UserBase: {
             /** @description Per-user date and time display preferences */
@@ -21415,6 +21650,15 @@ export interface operations {
             };
             /** @description Invalid plan, no payment method, or billing not enabled */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The setup does more than the user agreed to */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22656,6 +22900,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description An assigned site or host doesn't exist or you can't access it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_create_credentials: {
@@ -22682,6 +22935,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description An assigned site or host doesn't exist or you can't access it; none of the credentials is created */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22851,6 +23113,15 @@ export interface operations {
             };
             /** @description Validation error */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request assigns or unassigns a site or host that doesn't exist or that you can't access */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23929,7 +24200,7 @@ export interface operations {
                 allow_self_signed_certs?: boolean | null;
                 /** @description Continue scanning targets that present an untrusted certificate. */
                 accept_invalid_scan_certs?: boolean | null;
-                /** @description Comma-separated interface names. */
+                /** @description Comma-separated interface names. `\,` is a comma inside a name. */
                 interfaces?: string | null;
                 /** @description Comma-separated credential/integration tokens (for the docker-compose env). */
                 credential_refs?: string | null;
@@ -24141,6 +24412,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     bulk_delete_dependencies: {
@@ -24265,6 +24545,15 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A member doesn't exist or isn't on the dependency's site */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24629,7 +24918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A discovery is already running */
+            /** @description A discovery is already running, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24848,7 +25137,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A session is already running for this discovery */
+            /** @description A session is already running for this discovery, or its daemon is on standby and needs a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25110,6 +25399,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25158,7 +25451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_HostResponse"];
                 };
             };
-            /** @description Validation error: site not found, subnet mismatch, or invalid tags */
+            /** @description Validation error: site not found or invalid tags */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25169,6 +25462,15 @@ export interface operations {
             };
             /** @description No access to the specified site */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25339,6 +25641,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description A host's daemon is on standby and needs a restart */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     create_host_discovery: {
@@ -25466,6 +25777,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25584,6 +25899,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25704,6 +26023,10 @@ export interface operations {
                  *     both. Evaluated per row against the host's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only hosts discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only hosts discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
                 /**
                  * @description `false` returns hosts with empty `ports`/`services`/`interfaces`.
                  *     `ip_addresses` is always populated: the host's title can come from its
@@ -25798,6 +26121,15 @@ export interface operations {
             };
             /** @description Validation error: invalid tags */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet, or a tag of a service, doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26021,13 +26353,22 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description The host's daemon is on standby and needs a restart */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     list_interfaces: {
         parameters: {
             query?: {
-                /** @description Filter by host ID */
-                host_id?: string | null;
+                /** @description Filter by host ID. Repeat the parameter to pass several. */
+                host_ids?: string[] | null;
                 /** @description Filter by site ID */
                 site_id?: string | null;
                 /** @description Filter by specific entity IDs (for selective loading) */
@@ -26129,8 +26470,8 @@ export interface operations {
     export_interfaces_csv: {
         parameters: {
             query?: {
-                /** @description Filter by host ID */
-                host_id?: string | null;
+                /** @description Filter by host ID. Repeat the parameter to pass several. */
+                host_ids?: string[] | null;
                 /** @description Filter by site ID */
                 site_id?: string | null;
                 /** @description Filter by specific entity IDs (for selective loading) */
@@ -26394,7 +26735,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_BulkDeleteResponse"];
                 };
             };
             /** @description An invite is invalid */
@@ -26490,6 +26831,15 @@ export interface operations {
             };
             /** @description Cannot revoke this invite */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Invite not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27044,6 +27394,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description The setup does more than the user agreed to */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description The license trial could not start; retry */
             500: {
                 headers: {
@@ -27462,8 +27821,8 @@ export interface operations {
     list_ports: {
         parameters: {
             query?: {
-                /** @description Filter by host ID */
-                host_id?: string | null;
+                /** @description Filter by host ID. Repeat the parameter to pass several. */
+                host_ids?: string[] | null;
                 /** @description Filter by site ID */
                 site_id?: string | null;
                 /** @description Filter by specific entity IDs (for selective loading) */
@@ -27565,8 +27924,8 @@ export interface operations {
     export_ports_csv: {
         parameters: {
             query?: {
-                /** @description Filter by host ID */
-                host_id?: string | null;
+                /** @description Filter by host ID. Repeat the parameter to pass several. */
+                host_ids?: string[] | null;
                 /** @description Filter by site ID */
                 site_id?: string | null;
                 /** @description Filter by specific entity IDs (for selective loading) */
@@ -27969,6 +28328,13 @@ export interface operations {
             query?: {
                 /** @description The non-production class, for staging and test servers. */
                 non_production?: boolean;
+                /**
+                 * @description The instance id of the server already on the installer's host, whose own setup comes back
+                 *     before one waiting to be installed.
+                 */
+                instance_id?: string | null;
+                /** @description The CLI's version. CLIs up to 0.20.7 send none. */
+                cli_version?: string | null;
             };
             header?: never;
             path?: never;
@@ -28115,6 +28481,57 @@ export interface operations {
                 };
             };
             /** @description Not an owner, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The setup does more than the user agreed to */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_server_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSetupPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The change to agree to, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Option_ServerSetupChange"];
+                };
+            };
+            /** @description The setup couldn't finish, or this server doesn't set up others */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not an owner */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28416,6 +28833,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -28572,6 +28993,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -28672,6 +29097,10 @@ export interface operations {
                  *     both. Evaluated per row against the service's own site's window.
                  */
                 stale?: boolean | null;
+                /** @description Only services discovery last observed at or after this time (ISO 8601). */
+                last_seen_after?: string | null;
+                /** @description Only services discovery last observed before this time (ISO 8601). */
+                last_seen_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -30753,7 +31182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type, or tags that can't be set together */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -30762,8 +31191,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30795,7 +31224,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_BulkTagResponse"];
                 };
             };
-            /** @description Invalid entity type or tag */
+            /** @description Invalid entity type */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -30804,8 +31233,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Tag not found */
-            404: {
+            /** @description A tag or a target doesn't exist or isn't accessible */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31410,6 +31839,8 @@ export interface operations {
     list_user_api_keys: {
         parameters: {
             query?: {
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */
@@ -31490,7 +31921,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UserApiKey"];
+                "application/json": components["schemas"]["CreateUserApiKeyRequest"];
             };
         };
         responses: {
@@ -31560,6 +31991,8 @@ export interface operations {
     export_user_api_keys_csv: {
         parameters: {
             query?: {
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */
@@ -31618,6 +32051,8 @@ export interface operations {
             query: {
                 /** @description The fields whose values to count. Repeat the parameter to pass several. */
                 fields: components["schemas"]["UserApiKeyOrderField"][];
+                /** @description Only keys of one of these types. Repeat for several. */
+                key_types?: components["schemas"]["ApiKeyType"][] | null;
                 /** @description Only keys limited to one of these roles. Repeat for several. */
                 permissions?: components["schemas"]["UserOrgPermissions"][] | null;
                 /** @description Only keys with access to one of these sites. Repeat for several. */
@@ -31807,7 +32242,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
+                    "application/json": components["schemas"]["ApiResponse_UserApiKeyResponse"];
                 };
             };
             /** @description Not authorized to rotate this key */

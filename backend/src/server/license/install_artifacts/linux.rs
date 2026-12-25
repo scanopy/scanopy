@@ -2,130 +2,163 @@
 
 use super::*;
 
-/// Writes `.env` and starts the stack. A second run keeps the database password the volume was
-/// created with, because PostgreSQL reads it only on the first start. With the integrated daemon,
-/// `.env` turns on its profile. On an existing database, `.env` turns the file's PostgreSQL off
-/// and the server's database URL points at that database.
-pub(super) fn compose_start(env: &str, up_flags: &str, daemon: bool, local_db: bool) -> String {
-    let profile = if daemon {
-        format!("\n{DAEMON_PROFILE}")
-    } else {
-        String::new()
+/// Ends the name of a settings file being written, before it takes the real one's place.
+pub(crate) const NEW_SUFFIX: &str = ".scanopy-new";
+
+/// Writes `settings` to `file`, saving a copy of the file it replaces, or nothing when the host's file
+/// stays. The text travels as base64, since a value can hold anything a shell would expand. It goes
+/// to a private file that then takes `file`'s place, so an interrupted write leaves the old one
+/// whole. Every file here holds the license key and passwords, so only its owner can read it, unless
+/// the user gave the old one other permissions. `sudo` runs each command that touches them, or is
+/// empty.
+fn write_settings(settings: &NewSettings, file: &str, owner: &str, sudo: &str) -> String {
+    use base64ct::Encoding;
+    let SettingsChange::Write {
+        file: new,
+        backup_suffix,
+        ..
+    } = &settings.change
+    else {
+        return String::new();
     };
-    let (password, database) = if local_db {
-        (
-            format!(
-                "# Generate a database password, or keep the one from an earlier run\nDB_PASSWORD=\"$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null || true)\"\n[ -n \"$DB_PASSWORD\" ] || DB_PASSWORD=\"$({GENERATE_PASSWORD})\"\n"
-            ),
-            format!("{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD"),
+    let backup = backup_suffix.as_ref().map_or_else(String::new, |suffix| {
+        format!(
+            "# {} {file}.{suffix}\n{sudo}install -m 600 {file} {file}.{suffix}\n",
+            ScriptStep::SaveEarlierSettings
         )
-    } else {
-        (String::new(), format!("{POSTGRES_REPLICAS_VAR}=0"))
-    };
+    });
     format!(
-        r#"{password}# Write your settings and license key to .env
-cat > .env <<EOF
-{env}
-{database}{profile}
-EOF
-chmod 600 .env
-# Start Scanopy
-docker compose -f {COMPOSE_FILE} up -d{up_flags}
-# Wait up to 3 minutes for the server to start, then check it runs as "commercial"
+        r#"{backup}# {} {file}
+## Where a link points, so the link stays
+SETTINGS="$({sudo}readlink -f {file})"
+NEW_SETTINGS="$({sudo}mktemp "$SETTINGS{NEW_SUFFIX}.XXXXXX")"
+echo '{}' | base64 -d | {sudo}tee "$NEW_SETTINGS" >/dev/null
+{owner}if {sudo}test -f "$SETTINGS"; then {sudo}chmod --reference="$SETTINGS" "$NEW_SETTINGS"; fi
+{sudo}mv -f "$NEW_SETTINGS" "$SETTINGS"
+"#,
+        ScriptStep::WriteSettings,
+        base64ct::Base64::encode_string(new.text().as_bytes())
+    )
+}
+
+/// Writes `.env`, runs `place`, and starts the stack.
+fn compose_start(settings: &NewSettings, place: &str, compose: &str, up_flags: &str) -> String {
+    // The CLI runs as root, and the folder can belong to the user who runs Compose in it.
+    let owner = "[ ! -f \"$SETTINGS\" ] || chown --reference=\"$SETTINGS\" \"$NEW_SETTINGS\"\n";
+    format!(
+        r#"{}{place}# {}
+{compose} up -d{up_flags}
+# {}
 {WAIT_FOR_SERVER}
-{VERIFY_COMMAND}"#
-    )
-}
-
-/// Run in an empty directory, or again in the same one.
-pub(super) fn compose_install(
-    env: &str,
-    source: DownloadSource,
-    daemon: bool,
-    local_db: bool,
-) -> String {
-    let compose_url = source.server_compose_url();
-    format!(
-        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
-        compose_start(env, "", daemon, local_db)
-    )
-}
-
-/// Downloads the compose file and the CLI for the server's architecture into a scanopy folder. The
-/// images come from the release, which `scanopy server download` fetches into the folder as
-/// [`IMAGES_ARCHIVE`], so this machine needs no Docker.
-pub(super) fn compose_prepare(source: DownloadSource, arch: ServerArch) -> String {
-    let compose_url = source.server_compose_url();
-    format!(
-        r#"# Download the compose file into a scanopy folder
-mkdir -p scanopy && cd scanopy
-curl -fsSLO {compose_url}
 {}"#,
-        cli_download(source, arch)
+        write_settings(settings, ".env", owner, ""),
+        ScriptStep::StartCompose,
+        ScriptStep::WaitForServer,
+        verify_in_script(),
     )
 }
 
-/// Downloads the `scanopy` CLI for the server's architecture into the folder, which installs the
-/// server from it.
-fn cli_download(source: DownloadSource, arch: ServerArch) -> String {
-    format!(
-        "# Download the scanopy CLI the server installs with\ncurl -fsSL -o scanopy \"{}-{}\" && chmod +x scanopy",
-        source.cli_url(),
-        arch.slug()
-    )
+/// `docker compose` for a new install, run in its folder.
+fn new_compose() -> String {
+    format!("docker compose -f {COMPOSE_FILE}")
 }
 
-/// Stops the offline install when it runs outside the folder the download step created, which
-/// holds `marker`. Every later step reads files from that folder.
-pub(super) fn copied_folder_check(marker: &str) -> String {
-    format!(
-        r#"# Check this runs inside the scanopy folder you copied over
-[ -f {marker} ] || {{ echo "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; exit 1; }}"#
-    )
-}
-
-/// Loads the images the download step saved and starts the stack without pulling.
-pub(super) fn compose_offline_install(
-    env: &str,
-    arch: ServerArch,
-    daemon: bool,
-    local_db: bool,
+/// Installs into a new `scanopy` folder, or repairs `stack` where it is, with its own compose
+/// files. A compose file that is gone is downloaded again.
+pub(super) fn compose_install(
+    settings: &NewSettings,
+    source: DownloadSource,
+    stack: Option<&ComposeStack>,
 ) -> String {
-    let uname = arch.uname();
+    let url = source.server_compose_url();
+    let Some(stack) = stack else {
+        // The compose file takes its name once `.env` is there. One without the other then means a
+        // server someone else set up, which the install stops for.
+        return format!(
+            "# {}\nmkdir -p scanopy && cd scanopy\ncurl -fsSL -o {COMPOSE_FILE}.new {url}\n{}",
+            ScriptStep::DownloadCompose,
+            compose_start(
+                settings,
+                &format!("mv {COMPOSE_FILE}.new {COMPOSE_FILE}\n"),
+                &new_compose(),
+                ""
+            )
+        );
+    };
+    let restore = stack.server_file().map_or_else(String::new, |file| {
+        format!("[ -f {file} ] || curl -fsSL -o {file} {url}\n")
+    });
     format!(
-        r#"{}
-# Check the images were downloaded for this server's architecture
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else
-# Load the saved images
-docker load -i {IMAGES_ARCHIVE}
-{}
-fi"#,
-        copied_folder_check(COMPOSE_FILE),
-        compose_start(env, " --pull never", daemon, local_db)
+        "# {}\ncd {}\n{restore}{}",
+        ScriptStep::UseInstalledFolder,
+        quote_bash(&stack.folder),
+        compose_start(settings, "", &stack.command(), "")
+    )
+}
+
+/// Downloads the compose file into a `scanopy` folder. `scanopy server download` then fetches the
+/// images and the CLI for every architecture into it, so this machine needs no Docker.
+pub(super) fn compose_prepare(source: DownloadSource) -> String {
+    let compose_url = source.server_compose_url();
+    format!(
+        "# {}\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}",
+        ScriptStep::DownloadCompose
+    )
+}
+
+/// Makes the scanopy folder, which `scanopy server download` fetches the binary install's files
+/// into.
+pub(super) const BINARY_PREPARE: &str =
+    "# Make the scanopy folder the server's files go in\nmkdir -p scanopy";
+
+/// Sets `ARCH` to the host's architecture as release assets name it.
+const HOST_ARCH: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')""#;
+
+/// Loads the images the download step saved for the host's architecture and starts the stack
+/// without pulling. A server installed from another folder stays there and takes the new daemon
+/// files.
+pub(super) fn compose_offline_install(
+    settings: &NewSettings,
+    stack: Option<&ComposeStack>,
+) -> String {
+    let to_folder = stack.map_or_else(String::new, |stack| {
+        let folder = quote_bash(&stack.folder);
+        let restore = stack.server_file().map_or_else(String::new, |file| {
+            format!("[ -f {file} ] || cp \"$COPIED/{COMPOSE_FILE}\" {file}\n")
+        });
+        format!(
+            "# {}\nCOPIED=\"$PWD\"\ncd {folder}\n{restore}if [ -d \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" ] && [ ! \"$COPIED\" -ef . ]; then rm -rf {DAEMON_BUNDLE_FOLDER} && cp -r \"$COPIED/{DAEMON_BUNDLE_FOLDER}\" .; fi\n",
+            ScriptStep::CopyToInstalledFolder
+        )
+    });
+    let compose = stack.map_or_else(new_compose, ComposeStack::command);
+    format!(
+        r#"# {}
+{HOST_ARCH}
+docker load -i "scanopy-compose-images-$ARCH.tar"
+{to_folder}{}"#,
+        ScriptStep::LoadImages,
+        compose_start(settings, "", &compose, " --pull never")
     )
 }
 
 /// Creates the database, writes the env file and a systemd unit, and starts the server. Safe to
-/// run again: the role's password is reset to the one written. On an existing database, only the
+/// run again: the role's password is set to the one written. On an existing database, only the
 /// env file and the unit.
-pub(super) fn binary_configure(env: &str, local_db: bool) -> String {
-    let database = if local_db {
-        local_database()
-    } else {
-        String::new()
-    };
+fn binary_configure(settings: &NewSettings) -> String {
+    let database = settings
+        .local_password()
+        .map_or_else(String::new, |local| local_database(&local.password));
+    let owner = "sudo chown scanopy:scanopy \"$NEW_SETTINGS\"\n";
+    let write = write_settings(settings, NATIVE_ENV_FILE, owner, "sudo ");
     format!(
-        r#"{database}# Write your settings and license key to {NATIVE_ENV_FILE}
-sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
-{env}
-EOF
-sudo chown scanopy:scanopy {NATIVE_ENV_FILE}
-sudo chmod 600 {NATIVE_ENV_FILE}
-# Run the server as a systemd service
-sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<'EOF'
+        r#"{database}{write}# {}
+## PostgreSQL from postgresql.org names its service after the version
+UNITS="$({POSTGRESQL_UNITS})"
+sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<EOF
 [Unit]
 Description=Scanopy Server
-After=network.target postgresql.service
+After=network.target $UNITS
 
 [Service]
 Type=simple
@@ -139,94 +172,109 @@ Restart=on-failure
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now scanopy-server
-# Wait up to 3 minutes for the server to start, then check it runs as "commercial"
+sudo systemctl enable scanopy-server
+## A server that already runs reads the settings and password above only when it restarts
+sudo systemctl restart scanopy-server
+# {}
 {WAIT_FOR_SERVER}
-{VERIFY_COMMAND}"#
+{}"#,
+        ScriptStep::RegisterSystemdService,
+        ScriptStep::WaitForServer,
+        verify_in_script()
     )
 }
 
-/// Starts PostgreSQL and creates the scanopy database and its user, with a generated password.
-pub(super) fn local_database() -> String {
+/// Prints the names of this host's PostgreSQL services. postgresql.org's packages put the version in
+/// the name.
+const POSTGRESQL_UNITS: &str = r#"systemctl list-unit-files --no-legend 'postgresql*.service' | awk '$1 !~ /@/ {print $1}' | xargs"#;
+
+/// Ends each line the install adds to PostgreSQL's `pg_hba.conf`, which a purge removes.
+pub(crate) const PG_HBA_MARK: &str = "# Added by scanopy server install";
+
+/// Starts PostgreSQL and creates the scanopy database and its user, with `password`. The password
+/// goes to psql on its input, since other users can read a running command's arguments.
+fn local_database(password: &str) -> String {
+    let sql_password = quote_bash(&password.replace('\'', "''"));
+    let password = quote_bash(password);
     format!(
-        r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
-sudo systemctl enable --now postgresql
-DB_PASSWORD="$({GENERATE_PASSWORD})"
+        r#"# {}
+## The user started one with another service name, such as postgresql.org's postgresql-17
+if systemctl cat postgresql >/dev/null 2>&1; then sudo systemctl enable --now postgresql; fi
+SQL_PASSWORD={sql_password}
 ## From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+(cd / && sudo -u postgres psql -Xv ON_ERROR_STOP=1 <<EOF
 DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$;
-ALTER ROLE scanopy PASSWORD '$DB_PASSWORD';
-SQL
+ALTER ROLE scanopy PASSWORD '$SQL_PASSWORD';
+EOF
 )
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
-"#
+HBA="$(cd / && sudo -u postgres psql -XAtc 'SHOW hba_file')"
+if ! PGPASSWORD={password} psql -X -h localhost -U scanopy -d scanopy -c 'SELECT 1' >/dev/null 2>&1; then
+# {}
+## Rocky, RHEL and Fedora set PostgreSQL up to refuse every password. PostgreSQL uses the first line that matches
+if ! sudo grep -qF '{PG_HBA_MARK}' "$HBA"; then
+sudo cp -p "$HBA" "$HBA.before-scanopy"
+sudo sed -i --follow-symlinks '1i host scanopy scanopy 127.0.0.1/32 md5 {PG_HBA_MARK}\nhost scanopy scanopy ::1/128 md5 {PG_HBA_MARK}' "$HBA"
+echo "    Changed $HBA. The file as it was is $HBA.before-scanopy"
+fi
+## Also when an earlier run stopped before it
+(cd / && sudo -u postgres psql -XAtc 'SELECT pg_reload_conf()' >/dev/null)
+fi
+"#,
+        ScriptStep::CreateDatabase,
+        ScriptStep::AllowDatabaseLogin
     )
 }
 
-pub(super) const BINARY_USER_AND_DIRS: &str = r#"# Create the scanopy user and folders
-sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
+const BINARY_USER_AND_DIRS: &str = r#"sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
 sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 
 /// Debian and Ubuntu: installs PostgreSQL from apt. On an existing database, any Linux with
 /// systemd.
 pub(super) fn binary_install(
-    env: &str,
+    settings: &NewSettings,
     source: DownloadSource,
+    cli: &str,
     daemon: bool,
-    local_db: bool,
 ) -> String {
     let binary_url = source.server_binary_url();
     let daemon_step = if daemon {
         format!(
-            "\n# Install the daemon that scans this host's networks, as a systemd service\nsudo scanopy daemon install {NATIVE_DAEMON_INSTALL}"
+            "\n# {}\nsudo {cli} daemon install {NATIVE_DAEMON_INSTALL}",
+            ScriptStep::InstallSystemdDaemon
         )
     } else {
         String::new()
     };
-    let (platform, postgres) = if local_db {
+    let (platform, postgres) = if settings.local_password().is_some() {
         (
             format!("## Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
-            "\n# Install PostgreSQL\nsudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql",
+            format!(
+                "\n# {}\nsudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql",
+                ScriptStep::InstallPostgresql
+            ),
         )
     } else {
         (
             "## Any Linux with systemd, on your existing PostgreSQL database".to_string(),
-            "",
+            String::new(),
         )
     };
     format!(
         r#"{platform}
+# {}
 {BINARY_USER_AND_DIRS}
-# Download the server binary for this machine's architecture
-ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
-sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
-sudo chmod +x /opt/scanopy/scanopy-server
+# {}
+{HOST_ARCH}
+## To a new file first, since Linux refuses to write over a program that is running
+sudo curl -fsSL -o /opt/scanopy/scanopy-server.new "{binary_url}-$ARCH"
+sudo chmod +x /opt/scanopy/scanopy-server.new
+sudo mv -f /opt/scanopy/scanopy-server.new /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
 {}{daemon_step}"#,
-        binary_configure(env, local_db)
-    )
-}
-
-/// Downloads the server binary for the server's architecture. PostgreSQL's packages for its
-/// release come from the release, which `scanopy server download` fetches into the folder as
-/// [`POSTGRESQL_ARCHIVE`], so this machine needs no Docker.
-pub(super) fn binary_prepare(source: DownloadSource, arch: ServerArch, daemon: bool) -> String {
-    let binary_url = source.server_binary_url();
-    let platform = arch.slug();
-    let daemon_download = if daemon {
-        format!(
-            "\n# Download the integrated daemon\ncurl -fsSL -o scanopy-daemon \"{}-{platform}\"",
-            source.daemon_binary_url()
-        )
-    } else {
-        String::new()
-    };
-    format!(
-        r#"# Download the {platform} server binary into a scanopy folder
-mkdir -p scanopy && cd scanopy
-curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
-{}"#,
-        cli_download(source, arch)
+        ScriptStep::CreateUserAndFolders,
+        ScriptStep::DownloadServer,
+        binary_configure(settings)
     )
 }
 
@@ -234,57 +282,69 @@ curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
 /// of that release in this machine's own architecture, which asks apt for the server's, so no
 /// emulation is needed. An empty package status makes apt resolve every dependency for the
 /// server's architecture instead of counting the container's own packages. The release job runs
-/// it for every release and architecture, and attaches the result. `None` for a release whose
-/// PostgreSQL the user installs.
+/// it for every release and architecture, and attaches the result.
 pub(crate) fn postgresql_packages_script(
     distro: ServerDistro,
     arch: ServerArch,
     out: &str,
-) -> Option<String> {
-    let PackagedRelease {
-        image, apt_sources, ..
-    } = distro.packaged(arch)?;
+) -> String {
+    let PackageSource { image, apt_sources } = distro.package_source(arch);
     let platform = arch.slug();
     let sources = apt_sources
         .iter()
         .map(|line| format!("\"{line}\""))
         .collect::<Vec<_>>()
         .join(" ");
-    Some(format!(
+    format!(
         r#"docker run --rm --platform "linux/$(docker info -f '{{{{.Architecture}}}}' | sed 's/x86_64/amd64/;s/aarch64/arm64/')" -v "{out}:/out" {image} sh -c 'printf "%s\n" {sources} > /tmp/sources.list && mkdir -p /tmp/parts && touch /tmp/status && O="-o APT::Architecture={platform} -o APT::Architectures={platform} -o Dir::State::Status=/tmp/status -o Dir::Etc::SourceList=/tmp/sources.list -o Dir::Etc::SourceParts=/tmp/parts" && apt-get $O update && apt-get $O install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'"#
-    ))
+    )
 }
 
-/// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
-/// binary. Stops before changing anything when the server isn't the architecture and release the
-/// files were downloaded for. On an existing database, the binary alone.
-pub(super) fn binary_offline_install(
-    env: &str,
-    arch: ServerArch,
-    distro: ServerDistro,
-    daemon: bool,
-    local_db: bool,
-) -> String {
-    let uname = arch.uname();
+/// Installs PostgreSQL from the copied packages for the host's release, or checks the user installed
+/// it, then the copied binary for the host's architecture. On an existing database, the binary
+/// alone.
+pub(super) fn binary_offline_install(settings: &NewSettings, daemon: bool) -> String {
     let daemon_step = if daemon {
         format!(
-            "\n# Install the copied daemon, which scans this host's networks, as a systemd service\nchmod +x scanopy-daemon\nsudo ./scanopy-daemon install {NATIVE_DAEMON_INSTALL}"
+            "\n# {}\nchmod +x \"{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\"\nsudo \"./{DAEMON_BUNDLE_FOLDER}/scanopy-daemon-linux-$ARCH\" install {NATIVE_DAEMON_INSTALL}",
+            ScriptStep::InstallCopiedSystemdDaemon
         )
     } else {
         String::new()
     };
-    let checks = match distro.packaged(arch).filter(|_| local_db) {
-        Some(PackagedRelease { os_release, .. }) => format!(
-            r#"# Check the files were downloaded for this server's architecture and OS
+    let postgresql = if settings.local_password().is_some() {
+        format!("{}\n", install_copied_postgresql())
+    } else {
+        String::new()
+    };
+    format!(
+        r#"{HOST_ARCH}
+{postgresql}# {}
+{BINARY_USER_AND_DIRS}
+# {}
+sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
+if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
+sudo chown -R scanopy:scanopy /opt/scanopy
+{}{daemon_step}"#,
+        ScriptStep::CreateUserAndFolders,
+        ScriptStep::InstallCopiedServer,
+        binary_configure(settings)
+    )
+}
+
+/// Installs PostgreSQL from the archive named after the host's release and architecture. On a
+/// release without one, checks the user installed it.
+fn install_copied_postgresql() -> String {
+    format!(
+        r#"# {}
 . /etc/os-release
-if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
-# Install PostgreSQL from the copied packages
-## The packages come in one archive from the release.
+POSTGRESQL="scanopy-postgresql-$ID$(echo "$VERSION_ID" | tr -d .)-$ARCH.tar"
+if [ -f "$POSTGRESQL" ]; then
 ## apt reads an index of the copied packages and nothing else, as root, since it can't reach its
 ## usual sources. It never removes a package, and upgrades one this server already has only when
 ## PostgreSQL can't be installed beside the version it has.
 PACKAGES="$(mktemp -d)"
-tar -xf {POSTGRESQL_ARCHIVE} -C "$PACKAGES"
+tar -xf "$POSTGRESQL" -C "$PACKAGES"
 mkdir -p "$PACKAGES/lists/partial"
 (cd "$PACKAGES" && for deb in *.deb; do
   dpkg-deb -f "$deb"
@@ -298,28 +358,8 @@ APT+=(-y --no-remove --no-install-recommends)
 KEEP=(-o Dir::Etc::Preferences="$PACKAGES/keep-installed")
 sudo apt-get "${{APT[@]}}" "${{KEEP[@]}}" --simulate install postgresql >/dev/null 2>&1 || KEEP=()
 sudo DEBIAN_FRONTEND=noninteractive apt-get "${{APT[@]}}" ${{KEEP[@]+"${{KEEP[@]}}"}} install postgresql
-rm -rf "$PACKAGES""#
-        ),
-        None if !local_db => format!(
-            r#"# Check the binary was downloaded for this server's architecture
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else"#
-        ),
-        None => format!(
-            r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
-if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; elif ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; else"#
-        ),
-    };
-    format!(
-        r#"{}
-{checks}
-{BINARY_USER_AND_DIRS}
-# Install the copied server binary, and the daemon files it gives daemon hosts when the download fetched them
-sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
-if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
-sudo chown -R scanopy:scanopy /opt/scanopy
-{}{daemon_step}
-fi"#,
-        copied_folder_check("scanopy-server"),
-        binary_configure(env, local_db)
+rm -rf "$PACKAGES"
+elif [ -z "$({POSTGRESQL_UNITS})" ]; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; exit 1; fi"#,
+        ScriptStep::InstallCopiedPostgresql
     )
 }

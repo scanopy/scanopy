@@ -402,6 +402,36 @@ jobs:
             --body-file "$RUNNER_TEMP/pr_body.md"
         fi
 
+  # release.yml runs the same tests, over an hour into the build. Running them here shows a stored
+  # name the previous release can't read, or one it wrote that is gone, while the notes are in review.
+  # The fix is in the code, or Deploy-Mode: downtime.
+  stored-names:
+    name: Check stored names against the previous release
+    if: inputs.deploy_mode != 'downtime'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.target }}
+
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@1.90.0
+
+    - name: Cache Rust dependencies
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: backend
+
+    - name: Install system dependencies
+      run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+
+    - name: DB-enum coexistence tests
+      working-directory: backend
+      run: cargo test --lib previous_release -- --ignored
+
   # Notes already on dev: the PR was merged, so this run is a retry of the publish.
   publish:
     name: Publish Release

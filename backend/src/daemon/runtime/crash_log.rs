@@ -87,6 +87,10 @@ pub fn take_crash_marker() -> bool {
 }
 
 #[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Windows reports a native fault only through a callback that gets raw pointers"
+)]
 mod seh {
     use std::ffi::{CStr, c_void};
 
@@ -132,17 +136,17 @@ mod seh {
     }
 
     pub(super) fn install() {
-        unsafe {
-            SetUnhandledExceptionFilter(Some(filter));
-        }
+        // SAFETY: `filter` has the signature Windows calls and lives as long as the process.
+        unsafe { SetUnhandledExceptionFilter(Some(filter)) };
     }
 
     /// Log the exception, then let it continue to Windows Error Reporting, so it still lands in
     /// Event Viewer and the process still ends the way it would have.
     unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
-        let Some(record) =
-            (unsafe { info.as_ref() }).and_then(|i| unsafe { i.ExceptionRecord.as_ref() })
-        else {
+        // SAFETY: Windows passes a pointer that is null or valid until this returns.
+        let info = unsafe { info.as_ref() };
+        // SAFETY: the same holds for the record it points to.
+        let Some(record) = info.and_then(|i| unsafe { i.ExceptionRecord.as_ref() }) else {
             return EXCEPTION_CONTINUE_SEARCH;
         };
 
@@ -157,8 +161,10 @@ mod seh {
         if (code == DELAYLOAD_MODULE_NOT_FOUND || code == DELAYLOAD_PROC_NOT_FOUND)
             && record.NumberParameters >= 1
             && let Some(dli) =
+                // SAFETY: with these two codes the first parameter points to a `DelayLoadInfo`.
                 unsafe { (record.ExceptionInformation[0] as *const DelayLoadInfo).as_ref() }
         {
+            // SAFETY: the DLL name is a C string in this program.
             let dll = unsafe { c_str(dli.sz_dll) };
             if code == DELAYLOAD_MODULE_NOT_FOUND {
                 detail.push_str(&format!(
@@ -168,6 +174,7 @@ mod seh {
                 ));
             } else {
                 let export = if dli.dlp.import_by_name != 0 {
+                    // SAFETY: an import by name holds a C string here.
                     unsafe { c_str(dli.dlp.name_or_ordinal as *const i8) }
                 } else {
                     format!("ordinal {}", dli.dlp.name_or_ordinal as u32)
@@ -199,6 +206,7 @@ mod seh {
     /// Path of the module containing `address`, or `<unknown module>`.
     fn module_at(address: *mut c_void) -> String {
         let mut module = HMODULE::default();
+        // SAFETY: `module` is writable. With this flag the call accepts any address.
         let found = unsafe {
             GetModuleHandleExW(
                 GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
@@ -211,6 +219,7 @@ mod seh {
             return "<unknown module>".to_string();
         }
         let mut buf = [0u16; 260];
+        // SAFETY: the call writes at most the length of `buf`.
         let len = unsafe { GetModuleFileNameW(module, &mut buf) } as usize;
         if len == 0 {
             return "<unknown module>".to_string();
@@ -218,10 +227,12 @@ mod seh {
         String::from_utf16_lossy(&buf[..len])
     }
 
+    /// `ptr` is null or points to a C string.
     unsafe fn c_str(ptr: *const i8) -> String {
         if ptr.is_null() {
             return "<unknown>".to_string();
         }
+        // SAFETY: not null, and the caller passes a C string.
         unsafe { CStr::from_ptr(ptr) }
             .to_string_lossy()
             .into_owned()
@@ -265,25 +276,36 @@ mod tests {
         const LOG_ENV: &str = "SCANOPY_CRASH_LOG_PATH";
 
         /// Child entry point; does nothing unless launched by one of the tests below.
+        #[expect(
+            unsafe_code,
+            reason = "Causes the native faults the crash log has to record"
+        )]
         #[test]
         fn crash_child() {
+            #[allow(clippy::disallowed_methods, reason = "Set by the parent test")]
             let (Ok(crash_type), Ok(log)) = (std::env::var(CHILD_ENV), std::env::var(LOG_ENV))
             else {
                 return;
             };
             super::install(Some(log.into()));
             match crash_type.as_str() {
-                "access_violation" => unsafe {
-                    std::ptr::write_volatile(std::ptr::null_mut::<u8>().wrapping_add(0x10), 1)
-                },
+                "access_violation" => {
+                    // SAFETY: not sound on purpose. The write has to fault, which ends this child
+                    // process.
+                    unsafe {
+                        std::ptr::write_volatile(std::ptr::null_mut::<u8>().wrapping_add(0x10), 1)
+                    }
+                }
                 "delay_load" => {
                     // Any Packet export: packet.dll is delay-loaded (build.rs), so with no Npcap
                     // this first call is where the loader raises.
+                    // SAFETY: the signature is the one in Npcap's Packet32.h.
                     #[link(name = "Packet")]
                     unsafe extern "C" {
                         fn PacketGetAdapterNames(buffer: *mut i8, size: *mut u32) -> u8;
                     }
                     let mut size = 0u32;
+                    // SAFETY: a null buffer with size 0 asks only for the size.
                     unsafe { PacketGetAdapterNames(std::ptr::null_mut(), &mut size) };
                 }
                 other => panic!("unknown crash type {other}"),

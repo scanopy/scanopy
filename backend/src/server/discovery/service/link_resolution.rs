@@ -18,6 +18,7 @@ use super::dispatch::{DiscoveryFinishStep, record_finish_error};
 use super::*;
 use crate::server::metrics::db::attribute_to_link_resolution;
 use crate::server::shared::storage::lock::LockKey;
+use chrono::{DateTime, Utc};
 use std::time::Duration;
 
 /// Per protocol. Nothing waits on the pass, so this only stops one that never ends; a pass on a
@@ -175,7 +176,7 @@ impl DiscoveryService {
         // Another server instance resolving the site would contend for the same rows and locks.
         // Waiting out its pass is better than running beside it, and running anyway after the
         // wait is better than not at all.
-        let instance_guard = match self
+        let mut instance_guard = match self
             .discovery_storage
             .session_lock(LockKey::LinkResolution { site_id }, CROSS_INSTANCE_WAIT)
             .await
@@ -187,12 +188,75 @@ impl DiscoveryService {
             }
         };
 
+        // The passes can take ten minutes together. One that loses the lock still finishes, as it
+        // runs when the lock can't be had at all. Boxed, or handing the passes to the keep-alive
+        // copies their state on the stack and overflows it.
+        let passes = Box::pin(self.run_link_passes(host_service, site_id, scan_time, &run));
+        let mut findings = match &mut instance_guard {
+            Some(guard) => guard.keep_alive_while(|_| passes).await,
+            None => passes.await,
+        };
+        if let Some(guard) = instance_guard
+            && let Err(e) = guard.release().await
+        {
+            tracing::warn!(%site_id, error = %e, "Could not release the link resolution lock");
+        }
+
+        // After both passes, so a host the forwarding-table pass minted is reported by the scans
+        // that minted it.
+        match host_service.unconfirmed_host_warnings(site_id).await {
+            Ok(warnings) => findings.warnings.extend(warnings),
+            Err(e) => tracing::warn!(%site_id, error = %e, "Could not list unconfirmed hosts"),
+        }
+
+        // Devices a person set on a port these scans read, where the scan contradicts them: on
+        // each run that read the port, so it is an Issue while the contradiction lasts and clears
+        // on the first run that no longer sees it.
+        let run_interfaces: HashSet<Uuid> = run.interface_ids.iter().copied().collect();
+        match host_service
+            .connected_device_warnings(site_id, &run_interfaces)
+            .await
+        {
+            Ok(warnings) => findings.warnings.extend(warnings),
+            Err(e) => {
+                tracing::warn!(%site_id, error = %e, "Could not check person-set connected devices")
+            }
+        }
+
+        // The ranges holding the addresses the pass minted, which the scans' own touched-subnet
+        // step ran too early to see.
+        match host_service
+            .refresh_subnets_of_addresses(&findings.observed.ip_address_ids, scan_time)
+            .await
+        {
+            Ok(holding) => findings.observed.merge(ScannedEntityIds {
+                found_subnet_ids: holding,
+                ..Default::default()
+            }),
+            Err(e) => tracing::warn!(
+                %site_id,
+                error = %e,
+                "Could not refresh the subnets of addresses link resolution minted"
+            ),
+        }
+
+        findings
+    }
+
+    /// The LLDP/CDP pass, then the FDB pass, each within [`RESOLUTION_BUDGET`].
+    async fn run_link_passes(
+        &self,
+        host_service: &HostService,
+        site_id: Uuid,
+        scan_time: DateTime<Utc>,
+        run: &ScannedEntityIds,
+    ) -> PassFindings {
         let mut findings = PassFindings::default();
 
         let started = std::time::Instant::now();
         let lldp = tokio::time::timeout(
             RESOLUTION_BUDGET,
-            host_service.resolve_lldp_links(site_id, scan_time, &run),
+            host_service.resolve_lldp_links(site_id, scan_time, run),
         )
         .await;
         match lldp {
@@ -244,50 +308,6 @@ impl DiscoveryService {
                         interfaces: host_service.unresolved_fdb_interface_count(site_id).await,
                     });
             }
-        }
-
-        if let Some(guard) = instance_guard
-            && let Err(e) = guard.release().await
-        {
-            tracing::warn!(%site_id, error = %e, "Could not release the link resolution lock");
-        }
-
-        // After both passes, so a host the forwarding-table pass minted is reported by the scans
-        // that minted it.
-        match host_service.unconfirmed_host_warnings(site_id).await {
-            Ok(warnings) => findings.warnings.extend(warnings),
-            Err(e) => tracing::warn!(%site_id, error = %e, "Could not list unconfirmed hosts"),
-        }
-
-        // Devices a person set on a port these scans read, where the scan contradicts them: on
-        // each run that read the port, so it is an Issue while the contradiction lasts and clears
-        // on the first run that no longer sees it.
-        let run_interfaces: HashSet<Uuid> = run.interface_ids.iter().copied().collect();
-        match host_service
-            .connected_device_warnings(site_id, &run_interfaces)
-            .await
-        {
-            Ok(warnings) => findings.warnings.extend(warnings),
-            Err(e) => {
-                tracing::warn!(%site_id, error = %e, "Could not check person-set connected devices")
-            }
-        }
-
-        // The ranges holding the addresses the pass minted, which the scans' own touched-subnet
-        // step ran too early to see.
-        match host_service
-            .refresh_subnets_of_addresses(&findings.observed.ip_address_ids, scan_time)
-            .await
-        {
-            Ok(holding) => findings.observed.merge(ScannedEntityIds {
-                found_subnet_ids: holding,
-                ..Default::default()
-            }),
-            Err(e) => tracing::warn!(
-                %site_id,
-                error = %e,
-                "Could not refresh the subnets of addresses link resolution minted"
-            ),
         }
 
         findings

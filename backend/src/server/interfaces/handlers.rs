@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
 use crate::server::config::AppState;
-use crate::server::hosts::r#impl::base::Host;
 use crate::server::interface_neighbors::r#impl::base::{
     InterfaceNeighbours, neighbors_by_interface,
 };
@@ -15,7 +14,9 @@ use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
-use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
+use crate::server::shared::handlers::traits::{
+    CrudHandlers, create_handler, load_accessible, update_handler, validate_entity_references,
+};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -34,8 +35,15 @@ impl CrudHandlers for Interface {
     }
 
     /// Each interface with its resolved neighbors: the far ports and the devices at the far end.
-    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>> {
-        let item_ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
+    async fn csv_roots(
+        state: &AppState,
+        items: &[Self],
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> anyhow::Result<Vec<serde_json::Value>> {
+        let item_ids: Vec<Uuid> = match at {
+            Some(_) => Vec::new(),
+            None => items.iter().map(|i| i.id).collect(),
+        };
         let rows: Vec<_> = state
             .services
             .interface_neighbor_service
@@ -99,24 +107,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_interface_neighbours))
 }
 
-/// Validate that if entry's host is on the same site as the entry
-async fn validate_interface_site_consistency(
-    state: &AppState,
-    interface: &Interface,
-) -> Result<(), ApiError> {
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&interface.base.host_id)
-        .await?
-        && host.base.site_id != interface.base.site_id
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
-    Ok(())
-}
-
 /// Create interface
 ///
 /// Creates an SNMP ifTable entry for a host. These are typically created by
@@ -137,7 +127,9 @@ async fn create_interface(
     auth: Authorized<Can<Interface, Write>>,
     ApiJson(interface): ApiJson<Interface>,
 ) -> ApiResult<Json<ApiResponse<Interface>>> {
-    validate_interface_site_consistency(&state, &interface).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the check below, which reads the address the body names.
+    validate_entity_references(&state, &interface, None, &auth.entity, organization_id).await?;
     state
         .services
         .interface_service
@@ -167,7 +159,17 @@ async fn update_interface(
     path: Path<Uuid>,
     ApiJson(interface): ApiJson<Interface>,
 ) -> ApiResult<Json<ApiResponse<Interface>>> {
-    validate_interface_site_consistency(&state, &interface).await?;
+    let stored = load_accessible::<Interface>(&state, &auth, &path).await?;
+    let organization_id = auth.require_organization_id()?;
+    // Ahead of the check below, which reads the address the body names.
+    validate_entity_references(
+        &state,
+        &interface,
+        Some(&stored),
+        &auth.entity,
+        organization_id,
+    )
+    .await?;
     state
         .services
         .interface_service
@@ -198,15 +200,7 @@ async fn get_interface_neighbours(
     auth: Authorized<Can<Interface, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<InterfaceNeighbours>>> {
-    let interface = state
-        .services
-        .interface_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Interface>(id))?;
-    if !auth.site_ids().contains(&interface.base.site_id) {
-        return Err(ApiError::forbidden("You don't have access to this site"));
-    }
+    let interface = load_accessible::<Interface>(&state, &auth, &id).await?;
 
     let neighbour_service = &state.services.interface_neighbor_service;
     let neighbours = neighbour_service.resolved_for_interface(&id).await?;

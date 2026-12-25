@@ -1,0 +1,31 @@
+{
+	"name": "scanopy",
+	"version": "0.0.0",
+	"description": "Install and manage Scanopy, the network discovery and documentation platform. Sets up Scanopy daemons and self-hosted servers on Linux, macOS, Windows and FreeBSD.",
+	"keywords": [
+		"scanopy",
+		"network-discovery",
+		"network-documentation",
+		"network-map",
+		"self-hosted",
+		"cli"
+	],
+	"homepage": "https://scanopy.net",
+	"bugs": "https://github.com/scanopy/scanopy/issues",
+	"license": "AGPL-3.0-only",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/scanopy/scanopy.git",
+		"directory": "npm/cli"
+	},
+	"bin": {
+		"scanopy": "bin/scanopy.js"
+	},
+	"files": [
+		"bin/scanopy.js",
+		"platforms.json"
+	],
+	"engines": {
+		"node": ">=18"
+	}
+}

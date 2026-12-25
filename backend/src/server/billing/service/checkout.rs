@@ -63,6 +63,23 @@ impl BillingService {
         }
     }
 
+    /// Fails while Stripe waits for money on the organization's subscription. A card change waits for
+    /// its payment, but one paid by bank debit or invoice moves the plan first.
+    pub async fn require_paid(&self, organization_id: Uuid) -> Result<(), Error> {
+        let organization = self.get_organization(organization_id).await?;
+        match self.current_subscription(&organization).await? {
+            Some(sub)
+                if !matches!(
+                    sub.status,
+                    SubscriptionStatus::Active | SubscriptionStatus::Trialing
+                ) =>
+            {
+                Err(unfinished_payment(&self.latest_invoice(&sub).await?))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Create a trial subscription directly via the Stripe API. A plan whose trial needs a
     /// payment method ([`BillingPlan::trial_needs_payment_method`]) refuses without one on file.
     async fn create_trial_subscription(
@@ -392,10 +409,7 @@ impl BillingService {
         &self,
         id: stripe_shared::InvoiceId,
     ) -> Result<Invoice, Error> {
-        Ok(RetrieveInvoice::new(id)
-            .expand(vec!["payments.data.payment.payment_intent".to_string()])
-            .send(&self.stripe)
-            .await?)
+        Ok(read_with_payment(id).send(&self.stripe).await?)
     }
 
     /// Creates a subscription under `idempotency_key`, so a repeated or concurrent request gets the
@@ -508,10 +522,8 @@ impl BillingService {
             return Ok(());
         }
 
-        // The subscription names its plan as soon as it changes, and the org a webhook later.
-        let plan = StripeSubscriptionMetadata::from_stripe(&subscription.metadata)
-            .plan
-            .unwrap_or(organization.base.plan);
+        let plan =
+            StripeSubscriptionMetadata::plan_or(&subscription.metadata, organization.base.plan);
         let items_to_update = self
             .addon_items(subscription, plan, site_count, seat_count)
             .await?;
@@ -829,6 +841,20 @@ fn was_declined(invoice: &Invoice) -> bool {
             PaymentIntentStatus::Canceled,
         ],
     )
+}
+
+/// The request for an invoice with its payments.
+pub(super) fn read_with_payment(id: stripe_shared::InvoiceId) -> RetrieveInvoice {
+    RetrieveInvoice::new(id).expand(vec!["payments.data.payment.payment_intent".to_string()])
+}
+
+/// The charge of the newest attempt to pay an invoice read by [`read_with_payment`]. `None` when the payment failed before Stripe charged
+/// anything.
+pub(super) fn latest_charge(invoice: &Invoice) -> Option<String> {
+    let payments = &invoice.payments.as_ref()?.data;
+    let payment = payments.iter().find(|payment| payment.is_default)?;
+    let intent = payment.payment.payment_intent.as_ref()?.as_object()?;
+    Some(intent.latest_charge.as_ref()?.id().to_string())
 }
 
 /// Whether nothing happens to the invoice's payment until the customer acts: it was declined, or

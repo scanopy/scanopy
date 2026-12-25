@@ -99,7 +99,7 @@ async fn a_truncated_key_names_the_problem_and_never_reads_as_online() {
     let LicenseStatus::Invalid(reason) = license.current_status().await else {
         panic!("a truncated key should be invalid");
     };
-    assert!(reason.contains(LicenseRefusal::KeyMalformed.log_message()));
+    assert!(reason.contains(&LicenseRefusal::KeyMalformed.log_message()));
 }
 
 #[tokio::test]

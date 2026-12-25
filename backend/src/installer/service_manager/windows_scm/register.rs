@@ -54,6 +54,8 @@ fn service_exists(id: &str) -> bool {
 /// binary. Deleting and recreating it instead fails with 1072 (marked for deletion) while the
 /// old service is still running, because `sc delete` only removes it once its process exits.
 pub fn register_service(service: &WindowsService) -> Result<()> {
+    // The service runs as SYSTEM and refuses settings that belong to the account installing it.
+    crate::installer::data_folder::limit_data_folder()?;
     let exists = service_exists(service.id);
 
     // `sc create` and `sc config` require a space after each `key=`, so the value is a separate

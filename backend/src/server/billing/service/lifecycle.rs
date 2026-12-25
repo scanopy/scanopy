@@ -423,6 +423,15 @@ impl BillingService {
         Ok("Subscription reactivated.".to_string())
     }
 
+    /// The Stripe coupon the cancel modal offers, from `STRIPE_SAVE_OFFER_COUPON_ID`.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "Has no SCANOPY_ prefix, so EnvSettings doesn't read it"
+    )]
+    pub fn save_offer_coupon_id() -> Option<String> {
+        std::env::var("STRIPE_SAVE_OFFER_COUPON_ID").ok()
+    }
+
     /// Read live coupon terms (percent_off + duration_in_months) for the
     /// configured save-offer coupon. The cancel modal calls this to render
     /// the Discount panel body dynamically from Stripe. Returns `Ok(None)`
@@ -432,7 +441,7 @@ impl BillingService {
         &self,
         organization_id: Uuid,
     ) -> Result<Option<SaveOfferCoupon>, Error> {
-        let Ok(coupon_id) = std::env::var("STRIPE_SAVE_OFFER_COUPON_ID") else {
+        let Some(coupon_id) = Self::save_offer_coupon_id() else {
             return Ok(None);
         };
 
@@ -517,8 +526,8 @@ impl BillingService {
         organization_id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<String, Error> {
-        let coupon_id = std::env::var("STRIPE_SAVE_OFFER_COUPON_ID")
-            .map_err(|_| anyhow!("Discount save offer is not configured"))?;
+        let coupon_id = Self::save_offer_coupon_id()
+            .ok_or_else(|| anyhow!("Discount save offer is not configured"))?;
 
         let organization = self.get_organization(organization_id).await?;
 

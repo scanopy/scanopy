@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { ArrowRight, BookOpen, CalendarPlus, ScanSearch } from '@lucide/svelte';
+	import { ArrowRight, BookOpen, CalendarPlus, CircleCheck, ScanSearch } from '@lucide/svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
-	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
+	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
+	import PageTitle from '#lib/shared/components/layout/PageTitle.svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import ServerTroubleshootingModal from '#lib/features/settings/ServerSetupModal/ServerTroubleshootingModal.svelte';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
@@ -16,7 +17,6 @@
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -28,7 +28,7 @@
 		useActiveSessionsQuery,
 		useInitiateDiscoveryMutation
 	} from '#lib/features/discovery/queries.ts';
-	import { issues_retryScansNoneFailing } from '#lib/paraglide/messages.js';
+	import { issues_noneOpen, issues_retryScansNoneFailing } from '#lib/paraglide/messages.js';
 	import { useIssueSummaryQuery, useIssuesListQuery } from '../queries';
 	import { linkedScans, scansToRetry } from '../retry-scans';
 	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
@@ -81,14 +81,6 @@
 		can('Billing', 'Write') &&
 			!extendTrial.isPending &&
 			canExtendTrial(organizationQuery.data, getTrialDaysLeft(organizationQuery.data))
-	);
-
-	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
-	// The connection help an Issue's fix opens, from the row or the Issue email's link.
-	let troubleshootDaemon = $derived(
-		$modalState.name === 'daemon-troubleshoot'
-			? (daemonsQuery.data ?? []).find((d) => d.id === $modalState.id)
-			: undefined
 	);
 
 	// The scans a FailedScans Issue's fix path asks to run again: from the Issue email's link the
@@ -199,6 +191,9 @@
 
 {#if issuesQuery.isPending && !issuesQuery.data}
 	<Loading />
+{:else if summaryQuery.data?.count === 0}
+	<PageTitle title={TAB_LABELS['issues']} />
+	<EmptyState IconComponent={CircleCheck} title={issues_noneOpen()} />
 {:else}
 	<DataControls
 		title={TAB_LABELS['issues']}
@@ -215,12 +210,6 @@
 		onCsvExport={handleCsvExport}
 	/>
 {/if}
-
-<DaemonTroubleshootingModal
-	daemon={troubleshootDaemon}
-	isOpen={$modalState.name === 'daemon-troubleshoot'}
-	onClose={closeModal}
-/>
 
 <ReportBugModal
 	context={{

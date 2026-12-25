@@ -12,7 +12,7 @@ use crate::server::{
     shared::{
         handlers::{
             query::{FilterQueryExtractor, SiteFilterQuery},
-            traits::{CrudHandlers, update_handler},
+            traits::{CrudHandlers, load_accessible, update_handler},
         },
         services::traits::CrudService,
         storage::filter::StorableFilter,
@@ -220,16 +220,14 @@ async fn check_site_and_snapshot(
         return Err(ApiError::forbidden("You don't have access to this site"));
     }
     if let Some(snapshot_id) = snapshot_id {
-        let snapshot = state
+        state
             .services
             .snapshot_service
             .get_by_id(&snapshot_id)
             .await
             .map_err(|e| ApiError::internal_error(&e.to_string()))?
+            .filter(|snapshot| snapshot.base.site_id == site_id)
             .ok_or_else(|| ApiError::not_found("Snapshot not found".to_string()))?;
-        if snapshot.base.site_id != site_id {
-            return Err(ApiError::forbidden("Snapshot belongs to a different site"));
-        }
     }
     Ok(())
 }
@@ -603,19 +601,8 @@ async fn export_mermaid(
     Path(id): Path<Uuid>,
     query: Query<TopologyExportQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let site_ids = auth.site_ids();
-
     let service = Topology::get_service(&state);
-    let topology = service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::not_found(format!("Topology {} not found", id)))?;
-
-    if !site_ids.contains(&topology.base.site_id) {
-        return Err(ApiError::forbidden(
-            "You don't have access to this topology",
-        ));
-    }
+    let topology = load_accessible::<Topology>(&state, &auth, &id).await?;
 
     // Build the graph on request and export the requested view's slice.
     let data = service
@@ -670,19 +657,8 @@ async fn export_confluence(
     Path(id): Path<Uuid>,
     query: Query<TopologyExportQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let site_ids = auth.site_ids();
-
     let service = Topology::get_service(&state);
-    let topology = service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::not_found(format!("Topology {} not found", id)))?;
-
-    if !site_ids.contains(&topology.base.site_id) {
-        return Err(ApiError::forbidden(
-            "You don't have access to this topology",
-        ));
-    }
+    let topology = load_accessible::<Topology>(&state, &auth, &id).await?;
 
     // Build the graph on request and export the requested view's slice.
     let data = service

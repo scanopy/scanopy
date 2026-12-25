@@ -40,12 +40,22 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 pub const DEFAULT_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
 /// A merge locks two hosts and is user-interactive; fail faster.
 pub const MERGE_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
+/// How often [`SessionLockGuard::keep_alive_while`] uses the lock's connection. Postgres ends a
+/// transaction idle for its `idle_in_transaction_session_timeout`, 5 minutes on Neon.
+const KEEP_ALIVE_EVERY: Duration = if cfg!(test) {
+    Duration::from_millis(200)
+} else {
+    Duration::from_secs(60)
+};
+/// How long one keep-alive query may take before the connection counts as gone.
+const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Closed registry of every DB-level lock in the system. Adding a lock site
 /// means adding a variant here — keys are never built from ad-hoc strings,
@@ -214,8 +224,13 @@ impl LockQueues {
 /// covers error/cancel paths: the dropped transaction rolls back when the
 /// pool takes its connection back, which releases the lock. Fields drop in
 /// order, so the turn passes on after the rollback has been started.
+///
+/// Work that can take minutes runs inside [`keep_alive_while`](Self::keep_alive_while), or
+/// Postgres ends the idle transaction, and the lock with it.
 pub struct SessionLockGuard {
     key: LockKey,
+    /// `None` once released, or once [`keep_alive_while`](Self::keep_alive_while) found the
+    /// connection gone.
     tx: Option<sqlx::Transaction<'static, Postgres>>,
     turn: Option<OwnedMutexGuard<()>>,
     held_since: tokio::time::Instant,
@@ -229,8 +244,49 @@ impl Drop for SessionLockGuard {
 }
 
 impl SessionLockGuard {
+    /// Run `work` and keep the lock's connection in use until it ends, however long it takes.
+    ///
+    /// The token `work` is given is cancelled if the connection ends first. Another instance can
+    /// take the lock from then on, so `work` stops where it safely can.
+    pub async fn keep_alive_while<F: Future>(
+        &mut self,
+        work: impl FnOnce(CancellationToken) -> F,
+    ) -> F::Output {
+        let (lost, done) = (CancellationToken::new(), CancellationToken::new());
+        let work = work(lost.clone());
+        let (output, ()) = tokio::join!(
+            async {
+                let output = work.await;
+                done.cancel();
+                output
+            },
+            self.keep_alive(&done, &lost)
+        );
+        output
+    }
+
+    /// Query the lock's connection every [`KEEP_ALIVE_EVERY`] until `done`, or until a query fails,
+    /// which cancels `lost`.
+    async fn keep_alive(&mut self, done: &CancellationToken, lost: &CancellationToken) {
+        while let Some(tx) = &mut self.tx
+            && done
+                .run_until_cancelled(tokio::time::sleep(KEEP_ALIVE_EVERY))
+                .await
+                .is_some()
+        {
+            let query = sqlx::query("SELECT 1").execute(&mut **tx);
+            let kept = tokio::time::timeout(KEEP_ALIVE_TIMEOUT, query).await;
+            if let Err(error) = kept.map_err(anyhow::Error::from).and_then(|r| Ok(r?)) {
+                tracing::warn!(lock = ?self.key, %error, "A lock ended before its work did");
+                self.tx = None;
+                lost.cancel();
+            }
+        }
+    }
+
     /// Release the lock and return the connection to the pool. The turn passes on after the
     /// commit, so the next waiter in this process finds the advisory lock free on its first try.
+    /// A lock that already ended has nothing to release.
     pub async fn release(mut self) -> Result<(), LockError> {
         if let Some(tx) = self.tx.take() {
             tx.commit().await?;
@@ -586,6 +642,43 @@ mod tests {
                 .await
                 .expect("a released lock must be free on every backend");
             reacquired.release().await.unwrap();
+        }
+    }
+
+    /// Work longer than the server's idle-in-transaction limit keeps its lock, straight to
+    /// Postgres and through the pooler. Production's hourly email pass outlived Neon's 5 minutes
+    /// and lost its lock with the pass still running on 2026-12-24.
+    #[tokio::test]
+    async fn a_lock_outlives_the_idle_limit_while_its_work_runs() {
+        let (direct, pooled, _db) = setup_pooled_test_db(4).await;
+        for pool in [&direct, &pooled] {
+            let key = LockKey::EmailDispatch;
+            let mut guard = session_lock(pool, &LockQueues::default(), key, DEFAULT_LOCK_TIMEOUT)
+                .await
+                .unwrap();
+            sqlx::query("SET LOCAL idle_in_transaction_session_timeout = '1s'")
+                .execute(&mut **guard.tx.as_mut().unwrap())
+                .await
+                .unwrap();
+
+            let lost = guard
+                .keep_alive_while(|lost| async move {
+                    tokio::time::sleep(Duration::from_millis(2500)).await;
+                    lost.is_cancelled()
+                })
+                .await;
+            assert!(!lost);
+            // Another instance, with its own queues.
+            let other = LockQueues::default();
+            let contended = session_lock(&direct, &other, key, Duration::ZERO).await;
+            assert!(matches!(contended, Err(LockError::Timeout(..))));
+            guard.release().await.unwrap();
+            session_lock(&direct, &other, key, Duration::from_secs(2))
+                .await
+                .expect("released after the work")
+                .release()
+                .await
+                .unwrap();
         }
     }
 

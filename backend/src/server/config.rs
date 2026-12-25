@@ -24,7 +24,7 @@ use clap::{CommandFactory, Parser};
 use email_address::EmailAddress;
 use figment::{
     Figment,
-    providers::{Env, Format, Serialized, Toml},
+    providers::{Format, Serialized, Toml},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -32,13 +32,11 @@ use tower_sessions::SessionManagerLayer;
 use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::ToSchema;
 
-use crate::server::shared::env_file::apply_file_env_vars;
+use crate::server::billing::service::BillingService;
+use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings, load_config};
 use crate::server::shared::storage::factory::StorageFactory;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
-
-/// Prefix figment reads `ServerConfig` fields from: `SCANOPY_SERVER_PORT` sets `server_port`.
-const ENV_PREFIX: &str = "SCANOPY_";
 
 /// The environment variable that sets the `ServerConfig` field `id`. The docs reference and the
 /// generated install command both name variables through this, so they spell them the same.
@@ -700,29 +698,24 @@ impl ServerConfig {
     }
 
     pub fn load(cli_args: ServerCli) -> anyhow::Result<Self> {
-        apply_file_env_vars::<ServerConfig>()?;
+        let settings = EnvSettings::read::<ServerConfig>()?;
+        let env_layer = settings.layer(|name| match name {
+            // Test stacks written before the rename set SCANOPY_ENFORCE_BILLING_FOR_TESTING.
+            "enforce_billing_for_testing" => Some("enforce_plan_limits_for_testing"),
+            name => Some(name),
+        });
         let public_url_configured = cli_args
             .public_url
             .as_deref()
             .is_some_and(|url| !url.is_empty())
-            || Env::prefixed(ENV_PREFIX)
-                .iter()
-                .any(|(key, value)| key == "public_url" && !value.is_empty());
+            || env_layer
+                .extract_inner::<String>("public_url")
+                .is_ok_and(|url| !url.is_empty());
 
         // Standard configuration layering: Defaults → Env → CLI (highest priority)
         let mut figment = Figment::from(Serialized::defaults(ServerConfig::default()))
             .merge(Toml::file("../oidc.toml"))
-            .merge(
-                Env::prefixed(ENV_PREFIX)
-                    // Test stacks written before the rename set SCANOPY_ENFORCE_BILLING_FOR_TESTING.
-                    .map(|key| {
-                        if key == "enforce_billing_for_testing" {
-                            "enforce_plan_limits_for_testing".into()
-                        } else {
-                            key.into()
-                        }
-                    }),
-            );
+            .merge(env_layer);
 
         // Add CLI overrides (highest priority) - only if explicitly provided
         if let Some(server_port) = cli_args.server_port {
@@ -843,13 +836,11 @@ impl ServerConfig {
             ));
         }
 
-        let mut config: ServerConfig = figment
-            .extract()
-            .map_err(|e| Error::msg(format!("Configuration error: {}", e)))?;
+        let mut config: ServerConfig = load_config(&figment)?;
 
         // Parse external service IP restrictions from env vars
         // Format: SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS=192.168.1.0/24,10.0.0.1
-        config.external_service_allowed_ips = Self::load_external_service_allowed_ips();
+        config.external_service_allowed_ips = Self::load_external_service_allowed_ips(&settings);
         config.public_url_configured = public_url_configured;
 
         Ok(config)
@@ -925,12 +916,12 @@ impl ServerConfig {
     ///
     /// Scans for env vars matching `SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS`
     /// and parses them into a HashMap of service name -> allowed IPs.
-    fn load_external_service_allowed_ips() -> HashMap<String, Vec<String>> {
+    fn load_external_service_allowed_ips(settings: &EnvSettings) -> HashMap<String, Vec<String>> {
         let mut result = HashMap::new();
         let prefix = "SCANOPY_EXTERNAL_SERVICE_";
         let suffix = "_ALLOWED_IPS";
 
-        for (key, value) in std::env::vars() {
+        for (key, value) in settings.vars() {
             if key.starts_with(prefix) && key.ends_with(suffix) {
                 // Extract service name from: SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS
                 let service_name = key
@@ -1178,7 +1169,7 @@ pub async fn get_public_config(
             disable_password_login: state.config.disable_password_login,
             oidc_providers,
             stripe_publishable_key: state.config.stripe_key.clone(),
-            discount_save_offer_available: std::env::var("STRIPE_SAVE_OFFER_COUPON_ID").is_ok(),
+            discount_save_offer_available: BillingService::save_offer_coupon_id().is_some(),
             has_integrated_daemon: state.config.integrated_daemon_url.is_some(),
             // Whether a transport was actually built, not whether it looks configured.
             // Re-deriving this from config duplicated the selection rules in
@@ -1362,6 +1353,7 @@ mod tests {
 #[cfg(test)]
 mod deployment_tests {
     use super::*;
+    use crate::server::shared::env_file::tests::assert_text_settings_keep_their_text;
 
     #[test]
     fn cloud_ignores_a_configured_license_key() {
@@ -1406,6 +1398,88 @@ mod deployment_tests {
         assert_eq!(get_deployment_type(&testing), DeploymentType::Community);
     }
 
+    /// A missed file here would leave the metrics open to any address without a sign.
+    #[test]
+    #[serial_test::serial]
+    fn the_allowed_ips_of_a_service_can_come_from_a_file() {
+        figment::Jail::expect_with(|jail| {
+            jail.create_file("ips", "10.0.0.1, 10.0.0.2\n")?;
+            jail.set_env(
+                "SCANOPY_EXTERNAL_SERVICE_PROMETHEUS_ALLOWED_IPS_FILE",
+                "ips",
+            );
+            let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"])).unwrap();
+            assert_eq!(
+                config.external_service_allowed_ips["prometheus"],
+                ["10.0.0.1", "10.0.0.2"]
+            );
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn settings_from_files_reach_the_config() {
+        figment::Jail::expect_with(|jail| {
+            jail.create_file("url", "https://scanopy.example\n")?;
+            jail.create_file("on", "true\n")?;
+            jail.set_env("SCANOPY_PUBLIC_URL_FILE", "url");
+            jail.set_env("SCANOPY_ENFORCE_BILLING_FOR_TESTING_FILE", "on");
+            let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"])).unwrap();
+            assert_eq!(config.public_url, "https://scanopy.example");
+            assert!(config.public_url_configured);
+            assert!(config.enforce_plan_limits_for_testing);
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn text_settings_keep_their_text() {
+        assert_text_settings_keep_their_text(
+            || ServerConfig::load(ServerCli::parse_from(["scanopy-server"])),
+            &["smtp_password", "metrics_token", "stripe_secret"],
+        );
+    }
+
+    /// Digits without quotes, JSON syntax, and a list without braces.
+    #[test]
+    #[serial_test::serial]
+    fn a_refused_text_setting_stays_out_of_the_error() {
+        for providers in [
+            r#"[{name="a",slug="a",issuer_url="a",client_id="a",client_secret=0090210}]"#,
+            r#"[{"name":"a","client_secret":"90210"}]"#,
+            r#"["client_secret=90210"]"#,
+        ] {
+            figment::Jail::expect_with(|jail| {
+                jail.set_env("SCANOPY_OIDC_PROVIDERS", providers);
+                let error = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains("OIDC_PROVIDERS"), "{error}");
+                assert!(!error.contains("90210"), "{error}");
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_line_that_doesnt_parse_stays_out_of_the_error() {
+        figment::Jail::expect_with(|jail| {
+            jail.create_file("oidc.toml", "[[oidc_providers]]\nclient_secret = 0090210\n")?;
+            jail.create_dir("backend")?;
+            jail.change_dir("backend")?;
+            let error = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("line 2"), "{error}");
+            assert!(error.contains("oidc.toml"), "{error}");
+            assert!(!error.contains("90210"), "{error}");
+            Ok(())
+        });
+    }
+
     /// Test stacks set `SCANOPY_ENFORCE_PLAN_LIMITS_FOR_TESTING`, and ones written before the
     /// rename set `SCANOPY_ENFORCE_BILLING_FOR_TESTING`; either turns the flag on.
     #[test]
@@ -1415,26 +1489,16 @@ mod deployment_tests {
             "SCANOPY_ENFORCE_PLAN_LIMITS_FOR_TESTING",
             "SCANOPY_ENFORCE_BILLING_FOR_TESTING",
         ] {
-            let original = std::env::var(name).ok();
-            // SAFETY: This test runs serially and restores the original value after
-            unsafe { std::env::set_var(name, "true") };
-
-            let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]));
-
-            // SAFETY: This test runs serially
-            unsafe {
-                match original {
-                    Some(val) => std::env::set_var(name, val),
-                    None => std::env::remove_var(name),
-                }
-            }
-
-            assert!(
-                config
-                    .expect("config loads")
-                    .enforce_plan_limits_for_testing,
-                "{name} did not set the flag"
-            );
+            figment::Jail::expect_with(|jail| {
+                jail.set_env(name, "true");
+                let config = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                    .expect("config loads");
+                assert!(
+                    config.enforce_plan_limits_for_testing,
+                    "{name} did not set the flag"
+                );
+                Ok(())
+            });
         }
     }
 

@@ -54,12 +54,14 @@ pub mod billing_period;
 pub mod bulk_settle;
 pub mod charge_notices;
 pub mod cloud_setup;
+pub mod credential_assignments;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
 pub mod daemon_install_reports;
 pub mod daemon_poll_writes;
 pub mod daemon_polling;
 pub mod daemon_report_scope;
+pub mod daemon_standby;
 pub mod default_credentials;
 pub mod deletion_reasons;
 pub mod demo_data_seeding;
@@ -69,12 +71,15 @@ pub mod discovery_container_recreate;
 pub mod discovery_finish;
 pub mod discovery_port_ownership;
 pub mod discovery_removed_children;
+pub mod discovery_service_identity;
 pub mod discovery_stale_port_guards;
 pub mod discovery_stale_port_holders;
 pub mod discovery_subnet_targets;
 pub mod discovery_unknown_subnet;
 pub mod discovery_warnings;
+pub mod duplicate_ports;
 pub mod email_dispatch;
+pub mod email_dispatch_at_scale;
 pub mod email_unsubscribe;
 pub mod email_verification;
 pub mod far_end_advertised_ports;
@@ -101,6 +106,8 @@ pub mod license_trial;
 pub mod link_resolution_contention;
 pub mod list_pages;
 pub mod lldp_resolution;
+mod mcp_fixes;
+mod mcp_keys;
 pub mod org_provisioning;
 pub mod org_reset;
 pub mod organization_writes;
@@ -109,6 +116,8 @@ pub mod plan_choice;
 pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
+pub mod record_access;
+pub mod request_body_ids;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
@@ -137,8 +146,10 @@ pub mod virtualization_tree;
 pub mod virtualizer_cascade;
 pub mod vlan_last_seen;
 
-pub const DAEMON_CONFIG_FIXTURE: &str = "src/tests/daemon_config.json";
-pub const SERVER_DB_FIXTURE: &str = "src/tests/scanopy.sql";
+// Absolute, since a test that enters a `figment::Jail` moves the whole process to another folder.
+pub const DAEMON_CONFIG_FIXTURE: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/daemon_config.json");
+pub const SERVER_DB_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/scanopy.sql");
 
 /// The test process's one Postgres server, started by the first test that needs it.
 static TEST_SERVER_PORT: OnceCell<u16> = OnceCell::const_new();
@@ -207,6 +218,16 @@ async fn admin_connection(port: u16) -> PgConnection {
     panic!("could not connect to the test server: {last:?}");
 }
 
+/// Marks every container the tests start, so a cleanup job can find the ones a killed run left behind.
+const TEST_DB_LABEL: &str = "net.scanopy.test-db";
+
+/// The label's value names the run when `SCANOPY_TEST_RUN` is set. A runner that stops its tests
+/// midway removes the containers of that run and leaves those of other test runs alone.
+#[allow(clippy::disallowed_methods, reason = "Set by the test runner")]
+fn test_run_label() -> String {
+    std::env::var("SCANOPY_TEST_RUN").unwrap_or_else(|_| "true".to_string())
+}
+
 /// Durability is off because nothing outlives the process. Data stays on the container's disk: a
 /// full run's databases take about 5 GB, more than a tmpfs should take from the Docker VM's memory.
 async fn start_test_server() -> u16 {
@@ -215,7 +236,7 @@ async fn start_test_server() -> u16 {
             "database system is ready to accept connections",
         ))
         .with_env_var("POSTGRES_PASSWORD", "password")
-        .with_label("net.scanopy.test-db", "true")
+        .with_label(TEST_DB_LABEL, test_run_label())
         .with_cmd([
             "postgres",
             "-c",
@@ -256,7 +277,13 @@ async fn start_test_server() -> u16 {
         }
     }
     // SAFETY: registers a function that takes no arguments and touches only set-once statics.
-    unsafe { libc::atexit(remove_test_containers) };
+    #[expect(
+        unsafe_code,
+        reason = "A static is never dropped, so only an exit handler can remove the containers"
+    )]
+    unsafe {
+        libc::atexit(remove_test_containers)
+    };
 
     port
 }
@@ -295,7 +322,7 @@ async fn start_test_pooler() -> u16 {
         // trying the next address; at the 15 s default every new server connection stalled, and
         // tests timed out on the pool or on a lock held across one.
         .with_env_var("SERVER_LOGIN_RETRY", "0.1")
-        .with_label("net.scanopy.test-db", "true")
+        .with_label(TEST_DB_LABEL, test_run_label())
         .start()
         .await
         .unwrap();
@@ -495,6 +522,7 @@ pub fn service(site_id: &Uuid, host_id: &Uuid) -> Service {
         service_definition: service_def,
         virtualization_metadata: None,
         virtualization_service_id: None,
+        detected_definition: None,
         source: EntitySource::System,
         tags: Vec::new(),
         position: 0,
@@ -532,6 +560,7 @@ pub fn daemon(site_id: &Uuid, host_id: &Uuid) -> Daemon {
         standby_cleared_at: None,
         os: None,
         install_report: None,
+        listen_port: None,
     })
 }
 
@@ -583,4 +612,23 @@ pub fn list_scope(
         user_id: None,
         organization_grants: None,
     }
+}
+
+/// What `work` returns, and what it logs at `level` and above.
+pub(crate) async fn logged<T>(level: tracing::Level, work: impl Future<Output = T>) -> (T, String) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_ansi(false)
+        .with_writer(Arc::new(log.reopen().unwrap()))
+        .finish();
+    // With only one dispatcher alive, tracing asks the thread that first reaches a log line
+    // whether it is wanted. That can be another test's thread, which has none, and the answer
+    // is kept. A second dispatcher makes it ask them all.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    let logging = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let output = work.await;
+    drop(logging);
+    (output, std::fs::read_to_string(log.path()).unwrap())
 }

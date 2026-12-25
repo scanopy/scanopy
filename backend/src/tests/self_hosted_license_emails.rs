@@ -18,7 +18,10 @@ use axum::routing::{get, post};
 use email_address::EmailAddress;
 use uuid::Uuid;
 
-use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
+use super::email_dispatch::count;
+use super::self_hosted_licensing::{
+    create_org, reload, test_state_with_email_dir, whole_seconds_from_now,
+};
 use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
@@ -28,13 +31,14 @@ use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::EmailService;
 use crate::server::email::logging::LoggingEmailProvider;
+use crate::server::email::service::format_timestamp;
 use crate::server::email::transport::EmailTransport;
 use crate::server::license::handlers::{
     create_license_key, get_current_license_key, rotate_license_key,
 };
 use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::events::traits::{Event, OrgScope, Subscriber};
-use crate::server::shared::events::types::BillingOperation;
+use crate::server::shared::events::types::{BillingOperation, TrialExtensionSource, UpdateReason};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -482,4 +486,147 @@ async fn a_trial_ending_with_a_quote_out_asks_for_the_quote_not_a_card() {
         !sent.contains(&campaign("self_hosted_trial_ending_no_payment")),
         "{sent}"
     );
+}
+
+/// Every failed attempt is emailed, on Cloud and license plans alike.
+#[tokio::test]
+async fn every_failed_payment_attempt_is_emailed() {
+    for (plan, slug) in [
+        (get_enterprise_plan(), "payment_failed"),
+        (
+            get_self_hosted_standard_plan(),
+            "self_hosted_payment_failed",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let org = create_org(&state, plan, Some(whole_seconds_from_now(0))).await;
+        create_owner(&state, org.id).await;
+        for attempt_count in 1..=3 {
+            fail_payment(&state, org.id, plan, attempt_count).await;
+        }
+        assert_eq!(count(dir.path(), slug), 3, "{slug}");
+    }
+}
+
+/// The license email names the day the key stops, and once that day has passed says the key has
+/// stopped: Stripe keeps retrying for longer than the key keeps working.
+#[tokio::test]
+async fn a_failed_license_payment_says_whether_the_key_still_works() {
+    for (paid_through_days, works) in [(0, true), (-20, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let plan = get_self_hosted_standard_plan();
+        let paid_through = whole_seconds_from_now(paid_through_days);
+        let org = create_org(&state, plan, Some(paid_through)).await;
+        create_owner(&state, org.id).await;
+        fail_payment(&state, org.id, plan, 2).await;
+
+        let sent = sent(dir.path());
+        let stops = format_timestamp(org.license_lockout_at().unwrap());
+        assert!(sent.contains(&stops), "{stops} not in {sent}");
+        assert_eq!(sent.contains("has stopped working"), !works, "{sent}");
+    }
+}
+
+async fn fail_payment(state: &AppState, org_id: Uuid, plan: BillingPlan, attempt_count: u32) {
+    handle_billing(
+        state,
+        org_id,
+        BillingOperation::PaymentFailed {
+            invoice_id: "in_failed".to_string().into(),
+            amount_cents: 1_000,
+            plan,
+            attempt_count,
+        },
+    )
+    .await;
+}
+
+/// The license-ended, trial and cancellation emails name the day the server goes read-only, 14 days after the paid
+/// or trialed period. A card that keeps failing ends the subscription after that day, and the
+/// license-ended email then says the key has stopped.
+#[tokio::test]
+async fn license_emails_name_the_day_the_server_goes_read_only() {
+    let plan = get_self_hosted_standard_plan();
+    let ended = |was_trialing| BillingOperation::SubscriptionCancelled {
+        plan,
+        reason_code: None,
+        stripe_feedback: None,
+        stripe_reason: None,
+        internal_reason: None.into(),
+        comment: None.into(),
+        period_end: crate::server::shared::clock::now(),
+        was_trialing,
+        mrr_amount_cents: 0,
+        tenure_days: 14,
+        license_key_type: Some(LicenseKeyType::Online),
+        defaulted: false,
+    };
+    let trial_ending = |quote_pending| BillingOperation::TrialWillEnd {
+        plan,
+        has_payment_method: false,
+        trial_started_at: None,
+        can_extend: false,
+        quote_pending,
+    };
+    let extended = |cancellation_scheduled| BillingOperation::TrialExtended {
+        plan,
+        days_added: 7,
+        new_trial_end: whole_seconds_from_now(3),
+        source: TrialExtensionSource::User,
+        has_payment_method: false,
+        cancellation_scheduled,
+    };
+    let cancelling = BillingOperation::CancellationInitiated {
+        plan: Some(plan),
+        reason_code: None,
+        stripe_feedback: None,
+        stripe_reason: None,
+        comment: None.into(),
+        save_offer_shown: vec![],
+        save_offer_redeemed: None,
+        planned_period_end: whole_seconds_from_now(30),
+        subscription_id: String::new(),
+    };
+    for (operation, paid_through_days, works) in [
+        (cancelling, 30, true),
+        (ended(false), 0, true),
+        (ended(true), 0, true),
+        (ended(false), -20, false),
+        (trial_ending(false), 3, true),
+        (trial_ending(true), 3, true),
+        (extended(false), 3, true),
+        (extended(true), 3, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+        let paid_through = whole_seconds_from_now(paid_through_days);
+        let mut org = create_org(&state, plan, Some(paid_through)).await;
+        // A server has checked in, so the emails say what happens to it.
+        org.base.license_checkin_at = Some(crate::server::shared::clock::now());
+        state
+            .services
+            .organization_service
+            .update(
+                &mut org,
+                AuthenticatedEntity::System,
+                UpdateReason::EntityRequested,
+            )
+            .await
+            .unwrap();
+        create_owner(&state, org.id).await;
+        let name = format!("{operation:?}");
+        handle_billing(&state, org.id, operation).await;
+
+        let sent = sent(dir.path());
+        let read_only_from = format_timestamp(org.license_lockout_at().unwrap());
+        assert!(sent.contains(&read_only_from), "{name}: {sent}");
+        assert_eq!(
+            sent.contains(&format!("works until {read_only_from}"))
+                || sent.contains(&format!("working until {read_only_from}")),
+            works,
+            "{name}: {sent}"
+        );
+    }
 }

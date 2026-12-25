@@ -193,6 +193,14 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         // Which credential fields depend on which declared OS. Travels inside `TypeMetadata.metadata`
         // like `CredentialIntegration`; the form types its picker placement from here.
         CredentialOsFields,
+        // The troubleshooting checklists. Travel inside `troubleshooting-checks.json`'s untyped
+        // `TypeMetadata.metadata`; both checklists type their rows and slots from here.
+        crate::installer::checks::TroubleshootingCheck,
+        crate::installer::checks::CheckStep,
+        crate::installer::checks::CheckError,
+        crate::installer::checks::CheckSlot,
+        // The links in `license-problems.json`'s descriptions, which the app fills by name.
+        crate::server::license::problem::LicenseProblemSlot,
         // How an operator checks a scan warning against the device. Travels inside the warning
         // codes fixture's untyped `TypeMetadata.metadata`; the warning report types its command
         // builder from here.
@@ -324,7 +332,7 @@ All responses use a standard envelope:
 
 Endpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.
 
-**While Scanopy is pre-v1.0 (current: {{SERVER_VERSION}})**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.
+**While Scanopy is pre-v1.0 (current: {{SERVER_VERSION}})**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](https://scanopy.net/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.
 
 ## Multi-Tenancy
 

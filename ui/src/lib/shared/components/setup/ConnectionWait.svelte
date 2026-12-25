@@ -15,7 +15,10 @@
 	 */
 	interface Props {
 		status: ConnectionStatus;
-		/** Whether the wait runs. A caller that checks something first holds it until that passes. */
+		/**
+		 * Whether the wait counts toward its limit. A caller that checks something first holds it until
+		 * that passes. `false` throughout is a wait with no limit, such as for the user's AI agent.
+		 */
 		progressing?: boolean;
 		durationMs?: number;
 		/** The install's latest report, which decides when the wait ends. */

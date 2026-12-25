@@ -21,14 +21,23 @@ pub const LICENSE_SUBJECT: &str = "scanopy-license";
 /// `iss` claim of every key and entitlement.
 pub const LICENSE_ISSUER: &str = "scanopy";
 
-/// Silent grace window added past the user-visible expiry. Hard-coded —
-/// per-tier grace is explicitly out of scope.
+/// Days a server keeps running past the license's expiry, with a banner in the app, before it
+/// turns read-only. Hard-coded: per-tier grace is explicitly out of scope.
 pub const GRACE_PERIOD_DAYS: i64 = 7;
 
 /// Days past `license_paid_through` before an org's offline key or
-/// entitlement reaches its user-visible expiry, so a renewal paid on its due
+/// entitlement reaches its expiry (`intended_exp`), so a renewal paid on its due
 /// date reaches an instance before any expiry banner shows.
 pub const PAID_THROUGH_BUFFER_DAYS: i64 = 7;
+
+/// Days a key or entitlement keeps working past `license_paid_through`.
+pub const KEY_DAYS_PAST_PAID_THROUGH: i64 = PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS;
+
+/// When a key or entitlement minted for `paid_through` stops working and its server turns
+/// read-only: the `exp` it carries, and the day every email about the key's end names.
+pub fn key_stops_at(paid_through: DateTime<Utc>) -> DateTime<Utc> {
+    paid_through + Duration::days(KEY_DAYS_PAST_PAID_THROUGH)
+}
 
 /// Claims of an offline-format license: `exp` is always
 /// [`GRACE_PERIOD_DAYS`] past `intended_exp`.
@@ -264,7 +273,7 @@ impl LicenseIssuer {
 /// (`paid_through` is the trial end), the same period an online trial's
 /// entitlement covers, so it needs no card. Each org trials once, which caps
 /// what an unpaid air-gapped key can run.
-fn covers_offline_key(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
+pub(crate) fn covers_offline_key(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
     if org.base.plan_status == Some(PlanStatus::Trialing) {
         return matches!(
             (paid_through, org.base.trial_end_date),

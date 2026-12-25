@@ -12,12 +12,13 @@ use scanopy::{
         shared::{
             config::{AppConfig, ConfigStore, DaemonArgs, DaemonCli},
             handlers::create_router,
+            listener::HttpsOrHttpListener,
             middleware::capture_fixtures_middleware,
         },
         utils::base::{DaemonUtils, PlatformDaemonUtils},
     },
     installer::daemon::run_command,
-    server::daemons::r#impl::base::DaemonMode,
+    server::daemons::r#impl::{base::DaemonMode, tls::DaemonTlsKey},
 };
 use std::{sync::Arc, time::Duration};
 use tower::ServiceBuilder;
@@ -69,41 +70,43 @@ fn main() -> anyhow::Result<()> {
 /// No-op on Windows (handle-based, no RLIMIT_NOFILE).
 #[cfg(unix)]
 fn raise_fd_limit() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+
     // Generous cap. macOS clamps setrlimit at kern.maxfilesperproc and rejects
     // RLIM_INFINITY, so request min(hard, TARGET) rather than "unlimited".
-    const TARGET: libc::rlim_t = scanopy::daemon::utils::base::TARGET_FD_LIMIT as libc::rlim_t;
-    let mut lim = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
-        tracing::warn!("Could not read RLIMIT_NOFILE; leaving FD limit unchanged");
-        return;
-    }
-    let old_soft = lim.rlim_cur;
-    let desired = TARGET.min(lim.rlim_max);
-    if old_soft >= desired {
+    const TARGET: u64 = scanopy::daemon::utils::base::TARGET_FD_LIMIT as u64;
+    // `None` is no limit. The log shows it as the number the system uses for that.
+    #[allow(clippy::unnecessary_cast, reason = "`rlim_t` is signed on FreeBSD")]
+    let logged = |limit: Option<u64>| limit.unwrap_or(libc::RLIM_INFINITY as u64);
+    let Rlimit {
+        current: soft,
+        maximum: hard,
+    } = getrlimit(Resource::Nofile);
+    let desired = hard.map_or(TARGET, |hard| TARGET.min(hard));
+    if soft.is_none_or(|soft| soft >= desired) {
         tracing::debug!(
-            soft = old_soft,
-            hard = lim.rlim_max,
+            soft = logged(soft),
+            hard = logged(hard),
             "FD limit already sufficient"
         );
         return;
     }
-    lim.rlim_cur = desired;
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) } == 0 {
-        tracing::info!(
-            old_soft,
+    let raised = Rlimit {
+        current: Some(desired),
+        maximum: hard,
+    };
+    match setrlimit(Resource::Nofile, raised) {
+        Ok(()) => tracing::info!(
+            old_soft = logged(soft),
             new_soft = desired,
-            hard = lim.rlim_max,
+            hard = logged(hard),
             "Raised open-file-descriptor limit for scan concurrency"
-        );
-    } else {
-        tracing::warn!(
+        ),
+        Err(_) => tracing::warn!(
             attempted = desired,
-            hard = lim.rlim_max,
+            hard = logged(hard),
             "Failed to raise FD soft limit; deep-scan concurrency may stay low"
-        );
+        ),
     }
 }
 
@@ -206,6 +209,8 @@ async fn run_daemon(
     } else {
         Ok(())
     };
+
+    log_path = log_path.filter(|path| scanopy::installer::data_folder::may_log_to(path, &limited));
 
     // A log file the daemon can't create falls back to stdout instead of panicking: in a
     // container with `restart: unless-stopped` the panic became a restart loop that never
@@ -374,10 +379,22 @@ async fn run_daemon(
     let bind_addr = format!("{}:{}", config.bind_address, config.daemon_port);
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
 
-    // Spawn server in background
-    tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
-    });
+    // Spawn server in background. A ServerPoll daemon also answers HTTPS on this port, with the
+    // certificate its server derives from the same key.
+    match (mode, &api_key) {
+        (DaemonMode::ServerPoll, Some(api_key)) => {
+            let tls = DaemonTlsKey::from_api_key(api_key).server_config()?;
+            let listener = HttpsOrHttpListener::new(listener, tls)?;
+            tokio::spawn(async move {
+                axum::serve(listener, app).await.unwrap();
+            });
+        }
+        _ => {
+            tokio::spawn(async move {
+                axum::serve(listener, app).await.unwrap();
+            });
+        }
+    }
 
     // Configuration summary: how this daemon operates. Every line below is gated on the mode
     // it is actually true for — a DaemonPoll daemon dials out and is never dialled, so a bind

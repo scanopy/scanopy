@@ -128,7 +128,9 @@ impl ChangeTriggersTopologyStaleness<DaemonApiKey> for DaemonApiKey {
 }
 
 impl ApiKeyCommon for DaemonApiKey {
-    const KEY_TYPE: ApiKeyType = ApiKeyType::Daemon;
+    fn key_type(&self) -> ApiKeyType {
+        ApiKeyType::Daemon
+    }
 
     fn key(&self) -> &str {
         &self.base.key

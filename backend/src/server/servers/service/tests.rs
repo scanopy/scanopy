@@ -502,7 +502,7 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
     let org = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert!(
@@ -557,6 +557,7 @@ async fn an_air_gapped_setup_is_read_with_an_air_gapped_key_until_marked_running
                 air_gapped: true,
                 ..online_setup()
             },
+            None,
             None,
             AuthenticatedEntity::System,
         )
@@ -618,6 +619,7 @@ async fn every_counted_key_type_filters_back_to_its_servers() {
                     ..online_setup()
                 },
                 None,
+                None,
                 AuthenticatedEntity::System,
             )
             .await
@@ -672,7 +674,7 @@ async fn a_reinstall_folds_its_installing_row_into_the_existing_server() {
     let existing = service.list(org).await.unwrap().remove(0);
 
     let saved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -710,7 +712,13 @@ async fn an_install_report_only_reaches_the_keys_own_organization() {
     let other = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(owner, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(
+            owner,
+            online_setup(),
+            None,
+            None,
+            AuthenticatedEntity::System,
+        )
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -739,13 +747,14 @@ async fn the_setup_names_its_server_and_a_resave_keeps_the_name() {
             org,
             online_setup(),
             Some("Acme server".to_string()),
+            None,
             AuthenticatedEntity::System,
         )
         .await
         .unwrap();
     assert_eq!(named.base.name.as_deref(), Some("Acme server"));
     let resaved = service
-        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert_eq!(resaved.id, named.id);
@@ -767,7 +776,7 @@ async fn confirming_an_air_gapped_upgrade_clears_outdated() {
         ..online_setup()
     };
     let server = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let latest = Version::new(0, 2, 0);
@@ -811,7 +820,7 @@ async fn confirming_an_air_gapped_upgrade_clears_outdated() {
 }
 
 /// An air-gapped server's upgrade downloads with the setup it was installed with, after its setup
-/// was confirmed. An online key gets none once its server checked in.
+/// was confirmed.
 #[tokio::test]
 async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
     let (storage, _container) = test_storage().await;
@@ -822,7 +831,7 @@ async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
         ..online_setup()
     };
     let server = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     service
@@ -842,11 +851,55 @@ async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
             .is_none()
     );
     let found = service
-        .setup_for_download(org, LicenseKeyType::Offline, false)
+        .setup_for_download(org, LicenseKeyType::Offline, false, None)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(found.id, server.id);
+}
+
+/// Once an online server checked in, its setup goes only to an install that names that server. A new
+/// host, and another organization naming the id, get none.
+#[tokio::test]
+async fn a_checked_in_servers_setup_goes_only_to_its_own_host() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let other_org = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let instance_id = saved.base.instance_id;
+    service
+        .record_check_in(
+            check_in(org, instance_id, crate::server::shared::clock::now()),
+            LIMITS,
+        )
+        .await
+        .unwrap();
+
+    let setup_for = async |org, installed| {
+        service
+            .setup_for_download(org, LicenseKeyType::Online, false, installed)
+            .await
+            .unwrap()
+            .map(|server| server.id)
+    };
+    assert_eq!(setup_for(org, instance_id).await, Some(saved.id));
+    assert_eq!(setup_for(org, None).await, None);
+    assert_eq!(setup_for(org, Some(Uuid::new_v4())).await, None);
+    assert_eq!(setup_for(other_org, instance_id).await, None);
+
+    // With another server's setup waiting, a new host gets that one, and this server's host still
+    // gets its own.
+    let waiting = service
+        .save_setup(org, online_setup(), None, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert_ne!(waiting.id, saved.id);
+    assert_eq!(setup_for(org, None).await, Some(waiting.id));
+    assert_eq!(setup_for(org, instance_id).await, Some(saved.id));
 }
 
 /// An air-gapped server never checks in, so its row has no instance id. The download's report
@@ -863,7 +916,7 @@ async fn an_air_gapped_download_report_lands_on_its_installing_server() {
         ..online_setup()
     };
     let saved = service
-        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .save_setup(org, setup, None, None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert_eq!(saved.base.instance_id, None);
@@ -881,4 +934,117 @@ async fn an_air_gapped_download_report_lands_on_its_installing_server() {
         .unwrap();
     let row = service.get_by_id(&saved.id).await.unwrap().unwrap();
     assert_eq!(row.base.install_report, Some(report));
+}
+
+/// Two setups at once each find no server waiting. The second is refused, so the first server
+/// keeps its settings, and an agreement to take it over covers it only as the user saw it.
+#[tokio::test]
+async fn a_setup_takes_over_only_the_waiting_server_its_user_agreed_to() {
+    use crate::server::servers::r#impl::setup_change::{
+        AgreedServerSetup, ServerSetupPreviewRequest, taking_over,
+    };
+
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let agreed = |change: Option<String>| AgreedServerSetup {
+        setup: ServerSetupPreviewRequest {
+            key_type: LicenseKeyType::Online,
+            non_production: false,
+            plan: None,
+        },
+        change,
+    };
+    let save = async |url: &str, agreed: AgreedServerSetup| {
+        let settings = ServerInstallSettings {
+            public_url: Some(url.to_string()),
+            ..online_setup()
+        };
+        service
+            .save_setup(
+                org,
+                settings,
+                None,
+                Some(&agreed),
+                AuthenticatedEntity::System,
+            )
+            .await
+    };
+
+    let first = save("http://10.0.0.1:60072", agreed(None)).await.unwrap();
+    assert!(save("http://10.0.0.2:60072", agreed(None)).await.is_err());
+    let waiting = service.get_by_id(&first.id).await.unwrap().unwrap();
+    assert_eq!(waiting.base.install_settings, first.base.install_settings);
+
+    let take_over = agreed(Some(taking_over(&waiting)));
+    let taken = save("http://10.0.0.3:60072", take_over.clone())
+        .await
+        .unwrap();
+    assert_eq!(taken.id, first.id);
+    assert!(save("http://10.0.0.4:60072", take_over).await.is_err());
+}
+
+/// A CLI that sends no version asks the way v0.20.6 does. It gets every setup except an air-gapped
+/// one for Linux, whose download holds files for one architecture.
+#[tokio::test]
+async fn an_older_cli_gets_every_setup_except_air_gapped_linux() {
+    use crate::server::license::install_artifacts::{InstallMethod, ServerOs};
+    use crate::server::license::licensed_server::LicensedInstall;
+    use crate::server::servers::handlers::{ServerInstallQuery, get_server_install};
+    use crate::server::shared::storage::traits::Storage;
+    use crate::tests::test_state;
+    use axum::extract::{Query, State};
+
+    let (storage, state, _container) = test_state().await;
+    let state = std::sync::Arc::new(state);
+    let old = "/api/v1/servers/install?non_production=false";
+    let current = "/api/v1/servers/install?non_production=false&cli_version=0.21.0";
+    for (os, method, air_gapped, old_cli_gets_it) in [
+        (ServerOs::Linux, InstallMethod::Binary, false, true),
+        (ServerOs::Linux, InstallMethod::Compose, false, true),
+        (ServerOs::Windows, InstallMethod::Binary, false, true),
+        (ServerOs::Windows, InstallMethod::Binary, true, true),
+        (ServerOs::Linux, InstallMethod::Binary, true, false),
+        (ServerOs::Linux, InstallMethod::Compose, true, false),
+    ] {
+        let organization = organization();
+        storage.organizations.create(&organization).await.unwrap();
+        let settings = ServerInstallSettings {
+            os,
+            method: Some(method),
+            air_gapped,
+            ..Default::default()
+        };
+        state
+            .services
+            .server_service
+            .save_setup(
+                organization.id,
+                settings,
+                None,
+                None,
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        for (uri, gets_it) in [(old, old_cli_gets_it), (current, true)] {
+            let query = Query::<ServerInstallQuery>::try_from_uri(&uri.parse().unwrap()).unwrap();
+            let licensed = LicensedInstall {
+                organization: organization.clone(),
+                key_type: match air_gapped {
+                    true => LicenseKeyType::Offline,
+                    false => LicenseKeyType::Online,
+                },
+            };
+            let answer = get_server_install(State(state.clone()), licensed, query).await;
+            let case = format!("{os:?} {method:?} air_gapped={air_gapped} {uri}");
+            match answer {
+                Ok(_) => assert!(gets_it, "{case}"),
+                Err(error) => {
+                    assert!(!gets_it, "{case}: {error:?}");
+                    assert_eq!(error.status, axum::http::StatusCode::NOT_FOUND, "{case}");
+                }
+            }
+        }
+    }
 }

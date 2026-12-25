@@ -1,7 +1,15 @@
 //! Old/stalled session cleanup and scheduled-job removal.
 use super::state::{self, SessionMaps};
 use super::*;
+use crate::daemon::runtime::service::STANDBY_POLL_INTERVAL;
 use crate::server::daemons::subscriber::CancelDelivery;
+
+/// How long a session may go without word from its daemon before the server fails it.
+pub(crate) const STALL_THRESHOLD: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+
+// A daemon on standby has to pick up a session before it stalls, even if one request is lost.
+const _: () =
+    assert!(2 * STANDBY_POLL_INTERVAL.as_secs() < STALL_THRESHOLD.num_seconds().unsigned_abs());
 
 impl DiscoveryService {
     pub async fn cleanup_old_sessions(&self, max_age_hours: i64) {
@@ -114,7 +122,6 @@ impl DiscoveryService {
     /// Cleanup stalled sessions (called periodically from background task)
     pub async fn cleanup_stalled_sessions(&self) {
         let now = crate::server::shared::clock::now();
-        let stall_threshold = chrono::Duration::minutes(5);
         self.end_overdue_cancellations(now).await;
 
         // First pass: identify stalled sessions (read locks only)
@@ -122,19 +129,19 @@ impl DiscoveryService {
             let sessions = self.sessions.read().await;
             record_active_sessions(&sessions);
             let last_updated = self.session_last_updated.read().await;
-            state::select_stalled(&sessions, &last_updated, now, stall_threshold)
+            state::select_stalled(&sessions, &last_updated, now, STALL_THRESHOLD)
         };
 
         if stalled_sessions.is_empty() {
             let sessions = self.sessions.read().await;
             let mut last_updated = self.session_last_updated.write().await;
-            state::evict_tombstones(&sessions, &mut last_updated, now, stall_threshold);
+            state::evict_tombstones(&sessions, &mut last_updated, now, STALL_THRESHOLD);
             return;
         }
 
         // Why each went quiet, read before anything below contacts the daemons.
         let stalled_with_reasons = self
-            .classify_stalls(&stalled_sessions, now, stall_threshold)
+            .classify_stalls(&stalled_sessions, now, STALL_THRESHOLD)
             .await;
 
         // Second pass (no locks held): tell each daemon to stop, in case it is still running the
@@ -178,7 +185,7 @@ impl DiscoveryService {
             for reaped_session in &reaped {
                 self.send_session_update(&reaped_session.session);
             }
-            state::evict_tombstones(&sessions, &mut last_updated, now, stall_threshold);
+            state::evict_tombstones(&sessions, &mut last_updated, now, STALL_THRESHOLD);
             reaped
         };
 
@@ -301,11 +308,12 @@ impl DiscoveryService {
     }
 
     /// Ask each stalled session's daemon to stop, concurrently. Returns the sessions whose daemon
-    /// polls for its cancellations, which the caller flags.
+    /// polls for its cancellations, which the caller flags. Each daemon also gets its first contact
+    /// again on its next poll, which restores an id or site it lost.
     ///
     /// Without a daemon service to ask (never the case outside tests), every session is treated
     /// as pulled, so the flag is set and nothing is lost.
-    async fn deliver_stall_cancellations(
+    pub(crate) async fn deliver_stall_cancellations(
         &self,
         stalled_sessions: &[DiscoveryUpdatePayload],
     ) -> HashSet<Uuid> {
@@ -314,6 +322,10 @@ impl DiscoveryService {
         };
 
         let deliveries = stalled_sessions.iter().map(|session| async move {
+            // A daemon without its id or site stalls every scan.
+            daemon_service
+                .forget_first_contact(&session.daemon_id)
+                .await;
             let delivery = daemon_service
                 .deliver_cancellation(session.daemon_id, session.session_id)
                 .await;

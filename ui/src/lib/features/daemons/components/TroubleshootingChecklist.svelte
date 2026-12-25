@@ -1,56 +1,25 @@
 <script lang="ts">
-	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
-	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
+	import TroubleshootingCheckRow from '#lib/shared/components/setup/TroubleshootingCheckRow.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
+	import {
+		checksFor,
+		type CheckHost,
+		type CheckSlots,
+		type TroubleshootingCheck
+	} from '#lib/shared/components/setup/troubleshooting-checks.ts';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { Loader2 } from '@lucide/svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
+	import { metaCheckText } from '#lib/i18n/metadata.ts';
+	import type { components } from '#lib/api/schema';
+	import { daemonReachProblems, troubleshootingChecks } from '#lib/shared/stores/metadata.ts';
 	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
 	import type { ConnectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import {
-		daemons_troubleshoot_isDaemonRunning,
-		daemons_troubleshoot_isDaemonRunningDesc,
-		daemons_troubleshoot_isListening,
-		daemons_troubleshoot_isListeningDesc,
-		daemons_troubleshoot_processNotFound,
-		daemons_troubleshoot_canReachServer,
-		daemons_troubleshoot_canReachServerStep1,
-		daemons_troubleshoot_canReachServerStep2,
-		daemons_troubleshoot_canReachServerStep3,
-		daemons_troubleshoot_firewallNote,
-		daemons_troubleshoot_canServerReach,
-		daemons_troubleshoot_canServerReachDesc,
-		daemons_troubleshoot_firewallNat,
-		daemons_troubleshoot_firewallNatDesc,
-		daemons_troubleshoot_checkLogs,
-		daemons_troubleshoot_checkLogsDesc,
-		daemons_troubleshoot_logFileAt,
-		daemons_troubleshoot_logFileCustom,
-		daemons_troubleshoot_logFileOrJournal,
-		daemons_troubleshoot_logFileDocker,
-		daemons_troubleshoot_logFileMounted,
 		daemons_troubleshoot_commonErrors,
-		daemons_troubleshoot_errConnRefused,
-		daemons_troubleshoot_errConnRefusedCause,
-		daemons_troubleshoot_errConnRefusedFix,
-		daemons_troubleshoot_errTimeout,
-		daemons_troubleshoot_errTimeoutCause,
-		daemons_troubleshoot_errTimeoutFix,
-		daemons_troubleshoot_errTls,
-		daemons_troubleshoot_errTlsCause,
-		daemons_troubleshoot_errTlsFix,
-		daemons_troubleshoot_errApiKey,
-		daemons_troubleshoot_errApiKeyCause,
-		daemons_troubleshoot_errApiKeyFix,
-		daemons_troubleshoot_errDns,
-		daemons_troubleshoot_errDnsCause,
-		daemons_troubleshoot_errDnsFix,
-		daemons_troubleshoot_errNotScanopy,
-		daemons_troubleshoot_errNotScanopyCause,
-		daemons_troubleshoot_errNotScanopyFix,
 		daemons_troubleshoot_healthReachable,
 		daemons_troubleshoot_healthReachableDesc,
 		daemons_troubleshoot_healthPartial,
@@ -76,9 +45,11 @@
 		selectedOS: DaemonOS;
 		linuxMethod?: LinuxMethod;
 		logFilePath?: string;
+		/** Restarts this daemon. Left out until the daemon has reported a version. */
+		restartCommand?: string;
 		onHealthCheck?: () => void;
 		isCheckingHealth?: boolean;
-		healthResult?: { reachable: boolean; health?: boolean; error?: string } | null;
+		healthResult?: components['schemas']['TestReachabilityResponse'] | null;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		/** The daemon, once it exists, so a bug report names it. */
@@ -97,6 +68,7 @@
 		selectedOS,
 		linuxMethod = 'binary',
 		logFilePath = '',
+		restartCommand,
 		onHealthCheck,
 		isCheckingHealth = false,
 		healthResult = null,
@@ -109,307 +81,72 @@
 
 	let reportingBug = $state(false);
 
-	let isServerPoll = $derived(mode === 'server_poll');
 	let isDocker = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
+	let host = $derived<CheckHost>(isDocker ? 'docker' : selectedOS);
+
+	// A daemon that started and timed out already printed its log.
+	let checks = $derived(
+		checksFor('daemon', mode).filter(
+			(check) =>
+				scope === 'all' ||
+				(mode === 'server_poll' ? check !== 'daemon_logs' : check === 'daemon_reaches_server')
+		)
+	);
 
 	// Checklist state (local, not persisted)
-	let checked = $state<Record<string, boolean>>({});
-	function toggle(id: string) {
-		checked[id] = !checked[id];
-	}
-
-	// OS-specific process check commands
-	let processCheckCommand = $derived.by(() => {
-		if (isDocker) return 'docker ps | grep scanopy';
-		switch (selectedOS) {
-			case 'linux':
-				return 'systemctl status scanopy-daemon';
-			case 'macos':
-				return 'ps aux | grep scanopy-daemon';
-			case 'windows':
-				return 'Get-Process scanopy-daemon*';
-			default:
-				return 'systemctl status scanopy-daemon';
-		}
-	});
-
-	// Port check command for ServerPoll
-	let portCheckCommand = $derived.by(() => {
-		if (isDocker) return 'docker ps | grep scanopy';
-		switch (selectedOS) {
-			case 'linux':
-				return 'ss -tlnp | grep 60073';
-			case 'macos':
-				return 'lsof -i :60073';
-			case 'windows':
-				return 'netstat -an | findstr 60073';
-			default:
-				return 'ss -tlnp | grep 60073';
-		}
-	});
-
-	let hasCustomLogPath = $derived(!!logFilePath && logFilePath !== 'none');
-	let effectiveLogPath = $derived(daemonLogPath(selectedOS, daemonName, logFilePath));
-
-	// Docker-specific: mounted volume path on host
-	let dockerHostLogPath = $derived.by(() => {
-		const name = daemonName || 'scanopy-daemon';
-		return `/var/log/scanopy/${name}.log`;
-	});
+	let checked = $state<Partial<Record<TroubleshootingCheck, boolean>>>({});
 
 	let logCommand = $derived(
 		daemonLogCommand(selectedOS, { daemonName, logFilePath, docker: isDocker })
 	);
 
-	let journalCommand = $derived(
-		selectedOS === 'linux' && !isDocker ? 'journalctl -u scanopy-daemon -n 50 --no-pager' : ''
-	);
-
-	// Health check command for DaemonPoll
-	let healthCheckCommand = $derived(`curl -s ${serverUrl}/api/health`);
-
-	// Extract hostname and port info from server URL
-	let serverHostname = $derived.by(() => {
+	let server = $derived.by(() => {
 		try {
-			return new URL(serverUrl).hostname;
+			const url = new URL(serverUrl);
+			const standardPort = url.protocol === 'https:' ? 'port 443 (HTTPS)' : 'port 80 (HTTP)';
+			return { host: url.hostname, port: url.port ? `port ${url.port}` : standardPort };
 		} catch {
-			return serverUrl;
+			return { host: serverUrl, port: 'port 443 (HTTPS)' };
 		}
 	});
 
-	let serverPortDesc = $derived.by(() => {
-		try {
-			const url = new URL(serverUrl);
-			if (url.port) return `port ${url.port}`;
-			return url.protocol === 'https:' ? 'port 443 (HTTPS)' : 'port 80 (HTTP)';
-		} catch {
-			return 'port 443 (HTTPS)';
-		}
+	let slots = $derived.by((): CheckSlots => {
+		const logPath = daemonLogPath(selectedOS, daemonName, logFilePath);
+		const hasCustomLogPath = !!logFilePath && logFilePath !== 'none';
+		return {
+			daemon_name: daemonName || 'scanopy-daemon',
+			daemon_url: daemonUrl,
+			[hasCustomLogPath ? 'custom_log_path' : 'log_path']: logPath,
+			log_command: logCommand,
+			restart_command: restartCommand,
+			server_url: serverUrl,
+			server_host: server.host,
+			server_port: server.port
+		};
 	});
 </script>
 
 <TroubleshootingPanel onReportBug={() => (reportingBug = true)} {install}>
-	{#if isServerPoll}
-		<ChecklistItem
-			label={daemons_troubleshoot_isListening()}
-			checked={!!checked['listening']}
-			onToggle={() => toggle('listening')}
+	{#each checks as check (check)}
+		<TroubleshootingCheckRow
+			{check}
+			{host}
+			{slots}
+			stepsAsHeadings={check === 'daemon_logs'}
+			checked={!!checked[check]}
+			onToggle={() => (checked[check] = !checked[check])}
 		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_isListeningDesc()}</p>
-				<CopyableValue value={processCheckCommand} />
-				{#if !isDocker}
-					<CopyableValue value={portCheckCommand} />
-				{/if}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_processNotFound()}</p>
-			{/snippet}
-		</ChecklistItem>
-
-		<ChecklistItem
-			label={daemons_troubleshoot_firewallNat()}
-			checked={!!checked['firewall']}
-			onToggle={() => toggle('firewall')}
-		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">
-					{daemons_troubleshoot_firewallNatDesc({ daemonUrl: daemonUrl || '' })}
-				</p>
-				<p class="text-sm text-tertiary italic">{daemons_troubleshoot_firewallNote()}</p>
-			{/snippet}
-		</ChecklistItem>
-
-		<ChecklistItem
-			label={daemons_troubleshoot_canServerReach()}
-			checked={!!checked['server-reach']}
-			onToggle={() => toggle('server-reach')}
-		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_canServerReachDesc()}</p>
-				{#if daemonUrl && onHealthCheck}
-					{#if healthResult}
-						{#if healthResult.reachable && healthResult.health}
-							<InlineSuccess
-								title={daemons_troubleshoot_healthReachable()}
-								body={daemons_troubleshoot_healthReachableDesc()}
-							/>
-						{:else if healthResult.reachable}
-							<InlineWarning
-								title={daemons_troubleshoot_healthPartial()}
-								body={daemons_troubleshoot_healthPartialDesc()}
-							/>
-						{:else}
-							<InlineDanger
-								title={healthResult.error ?? daemons_troubleshoot_healthUnreachable()}
-								body={daemons_troubleshoot_healthUnreachableDesc()}
-							/>
-						{/if}
-					{/if}
-					<button
-						type="button"
-						class="btn-primary text-sm"
-						disabled={isCheckingHealth}
-						onclick={onHealthCheck}
-					>
-						{#if isCheckingHealth}
-							<Loader2 class="h-4 w-4 animate-spin" />
-						{/if}
-						{daemons_troubleshoot_testReachability()}
-					</button>
-				{/if}
-			{/snippet}
-		</ChecklistItem>
-	{:else}
-		{#if scope === 'all'}
-			<ChecklistItem
-				label={daemons_troubleshoot_isDaemonRunning()}
-				checked={!!checked['running']}
-				onToggle={() => toggle('running')}
-			>
-				{#snippet detail()}
-					<p class="text-sm text-tertiary">{daemons_troubleshoot_isDaemonRunningDesc()}</p>
-					<CopyableValue value={processCheckCommand} />
-					<p class="text-sm text-tertiary">{daemons_troubleshoot_processNotFound()}</p>
-					{#if onReviewCommands}
-						<button type="button" class="btn-secondary text-xs" onclick={onReviewCommands}>
-							{daemons_troubleshoot_reviewInstallCommand()}
-						</button>
-					{/if}
-				{/snippet}
-			</ChecklistItem>
-		{/if}
-
-		<ChecklistItem
-			label={daemons_troubleshoot_canReachServer()}
-			checked={!!checked['reach-server']}
-			onToggle={() => toggle('reach-server')}
-		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_canReachServerStep1()}</p>
-				<CopyableValue value={healthCheckCommand} />
-				<p class="mt-2 text-sm text-tertiary">{daemons_troubleshoot_canReachServerStep2()}</p>
-				<CopyableValue value={`nslookup ${serverHostname}`} />
-				<p class="mt-2 text-sm text-tertiary">
-					{daemons_troubleshoot_canReachServerStep3({ portDesc: serverPortDesc })}
-				</p>
-				<p class="mt-1 text-sm text-tertiary italic">{daemons_troubleshoot_firewallNote()}</p>
-			{/snippet}
-		</ChecklistItem>
-	{/if}
-
-	<!-- Check logs (both modes). A daemon that started and timed out already printed its log. -->
-	{#if scope === 'all'}
-		<ChecklistItem
-			label={daemons_troubleshoot_checkLogs()}
-			checked={!!checked['logs']}
-			onToggle={() => toggle('logs')}
-		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_checkLogsDesc()}</p>
-				{#if isDocker}
-					<p class="mt-2 text-sm font-medium text-secondary">
-						{daemons_troubleshoot_logFileDocker()}
-					</p>
-					<CopyableValue value={logCommand} />
-					<p class="mt-2 text-sm font-medium text-secondary">
-						{daemons_troubleshoot_logFileMounted()}
-					</p>
-					<CopyableValue value={`tail -50 ${dockerHostLogPath}`} />
-				{:else}
-					{#if hasCustomLogPath}
-						<p class="mt-2 text-sm font-medium text-secondary">
-							{daemons_troubleshoot_logFileCustom({ path: effectiveLogPath })}
-						</p>
-					{:else}
-						<p class="mt-2 text-sm font-medium text-secondary">
-							{daemons_troubleshoot_logFileAt({ path: effectiveLogPath })}
-						</p>
-					{/if}
-					<CopyableValue value={logCommand} />
-					{#if journalCommand}
-						<p class="mt-2 text-sm font-medium text-secondary">
-							{daemons_troubleshoot_logFileOrJournal()}
-						</p>
-						<CopyableValue value={journalCommand} />
-					{/if}
-				{/if}
-
-				<div class="mt-3">
-					<p class="text-sm font-medium text-secondary">{daemons_troubleshoot_commonErrors()}</p>
-					<!-- Scrolls sideways on a phone rather than squeezing the mono error column. -->
-					<div class="mt-1 overflow-x-auto">
-						<table class="w-full min-w-md text-xs text-tertiary">
-							<thead>
-								<tr class="border-b border-gray-200 text-left text-secondary dark:border-gray-700">
-									<th class="pr-3 pb-1 font-medium">{common_error()}</th>
-									<th class="pr-3 pb-1 font-medium">{common_cause()}</th>
-									<th class="pb-1 font-medium">{common_fix()}</th>
-								</tr>
-							</thead>
-							<tbody
-								class="[&>tr:nth-child(even)]:bg-gray-50 dark:[&>tr:nth-child(even)]:bg-gray-800/30"
-							>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errConnRefused()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errConnRefusedCause()}</td>
-									<td class="py-1.5">{daemons_troubleshoot_errConnRefusedFix()}</td>
-								</tr>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTimeout()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errTimeoutCause()}</td>
-									<td class="py-1.5">
-										{daemons_troubleshoot_errTimeoutFix({ portDesc: serverPortDesc })}
-									</td>
-								</tr>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTls()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errTlsCause()}</td>
-									<td class="py-1.5">
-										{daemons_troubleshoot_errTlsFix()}
-										{#if onEnableSelfSigned}
-											<button
-												type="button"
-												class="ml-1 text-blue-400 underline hover:text-blue-300"
-												onclick={onEnableSelfSigned}
-											>
-												{daemons_troubleshoot_enableSelfSigned()}
-											</button>
-										{/if}
-									</td>
-								</tr>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errApiKey()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errApiKeyCause()}</td>
-									<td class="py-1.5">
-										{daemons_troubleshoot_errApiKeyFix()}
-										{#if onReviewCommands}
-											<button
-												type="button"
-												class="ml-1 text-blue-400 underline hover:text-blue-300"
-												onclick={onReviewCommands}
-											>
-												{daemons_troubleshoot_reviewInstallCommand()}
-											</button>
-										{/if}
-									</td>
-								</tr>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errDns()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errDnsCause()}</td>
-									<td class="py-1.5">{daemons_troubleshoot_errDnsFix()}</td>
-								</tr>
-								<tr>
-									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errNotScanopy()}</td>
-									<td class="py-1.5 pr-3">{daemons_troubleshoot_errNotScanopyCause()}</td>
-									<td class="py-1.5">{daemons_troubleshoot_errNotScanopyFix()}</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
-				</div>
-				<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
-			{/snippet}
-		</ChecklistItem>
-	{/if}
+			{#if check === 'daemon_running' && onReviewCommands}
+				<button type="button" class="btn-secondary text-xs" onclick={onReviewCommands}>
+					{daemons_troubleshoot_reviewInstallCommand()}
+				</button>
+			{:else if check === 'server_reaches_daemon' && daemonUrl && onHealthCheck}
+				{@render reachability(onHealthCheck)}
+			{:else if check === 'daemon_logs'}
+				{@render logErrors()}
+			{/if}
+		</TroubleshootingCheckRow>
+	{/each}
 </TroubleshootingPanel>
 
 <ReportBugModal
@@ -417,3 +154,75 @@
 	isOpen={reportingBug}
 	onClose={() => (reportingBug = false)}
 />
+
+{#snippet reachability(onCheck: () => void)}
+	{#if healthResult}
+		{#if healthResult.reachable && healthResult.health}
+			<InlineSuccess
+				title={daemons_troubleshoot_healthReachable()}
+				body={daemons_troubleshoot_healthReachableDesc()}
+			/>
+		{:else if healthResult.reachable}
+			<InlineWarning
+				title={daemons_troubleshoot_healthPartial()}
+				body={daemons_troubleshoot_healthPartialDesc()}
+			/>
+		{:else}
+			<InlineDanger
+				title={healthResult.error ?? daemons_troubleshoot_healthUnreachable()}
+				body={healthResult.problem
+					? daemonReachProblems.getDescription(healthResult.problem)
+					: daemons_troubleshoot_healthUnreachableDesc()}
+			/>
+		{/if}
+	{/if}
+	<button type="button" class="btn-primary text-sm" disabled={isCheckingHealth} onclick={onCheck}>
+		{#if isCheckingHealth}
+			<Loader2 class="h-4 w-4 animate-spin" />
+		{/if}
+		{daemons_troubleshoot_testReachability()}
+	</button>
+{/snippet}
+
+{#snippet logErrors()}
+	<div class="mt-3">
+		<p class="text-sm font-medium text-secondary">{daemons_troubleshoot_commonErrors()}</p>
+		<!-- Scrolls sideways on a phone rather than squeezing the mono error column. -->
+		<div class="mt-1 overflow-x-auto">
+			<table class="w-full min-w-md text-xs text-tertiary">
+				<thead>
+					<tr class="border-b border-gray-200 text-left text-secondary dark:border-gray-700">
+						<th class="pr-3 pb-1 font-medium">{common_error()}</th>
+						<th class="pr-3 pb-1 font-medium">{common_cause()}</th>
+						<th class="pb-1 font-medium">{common_fix()}</th>
+					</tr>
+				</thead>
+				<tbody class="[&>tr:nth-child(even)]:bg-gray-50 dark:[&>tr:nth-child(even)]:bg-gray-800/30">
+					{#each troubleshootingChecks.getMetadata('daemon_logs').errors as error (error.type)}
+						{@const text = (part: 'name' | 'cause' | 'fix') =>
+							metaCheckText('daemon_logs', `error_${error.type}_${part}`, slots, error[part])}
+						<tr>
+							<td class="py-1.5 pr-3 font-mono">{text('name')}</td>
+							<td class="py-1.5 pr-3">{text('cause')}</td>
+							<td class="py-1.5">
+								{text('fix')}
+								{#if error.type === 'certificate' && onEnableSelfSigned}
+									{@render fixButton(daemons_troubleshoot_enableSelfSigned(), onEnableSelfSigned)}
+								{:else if error.type === 'key_rejected' && onReviewCommands}
+									{@render fixButton(daemons_troubleshoot_reviewInstallCommand(), onReviewCommands)}
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</div>
+	<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
+{/snippet}
+
+{#snippet fixButton(label: string, onclick: () => void)}
+	<button type="button" class="ml-1 text-blue-400 underline hover:text-blue-300" {onclick}>
+		{label}
+	</button>
+{/snippet}

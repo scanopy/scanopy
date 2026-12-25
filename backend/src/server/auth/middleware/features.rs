@@ -4,7 +4,10 @@ use crate::server::{
         cache::CachedOrganization,
         permissions::{Authorized, InOrganization},
     },
-    billing::types::base::{BillingPlan, LimitSource, LimitType},
+    billing::types::{
+        base::{BillingPlan, BillingPlanFeatures, LimitSource, LimitType},
+        features::Feature,
+    },
     config::AppState,
     organizations::r#impl::base::Organization,
     shared::{
@@ -14,13 +17,16 @@ use crate::server::{
         },
         services::traits::CrudService,
         storage::filter::StorableFilter,
-        types::api::ApiError,
+        types::{api::ApiError, error_codes::ErrorCode, metadata::TypeMetadataProvider},
     },
     sites::r#impl::Site,
     users::r#impl::permissions::UserOrgPermissions,
 };
 use async_trait::async_trait;
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{StatusCode, request::Parts},
+};
 
 /// Context available for feature/quota checks
 pub struct FeatureCheckContext<'a> {
@@ -56,6 +62,14 @@ impl FeatureCheckResult {
 
     pub fn is_allowed(&self) -> bool {
         matches!(self, Self::Allowed)
+    }
+
+    pub fn into_result(self) -> Result<(), ApiError> {
+        match self {
+            Self::Allowed => Ok(()),
+            Self::Denied { error } => Err(error),
+            Self::PaymentRequired { message } => Err(ApiError::payment_required(&message)),
+        }
     }
 }
 
@@ -108,18 +122,30 @@ where
         };
 
         let checker = T::default();
-        match checker.check(&ctx).await {
-            FeatureCheckResult::Allowed => Ok(RequireFeature {
-                permissions,
-                plan,
-                organization,
-                _phantom: std::marker::PhantomData,
-            }),
-            FeatureCheckResult::Denied { error } => Err(AuthError(error)),
-            FeatureCheckResult::PaymentRequired { message } => {
-                Err(AuthError(ApiError::payment_required(&message)))
-            }
-        }
+        checker.check(&ctx).await.into_result().map_err(AuthError)?;
+        Ok(RequireFeature {
+            permissions,
+            plan,
+            organization,
+            _phantom: std::marker::PhantomData,
+        })
+    }
+}
+
+impl<T: FeatureCheck> RequireFeature<T> {
+    /// Checks a second feature that only some requests to the route need, such as an MCP key among
+    /// API keys.
+    pub async fn also_requires<U: FeatureCheck>(
+        &self,
+        app_state: &AppState,
+    ) -> Result<(), ApiError> {
+        let ctx = FeatureCheckContext {
+            organization: &self.organization,
+            plan: self.plan,
+            app_state,
+            permissions: self.permissions,
+        };
+        U::default().check(&ctx).await.into_result()
     }
 }
 
@@ -151,6 +177,41 @@ impl FeatureCheck for ApiKeyFeature {
         }
 
         FeatureCheckResult::Allowed
+    }
+}
+
+/// Gates the MCP server and its keys. While the feature is Coming soon, a release build refuses it
+/// on every plan: the terms don't cover connecting an agent yet. A debug build stays open for
+/// testing.
+#[derive(Default)]
+pub struct McpServerFeature;
+
+impl McpServerFeature {
+    /// Refuses while the MCP server is Coming soon, unless this is a debug build, and on a plan
+    /// without it.
+    pub fn refuse(plan: &BillingPlanFeatures, debug_build: bool) -> Result<(), ApiError> {
+        if Feature::McpServer.is_coming_soon() && !debug_build {
+            return Err(ApiError::forbidden("The MCP server isn't available yet"));
+        }
+        if !plan.mcp_server {
+            return Err(ApiError::coded(
+                StatusCode::PAYMENT_REQUIRED,
+                ErrorCode::BillingFeatureNotAvailable {
+                    feature: Feature::McpServer.name().to_string(),
+                },
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl FeatureCheck for McpServerFeature {
+    async fn check(&self, ctx: &FeatureCheckContext<'_>) -> FeatureCheckResult {
+        match Self::refuse(&ctx.plan.features(), cfg!(debug_assertions)) {
+            Ok(()) => FeatureCheckResult::Allowed,
+            Err(refused) => FeatureCheckResult::denied_with_error(refused),
+        }
     }
 }
 
@@ -356,5 +417,27 @@ pub async fn ensure_tagging_allowed(
         Ok(())
     } else {
         Err(ApiError::payment_required(TAGGING_NOT_INCLUDED))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::billing::plans::get_enterprise_plan;
+
+    /// Tests are debug builds, so the build type is passed in.
+    #[test]
+    fn a_release_build_holds_the_mcp_server_until_it_ships() {
+        let mut plan = get_enterprise_plan().features();
+        assert!(McpServerFeature::refuse(&plan, true).is_ok());
+        assert_eq!(
+            McpServerFeature::refuse(&plan, false).is_err(),
+            Feature::McpServer.is_coming_soon()
+        );
+
+        // The REST API alone doesn't include it.
+        plan.mcp_server = false;
+        assert!(plan.api_access);
+        assert!(McpServerFeature::refuse(&plan, true).is_err());
     }
 }

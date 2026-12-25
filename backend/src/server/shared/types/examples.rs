@@ -292,6 +292,7 @@ pub fn service() -> Service {
             host_id: ids::HOST,
             site_id: ids::SITE,
             service_definition: service_def,
+            detected_definition: None,
             bindings: vec![binding()],
             virtualization_metadata: None,
             virtualization_service_id: None,
@@ -392,6 +393,7 @@ pub fn daemon() -> Daemon {
             standby_cleared_at: None,
             os: Some(DaemonOs::Linux),
             install_report: None,
+            listen_port: None,
         },
     }
 }
@@ -588,7 +590,7 @@ pub fn create_host_request() -> CreateHostRequest {
         services: vec![ServiceInput {
             id: ids::SERVICE,
             name: "nginx".to_string(),
-            service_definition: service_def,
+            service_definition: Some(service_def),
             bindings: vec![BindingInput::Port {
                 id: ids::BINDING,
                 port_id: ids::PORT,

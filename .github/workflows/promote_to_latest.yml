@@ -23,6 +23,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # Starts publish_npm.yml.
+      actions: write
 
     steps:
       - name: Validate release exists and get details
@@ -51,13 +53,23 @@ jobs:
 
       - name: Mark release as latest
         run: |
-          curl -X PATCH \
+          curl -sS --fail-with-body -X PATCH \
             -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/releases/${{ steps.release.outputs.release_id }}" \
             -d '{"make_latest": "true", "prerelease": false, "draft": false}'
 
           echo "Marked ${{ inputs.release_tag }} as latest release"
+
+      # A separate run, so an npm failure shows on its own. If it can't start, the steps below still
+      # run, and the last one fails the job.
+      - name: Start the npm publish
+        id: npm
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh workflow run publish_npm.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$RELEASE_TAG"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -386,3 +398,11 @@ jobs:
             --head "$BRANCH"
 
           echo "PR created for changelog review"
+
+      - name: Fail if the npm publish didn't start
+        if: ${{ !cancelled() && steps.npm.outcome == 'failure' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          echo "::error::The npm publish didn't start. Run publish_npm.yml by hand with release_tag=$RELEASE_TAG."
+          exit 1

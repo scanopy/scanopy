@@ -188,7 +188,8 @@ const HOST: &[F] = &[
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")
         .detail(),
-    F::new("guest_state", "Container State", G::Virtualization)
+    // A VM has this one too, so the label names no container.
+    F::new("guest_state", "Run State", G::Virtualization)
         .field("virtualization_metadata.details.state")
         .metadata(Fx::GuestStates)
         .detail(),
@@ -347,6 +348,10 @@ const SERVICE: &[F] = &[
     F::new("service_definition", "Service Type", G::Identity)
         .metadata(Fx::ServiceDefinitions)
         .summary(),
+    F::new("detected_definition", "Detected Type", G::Identity)
+        .metadata(Fx::ServiceDefinitions)
+        .detail()
+        .server_owned(pin!(Service, base.detected_definition)),
     F::new("host", "Host", G::Relationships)
         .entity(&[Hop::owner(&R::SERVICE_HOST)])
         .summary(),
@@ -546,6 +551,9 @@ const DAEMON: &[F] = &[
     // Editable for ServerPoll: it is the address the server dials, and a daemon can move. The
     // update handler rejects changing it in DaemonPoll mode, where it is unused.
     F::new("url", "URL", G::Configuration),
+    // Set when a reverse proxy answers at the URL. Rejected in DaemonPoll mode, like the URL. Only
+    // the edit window shows it.
+    F::internal("listen_port"),
     // The daemon's own Host record, created at provision time.
     F::new("host_id", "Host", G::Relationships)
         .entity(&[Hop::parent(R::HOST_ID)])
@@ -644,6 +652,9 @@ const DAEMON_API_KEY: &[F] = &[
 
 const USER_API_KEY: &[F] = &[
     F::new("name", "Name", G::Identity).summary(),
+    F::new("key_type", "Type", G::Identity)
+        .metadata(Fx::ApiKeyTypes)
+        .immutable(pin!(UserApiKey, base.key_type)),
     F::new("permissions", "Permissions", G::Access).metadata(Fx::Permissions),
     F::new("is_enabled", "Enabled", G::Access)
         .format(FieldFormat::Boolean)

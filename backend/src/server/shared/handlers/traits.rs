@@ -20,10 +20,7 @@ use crate::server::{
             ApiError, ApiJson, ApiResponse, ApiResult, FieldValues, PaginatedApiResponse,
         },
         types::entities::EntitySource,
-        validation::{
-            validate_bulk_delete_access, validate_create_access, validate_delete_access,
-            validate_entity, validate_read_access, validate_update_access,
-        },
+        validation::{validate_access, validate_entity},
     },
 };
 use async_trait::async_trait;
@@ -34,7 +31,7 @@ use axum::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -123,12 +120,17 @@ where
 
     /// Each row as CSV export reads it: the stored entity, with the values of any computed registry
     /// field this entity fills itself (a host's tier, an interface's neighbors). Defaults to the
-    /// stored entity alone.
-    async fn csv_roots(state: &AppState, items: &[Self]) -> anyhow::Result<Vec<serde_json::Value>>
+    /// stored entity alone. `at` is the moment the items were read as of; links are only read live,
+    /// so an as-of export leaves out the values worked out from them.
+    async fn csv_roots(
+        state: &AppState,
+        items: &[Self],
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> anyhow::Result<Vec<serde_json::Value>>
     where
         Self: Sync,
     {
-        let _ = state;
+        let _ = (state, at);
         Ok(items
             .iter()
             .map(serde_json::to_value)
@@ -174,6 +176,46 @@ where
     .await
 }
 
+/// Marks `entity` as made by a person, and checks it before it is created: its fields, that its site
+/// and organization are the caller's, what it names, and whether the plan has the tags it holds.
+pub(crate) async fn prepare_new<T>(
+    state: &AppState,
+    auth: &Authorized<impl Proves<T, Write>>,
+    entity: &mut T,
+) -> Result<(), ApiError>
+where
+    T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
+    EntityEnum: From<T>,
+{
+    entity.set_source(EntitySource::Manual);
+    let entity = &*entity;
+
+    validate_entity(|| CrudHandlers::validate(entity), T::entity_name())?;
+
+    let service = T::get_service(state);
+    let site_ids = auth.site_ids();
+    let organization_id = auth
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+
+    // A row that is its own site (a `Site`) isn't on any site until it exists.
+    let entity_id = entity.id();
+    validate_access(
+        service.get_site_id(entity).filter(|id| *id != entity_id),
+        service.get_organization_id(entity),
+        &site_ids,
+        organization_id,
+    )?;
+
+    validate_entity_references::<T>(state, entity, None, &auth.entity, organization_id).await?;
+
+    if tags_changed(None, entity.get_tags()) {
+        ensure_tagging_allowed(state, &organization_id).await?;
+    }
+
+    Ok(())
+}
+
 pub async fn create_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Write>>,
@@ -183,34 +225,10 @@ where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
-    // Set source to Manual for user-created entities
-    entity.set_source(EntitySource::Manual);
-
-    validate_entity(|| CrudHandlers::validate(&entity), T::entity_name())?;
-
-    let service = T::get_service(&state);
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
+    prepare_new(&state, &auth, &mut entity).await?;
 
-    // A row that is its own site (a `Site`) isn't on any site until it exists.
-    let entity_id = entity.id();
-    validate_create_access(
-        service.get_site_id(&entity).filter(|id| *id != entity_id),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
-
-    validate_entity_references::<T>(&state, &entity, None, &auth.entity, organization_id).await?;
-
-    if tags_changed(None, entity.get_tags()) {
-        ensure_tagging_allowed(&state, &organization_id).await?;
-    }
-
-    let created = service
+    let created = T::get_service(&state)
         .create(entity, auth.into_entity())
         .await
         .map_err(|e| {
@@ -384,48 +402,7 @@ where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    let user_id = auth.user_id();
-
-    let service = T::get_service(&state);
-    let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                error = %e,
-                "Failed to fetch entity by ID"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                "Entity not found"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
-
-    validate_read_access(
-        service.get_site_id(&entity),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
-
-    // SCD2: closed historical copies are not addressable from frontend-facing
-    // endpoints. Return 404 to match the live-only model.
-    if T::HAS_SCD2 && !entity.is_live_row() {
-        return Err(ApiError::entity_not_found::<T>(&id));
-    }
+    let entity = load_accessible::<T>(&state, &auth, &id).await?;
 
     Ok(Json(ApiResponse::success(entity)))
 }
@@ -434,44 +411,40 @@ pub async fn update_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Write>>,
     Path(id): Path<Uuid>,
-    ApiJson(mut entity): ApiJson<T>,
+    ApiJson(entity): ApiJson<T>,
 ) -> ApiResult<Json<ApiResponse<T>>>
 where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
+    // The path ID is canonical - we use it to find the existing entity
+    let existing = load_accessible::<T>(&state, &auth, &id).await?;
+    update_loaded(&state, auth, existing, entity).await
+}
+
+/// [`update_handler`] for a handler that has loaded `existing`. A handler whose entity keeps references
+/// in other tables fills them in on `existing` first. References already stored then pass.
+pub(crate) async fn update_loaded<T>(
+    state: &AppState,
+    auth: Authorized<impl Proves<T, Write>>,
+    existing: T,
+    mut entity: T,
+) -> ApiResult<Json<ApiResponse<T>>>
+where
+    T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
+    EntityEnum: From<T>,
+{
+    let id = existing.id();
+    if !is_accessible(state, &auth, &existing)? {
+        return Err(ApiError::entity_not_found::<T>(id));
+    }
     let site_ids = auth.site_ids();
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
 
-    let service = T::get_service(&state);
-
-    // Fetch existing entity and verify ownership BEFORE any updates
-    // The path ID is canonical - we use it to find the existing entity
-    let existing = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                error = %e,
-                "Failed to fetch entity for update"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                user_id = ?user_id,
-                "Entity not found for update"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
+    let service = T::get_service(state);
 
     // Preserve immutable fields from existing entity.
     // These fields cannot be changed via the API - the existing values are authoritative.
@@ -484,9 +457,8 @@ where
     // Validate entity (e.g., name length limits)
     validate_entity(|| CrudHandlers::validate(&entity), T::entity_name())?;
 
-    validate_update_access(
-        service.get_site_id(&existing),
-        service.get_organization_id(&existing),
+    // The existing entity is the caller's; so must be the site it is saved to.
+    validate_access(
         service.get_site_id(&entity),
         service.get_organization_id(&entity),
         &site_ids,
@@ -494,7 +466,7 @@ where
     )?;
 
     validate_entity_references::<T>(
-        &state,
+        state,
         &entity,
         Some(&existing),
         &auth.entity,
@@ -503,7 +475,7 @@ where
     .await?;
 
     if tags_changed(existing.get_tags(), entity.get_tags()) {
-        ensure_tagging_allowed(&state, &organization_id).await?;
+        ensure_tagging_allowed(state, &organization_id).await?;
     }
 
     let updated = service
@@ -540,41 +512,10 @@ where
     T: CrudHandlers + 'static + ChangeTriggersTopologyStaleness<T> + Default,
     EntityEnum: From<T>,
 {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
     let service = T::get_service(&state);
 
     // Fetch entity first to verify ownership
-    let entity = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                error = %e,
-                "Failed to fetch entity for deletion"
-            );
-            ApiError::internal_error(&e.to_string())
-        })?
-        .ok_or_else(|| {
-            tracing::warn!(
-                entity_type = T::table_name(),
-                entity_id = %id,
-                "Entity not found for deletion"
-            );
-            ApiError::entity_not_found::<T>(id)
-        })?;
-
-    validate_delete_access(
-        service.get_site_id(&entity),
-        service.get_organization_id(&entity),
-        &site_ids,
-        organization_id,
-    )?;
+    load_accessible::<T>(&state, &auth, &id).await?;
 
     service
         .delete(&id, auth.into_entity(), DeletionReason::EntityRequested)
@@ -596,6 +537,104 @@ where
     Ok(Json(ApiResponse::success(())))
 }
 
+/// Whether a caller with `auth` may act on `entity`. A closed copy is history, which no request
+/// addresses by its ID. A record that names neither a site nor an organization is nobody's.
+fn is_accessible<T>(
+    state: &AppState,
+    auth: &Authorized<impl Scoped>,
+    entity: &T,
+) -> Result<bool, ApiError>
+where
+    T: CrudHandlers + 'static,
+    EntityEnum: From<T>,
+{
+    if !entity.is_live_row() {
+        return Ok(false);
+    }
+    let organization_id = auth
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+    let service = T::get_service(state);
+    let site = service.get_site_id(entity);
+    let organization = service.get_organization_id(entity);
+    let accessible = (site.is_some() || organization.is_some())
+        && site.is_none_or(|id| auth.site_ids().contains(&id))
+        && organization.is_none_or(|id| id == organization_id);
+    if !accessible {
+        tracing::warn!(
+            entity_type = T::table_name(),
+            entity_id = %entity.id(),
+            user_id = ?auth.user_id(),
+            "Treated as missing: the record is outside the caller's sites or organization"
+        );
+    }
+    Ok(accessible)
+}
+
+/// The record `id` names. One on a site where the caller may not do what `auth` checked, or in
+/// another organization, answers as a missing one does.
+pub(crate) async fn load_accessible<T>(
+    state: &AppState,
+    auth: &Authorized<impl Scoped>,
+    id: &Uuid,
+) -> Result<T, ApiError>
+where
+    T: CrudHandlers + 'static,
+    EntityEnum: From<T>,
+{
+    let entity = T::get_service(state).get_by_id(id).await?;
+    match entity {
+        Some(entity) if is_accessible(state, auth, &entity)? => Ok(entity),
+        _ => Err(ApiError::entity_not_found::<T>(id)),
+    }
+}
+
+/// Every record `ids` names, in that order. Refuses an empty list, and answers for the first one
+/// missing or out of the caller's reach as [`load_accessible`] does.
+pub(crate) async fn load_all_accessible<T>(
+    state: &AppState,
+    auth: &Authorized<impl Scoped>,
+    ids: &[Uuid],
+) -> Result<Vec<T>, ApiError>
+where
+    T: CrudHandlers + 'static,
+    EntityEnum: From<T>,
+{
+    if ids.is_empty() {
+        return Err(ApiError::bulk_empty());
+    }
+    let filter = StorableFilter::<T>::new_from_entity_ids(ids);
+    let entities = T::get_service(state).get_all(filter).await?;
+    let mut entities: HashMap<Uuid, T> = entities.into_iter().map(|e| (e.id(), e)).collect();
+    for id in ids {
+        match entities.get(id) {
+            Some(entity) if is_accessible(state, auth, entity)? => {}
+            _ => return Err(ApiError::entity_not_found::<T>(id)),
+        }
+    }
+    Ok(ids.iter().filter_map(|id| entities.remove(id)).collect())
+}
+
+/// The records among `ids` the caller can access. The others are skipped, as missing ones are.
+pub(crate) async fn load_for_bulk_delete<T>(
+    state: &AppState,
+    auth: &Authorized<impl Proves<T, Delete>>,
+    ids: &[Uuid],
+) -> ApiResult<Vec<T>>
+where
+    T: CrudHandlers + 'static,
+    EntityEnum: From<T>,
+{
+    let filter = StorableFilter::<T>::new_from_entity_ids(ids);
+    let mut accessible = Vec::new();
+    for entity in T::get_service(state).get_all(filter).await? {
+        if is_accessible(state, auth, &entity)? {
+            accessible.push(entity);
+        }
+    }
+    Ok(accessible)
+}
+
 pub async fn bulk_delete_handler<T>(
     State(state): State<Arc<AppState>>,
     auth: Authorized<impl Proves<T, Delete>>,
@@ -609,17 +648,10 @@ where
         return Err(ApiError::bulk_empty());
     }
 
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
     let user_id = auth.user_id();
-
     let service = T::get_service(&state);
 
-    // Fetch all entities by the requested IDs
-    let entity_filter = StorableFilter::<T>::new_from_entity_ids(&ids);
-    let entities = service.get_all(entity_filter).await?;
+    let entities = load_for_bulk_delete::<T>(&state, &auth, &ids).await?;
 
     // Verify we found all requested entities
     if entities.len() != ids.len() {
@@ -629,18 +661,8 @@ where
             entity_type = T::table_name(),
             user_id = ?user_id,
             missing_ids = ?missing,
-            "Bulk delete requested non-existent entities"
+            "Bulk delete skipped entities that are missing or out of the caller's reach"
         );
-    }
-
-    // Verify ownership of ALL entities before deleting any
-    for entity in &entities {
-        validate_bulk_delete_access(
-            service.get_site_id(entity),
-            service.get_organization_id(entity),
-            &site_ids,
-            organization_id,
-        )?;
     }
 
     // Only delete entities that actually exist and user has access to
@@ -675,7 +697,8 @@ where
 
 #[derive(Serialize, ToSchema)]
 pub struct BulkDeleteResponse {
-    /// How many records were actually deleted.
+    /// How many records were actually deleted. An ID that names no record the caller can access is
+    /// skipped.
     pub deleted_count: usize,
     /// How many IDs the request asked to delete.
     pub requested_count: usize,

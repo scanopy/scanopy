@@ -155,7 +155,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				version: 'version',
 				user_id: 'maintainer',
 				// Status renders one state per daemon, its server-derived `health`: Unsupported, then
-				// Unreachable, then Standby, then the version lifecycle.
+				// Unreachable, then Restart needed, then Standby, then the version lifecycle.
 				is_unreachable: 'status',
 				standby: 'status',
 				version_status: 'status',
@@ -164,7 +164,10 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				// Decided with Maya, 2026-10-04.
 				api_key_id: excluded("The daemon's key is not a meaningful entity of its own to users"),
 				standby_cleared_at: excluded(
-					'Internal: starts the grace window of the nightly inactivity check, its only reader'
+					'Internal: starts the grace window of the nightly inactivity check, and tells a daemon that only a restart wakes'
+				),
+				listen_port: excluded(
+					'Set only behind a reverse proxy; the edit modal shows it, and the URL column shows where the server connects'
 				),
 				install_report: excluded(
 					'Shown as install stages in the daemon setup wizard; a connected daemon reports through its status'
@@ -325,6 +328,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				created_at: 'created_at',
 				expires_at: 'expires_at',
 				is_enabled: 'is_enabled',
+				key_type: 'key_type',
 				last_used: 'last_used',
 				name: 'name',
 				site_ids: 'site_ids',
@@ -464,6 +468,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				site_id: 'site_id',
 				position: 'position',
 				service_definition: 'service_definition',
+				detected_definition: 'detected_definition',
 				source: 'source',
 				tags: 'tags',
 				updated_at: 'updated_at',

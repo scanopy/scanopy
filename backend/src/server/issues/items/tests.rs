@@ -150,8 +150,9 @@ fn a_never_connected_daemon_is_an_issue_only_after_the_first_connection() {
     ));
 }
 
-/// The DaemonHealth Issue and the InstallDaemon step lead to the same place for the same daemon,
-/// and so do the ServerHealth Issue and the InstallServer step for the same server.
+/// The DaemonHealth Issue and the InstallDaemon step open the same dialog for the same daemon, each
+/// over its own tab: the Issues tab is empty while the step is open. The ServerHealth Issue and the
+/// InstallServer step for the same server lead to the same place.
 #[test]
 fn a_step_and_its_issue_share_a_fix_path() {
     use crate::server::issues::types::IssueFixTarget;
@@ -168,10 +169,14 @@ fn a_step_and_its_issue_share_a_fix_path() {
     let step = SetupItem::InstallDaemon {
         pending_daemon_id: Some(pending.id),
     };
-    assert_eq!(
-        issue.fix_target(true),
-        IssueFixTarget::App(step.fix_path(false))
-    );
+    let IssueFixTarget::App(issue_path) = issue.fix_target(true) else {
+        panic!("the Issue's fix opens in the app");
+    };
+    let step_path = step.fix_path(false);
+    let (issue_dialog, issue_tab) = issue_path.split_once('#').unwrap();
+    let (step_dialog, step_tab) = step_path.split_once('#').unwrap();
+    assert_eq!(issue_dialog, step_dialog);
+    assert_eq!((issue_tab, step_tab), ("issues", "setup"));
 
     let server_id = Uuid::new_v4();
     for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
@@ -232,25 +237,26 @@ fn a_site_without_a_daemon_is_an_issue_after_the_first_connection() {
     assert_eq!(count(T::SiteWithoutDaemon, &ctx), 2);
 }
 
-/// One Issue per daemon and code, carrying every warning of that code and the newest run that
-/// raised it. A deleted daemon's runs raise nothing.
+/// One Issue per daemon and code, carrying every warning of that code, the newest run that raised
+/// it and every scan that did. A deleted daemon's runs raise nothing.
 #[test]
 fn run_warnings_group_by_daemon_and_code() {
     let mut ctx = ctx();
     let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
     ctx.daemons = vec![d.clone()];
     let (newer, older) = (Uuid::new_v4(), Uuid::new_v4());
+    let (newer_scan, older_scan) = (Uuid::new_v4(), Uuid::new_v4());
     ctx.run_warnings = vec![
         DaemonRunWarnings {
             daemon_id: d.id,
             discovery_id: newer,
-            scan_id: None,
+            scan_id: Some(newer_scan),
             warnings: vec![time_limit()],
         },
         DaemonRunWarnings {
             daemon_id: d.id,
             discovery_id: older,
-            scan_id: None,
+            scan_id: Some(older_scan),
             warnings: vec![time_limit()],
         },
         DaemonRunWarnings {
@@ -266,6 +272,7 @@ fn run_warnings_group_by_daemon_and_code() {
         [Issue::RunWarnings { discovery_id, code: DiscoveryWarningCode::ScanTimeLimit, warnings, .. }]
             if *discovery_id == newer && warnings.len() == 2
     ));
+    assert_eq!(items[0].cleared_by_scans(), [newer_scan, older_scan]);
 }
 
 /// A credential failure that a failed run and the completed run before it both report is listed
@@ -410,7 +417,11 @@ fn a_lost_connection_is_one_row_owned_by_the_daemon_while_it_lasts() {
             DiscoveryTerminalReason::DaemonOffline,
             DiscoveryTerminalReason::StalledNoUpdates,
         ],
-        [DaemonHealth::Unreachable, DaemonHealth::NotCheckingIn]
+        [
+            DaemonHealth::Unreachable,
+            DaemonHealth::RestartNeeded,
+            DaemonHealth::NotCheckingIn,
+        ]
     ) {
         let mut ctx = ctx();
         let d = daemon(ctx.sites[0].id, health);

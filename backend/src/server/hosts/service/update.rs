@@ -578,6 +578,11 @@ impl HostService {
             .await?;
         let existing_ids: HashSet<Uuid> = existing.iter().map(|s| s.id).collect();
 
+        // Checked before anything is written: the services below are saved one by one.
+        for input in &inputs {
+            input.type_for(existing.iter().find(|s| s.id == input.id))?;
+        }
+
         // Resolve and validate positions
         let mut inputs = inputs;
         resolve_and_validate_input_positions(&mut inputs, &existing, "service")
@@ -661,11 +666,13 @@ impl HostService {
             let id = input.id;
             // For new services, source is Manual (API-created)
             // For existing services, we'll preserve their source below
-            let mut service = input.into_service(*host_id, *site_id, EntitySource::Manual);
+            let stored = existing.iter().find(|s| s.id == id);
+            let mut service =
+                input.into_service(*host_id, *site_id, EntitySource::Manual, stored)?;
 
             if existing_ids.contains(&id) {
                 // Update existing service - preserve immutable fields
-                if let Some(existing_svc) = existing.iter().find(|s| s.id == id) {
+                if let Some(existing_svc) = stored {
                     service.preserve_immutable_fields(existing_svc);
                     // Also preserve source - can't change via API
                     service.base.source = existing_svc.base.source.clone();

@@ -24,8 +24,10 @@ use crate::server::shared::handlers::query::{
 };
 use crate::server::shared::handlers::traits::ListScope;
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
+    BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler, load_accessible,
+    load_all_accessible, load_for_bulk_delete,
 };
+use crate::server::shared::relations as R;
 use crate::server::shared::services::{
     entity_fields::{ServiceSource, build_entity_csv, entities_csv, validate_references},
     traits::CrudService,
@@ -37,7 +39,7 @@ use crate::server::shared::types::api::{ApiErrorResponse, EmptyApiResponse};
 use crate::server::shared::types::entities::EntitySourceDiscriminants;
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::shared::types::metadata::HasId;
-use crate::server::shared::validation::{validate_read_access, validate_site_access};
+use crate::server::shared::validation::validate_site_access;
 use crate::server::sites::r#impl::Site;
 use crate::server::{
     config::AppState,
@@ -58,6 +60,7 @@ use axum::http::StatusCode;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Json};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::{Cursor, Write as _};
 use std::sync::Arc;
 use utoipa::IntoParams;
@@ -244,6 +247,10 @@ pub struct HostFilterQuery {
     /// site's staleness window; `false` returns only those it has. Omit for
     /// both. Evaluated per row against the host's own site's window.
     pub stale: Option<bool>,
+    /// Only hosts discovery last observed at or after this time (ISO 8601).
+    pub last_seen_after: Option<chrono::DateTime<chrono::Utc>>,
+    /// Only hosts discovery last observed before this time (ISO 8601).
+    pub last_seen_before: Option<chrono::DateTime<chrono::Utc>>,
     /// `false` returns hosts with empty `ports`/`services`/`interfaces`.
     /// `ip_addresses` is always populated: the host's title can come from its
     /// address. The children dominate the payload, so callers that only need
@@ -269,7 +276,10 @@ impl HostFilterQuery {
         // SCD2 read path: live by default, or as-of the snapshot timestamp when set.
         // Without this, close-and-clone's closed historical copies leak into the
         // host list as empty-shell duplicates.
-        let filter = filter.live_or_as_of(self.at).not_dismissed();
+        let filter = filter
+            .live_or_as_of(self.at)
+            .not_dismissed()
+            .last_seen_window(self.last_seen_after, self.last_seen_before);
 
         let filter = narrow_by_tags_and_search(
             filter,
@@ -349,6 +359,10 @@ impl HostFilterQuery {
 }
 
 impl FilterQueryExtractor for HostFilterQuery {
+    fn at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.at
+    }
+
     fn apply_to_filter<T: Storable>(
         &self,
         filter: StorableFilter<T>,
@@ -463,17 +477,7 @@ async fn settle_host(
     id: Uuid,
     confirm: bool,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    auth.organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    // A host on a site outside the caller's scope answers as a missing one does.
-    let site_ids = auth.site_ids();
-    state
-        .services
-        .host_service
-        .get_by_id(&id)
-        .await?
-        .filter(|host| site_ids.contains(&host.base.site_id))
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
+    load_accessible::<Host>(state, &auth, &id).await?;
     let host_service = &state.services.host_service;
     let response = if confirm {
         host_service.confirm_host(id, auth.into_entity()).await?
@@ -531,32 +535,14 @@ async fn bulk_dismiss_hosts(
     bulk_settle_hosts(&state, auth, ids, false).await
 }
 
-/// A missing host and a host on a site outside the caller's scope return the same 404, so the
-/// response never confirms that an id exists elsewhere.
 async fn bulk_settle_hosts(
     state: &AppState,
     auth: Authorized<Can<Host, Write>>,
     ids: Vec<Uuid>,
     confirm: bool,
 ) -> ApiResult<Json<ApiResponse<Vec<HostResponse>>>> {
-    if ids.is_empty() {
-        return Err(ApiError::bulk_empty());
-    }
-    auth.organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-    let site_ids = auth.site_ids();
     let host_service = &state.services.host_service;
-    let hosts = host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?;
-    for id in &ids {
-        if !hosts
-            .iter()
-            .any(|h| h.id == *id && site_ids.contains(&h.base.site_id))
-        {
-            return Err(ApiError::entity_not_found::<Host>(id));
-        }
-    }
+    let hosts = load_all_accessible::<Host>(state, &auth, &ids).await?;
     let responses = if confirm {
         host_service
             .confirm_hosts(hosts, auth.into_entity())
@@ -616,19 +602,12 @@ async fn get_host_by_id(
     auth: Authorized<Can<Host, Read>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
-    let mut host = state
-        .services
-        .host_service
+    let host_service = &state.services.host_service;
+    load_accessible::<Host>(&state, &auth, &id).await?;
+    let mut host = host_service
         .get_host_response(&id)
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(Some(host.site_id), None, &site_ids, organization_id)?;
 
     // Hydrate tags from junction table
     let tags_map = state
@@ -661,8 +640,8 @@ struct HostChildren<'a> {
 
 /// Refuses a host request naming rows the caller can't use. `request` is the serialized request,
 /// which carries the keys the registry declares for a host. Children have no entity of their own
-/// yet, so what they name is checked here against the site, and ids the request itself creates
-/// pass.
+/// yet, so what they name is checked here against the site. Ids the request itself creates pass,
+/// and so do subnets the host's addresses are already on and tags its services already hold.
 async fn validate_host_request(
     state: &AppState,
     mut request: serde_json::Value,
@@ -677,6 +656,18 @@ async fn validate_host_request(
         interfaces,
         services,
     } = children;
+
+    let (stored_addresses, stored_services) = match stored {
+        Some(host) => {
+            let services = &state.services;
+            let on_host = R::SERVICE_HOST.at(host.id);
+            tokio::try_join!(
+                services.ip_address_service.get_for_host(&host.id),
+                services.service_service.get_for(&on_host),
+            )?
+        }
+        None => Default::default(),
+    };
 
     request["site_id"] = serde_json::json!(site_id);
     let stored = stored
@@ -695,19 +686,21 @@ async fn validate_host_request(
     )
     .await?;
 
-    for ip_address in ip_addresses {
-        if let Some(subnet) = state
+    let named_subnets: Vec<Uuid> = ip_addresses
+        .iter()
+        .map(|ip_address| ip_address.subnet_id)
+        // On a new host, a nil id leaves the choice of subnet to the server.
+        .filter(|id| !(id.is_nil() && stored.is_none()))
+        .filter(|id| !stored_addresses.iter().any(|a| a.base.subnet_id == *id))
+        .collect();
+    // A daemon can name a subnet that was deleted since it learned the id. The create places such
+    // an address itself, so the scan keeps the host.
+    if !matches!(caller, AuthenticatedEntity::Daemon { .. }) {
+        state
             .services
             .subnet_service
-            .get_by_id(&ip_address.subnet_id)
-            .await?
-            && subnet.base.site_id != site_id
-        {
-            return Err(ApiError::bad_request(&format!(
-                "Host is on site {}, cannot have an ip_address with a subnet \"{}\" which is on site {}.",
-                site_id, subnet.base.name, subnet.base.site_id
-            )));
-        }
+            .validate_ids_in_sites(&named_subnets, &[site_id])
+            .await?;
     }
 
     let named_addresses: Vec<Uuid> = interfaces
@@ -733,7 +726,23 @@ async fn validate_host_request(
         .validate_ids_in_sites(&named_services, &[site_id])
         .await?;
 
-    let service_tags: Vec<Uuid> = services.iter().flat_map(|s| s.tags.clone()).collect();
+    // Each service against its own tags, as the save compares them.
+    let held_tags: HashSet<(Uuid, Uuid)> = stored_services
+        .into_iter()
+        .flat_map(|service| {
+            service
+                .base
+                .tags
+                .into_iter()
+                .map(move |tag| (service.id, tag))
+        })
+        .collect();
+    let service_tags: Vec<Uuid> = services
+        .iter()
+        .flat_map(|service| service.tags.iter().map(|tag| (service.id, *tag)))
+        .filter(|held| !held_tags.contains(held))
+        .map(|(_, tag)| tag)
+        .collect();
     state
         .services
         .tag_service
@@ -801,7 +810,13 @@ async fn validate_interface_neighbours(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
+///
+/// ### Subnets
+///
+/// - An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it
+/// - Any other subnet must exist on the host's site
 ///
 #[utoipa::path(
     post,
@@ -810,8 +825,9 @@ async fn validate_interface_neighbours(
     request_body = CreateHostRequest,
     responses(
         (status = 200, description = "Host created successfully", body = ApiResponse<HostResponse>),
-        (status = 400, description = "Validation error: site not found, subnet mismatch, or invalid tags", body = ApiErrorResponse),
+        (status = 400, description = "Validation error: site not found or invalid tags", body = ApiErrorResponse),
         (status = 401, description = "No access to the specified site", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
     ),
     security( ("user_api_key" = []),("session" = []), ("daemon_api_key" = []))
 )]
@@ -1055,7 +1071,8 @@ async fn host_update_changes_tags(
 ///
 /// - Tags must exist and belong to your organization
 /// - Duplicate tag UUIDs are automatically deduplicated
-/// - Invalid or cross-organization tag UUIDs return a 400 error
+/// - An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on
+///   one of its services
 #[utoipa::path(
     put,
     path = "/{id}",
@@ -1065,6 +1082,7 @@ async fn host_update_changes_tags(
     responses(
         (status = 200, description = "Host updated", body = ApiResponse<HostResponse>),
         (status = 400, description = "Validation error: invalid tags", body = ApiErrorResponse),
+        (status = 403, description = "A subnet, or a tag of a service, doesn't exist or isn't accessible", body = ApiErrorResponse),
         (status = 404, description = "Host not found", body = ApiErrorResponse),
     ),
      security(("user_api_key" = []), ("session" = []))
@@ -1075,33 +1093,20 @@ async fn update_host(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<UpdateHostRequest>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
     let organization_id = auth
         .organization_id()
         .ok_or_else(ApiError::organization_required)?;
+
+    let host_service = &state.services.host_service;
+    let existing_host = load_accessible::<Host>(&state, &auth, &id).await?;
 
     // Validate request (name length, etc.)
     request
         .validate()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
 
-    let host_service = &state.services.host_service;
-
     // Path ID is canonical - override any ID in the body
     request.id = id;
-
-    // Fetch existing host to validate site access
-    let existing_host = host_service
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-
-    validate_read_access(
-        Some(existing_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     validate_host_request(
         &state,
@@ -1292,39 +1297,14 @@ async fn merge_hosts(
     auth: Authorized<Can<Host, Write>>,
     Path((destination_host_id, other_host_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let site_ids = auth.site_ids();
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(ApiError::organization_required)?;
-
     let host_service = &state.services.host_service;
 
-    let destination_host = host_service
-        .get_by_id(&destination_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(destination_host_id))?;
-    let other_host = host_service
-        .get_by_id(&other_host_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(other_host_id))?;
+    let destination_host = load_accessible::<Host>(&state, &auth, &destination_host_id).await?;
+    let other_host = load_accessible::<Host>(&state, &auth, &other_host_id).await?;
     // An unconfirmed host can be merged away (that settles it), never merged into.
     destination_host
         .require_confirmed()
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-
-    // Validate user has access to both hosts
-    validate_read_access(
-        Some(destination_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
-    validate_read_access(
-        Some(other_host.base.site_id),
-        None,
-        &site_ids,
-        organization_id,
-    )?;
 
     // Make sure hosts are on same site
     if destination_host.base.site_id != other_host.base.site_id {
@@ -1385,11 +1365,10 @@ pub async fn delete_host(
     auth: Authorized<Can<Host, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    let host = load_accessible::<Host>(&state, &auth, &id).await?;
     // An unconfirmed host is dismissed, not deleted: a deleted one comes back on the next scan.
-    if let Some(host) = state.services.host_service.get_by_id(&id).await? {
-        host.require_confirmed()
-            .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-    }
+    host.require_confirmed()
+        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     // Pre-validation: Can't delete a host with an associated daemon
     let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&[id]);
     if state.services.daemon_service.exists(daemon_filter).await? {
@@ -1427,21 +1406,16 @@ pub async fn bulk_delete_hosts(
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
     // Access first, so a host outside the caller's sites is never described by its state.
-    let site_ids = auth.site_ids();
-    for host in state
-        .services
-        .host_service
-        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
-        .await?
-    {
-        validate_site_access(Some(host.base.site_id), &site_ids, "delete")?;
+    let hosts = load_for_bulk_delete::<Host>(&state, &auth, &ids).await?;
+    for host in &hosts {
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     }
 
     let daemon_service = &state.services.daemon_service;
 
-    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&ids);
+    let host_ids: Vec<Uuid> = hosts.iter().map(|host| host.id).collect();
+    let daemon_filter = StorableFilter::<Daemon>::new_from_host_ids(&host_ids);
 
     if !daemon_service.get_all(daemon_filter).await?.is_empty() {
         return Err(ApiError::coded(
@@ -1463,7 +1437,8 @@ pub async fn bulk_delete_hosts(
 ///
 /// Exports all hosts matching the filter criteria along with their children
 /// (ip_addresses, ports, services, interfaces) as a ZIP archive containing
-/// separate CSV files for each entity type.
+/// separate CSV files for each entity type. Text that starts with `=`, `+`, `-`, `@`, a tab or a
+/// carriage return gets a leading single quote.
 #[utoipa::path(
     get,
     path = "/export/zip",
@@ -1539,7 +1514,7 @@ async fn export_hosts_zip(
     };
     let csv_error =
         |e: anyhow::Error| ApiError::internal_error(&format!("Failed to build CSV: {e}"));
-    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts)
+    let host_roots = <Host as CrudHandlers>::csv_roots(&state, &hosts, query.at)
         .await
         .map_err(csv_error)?;
     let hosts_csv = build_entity_csv(&source, EntityDiscriminants::Host, &host_roots)
@@ -1554,7 +1529,7 @@ async fn export_hosts_zip(
     let services_csv = entities_csv(&source, EntityDiscriminants::Service, &services)
         .await
         .map_err(csv_error)?;
-    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces)
+    let interface_roots = <Interface as CrudHandlers>::csv_roots(&state, &interfaces, query.at)
         .await
         .map_err(csv_error)?;
     let interfaces_csv =

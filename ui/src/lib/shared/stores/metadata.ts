@@ -20,6 +20,7 @@ import planStatusesJson from '#lib/data/plan-statuses.json';
 import emailCategoriesJson from '#lib/data/email-categories.json';
 import featuresJson from '#lib/data/features.json';
 import permissionsJson from '#lib/data/permissions.json';
+import apiKeyTypesJson from '#lib/data/api-key-types.json';
 import resourcesJson from '#lib/data/resources.json';
 import credentialTypesJson from '#lib/data/credential-types.json';
 import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
@@ -44,6 +45,8 @@ import serverHealthsJson from '#lib/data/server-healths.json';
 import installStagesJson from '#lib/data/install-stages.json';
 import installFailuresJson from '#lib/data/install-failures.json';
 import networkProblemsJson from '#lib/data/network-problems.json';
+import troubleshootingChecksJson from '#lib/data/troubleshooting-checks.json';
+import licenseProblemsJson from '#lib/data/license-problems.json';
 import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
 import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
 import installPurposesJson from '#lib/data/install-purposes.json';
@@ -157,6 +160,7 @@ export interface MetadataRegistry {
 	email_categories: TypeMetadata[];
 	features: TypeMetadata[];
 	permissions: TypeMetadata[];
+	api_key_types: TypeMetadata[];
 	resources: TypeMetadata[];
 	concepts: EntityMetadata[];
 	credential_types: TypeMetadata[];
@@ -181,6 +185,8 @@ export interface MetadataRegistry {
 	install_stages: TypeMetadata[];
 	install_failures: TypeMetadata[];
 	network_problems: TypeMetadata[];
+	troubleshooting_checks: TypeMetadata[];
+	license_problems: TypeMetadata[];
 	daemon_reach_problems: TypeMetadata[];
 	install_prerequisites: TypeMetadata[];
 	install_purposes: TypeMetadata[];
@@ -451,6 +457,7 @@ export const metadata = writable<MetadataRegistry>({
 	email_categories: emailCategoriesJson,
 	features: featuresJson,
 	permissions: permissionsJson,
+	api_key_types: apiKeyTypesJson,
 	resources: resourcesJson,
 	concepts: conceptsJson,
 	credential_types: credentialTypesJson,
@@ -474,6 +481,8 @@ export const metadata = writable<MetadataRegistry>({
 	server_healths: serverHealthsJson,
 	install_stages: installStagesJson,
 	install_failures: installFailuresJson,
+	troubleshooting_checks: troubleshootingChecksJson,
+	license_problems: licenseProblemsJson,
 	network_problems: networkProblemsJson,
 	daemon_reach_problems: daemonReachProblemsJson,
 	install_prerequisites: installPrerequisitesJson,
@@ -784,13 +793,33 @@ export const installFailures = createTypeMetadataHelpers<
 >('install_failures');
 /** Why an install couldn't reach something, keyed by `NetworkProblem`: the fix an install view shows. */
 export const networkProblems = createTypeMetadataHelpers<'network_problems'>('network_problems');
+export interface TroubleshootingCheckMetadata {
+	/** What the check is about. */
+	target: components['schemas']['InstallTarget'];
+	/** The daemon mode the check is for, or null when it fits both. */
+	daemon_mode: components['schemas']['DaemonMode'] | null;
+	steps: components['schemas']['CheckStep'][];
+	/** A last remark on the check. */
+	note: string | null;
+	/** The errors the check can turn up, with their fixes. */
+	errors: components['schemas']['CheckError'][];
+}
+/** The rows of the daemon and server troubleshooting checklists, keyed by `TroubleshootingCheck`. */
+export const troubleshootingChecks = createTypeMetadataHelpers<
+	'troubleshooting_checks',
+	TroubleshootingCheckMetadata
+>('troubleshooting_checks');
+/** Why a self-hosted server has no working license, keyed by `LicenseProblem`. */
+export const licenseProblems = createTypeMetadataHelpers<'license_problems'>('license_problems');
 /** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
-export const daemonReachProblems =
-	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');
+export const daemonReachProblems = createTypeMetadataHelpers<
+	'daemon_reach_problems',
+	{ is_proxy: boolean; is_proxy_certificate: boolean }
+>('daemon_reach_problems');
 /** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
 export const installPrerequisites = createTypeMetadataHelpers<
 	'install_prerequisites',
-	{ docs_url: string }
+	{ docs_url: string; docs_label: string }
 >('install_prerequisites');
 /** What a prerequisite is for in an install, keyed by `InstallPurpose`. */
 export const installPurposes = createTypeMetadataHelpers<'install_purposes'>('install_purposes');
@@ -854,6 +883,7 @@ export const emailCategories = createTypeMetadataHelpers<'email_categories', Ema
 	'email_categories'
 );
 export const features = createTypeMetadataHelpers<'features', FeatureMetadata>('features');
+export const apiKeyTypes = createTypeMetadataHelpers<'api_key_types', object>('api_key_types');
 export const permissions = createTypeMetadataHelpers<'permissions', PermissionsMetadata>(
 	'permissions'
 );

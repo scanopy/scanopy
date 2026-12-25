@@ -132,12 +132,14 @@ async fn initialize(
 async fn get_status(
     State(state): State<Arc<DaemonAppState>>,
 ) -> ApiResult<Json<ApiResponse<DaemonStatus>>> {
+    record_server_contact(&state).await;
     let status = state.services.daemon_state.get_status().await;
     Ok(Json(ApiResponse::success(status)))
 }
 
 /// Handle first contact from server (for ServerPoll mode).
-/// Server calls this on first poll to assign the daemon its server-side ID.
+/// Server calls this on first poll to assign the daemon its server-side ID, and again whenever its
+/// connection to the daemon starts over, also during a scan. Handling it has to be repeatable.
 /// Returns daemon status (same as GET /api/status) to avoid extra round-trip.
 async fn handle_first_contact(
     State(state): State<Arc<DaemonAppState>>,
@@ -206,15 +208,7 @@ async fn handle_first_contact(
 
     state.config.set_capabilities(capabilities).await?;
 
-    // The install that set this daemon up waits for this contact as its last stage.
-    write_install_report(
-        &state,
-        InstallReportRequest {
-            stage: InstallStage::Connect,
-            outcome: InstallOutcome::Reached,
-        },
-    )
-    .await;
+    record_server_contact(&state).await;
 
     // Return current status (saves an extra round-trip)
     let status = state.services.daemon_state.get_status().await;
@@ -316,22 +310,31 @@ async fn receive_created_entities(
 async fn get_install_report(
     State(state): State<Arc<DaemonAppState>>,
 ) -> ApiResult<Json<ApiResponse<InstallReportRequest>>> {
-    let path = state.config.dir().join(DAEMON_INSTALL_REPORT_FILE);
-    let report = tokio::fs::read(&path)
-        .await
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<InstallReportRequest>(&bytes).ok())
+    let report = InstallReportRequest::read_left_in(state.config.dir())
         .ok_or_else(|| ApiError::not_found("No install report".to_string()))?;
     Ok(Json(ApiResponse::success(report)))
 }
 
-/// Replace the installer's report with `report`, when the installer left one.
-async fn write_install_report(state: &DaemonAppState, report: InstallReportRequest) {
-    let path = state.config.dir().join(DAEMON_INSTALL_REPORT_FILE);
-    if !path.exists() {
+/// Tell the install that started this process that the server reached it. The install waits for
+/// that as its last stage: from a first contact or, after a key change, from a server up to v0.20.7,
+/// a status request.
+/// Any other report stays: another stage, a failure, or one for the process that replaces this one.
+async fn record_server_contact(state: &DaemonAppState) {
+    const WAITING: InstallReportRequest = InstallReportRequest {
+        stage: InstallStage::Connect,
+        outcome: InstallOutcome::Running,
+    };
+    if !state.started_by_waiting_install
+        || InstallReportRequest::read_left_in(state.config.dir()) != Some(WAITING)
+    {
         return;
     }
-    if let Ok(bytes) = serde_json::to_vec(&report)
+    let path = state.config.dir().join(DAEMON_INSTALL_REPORT_FILE);
+    let reached = InstallReportRequest {
+        outcome: InstallOutcome::Reached,
+        ..WAITING
+    };
+    if let Ok(bytes) = serde_json::to_vec(&reached)
         && let Err(e) = tokio::fs::write(&path, bytes).await
     {
         tracing::warn!(target: LOG_TARGET, error = %e, "Couldn't update the install report");
@@ -344,6 +347,7 @@ mod tests {
     use crate::daemon::runtime::types::DaemonAppState;
     use crate::daemon::shared::config::{AppConfig, ConfigStore};
     use crate::daemon::utils::base::{DaemonUtils, PlatformDaemonUtils};
+    use crate::installer::report::InstallFailure;
     use reqwest::StatusCode;
     use uuid::Uuid;
 
@@ -351,18 +355,82 @@ mod tests {
     /// server's first contact, and its router.
     async fn daemon(mode: DaemonMode, key: &str) -> (Arc<DaemonAppState>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
+        (daemon_in(dir.path(), mode, key).await, dir)
+    }
+
+    async fn daemon_in(dir: &std::path::Path, mode: DaemonMode, key: &str) -> Arc<DaemonAppState> {
         let mut app_config = AppConfig::default();
         app_config.mode = mode;
         app_config.daemon_api_key = Some(key.to_string());
-        let config = Arc::new(ConfigStore::new(dir.path().join("config.json"), app_config));
-        let state = DaemonAppState::new(
+        let config = Arc::new(ConfigStore::new(dir.join("config.json"), app_config));
+        DaemonAppState::new(
             config,
             PlatformDaemonUtils::new(),
             tokio::runtime::Handle::current(),
         )
         .await
-        .unwrap();
-        (state, dir)
+        .unwrap()
+    }
+
+    const WAITING: InstallReportRequest = InstallReportRequest {
+        stage: InstallStage::Connect,
+        outcome: InstallOutcome::Running,
+    };
+
+    fn leave_report(dir: &std::path::Path, report: InstallReportRequest) {
+        let bytes = serde_json::to_vec(&report).unwrap();
+        std::fs::write(dir.join(DAEMON_INSTALL_REPORT_FILE), bytes).unwrap();
+    }
+
+    /// Changing a daemon's key runs the installer again. A server up to v0.20.7 knows the daemon by
+    /// then, so it asks for the status and makes no first contact.
+    #[tokio::test]
+    async fn a_status_request_tells_the_install_that_started_the_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        leave_report(dir.path(), WAITING);
+        let state = daemon_in(dir.path(), DaemonMode::ServerPoll, "key").await;
+        let _ = get_status(State(state)).await.unwrap();
+        assert_eq!(
+            InstallReportRequest::read_left_in(dir.path()),
+            Some(InstallReportRequest {
+                outcome: InstallOutcome::Reached,
+                ..WAITING
+            })
+        );
+    }
+
+    /// The installer leaves its report before it restarts the service, so for a moment the old
+    /// process still answers.
+    #[tokio::test]
+    async fn the_process_an_install_replaces_leaves_its_report_alone() {
+        let (state, dir) = daemon(DaemonMode::ServerPoll, "old key").await;
+        leave_report(dir.path(), WAITING);
+        let _ = get_status(State(state)).await.unwrap();
+        assert_eq!(
+            InstallReportRequest::read_left_in(dir.path()),
+            Some(WAITING)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_status_request_leaves_other_reports_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        leave_report(dir.path(), WAITING);
+        let state = daemon_in(dir.path(), DaemonMode::ServerPoll, "key").await;
+        for report in [
+            InstallReportRequest {
+                outcome: InstallOutcome::Failed(InstallFailure::ServerCantReach),
+                ..WAITING
+            },
+            InstallReportRequest {
+                stage: InstallStage::Start,
+                ..WAITING
+            },
+        ] {
+            leave_report(dir.path(), report);
+            let _ = get_status(State(state.clone())).await.unwrap();
+            assert_eq!(InstallReportRequest::read_left_in(dir.path()), Some(report));
+        }
     }
 
     async fn initialize_with(state: &Arc<DaemonAppState>, mode: DaemonMode) -> StatusCode {

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
 use uuid::Uuid;
 
 use crate::{
-    daemon::discovery::types::warnings::DiscoveryWarning,
+    daemon::discovery::types::warnings::{DiscoveryWarning, DiscoveryWarningCode},
     server::{
         discovery_warnings::r#impl::base::{DiscoveryWarningRecord, RangeEvidence},
         shared::storage::{
@@ -70,6 +70,19 @@ impl DiscoveryWarningService {
         Ok(by_run)
     }
 
+    /// The `UnconfirmedHostInferred` warnings on these sites that name one of these hosts.
+    fn unconfirmed_host_filter(
+        site_ids: &[Uuid],
+        host_ids: &[Uuid],
+    ) -> StorableFilter<DiscoveryWarningRecord> {
+        StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(site_ids)
+            .uuids_column("host_id", host_ids)
+            .text_column_in(
+                "code",
+                &[DiscoveryWarningCode::UnconfirmedHostInferred.to_string()],
+            )
+    }
+
     /// For each of these unconfirmed hosts, given with its site, the scan that first reported it:
     /// the oldest `UnconfirmedHostInferred` warning naming it. A host no scan reported (one from
     /// before these warnings existed) is absent.
@@ -83,8 +96,7 @@ impl DiscoveryWarningService {
         let site_of: HashMap<Uuid, Uuid> = hosts.iter().copied().collect();
         let host_ids: Vec<Uuid> = site_of.keys().copied().collect();
         let site_ids: Vec<Uuid> = site_of.values().copied().collect();
-        let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(&site_ids)
-            .uuids_column("host_id", &host_ids);
+        let filter = Self::unconfirmed_host_filter(&site_ids, &host_ids);
         let records = self
             .storage
             .get_all_ordered(filter, "created_at ASC, id ASC")
@@ -99,11 +111,28 @@ impl DiscoveryWarningService {
             if found.contains_key(&host_id) || site_of.get(&host_id) != Some(&record.base.site_id) {
                 continue;
             }
-            if let DiscoveryWarning::UnconfirmedHostInferred(_) = record.into_warning() {
-                found.insert(host_id, discovery_id);
-            }
+            found.insert(host_id, discovery_id);
         }
         Ok(found)
+    }
+
+    /// Which of these unconfirmed hosts a recorded scan of the site already reported.
+    pub async fn unconfirmed_hosts_reported(
+        &self,
+        site_id: Uuid,
+        host_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>> {
+        if host_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let filter = Self::unconfirmed_host_filter(&[site_id], host_ids);
+        Ok(self
+            .storage
+            .count_by_group(filter, "host_id")
+            .await?
+            .into_iter()
+            .filter_map(|(host_id, _)| host_id?.parse().ok())
+            .collect())
     }
 
     /// For each of these assumed ranges, given with its site, the evidence it was drawn from. A row

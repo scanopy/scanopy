@@ -26,6 +26,24 @@
 		],
 		getCategory: (serviceType: ServiceType) => serviceType.category ?? ''
 	};
+
+	/** The same display for a picker whose options are type ids. */
+	export const ServiceTypeIdDisplay: EntityDisplayComponent<string, object> = {
+		getId: (id) => id,
+		getLabel: (id) => serviceDefinitions.getName(id),
+		getDescription: (id) => serviceDefinitions.getDescription(id),
+		getIcon: (id) => serviceDefinitions.getIconComponent(id),
+		getIconColor: (id) => serviceDefinitions.getColorHelper(id).icon,
+		getCategory: (id) => serviceDefinitions.getItem(id)?.category ?? ''
+	};
+
+	/** The service types a person can pick, by category. */
+	export function addableServiceTypes(): ServiceType[] {
+		return serviceDefinitions
+			.getItems()
+			.filter((type) => type.metadata?.can_be_added !== false)
+			.sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'en'));
+	}
 </script>
 
 <script lang="ts">

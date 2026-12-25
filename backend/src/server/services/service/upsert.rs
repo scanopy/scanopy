@@ -1,18 +1,34 @@
 //! Service upsert from discovery/API.
 use super::*;
 use crate::server::shared::relations as R;
+use chrono::{DateTime, Utc};
 
 impl ServiceService {
     pub async fn upsert_service(
         &self,
-        mut existing_service: Service,
+        existing_service: Service,
         new_service_data: Service,
         authentication: AuthenticatedEntity,
     ) -> Result<Service> {
-        // NOTE: This function assumes the caller already holds the service lock.
-        // It's called from create() which acquires the lock before calling this.
+        // `create` holds the host's dedup lock. The service's own lock is the one a person's edit
+        // takes, so the row is read again under it: a type or name saved since the caller read the
+        // row must not be written over.
+        let lock_guard = self
+            .storage
+            .session_lock(LockKey::Service(existing_service.id), DEFAULT_LOCK_TIMEOUT)
+            .await?;
+        let mut existing_service = self
+            .get_by_id(&existing_service.id)
+            .await?
+            .ok_or_else(|| anyhow!("Could not find service"))?;
         let service_before_updates = existing_service.clone();
         let mut reason = UpdateReason::EntityRediscovered;
+        // Before the container details are merged: a default name can be the old container's.
+        let reidentified = existing_service.takes_type_from(&new_service_data)
+            && existing_service.take_scanned_type(&new_service_data);
+        if reidentified {
+            reason = UpdateReason::ServiceReidentified;
+        }
 
         let binding_updates = Self::merge_rediscovered_bindings(
             &mut existing_service.base.bindings,
@@ -47,10 +63,16 @@ impl ServiceService {
             || existing_service.base.virtualization_service_id
                 != service_before_updates.base.virtualization_service_id;
 
+        // Match details describe the detected type, so a report of another type that was not taken
+        // (a stopped container has none) says nothing about them.
+        let same_type = new_service_data.base.service_definition.id()
+            == existing_service.scanned_definition().id();
         existing_service.base.source = match (
             existing_service.base.source,
             new_service_data.base.source.clone(),
         ) {
+            (existing_source, _) if !same_type => existing_source,
+
             // Both DiscoveryWithMatch: keep highest confidence and the better
             // match reason. Discovery metadata (date/daemon/discovery_type) used
             // to be appended here; that's now tracked via FK on the entity row
@@ -66,12 +88,13 @@ impl ServiceService {
                 let confidence = existing_service_details
                     .confidence
                     .max(new_service_details.confidence);
-                let reason = if new_service_details.confidence > existing_service_details.confidence
-                {
-                    new_service_details.reason
-                } else {
-                    existing_service_details.reason
-                };
+                // The newer reason wins a tie: it describes what the page says now.
+                let reason =
+                    if new_service_details.confidence >= existing_service_details.confidence {
+                        new_service_details.reason
+                    } else {
+                        existing_service_details.reason
+                    };
                 EntitySource::DiscoveryWithMatch {
                     details: MatchDetails { confidence, reason },
                 }
@@ -128,6 +151,7 @@ impl ServiceService {
         // A rejection publishes even when nothing else changed, so its WARN line is written.
         if binding_updates > 0
             || virtualization_changed
+            || reidentified
             || reason == UpdateReason::ServiceContainerDetailsRejected
         {
             self.publish_updated(
@@ -139,7 +163,23 @@ impl ServiceService {
             .await;
         }
 
+        lock_guard.release().await?;
         Ok(existing_service)
+    }
+
+    /// Move a service's last-seen time to `seen_at`, and nothing else. No event: freshness wakes no
+    /// consumer.
+    pub async fn mark_seen(&self, id: &Uuid, seen_at: DateTime<Utc>) -> Result<()> {
+        let lock_guard = self
+            .storage
+            .session_lock(LockKey::Service(*id), DEFAULT_LOCK_TIMEOUT)
+            .await?;
+        if let Some(mut service) = self.get_by_id(id).await? {
+            service.last_seen_at = service.last_seen_at.max(seen_at);
+            self.storage.update(&mut service).await?;
+        }
+        lock_guard.release().await?;
+        Ok(())
     }
 
     /// Keep only the scanned services and bindings on `site_id`.

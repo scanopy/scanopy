@@ -66,32 +66,6 @@ pub fn port_in_use(port: u16) -> bool {
     TcpListener::bind(("0.0.0.0", port)).is_err()
 }
 
-/// No other process listens on the port the installed process will bind.
-pub struct PortFree<F> {
-    /// Reads the port from the context, after earlier steps settle it.
-    pub port: F,
-}
-
-#[async_trait]
-impl<S: Send, F: Fn(&S) -> u16 + Send + Sync> InstallStep<S> for PortFree<F> {
-    fn stage(&self) -> InstallStage {
-        InstallStage::Preflight
-    }
-    fn describe(&self) -> &'static str {
-        "Checking the port is free"
-    }
-    async fn run(&self, ctx: &mut InstallContext<S>) -> Result<(), StepError> {
-        let port = (self.port)(&ctx.settings);
-        if port_in_use(port) {
-            return Err(StepError::new(
-                InstallFailure::PortInUse,
-                format!("another process listens on port {port}"),
-            ));
-        }
-        Ok(())
-    }
-}
-
 /// The host runs at least the oldest OS release Scanopy supports for this install. Warns and
 /// continues below it: an older release may still work, and the user decides.
 pub struct OsVersionSupported {
@@ -136,7 +110,7 @@ fn below_minimum(
 ) -> Option<String> {
     (running < floor).then(|| {
         format!(
-            "this host runs {} {running}, and Scanopy supports {} or later. The install continues.",
+            "this host runs {} {running}, and Scanopy supports {} or later",
             os.version_subject(),
             os.release_name(target, floor)
         )

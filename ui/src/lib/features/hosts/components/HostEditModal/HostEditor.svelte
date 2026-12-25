@@ -22,6 +22,7 @@
 	import { queryKeys } from '#lib/api/query-client.ts';
 	import DetailsForm from './Details/HostDetailsForm.svelte';
 	import { deviceFactsToSubmit, deviceLabelDefaults } from './Details/device-labels';
+	import { serviceToSubmit } from './Services/service-type.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import IPAddressesForm from './IPAddresses/IPAddressesForm.svelte';
@@ -135,6 +136,8 @@
 	// formData holds structural data (ids, site_id, tags, etc.)
 	// Form fields (name, hostname, description, interface IPs, port numbers) are synced at submission
 	let formData = $state<HostFormData>(createEmptyHostFormData());
+	// The service types the form opened with.
+	let openedServiceTypes = new Map<string, string>();
 
 	// Sync form field values to formData structure
 	function syncFormValuesToFormData(values: typeof form.state.values) {
@@ -189,7 +192,9 @@
 						host: hostPrimitive,
 						ip_addresses: formData.ip_addresses,
 						ports: formData.ports,
-						services: formData.services,
+						services: formData.services.map((s) =>
+							serviceToSubmit(s, openedServiceTypes.get(s.id))
+						),
 						interfaces: stagedInterfaces,
 						interface_neighbours: connectedDevicesToSubmit(),
 						facts: deviceFactsToSubmit(value, formData)
@@ -398,6 +403,7 @@
 		formData = host
 			? hydrateHostToFormData(host, queryClient)
 			: createEmptyHostFormData(defaultSiteId);
+		openedServiceTypes = new Map(formData.services.map((s) => [s.id, s.service_definition]));
 
 		// Sort services by position
 		if (formData.services) {

@@ -1,13 +1,16 @@
 <script lang="ts">
+	import { getLocalDateTimeMin } from '#lib/shared/utils/formatting.ts';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import { required, max } from '#lib/shared/components/forms/validators.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { apiKeyTypes, billingPlans, entities } from '#lib/shared/stores/metadata.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DateInput from '#lib/shared/components/forms/input/DateInput.svelte';
+	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import EntityMetadataSection from '#lib/shared/components/forms/EntityMetadataSection.svelte';
@@ -17,10 +20,17 @@
 	import PermissionSelect from '#lib/shared/components/api-keys/PermissionSelect.svelte';
 	import RoleAccessSummary from '#lib/shared/components/api-keys/RoleAccessSummary.svelte';
 	import SiteAccessSelect from '#lib/shared/components/api-keys/SiteAccessSelect.svelte';
+	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import CollapsibleSection from '#lib/shared/components/data/CollapsibleSection.svelte';
+	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import ConnectAgentCommand from '#lib/shared/components/setup/ConnectAgentCommand.svelte';
+	import type { components } from '#lib/api/schema';
 
 	import type { UserApiKey } from '../queries';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
+		USER_KEY_TYPES,
+		mcpShipped,
 		createEmptyUserApiKeyFormData,
 		useCreateUserApiKeyMutation,
 		useRotateUserApiKeyMutation
@@ -41,8 +51,17 @@
 		common_permissions,
 		common_save,
 		common_saving,
+		common_type,
+		setupWithAi_windowsHint,
+		userApiKeys_connectAgentHint,
+		common_key,
+		daemons_config_serverUrl,
+		userApiKeys_connectWithoutCli,
+		userApiKeys_connectWithoutCliDesc,
 		userApiKeys_createApiKey,
 		userApiKeys_enableHelp,
+		userApiKeys_mcpCommandOnceBody,
+		userApiKeys_mcpCommandOnceTitle,
 		userApiKeys_namePlaceholder,
 		userApiKeys_permissionsHelp,
 		userApiKeys_verifyEmailToCreate
@@ -67,6 +86,14 @@
 		name = undefined
 	}: Props = $props();
 
+	const organizationQuery = useOrganizationQuery();
+	/** Whether this org can create MCP keys: the plan has the MCP server, and it has shipped. */
+	let offersMcp = $derived(
+		mcpShipped() &&
+			billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).features?.mcp_server ===
+				true
+	);
+
 	// Mutations
 	const createMutation = useCreateUserApiKeyMutation();
 	const rotateMutation = useRotateUserApiKeyMutation();
@@ -74,22 +101,14 @@
 	let loading = $state(false);
 	let deleting = $state(false);
 	let generatedKey = $state<string | null>(null);
+	/** For a new or rotated MCP key, the command that connects an AI agent with it. */
+	let connectAgent = $state<components['schemas']['McpInstallCommands'] | null>(null);
 
 	let isEditing = $derived(apiKey !== null);
 	let title = $derived(
 		isEditing ? common_editName({ name: apiKey?.name ?? '' }) : userApiKeys_createApiKey()
 	);
 
-	// Get minimum date (now) in local time format for datetime-local input
-	function getLocalDateTimeMin(): string {
-		const now = new Date();
-		const year = now.getFullYear();
-		const month = String(now.getMonth() + 1).padStart(2, '0');
-		const day = String(now.getDate()).padStart(2, '0');
-		const hours = String(now.getHours()).padStart(2, '0');
-		const minutes = String(now.getMinutes()).padStart(2, '0');
-		return `${year}-${month}-${day}T${hours}:${minutes}`;
-	}
 	const today = getLocalDateTimeMin();
 
 	function getDefaultValues(): UserApiKey {
@@ -114,11 +133,13 @@
 	// Mirrored from the form store for SiteAccessSelect: form.state.values is not tracked by $derived.
 	let permissionsValue = $state(createEmptyUserApiKeyFormData().permissions);
 	// `null` is All sites.
+	let keyTypeValue = $state(createEmptyUserApiKeyFormData().key_type);
 	let siteIdsValue = $state<string[] | null>(createEmptyUserApiKeyFormData().site_ids);
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
 			permissionsValue = form.state.values.permissions;
 			siteIdsValue = form.state.values.site_ids;
+			keyTypeValue = form.state.values.key_type;
 		});
 		return unsubscribe;
 	});
@@ -128,10 +149,12 @@
 		const defaults = getDefaultValues();
 		form.reset(defaults);
 		generatedKey = null;
+		connectAgent = null;
 	}
 
 	function handleOnClose() {
 		generatedKey = null;
+		connectAgent = null;
 		onClose();
 	}
 
@@ -152,6 +175,7 @@
 		try {
 			const result = await createMutation.mutateAsync(formData);
 			generatedKey = result.keyString;
+			connectAgent = result.mcpInstall;
 		} catch {
 			// The API client reports the failure.
 		} finally {
@@ -163,8 +187,9 @@
 		const formData = form.state.values as UserApiKey;
 		loading = true;
 		try {
-			const newKey = await rotateMutation.mutateAsync(formData.id);
-			generatedKey = newKey;
+			const result = await rotateMutation.mutateAsync(formData.id);
+			generatedKey = result.keyString;
+			connectAgent = result.mcpInstall;
 		} catch {
 			// The API client reports the failure.
 		} finally {
@@ -228,6 +253,36 @@
 	]);
 </script>
 
+{#snippet value(label: string, code: string)}
+	<div class="space-y-1">
+		<span class="text-sm font-medium text-secondary">{label}</span>
+		<CodeContainer language="bash" expandable={false} showLineNumbers={false} {code} />
+	</div>
+{/snippet}
+
+{#snippet mcpKey()}
+	{#if connectAgent && generatedKey}
+		<InlineWarning
+			title={userApiKeys_mcpCommandOnceTitle()}
+			body={userApiKeys_mcpCommandOnceBody()}
+		/>
+		<section class="space-y-4">
+			<ConnectAgentCommand
+				commands={connectAgent}
+				hints={{
+					unix: userApiKeys_connectAgentHint(),
+					windows: `${setupWithAi_windowsHint()} ${userApiKeys_connectAgentHint()}`
+				}}
+			/>
+			<CollapsibleSection title={userApiKeys_connectWithoutCli()}>
+				<p class="text-sm text-secondary">{userApiKeys_connectWithoutCliDesc()}</p>
+				{@render value(daemons_config_serverUrl(), connectAgent.url)}
+				{@render value(common_key(), generatedKey)}
+			</CollapsibleSection>
+		</section>
+	{/if}
+{/snippet}
+
 <GenericModal
 	{isOpen}
 	{title}
@@ -272,6 +327,24 @@
 							/>
 						{/snippet}
 					</form.Field>
+
+					{#if !isEditing && offersMcp}
+						<form.Field name="key_type">
+							{#snippet children(field)}
+								<RadioGroup
+									label={common_type()}
+									id="key_type"
+									{field}
+									value={keyTypeValue}
+									options={USER_KEY_TYPES.map((type) => ({
+										value: type,
+										label: apiKeyTypes.getName(type),
+										helpText: apiKeyTypes.getDescription(type)
+									}))}
+								/>
+							{/snippet}
+						</form.Field>
+					{/if}
 
 					<form.Field name="permissions">
 						{#snippet children(field)}
@@ -345,6 +418,7 @@
 					{loading}
 					onGenerate={handleGenerateKey}
 					onRotate={handleRotateKey}
+					result={connectAgent ? mcpKey : undefined}
 				/>
 			</div>
 		</div>

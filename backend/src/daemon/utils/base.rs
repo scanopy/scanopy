@@ -80,7 +80,32 @@ pub const SCAN_TIMEOUT: Duration = Duration::from_millis(800);
 pub(crate) fn filtered_own_nics(
     interface_filter: &[String],
 ) -> Vec<pnet::datalink::NetworkInterface> {
-    select_own_nics(pnet::datalink::interfaces(), interface_filter)
+    let nics = pnet::datalink::interfaces();
+    if interface_filter.is_empty() {
+        return nics;
+    }
+    select_own_nics(
+        nics,
+        &PlatformDaemonUtils::interface_aliases(),
+        interface_filter,
+    )
+}
+
+/// The names of the host's NICs, each of which selects its NIC in `interface_filter`.
+pub(crate) fn own_nic_names() -> Vec<String> {
+    let aliases = PlatformDaemonUtils::interface_aliases();
+    pnet::datalink::interfaces()
+        .iter()
+        .map(|nic| nic_name(nic, &aliases).clone())
+        .collect()
+}
+
+/// A NIC's alias, or its own name when it has no alias.
+fn nic_name<'a>(
+    nic: &'a pnet::datalink::NetworkInterface,
+    aliases: &'a HashMap<String, String>,
+) -> &'a String {
+    aliases.get(&nic.name).unwrap_or(&nic.name)
 }
 
 /// The warning for an `--interfaces` filter that left the daemon with no interface, or `None`
@@ -99,28 +124,32 @@ pub(crate) fn interface_filter_warning(
     })
 }
 
-/// `all_interfaces` after the `--interfaces` filter.
+/// The NICs that `interface_filter` names, by name or by alias. Windows ignores case in adapter
+/// names, so an alias matches in any case. Spaces around a value in `config.json` are ignored for an
+/// alias too. Every other name has to match exactly.
 fn select_own_nics(
     all_interfaces: Vec<pnet::datalink::NetworkInterface>,
+    aliases: &HashMap<String, String>,
     interface_filter: &[String],
 ) -> Vec<pnet::datalink::NetworkInterface> {
-    if interface_filter.is_empty() {
-        all_interfaces
-    } else {
-        let filtered: Vec<_> = all_interfaces
-            .into_iter()
-            .filter(|iface| interface_filter.iter().any(|f| f == &iface.name))
-            .collect();
+    let filtered: Vec<_> = all_interfaces
+        .into_iter()
+        .filter(|nic| {
+            let alias = aliases.get(&nic.name).map(|alias| alias.to_lowercase());
+            interface_filter.iter().any(|value| {
+                value == &nic.name || alias.as_ref() == Some(&value.trim().to_lowercase())
+            })
+        })
+        .collect();
 
-        // A filter that matches nothing is reported on the run by `interface_filter_warning`.
-        tracing::debug!(
-            filter = ?interface_filter,
-            matched = filtered.len(),
-            "Filtered interfaces by the --interfaces setting"
-        );
+    // A filter that matches nothing is reported on the run by `interface_filter_warning`.
+    tracing::debug!(
+        filter = ?interface_filter,
+        matched = filtered.len(),
+        "Filtered interfaces by the --interfaces setting"
+    );
 
-        filtered
-    }
+    filtered
 }
 
 /// A digest of the IPv4 networks on `nics`, by interface name, in an order that does not depend
@@ -145,9 +174,11 @@ pub(crate) fn interfaces_fingerprint(nics: &[pnet::datalink::NetworkInterface]) 
     digest[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The addresses on `nics`, the subnets they sit in, and each subnet's MAC.
+/// The addresses on `nics`, the subnets they sit in, and each subnet's MAC. A NIC with an alias
+/// gives it to its addresses as their name, and to its subnet to guess a type from.
 pub(crate) fn own_addresses_from_nics(
     nics: Vec<pnet::datalink::NetworkInterface>,
+    aliases: &HashMap<String, String>,
     site_id: Uuid,
 ) -> (
     Vec<IPAddress>,
@@ -177,7 +208,7 @@ pub(crate) fn own_addresses_from_nics(
     let mut interface_data: Vec<(String, IpAddr, Option<MacEvidence>)> = Vec::new();
 
     for nic in nics.into_iter() {
-        let name = nic.name.clone();
+        let name = nic_name(&nic, aliases).clone();
         // The daemon reading its own NIC.
         let mac_address = nic_mac(&nic)
             .map(|m| MacEvidence::new(MacEvidenceValue(m), AttributeSource::DaemonSelfReport));
@@ -320,6 +351,7 @@ fn is_broadcast_of(cidr: &IpCidr, ip: IpAddr) -> bool {
 /// says it is cabled.
 fn nic_to_interface(
     nic: &pnet::datalink::NetworkInterface,
+    alias: Option<&String>,
     site_id: Uuid,
     host_id: Uuid,
 ) -> Interface {
@@ -336,8 +368,9 @@ fn nic_to_interface(
         site_id,
         if_index: Some(nic.index as i32),
         if_descr: Some(nic.name.clone()),
+        // The server matches stored rows on this, so it keeps the name earlier daemons sent.
         if_name: Some(nic.name.clone()),
-        if_alias: None,
+        if_alias: alias.cloned(),
         if_type: Some(if_type),
         speed_bps: None,
         admin_status: Some(IfAdminStatus::Up),
@@ -383,10 +416,11 @@ fn nic_mac(iface: &pnet::datalink::NetworkInterface) -> Option<MacAddress> {
 pub trait DaemonUtils {
     fn new() -> Self;
 
-    /// Get MAC address for an IP from ARP table
-    async fn get_mac_address_for_ip(&self, ip: IpAddr) -> Result<Option<MacAddress>, Error>;
-
-    fn get_fd_limit() -> Result<usize, Error>;
+    /// The name the user sees for each interface, keyed by `NetworkInterface::name`. Empty on a
+    /// platform where the two are the same.
+    fn interface_aliases() -> HashMap<String, String> {
+        HashMap::new()
+    }
 
     fn get_own_ip_address(&self) -> Result<IpAddr, Error> {
         match local_ip() {
@@ -429,6 +463,7 @@ pub trait DaemonUtils {
     > {
         Ok(own_addresses_from_nics(
             filtered_own_nics(interface_filter),
+            &Self::interface_aliases(),
             site_id,
         ))
     }
@@ -451,9 +486,10 @@ pub trait DaemonUtils {
         host_id: Uuid,
         interface_filter: &[String],
     ) -> Vec<Interface> {
+        let aliases = Self::interface_aliases();
         filtered_own_nics(interface_filter)
             .into_iter()
-            .map(|nic| nic_to_interface(&nic, site_id, host_id))
+            .map(|nic| nic_to_interface(&nic, aliases.get(&nic.name), site_id, host_id))
             .collect()
     }
 
@@ -685,9 +721,6 @@ pub trait DaemonUtils {
         Ok(gateways)
     }
 
-    /// Get optimal concurrency for ARP scanning (OS-specific due to BPF limits on macOS)
-    fn get_optimal_arp_concurrency(&self) -> Result<usize, Error>;
-
     /// Hosts this platform deep-scans at once under `fd_limit`. See [`deep_scan_concurrency`].
     fn deep_scan_concurrency_at(
         &self,
@@ -696,33 +729,39 @@ pub trait DaemonUtils {
         arp_subnet_count: usize,
     ) -> usize;
 
-    /// Get optimal concurrency for deep port scanning.
-    ///
-    /// # Arguments
-    /// * `port_batch_size` - Number of ports scanned concurrently per host in deep scan
-    /// * `arp_subnet_count` - Number of ARP datalink channels currently open (2 FDs each)
-    fn get_optimal_deep_scan_concurrency(
-        &self,
-        port_batch_size: usize,
-        arp_subnet_count: usize,
-    ) -> Result<usize, Error> {
-        let fd_limit = Self::get_fd_limit()?;
-        let concurrency =
-            self.deep_scan_concurrency_at(fd_limit, port_batch_size, arp_subnet_count);
-        tracing::debug!(
-            fd_limit,
-            port_batch_size,
-            arp_subnet_count,
-            concurrency,
-            "Calculated deep scan concurrency"
-        );
-        Ok(concurrency)
+    /// Bytes of memory the daemon can still take, or `None` where this platform doesn't say.
+    fn available_memory(&self) -> Option<u64> {
+        None
     }
 }
 
 /// The file-descriptor limit the daemon raises its own soft limit to at startup, when the hard
 /// limit allows it.
 pub const TARGET_FD_LIMIT: usize = 10_240;
+
+/// How many file descriptors this process may have open: its soft limit. No limit reads as
+/// `usize::MAX`.
+#[cfg(unix)]
+pub fn fd_limit() -> usize {
+    rustix::process::getrlimit(rustix::process::Resource::Nofile)
+        .current
+        .map_or(usize::MAX, |limit| {
+            usize::try_from(limit).unwrap_or(usize::MAX)
+        })
+}
+
+/// Windows has no per-process descriptor limit to read or raise, so this is the limit a Unix daemon
+/// raises itself to, and the deep scan runs at the same concurrency on both.
+///
+/// A socket is a kernel handle, and a process may hold 2^24 of them (Russinovich, "Pushing the
+/// Limits of Windows: Handles"). The bound that applies first is the dynamic TCP port range,
+/// 49152-65535 since Vista (16,384 ports, Microsoft KB 929851). At this limit the deep scan holds
+/// about 38 hosts x 260 sockets = 9,880 at once, inside that range. A probe to a closed port ends in
+/// a reset and leaves no TIME_WAIT behind to hold its port.
+#[cfg(windows)]
+pub fn fd_limit() -> usize {
+    TARGET_FD_LIMIT
+}
 
 /// Hosts a daemon deep-scans at once under `fd_limit`.
 ///
@@ -752,9 +791,52 @@ pub fn deep_scan_concurrency(
     }
 }
 
+/// Kernel and process memory one open probe connection takes. Measured at 38 to 1,000 hosts at once,
+/// on addresses that don't answer, so TLS and response buffers aren't in it.
+const MEMORY_PER_CONNECTION: u64 = 9 << 10;
+
+/// Memory a host being deep-scanned takes besides its connections, measured the same way.
+const MEMORY_PER_HOST: u64 = 250 << 10;
+
+/// Hosts a daemon can deep-scan at once in half of `available` bytes of memory. The other half is
+/// for what runs beside the probes, on the daemon and on its machine.
+///
+/// A host counts with its port batch alone, where [`deep_scan_concurrency`] adds the endpoint
+/// requests and UDP probes: those run after the port scan, when its connections are closed.
+pub fn deep_scan_concurrency_in_memory(available: u64, port_batch_size: usize) -> usize {
+    let per_host = MEMORY_PER_HOST + port_batch_size as u64 * MEMORY_PER_CONNECTION;
+    usize::try_from(available / 2 / per_host)
+        .unwrap_or(usize::MAX)
+        .max(1)
+}
+
+/// Hosts to deep-scan at once, and the warning for a file-descriptor limit that holds them back.
+///
+/// Takes the hosts that fit under `fd_limit`, under [`TARGET_FD_LIMIT`], and in memory. Where the
+/// memory isn't known, a limit above the target gains nothing: it says how many files the daemon
+/// may open, not whether there is memory for them. Both numbers in the warning fit in memory, so
+/// it never advises a limit that wouldn't help.
+pub fn deep_scan_limits(
+    fd_limit: usize,
+    by_fd_limit: usize,
+    by_target_fd_limit: usize,
+    by_memory: Option<usize>,
+) -> (
+    usize,
+    Option<crate::daemon::discovery::types::warnings::DiscoveryWarning>,
+) {
+    let most = by_memory.unwrap_or(by_target_fd_limit);
+    let concurrency = by_fd_limit.min(most);
+    let expected = by_target_fd_limit.min(most);
+    (
+        concurrency,
+        deep_scan_concurrency_warning(fd_limit, concurrency, expected),
+    )
+}
+
 /// The warning for a file-descriptor limit that holds deep-scan concurrency below what the daemon
 /// reaches at [`TARGET_FD_LIMIT`], or `None` when the limit is not what constrains it.
-pub fn deep_scan_concurrency_warning(
+fn deep_scan_concurrency_warning(
     fd_limit: usize,
     concurrency: usize,
     expected_concurrency: usize,
@@ -804,6 +886,54 @@ mod scan_warning_tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn less_memory_means_fewer_hosts_and_never_none() {
+        let hosts = |megabytes: u64| deep_scan_concurrency_in_memory(megabytes << 20, 200);
+        assert_eq!(hosts(0), 1);
+        assert!(hosts(1) >= 1);
+        assert!(hosts(200) < hosts(450));
+        // What the hosts take stays inside the half they are given.
+        assert!(hosts(450) as u64 * (MEMORY_PER_HOST + 200 * MEMORY_PER_CONNECTION) <= 225 << 20);
+        // A smaller port batch opens fewer connections per host, so more hosts fit.
+        assert!(deep_scan_concurrency_in_memory(450 << 20, 50) > hosts(450));
+    }
+
+    /// The limits for a daemon with `fd_limit`, and room in memory for `by_memory` hosts.
+    fn limits(fd_limit: usize, by_memory: Option<usize>) -> (usize, Option<DiscoveryWarning>) {
+        let by_target = concurrency_at(TARGET_FD_LIMIT);
+        deep_scan_limits(fd_limit, concurrency_at(fd_limit), by_target, by_memory)
+    }
+
+    #[test]
+    fn memory_holds_a_scan_back_without_blaming_the_file_limit() {
+        assert_eq!(limits(1 << 20, Some(110)), (110, None));
+        // 1,024 files are room for three hosts, but there is memory for only two.
+        assert_eq!(limits(1024, Some(2)), (2, None));
+    }
+
+    #[test]
+    fn a_low_file_limit_warns_with_the_number_that_memory_allows() {
+        assert_eq!(
+            limits(1024, Some(20)),
+            (
+                concurrency_at(1024),
+                Some(DiscoveryWarning::DeepScanConcurrencyReduced {
+                    fd_limit: 1024,
+                    concurrency: concurrency_at(1024) as u32,
+                    expected_concurrency: 20,
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn unknown_memory_holds_a_high_file_limit_to_the_target() {
+        let target = concurrency_at(TARGET_FD_LIMIT);
+        assert_eq!(limits(1 << 20, None), (target, None));
+        assert_eq!(limits(TARGET_FD_LIMIT, None), (target, None));
+        assert!(limits(1024, None).1.is_some());
     }
 
     /// Under 512 a platform with a low default soft limit holds to two hosts however small the
@@ -1041,7 +1171,7 @@ mod tests {
     }
 
     fn own_ips(nics: Vec<NetworkInterface>) -> (Vec<String>, Vec<String>) {
-        let (addresses, subnets, _) = own_addresses_from_nics(nics, Uuid::nil());
+        let (addresses, subnets, _) = own_addresses_from_nics(nics, &HashMap::new(), Uuid::nil());
         let mut ips: Vec<String> = addresses
             .iter()
             .map(|a| a.base.ip_address.to_string())
@@ -1099,7 +1229,7 @@ mod tests {
             nic_with_ip("br-0123456789ab", "172.18.0.1/16"),
             nic_with_ip("apps", "172.20.0.1/16"),
         ];
-        let (_, host_subnets, _) = own_addresses_from_nics(select_own_nics(nics, &[]), Uuid::nil());
+        let (_, host_subnets, _) = own_addresses_from_nics(nics, &HashMap::new(), Uuid::nil());
         let runtime_subnets: Vec<Subnet> = [
             ("bridge", "172.17.0.0/16"),
             ("backend", "172.18.0.0/16"),
@@ -1144,7 +1274,7 @@ mod tests {
         let mac = [0x02, 0x42, 0xac, 0x11, 0x00, 0x02];
         let nic = make_nic("ens1f0np0", 7, Some(mac), IFF_UP);
 
-        let entry = nic_to_interface(&nic, Uuid::new_v4(), Uuid::new_v4());
+        let entry = nic_to_interface(&nic, None, Uuid::new_v4(), Uuid::new_v4());
 
         assert_eq!(mac_of(&entry.base.mac_address), Some(MacAddress::new(mac)));
         assert_eq!(entry.base.if_index, Some(7));
@@ -1171,6 +1301,7 @@ mod tests {
         ] {
             let entry = nic_to_interface(
                 &make_nic(name, 2, Some([0, 1, 2, 3, 4, 5]), flags),
+                None,
                 site_id,
                 host_id,
             );
@@ -1315,5 +1446,100 @@ mod tests {
             nics.iter().any(|nic| !nic.ips.is_empty()),
             "expected at least one NIC with an address, got {nics:?}"
         );
+    }
+
+    /// Windows adapters as pnet names them, with the names Windows shows the user.
+    fn windows_nics() -> (Vec<NetworkInterface>, HashMap<String, String>) {
+        let named = [
+            (r"\Device\NPF_{A77E386F}", "Ethernet 4", "192.168.1.10/24"),
+            (r"\Device\NPF_{C5399CE7}", "Wi-Fi 2", "192.168.2.10/24"),
+            (
+                r"\Device\NPF_{E1B0F2D4}",
+                "vEthernet (Default Switch)",
+                "172.20.0.1/20",
+            ),
+        ];
+        (
+            named.map(|(name, _, ip)| nic_with_ip(name, ip)).to_vec(),
+            named
+                .map(|(name, alias, _)| (name.to_string(), alias.to_string()))
+                .into(),
+        )
+    }
+
+    fn selected(
+        nics: &[NetworkInterface],
+        aliases: &HashMap<String, String>,
+        value: &str,
+    ) -> Vec<String> {
+        select_own_nics(nics.to_vec(), aliases, &[value.to_string()])
+            .into_iter()
+            .map(|nic| nic.name)
+            .collect()
+    }
+
+    /// The setting only matched the `\Device\NPF_{GUID}` name, which Windows shows nowhere, so a
+    /// daemon set to "Ethernet 4" had no subnet to scan.
+    #[test]
+    fn a_windows_adapter_is_selected_by_the_name_windows_shows() {
+        let (nics, aliases) = windows_nics();
+        for value in ["Ethernet 4", "ethernet 4", r"\Device\NPF_{A77E386F}"] {
+            assert_eq!(
+                selected(&nics, &aliases, value),
+                [r"\Device\NPF_{A77E386F}"],
+                "{value}"
+            );
+        }
+        assert!(selected(&nics, &aliases, "Ethernet 5").is_empty());
+    }
+
+    /// The warning tells the user to set Interfaces to names from its list.
+    #[test]
+    fn every_name_a_warning_lists_selects_its_nic() {
+        let (mut nics, aliases) = windows_nics();
+        nics.push(nic_with_ip("eth0", "10.0.0.5/24"));
+        for nic in &nics {
+            let name = nic_name(nic, &aliases);
+            assert_eq!(selected(&nics, &aliases, name), [nic.name.as_str()]);
+        }
+    }
+
+    /// Linux interface names are case-sensitive.
+    #[test]
+    fn a_name_without_an_alias_matches_exactly() {
+        let nics = [nic_with_ip("eth0", "10.0.0.5/24")];
+        assert_eq!(selected(&nics, &HashMap::new(), "eth0"), ["eth0"]);
+        assert!(selected(&nics, &HashMap::new(), "ETH0").is_empty());
+    }
+
+    #[test]
+    fn a_windows_subnet_is_typed_by_the_name_windows_shows() {
+        let (nics, aliases) = windows_nics();
+        let (addresses, subnets, _) = own_addresses_from_nics(nics, &aliases, Uuid::nil());
+        let type_of = |cidr: &str| {
+            subnets
+                .iter()
+                .find(|s| s.base.cidr.to_string() == cidr)
+                .map(|s| s.base.subnet_type())
+        };
+        assert_eq!(type_of("192.168.1.0/24"), Some(SubnetType::Lan));
+        assert_eq!(type_of("192.168.2.0/24"), Some(SubnetType::WiFi));
+        assert_eq!(addresses[0].base.name.as_deref(), Some("Ethernet 4"));
+    }
+
+    /// Joins two Windows calls: the names pnet lists and the aliases that belong to them.
+    #[cfg(windows)]
+    #[test]
+    fn every_windows_alias_selects_the_adapter_it_belongs_to() {
+        let aliases = PlatformDaemonUtils::interface_aliases();
+        let named: Vec<_> = pnet::datalink::interfaces()
+            .into_iter()
+            .filter_map(|nic| Some((aliases.get(&nic.name)?.clone(), nic.name)))
+            .collect();
+        assert!(!named.is_empty(), "no adapter has an alias: {aliases:?}");
+        for (alias, name) in named {
+            let nics = filtered_own_nics(&[alias]);
+            assert_eq!(nics.iter().map(|n| &n.name).collect::<Vec<_>>(), [&name]);
+        }
     }
 }

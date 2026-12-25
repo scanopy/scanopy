@@ -20,7 +20,15 @@
 	import { useServicesCacheQuery } from '#lib/features/services/queries.ts';
 	import { PortBindingDisplay } from '#lib/shared/components/forms/selection/display/PortBindingDisplay.svelte';
 	import { IPAddressBindingDisplay } from '#lib/shared/components/forms/selection/display/IPAddressBindingDisplay.svelte';
+	import ServiceTypeLabel from '#lib/features/services/components/ServiceTypeLabel.svelte';
+	import { canChangeType, withType } from './service-type.ts';
 	import MatchDetails from './MatchDetails.svelte';
+	import EditableFactRow from '../Details/EditableFactRow.svelte';
+	import {
+		ServiceTypeIdDisplay,
+		addableServiceTypes
+	} from '#lib/shared/components/forms/selection/display/ServiceTypeDisplay.svelte';
+	import { attributeSourceTag } from '#lib/shared/utils/attribute-source.ts';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import ConfigHeader from '#lib/shared/components/forms/config/ConfigHeader.svelte';
 	import type { HostFormData } from '#lib/features/hosts/types/base.ts';
@@ -37,6 +45,7 @@
 		common_tags,
 		common_bindings,
 		common_status,
+		common_detected,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		common_container,
@@ -60,7 +69,8 @@
 		hosts_services_portBindingsHelp,
 		hosts_services_selectBinding,
 		hosts_services_unclaimedPortsHint,
-		hosts_services_unclaimedPortsLearnMore
+		hosts_services_unclaimedPortsLearnMore,
+		meta_entities_Service_field_service_definition_label
 	} from '#lib/paraglide/messages.js';
 
 	// TanStack Query hooks
@@ -93,8 +103,8 @@
 	interface Props {
 		host: HostFormData;
 		service: Service;
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any };
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a typed setFieldValue fails with "excessively deep" on a TanStack form
+		form: { Field: any; setFieldValue: any };
 		onChange?: (updatedService: Service) => void;
 		selectedPortBindings?: PortBinding[];
 		index?: number;
@@ -123,6 +133,24 @@
 	// Notify parent of name changes for real-time sync
 	function handleNameChange(value: string) {
 		onChange({ ...service, name: value });
+	}
+
+	const typeOptions = {
+		options: addableServiceTypes().map((type) => type.id),
+		displayComponent: ServiceTypeIdDisplay,
+		nameOf: (id: string) => serviceDefinitions.getName(id)
+	};
+	let isTypeChosen = $derived(service.source.type === 'Manual' || !!service.detected_definition);
+	/** What scans detect, where that differs from the type shown. */
+	let detectedType = $derived(
+		service.detected_definition !== service.service_definition ? service.detected_definition : null
+	);
+
+	function handleTypeChange(type: string) {
+		const updated = withType(service, type);
+		// First, because the name field reports its own change with the service as it was.
+		if (updated.name !== service.name) form.setFieldValue(nameFieldName, updated.name);
+		onChange(updated);
 	}
 
 	// Port Bindings Logic
@@ -408,6 +436,28 @@
 				{/snippet}
 			</form.Field>
 
+			{#if canChangeType(service)}
+				<EditableFactRow
+					label={meta_entities_Service_field_service_definition_label()}
+					type="select"
+					select={typeOptions}
+					value={service.service_definition}
+					onChange={handleTypeChange}
+					resetKey={service.id}
+				>
+					{#snippet display()}<ServiceTypeLabel type={service.service_definition} />{/snippet}
+					{#snippet source()}
+						{#if isTypeChosen}<Tag {...attributeSourceTag('Manual')} />{/if}
+					{/snippet}
+				</EditableFactRow>
+				{#if detectedType}
+					<div class="flex flex-wrap items-center gap-x-1.5 text-sm text-secondary">
+						{common_detected()}
+						<ServiceTypeLabel type={detectedType} />
+					</div>
+				{/if}
+			{/if}
+
 			<TagPickerInline
 				entityType="Service"
 				label={common_tags()}
@@ -522,7 +572,7 @@
 		</InfoCard>
 
 		{#if service.source.type === 'DiscoveryWithMatch' && service.source.details}
-			<MatchDetails details={service.source.details} />
+			<MatchDetails details={service.source.details} {detectedType} />
 		{/if}
 	</div>
 {/if}

@@ -1,6 +1,6 @@
 use crate::server::auth::middleware::features::ensure_tagging_allowed;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
-use crate::server::hosts::r#impl::base::{Host, host_primary_address_join};
+use crate::server::hosts::r#impl::base::host_primary_address_join;
 use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::patterns::MatchConfidence;
@@ -240,6 +240,10 @@ pub struct ServiceFilterQuery {
     /// site's staleness window; `false` returns only those it has. Omit for
     /// both. Evaluated per row against the service's own site's window.
     pub stale: Option<bool>,
+    /// Only services discovery last observed at or after this time (ISO 8601).
+    pub last_seen_after: Option<chrono::DateTime<chrono::Utc>>,
+    /// Only services discovery last observed before this time (ISO 8601).
+    pub last_seen_before: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl ServiceFilterQuery {
@@ -255,7 +259,9 @@ impl ServiceFilterQuery {
 
         // SCD2 read path: live by default, or as-of the snapshot timestamp when set.
         // Hides close-and-clone's closed historical copies from the services list.
-        let filter = filter.live_or_as_of(self.at);
+        let filter = filter
+            .live_or_as_of(self.at)
+            .last_seen_window(self.last_seen_after, self.last_seen_before);
 
         let filter = narrow_by_tags_and_search(
             filter,
@@ -479,17 +485,6 @@ pub async fn create_service(
     )
     .await?;
 
-    // Custom validation: Check host site matches service site
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&request.host_id())
-        .await?
-        && host.base.site_id != request.site_id()
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
     if !request.tags.is_empty() {
         let organization_id = auth
             .organization_id()
@@ -541,17 +536,5 @@ pub async fn update_service(
     Path(id): Path<Uuid>,
     ApiJson(service): ApiJson<Service>,
 ) -> ApiResult<Json<ApiResponse<Service>>> {
-    // Custom validation: Check host site matches service site
-    if let Some(host) = state
-        .services
-        .host_service
-        .get_by_id(&service.base.host_id)
-        .await?
-        && host.base.site_id != service.base.site_id
-    {
-        return Err(ApiError::entity_site_mismatch::<Host>());
-    }
-
-    // Delegate to generic handler (handles validation, auth checks, update)
     update_handler::<Service>(State(state), auth, Path(id), ApiJson(service)).await
 }

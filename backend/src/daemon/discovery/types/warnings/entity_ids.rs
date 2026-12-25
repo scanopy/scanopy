@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::DiscoveryWarning;
+use super::{DiscoveryWarning, DiscoveryWarningCode};
 
 /// The entity ids a warning carries, one mutable slot per type, `None` where the variant carries
 /// no id of that type. A stored warning keeps these in foreign-key columns rather than in its
@@ -22,6 +22,14 @@ impl DiscoveryWarning {
             .entity_id_slots()
             .host_id
             .and_then(|slot| *slot)
+    }
+
+    /// The host an [`DiscoveryWarning::UnconfirmedHostInferred`] reports. `None` for every other
+    /// warning.
+    pub fn unconfirmed_host_id(&self) -> Option<Uuid> {
+        (self.code() == DiscoveryWarningCode::UnconfirmedHostInferred)
+            .then(|| self.host_id())
+            .flatten()
     }
 
     pub fn entity_id_slots(&mut self) -> EntityIdSlots<'_> {

@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema';
 import {
+	owesSentInvoice,
 	useCheckoutMutation,
 	useInvoiceBillingStatusQuery
 } from '#lib/features/billing/queries.ts';
@@ -98,8 +99,12 @@ export function useKeyTypeAccess(
 		// A quote pays for nothing until it is accepted, so the server refuses the key either way; the
 		// notice points at the quote rather than a card.
 		if (!hasCard && !trialCovers) return hasPendingQuote ? 'quote' : 'payment';
-		// An org paying by invoice that went past due owes that invoice; no card payment failed.
-		if (isPastDue) return org?.bills_by_invoice ? 'openInvoice' : 'pastDue';
+		// An org past due on an invoice we sent owes that invoice; no card payment failed.
+		if (isPastDue) {
+			return owesSentInvoice(org?.bills_by_invoice ?? false, invoiceBillingQuery.data ?? null)
+				? 'openInvoice'
+				: 'pastDue';
+		}
 		return null;
 	});
 	return {

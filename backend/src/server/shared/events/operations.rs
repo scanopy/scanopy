@@ -603,6 +603,7 @@ pub(crate) mod tests {
                             os: Some(crate::server::daemons::r#impl::base::DaemonOs::Linux),
                         },
                         warning.clone(),
+                        &Default::default(),
                     ),
                     warning.code(),
                     system(),
@@ -690,6 +691,7 @@ pub(crate) mod tests {
                 user_id: Uuid::new_v4(),
                 organization_id,
                 permissions: UserOrgPermissions::Member,
+                key_type: Default::default(),
                 access: Default::default(),
             },
         );

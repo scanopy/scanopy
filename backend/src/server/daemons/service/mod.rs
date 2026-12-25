@@ -15,6 +15,7 @@ use async_trait::async_trait;
 use backon::{ExponentialBuilder, Retryable};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
+use futures::stream::{self, StreamExt};
 use secrecy::{ExposeSecret, SecretString};
 use semver::Version;
 use tokio::sync::Semaphore;
@@ -53,7 +54,9 @@ use crate::server::hosts::r#impl::name::HostNameSources;
 use crate::server::hosts::service::{HostLimitContext, HostService};
 use crate::server::organizations::service::OrganizationService;
 use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
-use crate::server::shared::api_key_common::{ApiKeyType, generate_api_key_for_storage};
+use crate::server::shared::api_key_common::{
+    ApiKeyType, generate_api_key_for_storage, hash_api_key,
+};
 use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event, OrgScope};
@@ -83,6 +86,9 @@ const DEFAULT_POLL_INTERVAL_SECS: u64 = 30;
 const INSTALL_WATCH_POLL_SECS: u64 = 5;
 /// How long a setup's request to watch an install keeps the short interval.
 const INSTALL_WATCH_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// How long one request to a daemon may take.
+const DAEMON_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Number of consecutive failures before marking daemon as unreachable
 const UNREACHABLE_THRESHOLD: usize = 5;
@@ -166,6 +172,9 @@ pub struct DaemonService {
     /// Per daemon, the interface fingerprint its interfaced subnets were last classified from.
     /// See `interface_refresh`.
     classified_interfaces: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
+    /// The hash of the API key each ServerPoll daemon had when it last got its first contact.
+    /// See `first_contact_or_status`.
+    first_contact_keys: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
     /// Never-connected ServerPoll daemons a setup is waiting on, polled every
     /// [`INSTALL_WATCH_POLL_SECS`] until the time each maps to. Held in memory: a restart drops it,
     /// and the setup asks again.

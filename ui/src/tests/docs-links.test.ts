@@ -19,9 +19,8 @@ import { brokenDocsLinks, DOCS_ORIGIN, type Occurrence } from './docs-link-check
  *
  * See `docs-link-check.ts` for what counts as resolving.
  *
- * Network note: this test hits the live site. CI (`.github/workflows/ui-ci.yml`) does not run the
- * vitest suite — it runs only locally via `npm test` — so the retry logic (not a CI env gate) is
- * the flakiness mitigation. Offline developers can skip it with `SCANOPY_SKIP_ONLINE_TESTS=1`.
+ * Network note: this test hits the live site, so CI (`.github/workflows/ui-ci.yml`) skips it with
+ * `SCANOPY_SKIP_ONLINE_TESTS=1`. A plain local `npm test` runs it, and retries before it fails.
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

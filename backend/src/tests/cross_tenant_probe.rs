@@ -398,9 +398,18 @@ fn operations(spec: &Value) -> Vec<(String, String, &Value)> {
             routes.push((method.clone(), path.clone(), operation));
         }
     }
-    routes.sort_by_key(|(method, _, _)| method == "delete");
+    // Deletes come last, a bulk delete after the single one, so every other route finds its rows.
+    routes.sort_by_key(|(method, path, _)| {
+        let is_bulk = path.ends_with("/bulk-delete");
+        let collection = path.split('/').nth(3).unwrap_or_default();
+        let parent = DELETED_WITH_CHILDREN.iter().position(|c| *c == collection);
+        (method == "delete" || is_bulk).then_some((parent, is_bulk))
+    });
     routes
 }
+
+/// Collections whose delete takes other rows along, each after the ones it removes.
+const DELETED_WITH_CHILDREN: &[&str] = &["services", "subnets", "hosts", "daemons", "sites"];
 
 /// Whether a route names a row of its entity: by id in the path, or in a bulk body.
 fn names_rows(path: &str, operation: &Value) -> bool {
@@ -534,6 +543,7 @@ async fn no_route_reaches_a_row_on_a_site_outside_the_callers_scope() {
             user_id: seeded.owner.user_id().unwrap(),
             organization_id: seeded.id,
             permissions: UserOrgPermissions::Owner,
+            key_type: Default::default(),
             access: access_on(UserOrgPermissions::Owner, &[other_site.id]),
         },
     )
@@ -746,11 +756,28 @@ async fn statuses_on_site_keyed_routes(
     statuses_by_route
 }
 
+/// Routes that find no row even for an Admin, and why.
+const FINDS_NO_ROW: &[(&str, &str)] = &[
+    (
+        "post /api/v1/discoveries/{session_id}/cancel",
+        "names a running session, which the walk has none of",
+    ),
+    (
+        "post /api/v1/daemons/bulk-delete",
+        "the site has one daemon, which the single delete removed",
+    ),
+    (
+        "post /api/v1/sites/bulk-delete",
+        "a site is its own only row, which the single delete removed",
+    ),
+];
+
 /// Routes on a site-keyed entity that the organization role answers for.
 const ORG_ROLE_ROUTES: &[&str] = &["post /api/v1/sites"];
 
-/// Routes on a site-keyed entity whose request names no site or row, so the caller's role on any
-/// site answers for them.
+/// Routes on a site-keyed entity whose request can name no site or row, so the caller's role on any
+/// site answers for them. The daemon that a reachability test may name is covered by
+/// `reachability_of_a_stored_daemon_takes_write_on_its_site`.
 const SITELESS_ROUTES: &[&str] = &["post /api/v1/daemons/test-reachability"];
 
 /// A user with Viewer on one site and Admin on another, set through `set_access`, gets on each site
@@ -789,16 +816,32 @@ async fn each_action_follows_the_role_on_that_site() {
     .await;
 
     assert_eq!(mixed.len(), viewer.len() + admin.len());
+    // A refusal for one record is a 404, so a route that answers the Admin 404 for every row
+    // compares nothing.
+    let unanswered: Vec<&String> = admin
+        .iter()
+        .filter(|(route, statuses)| {
+            let is_missing = |s: &u16| *s == 404;
+            // Two of the bodies a bulk delete gets aren't lists, and are refused as such.
+            statuses.iter().all(is_missing)
+                || route.ends_with("/bulk-delete") && statuses.iter().any(is_missing)
+        })
+        .map(|(route, _)| route)
+        // A list that names no row shows none of the site's ids, such as distinct field values.
+        .filter(|route| !route.contains(": get ") || route.contains('{'))
+        .filter(|route| !FINDS_NO_ROW.iter().any(|(path, _)| route.ends_with(path)))
+        .collect();
+    assert!(unanswered.is_empty(), "{unanswered:#?}");
     let succeeded = |statuses: &[u16]| -> Vec<bool> {
         statuses.iter().map(|s| (200..300).contains(s)).collect()
     };
     let refused = |statuses: &[u16]| -> Vec<bool> {
-        statuses.iter().map(|s| matches!(s, 401..=403)).collect()
+        statuses.iter().map(|s| matches!(s, 401..=404)).collect()
     };
     let mut differs = Vec::new();
     // On the Viewer site a caller past `Can` for its other site is stopped later, as a 400, 403 or
     // 404, so what compares is that nothing more succeeds. On the Admin site a row can fail on its
-    // own content, and what compares is that nothing is refused.
+    // own content, and what compares is that nothing is refused, as a 404 for one record.
     for (route, expected) in &viewer {
         if succeeded(&mixed[route]) != succeeded(expected) {
             differs.push(format!(
@@ -934,12 +977,22 @@ struct Route<'a> {
 }
 
 impl Route<'_> {
-    /// Calls the route with each body from [`bodies`], returning the statuses. A route naming two
+    /// Calls the route with each body from [`bodies`], returning the statuses. A bulk delete skips
+    /// a row that is gone, so one that deleted nothing counts as a 404. A route naming two
     /// ids of one type gets two different rows, so a merge isn't refused as a merge with itself.
     async fn call(&self, client: &reqwest::Client, addr: SocketAddr, own_site: Uuid) -> Vec<u16> {
         let mut statuses = Vec::new();
         for request in self.requests(client, addr, own_site) {
             statuses.push(match request.send().await {
+                Ok(response) if self.path.ends_with("/bulk-delete") => {
+                    let status = response.status().as_u16();
+                    let body: Value = response.json().await.unwrap_or_default();
+                    if body["data"]["deleted_count"] == 0 {
+                        404
+                    } else {
+                        status
+                    }
+                }
                 Ok(response) => response.status().as_u16(),
                 Err(_) => 0,
             });
@@ -972,7 +1025,13 @@ impl Route<'_> {
         own_site: Uuid,
     ) -> Vec<reqwest::RequestBuilder> {
         let row = &self.rows[0];
-        let other = self.rows.get(1).unwrap_or(row);
+        // A merge takes the second row along before a bulk delete runs, so that one gets the last.
+        let is_bulk_delete = self.path.ends_with("/bulk-delete");
+        let other = match is_bulk_delete {
+            true => self.rows.last(),
+            false => self.rows.get(1),
+        };
+        let other = other.unwrap_or(row);
         let params: Vec<&Value> = self.operation["parameters"]
             .as_array()
             .into_iter()

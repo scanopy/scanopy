@@ -592,17 +592,12 @@ impl HostService {
                 // identity but not a name, so `if_name` stays empty and the MAC tier is what
                 // matches it. `if_descr` carries the address because something has to, and it is
                 // what the device gave us to call this port by.
-                (None, Some(mac)) => vec![Interface::new(InterfaceBase {
+                (None, Some(mac)) => vec![Interface::new(InterfaceBase::known_only_by_mac(
                     site_id,
-                    host_id: Uuid::nil(), // Server assigns.
-                    if_descr: Some(mac.to_string()),
-                    mac_address: Some(MacEvidence::new(
-                        MacEvidenceValue(mac),
-                        AttributeSource::LldpChassisId,
-                    )),
-                    interface_source: far_end.evidence_source,
-                    ..Default::default()
-                })],
+                    Uuid::nil(), // Server assigns.
+                    MacEvidence::new(MacEvidenceValue(mac), AttributeSource::LldpChassisId),
+                    far_end.evidence_source,
+                ))],
                 (None, None) => Vec::new(),
             };
 

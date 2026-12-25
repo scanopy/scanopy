@@ -10,17 +10,19 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::installer::report::InstallReportRequest;
-// Install reports paused: `AuthenticatedEntity` comes back with `report_server_install`'s store.
-// use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
     Authorized, Can, License, Read, RequireVerified, Write,
 };
-use crate::server::config::AppState;
+use crate::server::billing::service::BillingService;
+use crate::server::billing::types::base::BillingPlan;
+use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::{
-    ServerInstallArtifacts, ServerInstallSettings, build_server_upgrade_artifacts,
+    ServerInstallArtifacts, ServerInstallSettings, ServerOs, build_server_upgrade_artifacts,
 };
+use crate::server::shared::handlers::traits::load_accessible;
 
 use crate::server::license::licensed_server::LicensedInstall;
 use crate::server::license::online::InstanceUsage;
@@ -29,6 +31,9 @@ use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::r#impl::health::ServerHealth;
+use crate::server::servers::r#impl::setup_change::{
+    AgreedServerSetup, ServerSetupChange, ServerSetupPreviewRequest, setup_change, target_plan,
+};
 use crate::server::servers::r#impl::slots::usage;
 use crate::server::shared::handlers::ordering::OrderField;
 use crate::server::shared::handlers::query::{
@@ -41,6 +46,7 @@ use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
 };
+use crate::server::shared::types::metadata::HasId;
 
 mod generated {
     use super::*;
@@ -191,6 +197,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(generated::bulk_delete))
         .routes(routes!(generated::export_csv))
         .routes(routes!(generated::get_field_values))
+        .routes(routes!(preview_server_setup))
         .routes(routes!(save_server_setup))
         .routes(routes!(get_server_install))
         .routes(routes!(report_server_install))
@@ -237,11 +244,117 @@ pub async fn get_server_usage(
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
     let servers = state.services.server_service.list(organization_id).await?;
-    Ok(Json(ApiResponse::success(usage(
+    let usage = usage(
         &servers,
         organization.license_instance_limits(),
         crate::server::shared::clock::now(),
-    ))))
+    );
+    Ok(Json(ApiResponse::success(usage)))
+}
+
+/// Preview server setup
+///
+/// What setting up a server changes in the organization's plan, trial and license key, or `null`
+/// when it changes none of them. Changes nothing itself. Refuses a setup that couldn't finish, such
+/// as one past the license key's server limit.
+#[utoipa::path(
+    post,
+    path = "/setup/preview",
+    tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = ServerSetupPreviewRequest,
+    responses(
+        (status = 200, description = "The change to agree to, or null", body = ApiResponse<Option<ServerSetupChange>>),
+        (status = 400, description = "The setup couldn't finish, or this server doesn't set up others", body = ApiErrorResponse),
+        (status = 403, description = "Not an owner", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+pub async fn preview_server_setup(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<Can<Server, Write>>>,
+    ApiJson(request): ApiJson<ServerSetupPreviewRequest>,
+) -> ApiResult<Json<ApiResponse<Option<ServerSetupChange>>>> {
+    if get_deployment_type(&state.config) != DeploymentType::Cloud {
+        return Err(ApiError::bad_request(
+            "Servers are set up from Scanopy Cloud, with an Owner's key from there.",
+        ));
+    }
+    let billing = state
+        .services
+        .billing_service
+        .as_ref()
+        .ok_or_else(ApiError::billing_setup_incomplete)?;
+    let organization_id = auth.require_organization_id()?;
+    let change = server_setup_change(&state, billing, organization_id, &request).await?;
+    Ok(Json(ApiResponse::success(change)))
+}
+
+/// The change `request` brings to the organization now.
+pub(crate) async fn server_setup_change(
+    state: &AppState,
+    billing: &BillingService,
+    organization_id: Uuid,
+    request: &ServerSetupPreviewRequest,
+) -> Result<Option<ServerSetupChange>, ApiError> {
+    let organization = billing.get_organization(organization_id).await?;
+    let current = organization.base.plan;
+    let target = target_plan(current, &billing.get_plans(), request)?;
+    let trial_end = if target.id() == current.id() {
+        None
+    } else {
+        billing.setup_move(&organization, target).await?
+    };
+    let servers = state.services.server_service.list(organization_id).await?;
+    let now = crate::server::shared::clock::now();
+    let waiting = servers
+        .iter()
+        .find(|server| server.awaits_install(request.key_type, request.non_production));
+    let usage = usage(&servers, target.license_instance_limits(), now);
+    Ok(setup_change(
+        &organization,
+        target,
+        trial_end,
+        waiting,
+        &usage,
+        request,
+        &state.config.public_url,
+    )?)
+}
+
+/// Refuses a step of a server setup that does more than its user agreed to. An agent has to send
+/// the agreement. The app shows the user each step itself, and sends none. `plan` is the plan the
+/// step moves to: every other step waits until the plan has moved.
+pub(crate) async fn require_agreed(
+    state: &AppState,
+    caller: &AuthenticatedEntity,
+    agreed: Option<&AgreedServerSetup>,
+    plan: Option<BillingPlan>,
+    // Whether the step is for the setup agreed to.
+    is_same_setup: impl Fn(&ServerSetupPreviewRequest) -> bool,
+) -> Result<(), ApiError> {
+    let Some(agreed) = agreed else {
+        if caller.is_mcp_key() {
+            return Err(ApiError::bad_request(
+                "An MCP key changes the plan, the license key and the servers only in a server setup its user agreed to. Upgrade scanopy and set up the server again.",
+            ));
+        }
+        return Ok(());
+    };
+    let billing = state
+        .services
+        .billing_service
+        .as_ref()
+        .ok_or_else(ApiError::billing_setup_incomplete)?;
+    let organization_id = caller
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+    let change = server_setup_change(state, billing, organization_id, &agreed.setup).await?;
+    let is_covered = change.as_ref().is_none_or(|change| agreed.covers(change));
+    let moves_to = change.and_then(|change| change.plan);
+    if !is_same_setup(&agreed.setup) || !is_covered || moves_to != plan {
+        return Err(AgreedServerSetup::refusal());
+    }
+    Ok(())
 }
 
 /// Save server setup
@@ -260,8 +373,9 @@ pub async fn get_server_usage(
         (status = 200, description = "The server the install will create", body = ApiResponse<Server>),
         (status = 400, description = "A setting the install can't carry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 409, description = "The setup does more than the user agreed to", body = ApiErrorResponse),
     ),
-    security(("session" = []))
+    security(("user_api_key" = []), ("session" = []))
 )]
 pub async fn save_server_setup(
     State(state): State<Arc<AppState>>,
@@ -269,6 +383,18 @@ pub async fn save_server_setup(
     ApiJson(request): ApiJson<ServerSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<Server>>> {
     let organization_id = auth.require_organization_id()?;
+    let settings = &request.settings;
+    require_agreed(
+        &state,
+        &auth.entity,
+        request.agreed.as_ref(),
+        None,
+        |setup| {
+            (setup.key_type == LicenseKeyType::Offline) == settings.air_gapped
+                && setup.non_production == settings.non_production
+        },
+    )
+    .await?;
     load_licensed_organization(&state, organization_id).await?;
     request.settings.validate()?;
     let name = request
@@ -278,7 +404,13 @@ pub async fn save_server_setup(
     let server = state
         .services
         .server_service
-        .save_setup(organization_id, request.settings, name, auth.into_entity())
+        .save_setup(
+            organization_id,
+            request.settings,
+            name,
+            request.agreed.as_ref(),
+            auth.into_entity(),
+        )
         .await?;
     Ok(Json(ApiResponse::success(server)))
 }
@@ -318,13 +450,7 @@ pub async fn get_server_upgrade(
 ) -> ApiResult<Json<ApiResponse<ServerUpgrade>>> {
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;
-    let server = state
-        .services
-        .server_service
-        .get_by_id(&id)
-        .await?
-        .filter(|s| s.base.organization_id == organization_id)
-        .ok_or_else(|| ApiError::entity_not_found::<Server>(id))?;
+    let server = load_accessible::<Server>(&state, &auth, &id).await?;
     let settings = server
         .base
         .install_settings
@@ -393,6 +519,9 @@ pub struct ServerSetupRequest {
     /// The server's name. Unset or blank keeps the name the server has.
     #[serde(default)]
     pub name: Option<String>,
+    /// The change the user agreed to. An MCP key has to send it.
+    #[serde(default)]
+    pub agreed: Option<AgreedServerSetup>,
     #[serde(flatten)]
     pub settings: ServerInstallSettings,
 }
@@ -403,13 +532,22 @@ pub struct ServerInstallQuery {
     /// The non-production class, for staging and test servers.
     #[serde(default)]
     pub non_production: bool,
+    /// The instance id of the server already on the installer's host, whose own setup comes back
+    /// before one waiting to be installed.
+    #[serde(default)]
+    pub instance_id: Option<Uuid>,
+    /// The CLI's version. CLIs up to 0.20.7 send none.
+    #[serde(default)]
+    #[param(value_type = Option<String>)]
+    pub cli_version: Option<semver::Version>,
 }
 
 /// What an installer needs from the setup saved in Scanopy Cloud.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct ServerInstall {
     /// The id a new online server takes, so its install reports and first check-in land on the row
-    /// the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+    /// the setup created. For an air-gapped setup, the id of its server's row, which tells the
+    /// downloaded folder's server from another one on its host.
     pub instance_id: Option<Uuid>,
     /// The settings saved in the setup form. They carry no passwords.
     pub settings: ServerInstallSettings,
@@ -452,12 +590,26 @@ pub async fn get_server_install(
             licensed.organization.id,
             licensed.key_type,
             query.non_production,
+            query.instance_id,
         )
         .await?
         .ok_or_else(not_saved)?;
     let settings = server.base.install_settings.ok_or_else(not_saved)?;
+    // A CLI that sends no version downloads files for one architecture and one distribution, which
+    // the setup no longer names, so it would pick x86_64 and Debian 12 for every server. It prints
+    // its own text for each status, and the one for 404 says to run the setup's command again,
+    // which installs the current CLI.
+    if query.cli_version.is_none() && settings.air_gapped && settings.os == ServerOs::Linux {
+        return Err(ApiError::not_found(
+            "This version of the scanopy CLI can't download this setup. Run the download command from the setup again, which installs the current version."
+                .to_string(),
+        ));
+    }
     Ok(Json(ApiResponse::success(ServerInstall {
-        instance_id: server.base.instance_id,
+        instance_id: server.base.instance_id.or(match server.base.key_type {
+            LicenseKeyType::Offline => Some(server.id),
+            LicenseKeyType::Online => None,
+        }),
         settings,
     })))
 }

@@ -1,3 +1,4 @@
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory};
 
 /// Sent to a user's previous email address as a security notice when the
@@ -42,7 +43,7 @@ impl Email for EmailChangedOld<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "The email address on your Scanopy account was changed to <strong>{}</strong>.",
-                        self.new_email
+                        html_escape(self.new_email)
                     ))
                     .paragraph("If you made this change, no action is needed. If you didn't request this change, please contact support immediately."),
             )

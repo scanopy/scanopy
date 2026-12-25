@@ -13,7 +13,9 @@ use async_trait::async_trait;
 use clap::Args;
 
 use super::uninstall::{LINUX_PROGRAM_DIR, compose_projects, server_service};
-use super::{WaitHealthy, copied_folder};
+use super::{
+    RunsThisRelease, WaitHealthy, copied_folder, require_file, server_env_file, server_file,
+};
 use crate::installer::cli::DownloadArgs;
 use crate::installer::daemon::install::daemon_asset;
 use crate::installer::daemon::integrated_daemon;
@@ -25,16 +27,10 @@ use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{
     Install, InstallContext, InstallStep, Platform, StepError, StepResultExt, failure_line,
 };
-use crate::installer::service_manager;
-use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
+use crate::installer::service_manager::{self, windows_scm::program_files_dir};
+use crate::server::daemons::r#impl::install_artifacts::DAEMON_BUNDLE_FOLDER;
 use crate::server::launch::SERVICE_EXE;
-use crate::server::license::install_artifacts::{
-    IMAGES_ARCHIVE, ServerInstallSettings, WINDOWS_SERVER_ASSET,
-};
-
-/// The binary the air-gapped Linux download saves the server and its daemon as.
-const LINUX_FOLDER_SERVER: &str = "scanopy-server";
-const LINUX_FOLDER_DAEMON: &str = "scanopy-daemon";
+use crate::server::license::install_artifacts::{COMPOSE_FILE, ComposeStack, InstallMethod};
 
 #[derive(Args)]
 pub struct ServerUpgradeArgs {
@@ -45,11 +41,8 @@ pub struct ServerUpgradeArgs {
 /// How the server on this host was installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum InstalledServer {
-    /// A Compose stack, by its project name and the files it was started from.
-    Compose {
-        project: String,
-        files: Vec<PathBuf>,
-    },
+    /// A Compose stack, by the files it was started from.
+    Compose(ComposeStack),
     /// The binary, run by the service at `binary`.
     Binary { binary: PathBuf },
 }
@@ -67,25 +60,36 @@ pub(super) struct ServerUpgrade {
     download_dir: Option<tempfile::TempDir>,
 }
 
+impl InstalledServer {
+    pub(super) fn method(&self) -> InstallMethod {
+        match self {
+            Self::Compose(_) => InstallMethod::Compose,
+            Self::Binary { .. } => InstallMethod::Binary,
+        }
+    }
+
+    /// The settings file the install wrote.
+    pub(super) fn env_file(&self) -> Option<PathBuf> {
+        match self {
+            Self::Compose(stack) => stack.settings_path(),
+            Self::Binary { .. } => server_env_file(),
+        }
+    }
+}
+
 impl ServerUpgrade {
     fn installed(&self) -> Result<&InstalledServer, StepError> {
         self.installed.as_ref().ok_or_else(|| {
             StepError::new(InstallFailure::SettingsMissing, "no installed server found")
         })
     }
+}
 
-    /// The compose command for the installed stack, run from its folder, where its `.env` is.
-    fn compose(project: &str, files: &[PathBuf]) -> Command {
-        let mut command = Command::new("docker");
-        command.args(["compose", "-p", project]);
-        for file in files {
-            command.arg("-f").arg(file);
-        }
-        if let Some(dir) = files.first().and_then(|f| f.parent()) {
-            command.current_dir(dir);
-        }
-        command
-    }
+/// The compose command for the installed stack, run from its folder, where its `.env` is.
+fn docker_compose(stack: &ComposeStack) -> Command {
+    let mut command = Command::new("docker");
+    command.args(stack.args()).current_dir(&stack.folder);
+    command
 }
 
 /// Run a command whose output goes to the terminal, failing as `failure` when it stops.
@@ -104,66 +108,61 @@ fn run(mut command: Command, failure: InstallFailure, what: &str) -> Result<(), 
 }
 
 /// The server installed on this host: a Compose stack started from the server's compose file, else
-/// the binary install's program.
-fn find_installed() -> Option<InstalledServer> {
-    if let Some((project, files)) = compose_projects().into_iter().next() {
-        return Some(InstalledServer::Compose { project, files });
+/// the binary install's program. An error when Docker can't list its stacks and there is no program.
+pub(super) fn find_installed() -> anyhow::Result<Option<InstalledServer>> {
+    let stacks = compose_projects();
+    if let Ok(stacks) = &stacks
+        && let Some(stack) = stacks.first()
+    {
+        return Ok(Some(InstalledServer::Compose(stack.compose())));
     }
     let binary = if cfg!(windows) {
-        PathBuf::from(std::env::var_os("ProgramFiles")?)
-            .join("Scanopy")
-            .join(SERVICE_EXE)
+        program_files_dir().join(SERVICE_EXE)
     } else {
         server_service().bin_path
     };
-    binary
-        .is_file()
-        .then_some(InstalledServer::Binary { binary })
+    if binary.is_file() {
+        Ok(Some(InstalledServer::Binary { binary }))
+    } else {
+        stacks.map(|_| None)
+    }
 }
 
-/// Stops an air-gapped upgrade whose folder was downloaded for another architecture, before it
-/// touches the server. The download takes the architecture the server's setup saved, which the
-/// install already checked, so this catches a setup edited after the install.
-struct FolderForThisHost;
+/// Stops an upgrade of a stack whose containers don't name their compose file: `docker compose`
+/// would take the one in the current folder, or none.
+fn check_compose_files(installed: &InstalledServer) -> Result<(), StepError> {
+    match installed {
+        InstalledServer::Compose(stack) if stack.files.is_empty() => Err(StepError::new(
+            InstallFailure::CommandInvalid,
+            format!(
+                "the containers of the Compose stack '{}' don't say which compose file they \
+                 were started from. Nothing was changed. Run `docker compose -f {COMPOSE_FILE} \
+                 pull` and `docker compose -f {COMPOSE_FILE} up -d` in that file's folder instead",
+                stack.project
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Stops an air-gapped upgrade whose folder lacks the installed server's new release, before it
+/// touches the server.
+struct FolderHasRelease;
 
 #[async_trait]
-impl InstallStep<ServerUpgrade> for FolderForThisHost {
+impl InstallStep<ServerUpgrade> for FolderHasRelease {
     fn stage(&self) -> InstallStage {
         InstallStage::Settings
     }
     fn describe(&self) -> &'static str {
-        "Checking the folder was downloaded for this server"
+        "Checking the folder has this server's files"
     }
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
-        let Some(folder) = &ctx.settings.folder else {
+        let upgrade = &ctx.settings;
+        let Some(folder) = &upgrade.folder else {
             return Ok(());
         };
-        let path = folder.join(super::download::SETTINGS_FILE);
-        let setup = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<ServerInstallSettings>(&bytes).ok())
-            .ok_or_else(|| {
-                StepError::new(
-                    InstallFailure::SettingsMissing,
-                    format!(
-                        "{} isn't a readable setup. Run the download command again and copy its folder over.",
-                        path.display()
-                    ),
-                )
-            })?;
-        let host = std::env::consts::ARCH;
-        let downloaded = setup.arch.uname();
-        if downloaded != host {
-            return Err(StepError::new(
-                InstallFailure::FolderMismatch,
-                format!(
-                    "{} was downloaded for {downloaded}, and this server is {host}. Nothing was \
-                     changed. Open the server's setup in Scanopy, pick {host}, and download again.",
-                    folder.display()
-                ),
-            ));
-        }
-        Ok(())
+        require_file(folder, &server_file(upgrade.installed()?.method())?)
     }
 }
 
@@ -179,7 +178,13 @@ impl InstallStep<ServerUpgrade> for FindServer {
         "Finding the installed server"
     }
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
-        let installed = find_installed().ok_or_else(|| {
+        let found = find_installed().map_err(|e| {
+            StepError::new(
+                InstallFailure::DockerPermission,
+                format!("{e:#}. Nothing was changed"),
+            )
+        })?;
+        let installed = found.ok_or_else(|| {
             StepError::new(
                 InstallFailure::CommandInvalid,
                 format!(
@@ -189,18 +194,7 @@ impl InstallStep<ServerUpgrade> for FindServer {
                 ),
             )
         })?;
-        if let (InstalledServer::Compose { .. }, Some(folder)) = (&installed, &ctx.settings.folder)
-            && !folder.join(IMAGES_ARCHIVE).is_file()
-        {
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                format!(
-                    "the server runs in Docker, and {} has no {IMAGES_ARCHIVE}. Run the download \
-                     again with the Docker Compose install picked in the Scanopy setup.",
-                    folder.display()
-                ),
-            ));
-        }
+        check_compose_files(&installed)?;
         ctx.settings.installed = Some(installed);
         Ok(())
     }
@@ -221,57 +215,32 @@ impl InstallStep<ServerUpgrade> for FetchRelease {
         let upgrade = &mut ctx.settings;
         let download_failed =
             InstallFailure::DownloadFailed(crate::installer::network::NetworkProblem::Connect);
-        match (upgrade.installed()?.clone(), upgrade.folder.clone()) {
-            (InstalledServer::Compose { .. }, Some(folder)) => {
+        let installed = upgrade.installed()?.clone();
+        let file = server_file(installed.method())?;
+        match (installed, upgrade.folder.clone()) {
+            (InstalledServer::Compose(_), Some(folder)) => {
                 let mut load = Command::new("docker");
-                load.args(["load", "-i"]).arg(folder.join(IMAGES_ARCHIVE));
+                load.args(["load", "-i"]).arg(folder.join(file));
                 run(load, InstallFailure::WriteFailed, "docker load")
             }
-            (InstalledServer::Compose { project, files }, None) => {
-                let mut pull = ServerUpgrade::compose(&project, &files);
+            (InstalledServer::Compose(stack), None) => {
+                let mut pull = docker_compose(&stack);
                 pull.arg("pull");
                 run(pull, download_failed, "docker compose pull")
             }
             (InstalledServer::Binary { .. }, Some(folder)) => {
-                let name = if cfg!(windows) {
-                    WINDOWS_SERVER_ASSET
-                } else {
-                    LINUX_FOLDER_SERVER
-                };
-                let binary = folder.join(name);
-                if !binary.is_file() {
-                    return Err(StepError::new(
-                        InstallFailure::CommandInvalid,
-                        format!(
-                            "{} has no {name}. Run the download again with the binary install \
-                             picked in the Scanopy setup.",
-                            folder.display()
-                        ),
-                    ));
-                }
-                upgrade.staged = Some(binary);
+                upgrade.staged = Some(folder.join(file));
                 Ok(())
             }
             (InstalledServer::Binary { .. }, None) => {
-                let asset = server_asset()?;
                 let dir = tempfile::tempdir().or_fail(InstallFailure::WriteFailed)?;
-                let binary = upgrade.source.fetch(&asset, dir.path()).await?;
+                let binary = upgrade.source.fetch(&file, dir.path()).await?;
                 upgrade.staged = Some(binary);
                 upgrade.download_dir = Some(dir);
                 Ok(())
             }
         }
     }
-}
-
-/// The server binary's release asset for this host.
-fn server_asset() -> Result<String, StepError> {
-    if cfg!(windows) {
-        return Ok(WINDOWS_SERVER_ASSET.to_string());
-    }
-    // The daemon's asset names the same OS and architecture the server's does.
-    let daemon = daemon_asset()?;
-    Ok(daemon.replacen("scanopy-daemon", "scanopy-server", 1))
 }
 
 /// Starts the server on the new release: recreates the containers, or swaps the binary and
@@ -289,13 +258,17 @@ impl InstallStep<ServerUpgrade> for Replace {
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
         let upgrade = &ctx.settings;
         match upgrade.installed()? {
-            InstalledServer::Compose { project, files } => {
-                let mut up = ServerUpgrade::compose(project, files);
+            InstalledServer::Compose(stack) => {
+                let mut up = docker_compose(stack);
                 up.args(["up", "-d"]);
                 if upgrade.folder.is_some() {
                     up.args(["--pull", "never"]);
                 }
-                run(up, InstallFailure::Crashed, "docker compose up")
+                run(
+                    up,
+                    InstallFailure::ServiceRegisterFailed,
+                    "docker compose up",
+                )
             }
             InstalledServer::Binary { binary } => {
                 let staged = upgrade.staged.as_deref().ok_or_else(|| {
@@ -331,7 +304,7 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
     async fn run(&self, ctx: &mut InstallContext<ServerUpgrade>) -> Result<(), StepError> {
         let upgrade = &ctx.settings;
         let daemon = match upgrade.installed()? {
-            InstalledServer::Compose { .. } => None,
+            InstalledServer::Compose(_) => None,
             InstalledServer::Binary { .. } => integrated_daemon(),
         };
         let Some(daemon) = daemon else {
@@ -340,14 +313,12 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
         };
         let slot = daemon.slot;
         let result = match &upgrade.folder {
-            Some(folder) => {
-                let name = if cfg!(windows) {
-                    DaemonBundleFile::WindowsExe.to_string()
-                } else {
-                    LINUX_FOLDER_DAEMON.to_string()
-                };
-                daemon_upgrade::upgrade_from(&folder.join(name), Some(&slot))
-            }
+            Some(folder) => daemon_asset()
+                .map_err(anyhow::Error::from)
+                .and_then(|asset| {
+                    let daemons = folder.join(DAEMON_BUNDLE_FOLDER);
+                    daemon_upgrade::upgrade_from(&daemons.join(asset), Some(&slot))
+                }),
             None => daemon_upgrade::run_upgrade(Some(slot.clone()), upgrade.source.clone()).await,
         };
         result.map_err(|e| {
@@ -365,10 +336,11 @@ pub(super) fn steps() -> Install<ServerUpgrade> {
         steps: vec![
             Box::new(Elevated),
             Box::new(FindServer),
-            Box::new(FolderForThisHost),
+            Box::new(FolderHasRelease),
             Box::new(FetchRelease),
             Box::new(Replace),
             Box::new(WaitHealthy),
+            Box::new(RunsThisRelease),
             Box::new(UpgradeIntegratedDaemon),
         ],
     };
@@ -398,9 +370,9 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server, &[])))?;
     // The Scanopy setup asks an air-gapped server's owner which release this line names.
-    match running_release().await {
+    match running_release(super::SERVER_PORT).await {
         Some(release) => println!(
-            "Scanopy server upgraded. It runs {release} and answers at http://localhost:{}.",
+            "Scanopy server upgraded. It runs Scanopy Server {release} and answers at http://localhost:{}.",
             super::SERVER_PORT
         ),
         None => println!(
@@ -411,18 +383,28 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
     Ok(())
 }
 
-/// The release the server names on its health check (`Scanopy Server 0.20.6`).
-async fn running_release() -> Option<String> {
+/// The answer to the health check on this host's `port`. None when nothing answers in time: another
+/// program can hold the port and never answer.
+pub(super) async fn ask_health(port: u16) -> Option<reqwest::Response> {
+    crate::server::shared::outbound::local_client()
+        .timeout(super::HEALTH_POLL)
+        .build()
+        .ok()?
+        .get(format!("http://127.0.0.1:{port}/api/health"))
+        .send()
+        .await
+        .ok()
+}
+
+/// The release the server on this host's `port` names on its health check, as `Scanopy Server
+/// 0.20.6`. None when nothing there does.
+pub(super) async fn running_release(port: u16) -> Option<semver::Version> {
     #[derive(serde::Deserialize)]
     struct Health {
         data: String,
     }
-    let client = crate::server::shared::outbound::local_client()
-        .build()
-        .ok()?;
-    let url = format!("http://127.0.0.1:{}/api/health", super::SERVER_PORT);
-    let health: Health = client.get(url).send().await.ok()?.json().await.ok()?;
-    Some(health.data)
+    let health: Health = ask_health(port).await?.json().await.ok()?;
+    semver::Version::parse(health.data.strip_prefix("Scanopy Server ")?).ok()
 }
 
 #[cfg(test)]
@@ -431,7 +413,6 @@ mod tests {
     use crate::installer::report::InstallOutcome;
     use crate::installer::report::InstallReportRequest;
     use crate::installer::runner::Reporter;
-    use crate::server::license::install_artifacts::ServerArch;
     use std::sync::{Arc, Mutex};
 
     struct Recorder(Arc<Mutex<Vec<InstallReportRequest>>>);
@@ -490,36 +471,44 @@ mod tests {
             Some(InstallOutcome::Failed(InstallFailure::NotElevated))
         );
     }
-    /// A folder downloaded for another architecture fails the check, which runs before the
-    /// release is loaded or the server replaced.
+
+    /// `docker compose` without a file takes the current folder's, which can be another stack's.
+    #[test]
+    fn a_stack_without_its_compose_file_is_not_upgraded() {
+        let stack =
+            |files: &[PathBuf]| InstalledServer::Compose(ComposeStack::from_docker("own", files));
+        assert!(check_compose_files(&stack(&[PathBuf::from(COMPOSE_FILE)])).is_ok());
+        let err = check_compose_files(&stack(&[])).unwrap_err();
+        assert_eq!(err.failure, InstallFailure::CommandInvalid);
+        let text = err.detail;
+        assert!(
+            text.contains("'own'") && text.contains(COMPOSE_FILE),
+            "{text}"
+        );
+    }
+
+    /// A folder without this host's server file fails the check, which runs before the release is
+    /// loaded or the server replaced.
     #[tokio::test]
-    async fn a_folder_for_another_architecture_stops_before_touching_the_server() {
+    async fn a_folder_without_this_servers_files_stops_before_touching_the_server() {
         let folder = tempfile::tempdir().unwrap();
-        let other = if std::env::consts::ARCH == ServerArch::Arm64.uname() {
-            ServerArch::Amd64
-        } else {
-            ServerArch::Arm64
-        };
-        let setup = ServerInstallSettings {
-            air_gapped: true,
-            arch: other,
-            ..Default::default()
-        };
-        std::fs::write(
-            folder
-                .path()
-                .join(crate::installer::server::download::SETTINGS_FILE),
-            serde_json::to_vec(&setup).unwrap(),
-        )
-        .unwrap();
-        let reports = Arc::new(Mutex::new(Vec::new()));
-        let mut ctx = context(&reports, true);
+        let mut ctx = context(&Arc::new(Mutex::new(Vec::new())), true);
         ctx.settings.folder = Some(folder.path().to_path_buf());
-        let err = FolderForThisHost.run(&mut ctx).await.unwrap_err();
-        assert_eq!(err.failure, InstallFailure::FolderMismatch);
-        assert!(err.to_string().contains(other.uname()), "{err}");
+        for installed in [
+            InstalledServer::Compose(ComposeStack::from_docker("scanopy", &[])),
+            InstalledServer::Binary {
+                binary: PathBuf::from("scanopy-server"),
+            },
+        ] {
+            let file = server_file(installed.method()).unwrap();
+            ctx.settings.installed = Some(installed);
+            let err = FolderHasRelease.run(&mut ctx).await.unwrap_err();
+            assert_eq!(err.failure, InstallFailure::FolderMismatch);
+            std::fs::write(folder.path().join(&file), b"release").unwrap();
+            assert!(FolderHasRelease.run(&mut ctx).await.is_ok(), "{file}");
+        }
         let names: Vec<_> = steps().steps.iter().map(|s| s.describe()).collect();
         let at = |d: &str| names.iter().position(|n| *n == d).unwrap();
-        assert!(at(FolderForThisHost.describe()) < at(FetchRelease.describe()));
+        assert!(at(FolderHasRelease.describe()) < at(FetchRelease.describe()));
     }
 }

@@ -59,8 +59,9 @@ pub struct LicenseClaims {
     /// Issued-at (unix timestamp)
     pub iat: i64,
     /// Hard expiry (unix timestamp). The verifier rejects the key once
-    /// `now > exp`. Always 7 days past `intended_exp` — the extra week
-    /// is a silent runway during which the UI warns the user to rotate.
+    /// `now > exp`. Always 7 days past `intended_exp` — in the extra
+    /// week the server keeps running and the UI warns the user to rotate.
+    /// Emails name this day, when the server turns read-only.
     pub exp: i64,
     /// User-visible expiry (unix timestamp). CLI output and the UI show
     /// this as the license "expires on" date. When `intended_exp < now <= exp`

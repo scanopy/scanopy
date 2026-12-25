@@ -47,7 +47,7 @@ use base64ct::{Base64UrlUnpadded, Encoding};
 use chrono::Duration;
 use email_address::EmailAddress;
 use rand::RngCore;
-use std::{collections::HashMap, net::IpAddr, sync::Arc, time::Instant};
+use std::{collections::HashMap, hash::Hash, net::IpAddr, sync::Arc, time::Instant};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 use validator::Validate;
@@ -60,6 +60,8 @@ pub struct AuthService {
     login_attempts: Arc<RwLock<HashMap<EmailAddress, (u32, Instant)>>>,
     /// Rate limiting for verification email resend (not token storage - tokens stored in DB)
     verification_resend_cooldown: Arc<RwLock<HashMap<EmailAddress, Instant>>>,
+    /// When each user was last sent a password reset email.
+    password_reset_cooldown: Arc<RwLock<HashMap<Uuid, Instant>>>,
     event_bus: Arc<EventBus>,
     /// Resolves the plan assigned to a new org on a self-hosted deployment,
     /// read at org creation so an online key's swapped entitlement applies
@@ -67,6 +69,12 @@ pub struct AuthService {
     /// plan is unused (new orgs get `plan = None` until Stripe checkout). Its
     /// `included_orgs` also drives the self-hosted org-creation cap.
     license_service: Option<Arc<LicenseService>>,
+}
+
+/// An email was sent too recently to send another.
+struct CoolingDown {
+    /// Until the next one may go out.
+    seconds: u64,
 }
 
 impl AuthService {
@@ -98,6 +106,7 @@ impl AuthService {
             has_email_service,
             login_attempts: Arc::new(RwLock::new(HashMap::new())),
             verification_resend_cooldown: Arc::new(RwLock::new(HashMap::new())),
+            password_reset_cooldown: Arc::new(RwLock::new(HashMap::new())),
             event_bus,
             license_service,
         }
@@ -647,7 +656,11 @@ impl AuthService {
             .await
     }
 
-    /// Initiate password reset process - generates a token stored in database
+    /// Initiate password reset process - generates a token stored in database.
+    ///
+    /// Anyone can ask for any address, so an account gets one email per
+    /// [`Self::RESEND_COOLDOWN_SECS`]. A request inside it answers the same and keeps the link
+    /// already sent.
     pub async fn initiate_password_reset(
         &self,
         email: &EmailAddress,
@@ -668,19 +681,33 @@ impl AuthService {
             }
         };
 
+        if Self::claim_cooldown(&self.password_reset_cooldown, user.id)
+            .await
+            .is_err()
+        {
+            tracing::info!(user_id = %user.id, "Password reset requested again within the cooldown");
+            return Ok(());
+        }
+
         // Generate token and store in database
         let token = Self::generate_secure_token();
         let expires = crate::server::shared::clock::now()
             + Duration::hours(Self::PASSWORD_RESET_TOKEN_EXPIRY_HOURS);
         user.base.password_reset_token = Some(token.clone());
         user.base.password_reset_expires = Some(expires);
-        self.user_service
+        if let Err(error) = self
+            .user_service
             .update(
                 &mut user,
                 AuthenticatedEntity::System,
                 UpdateReason::UserPasswordResetRequested,
             )
-            .await?;
+            .await
+        {
+            // No link went out, so the next request has to send one.
+            self.password_reset_cooldown.write().await.remove(&user.id);
+            return Err(error);
+        }
 
         self.event_bus
             .publish(Event::new(
@@ -955,19 +982,32 @@ impl AuthService {
     /// A 400 rather than a 429: the UI treats any 429 as a global rate limit and pauses every
     /// request, where this only concerns one address.
     async fn claim_resend_cooldown(&self, email: &EmailAddress) -> Result<()> {
-        let mut cooldowns = self.verification_resend_cooldown.write().await;
-        if let Some(last_sent) = cooldowns.get(email)
+        Self::claim_cooldown(&self.verification_resend_cooldown, email.clone())
+            .await
+            .map_err(|CoolingDown { seconds }| {
+                ApiError::coded(
+                    StatusCode::BAD_REQUEST,
+                    ErrorCode::AuthVerificationEmailCooldown { seconds },
+                )
+                .into()
+            })
+    }
+
+    /// Start `key`'s cooldown in `cooldowns`, unless one started under
+    /// [`Self::RESEND_COOLDOWN_SECS`] ago.
+    async fn claim_cooldown<K: Eq + Hash>(
+        cooldowns: &RwLock<HashMap<K, Instant>>,
+        key: K,
+    ) -> Result<(), CoolingDown> {
+        let mut cooldowns = cooldowns.write().await;
+        if let Some(last_sent) = cooldowns.get(&key)
             && last_sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS
         {
-            return Err(ApiError::coded(
-                StatusCode::BAD_REQUEST,
-                ErrorCode::AuthVerificationEmailCooldown {
-                    seconds: Self::RESEND_COOLDOWN_SECS - last_sent.elapsed().as_secs(),
-                },
-            )
-            .into());
+            return Err(CoolingDown {
+                seconds: Self::RESEND_COOLDOWN_SECS - last_sent.elapsed().as_secs(),
+            });
         }
-        cooldowns.insert(email.clone(), Instant::now());
+        cooldowns.insert(key, Instant::now());
         Ok(())
     }
 
@@ -1119,14 +1159,15 @@ impl AuthService {
         tracing::debug!("Cleaned up old login attempts");
     }
 
-    /// Cleanup old verification resend cooldowns
-    pub async fn cleanup_old_verification_cooldowns(&self) {
-        let mut cooldowns = self.verification_resend_cooldown.write().await;
+    /// Cleanup old verification and password reset cooldowns
+    pub async fn cleanup_old_email_cooldowns(&self) {
+        let is_recent = |sent: &Instant| sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS * 2;
+        let mut verifications = self.verification_resend_cooldown.write().await;
+        verifications.retain(|_, last_sent| is_recent(last_sent));
+        let mut resets = self.password_reset_cooldown.write().await;
+        resets.retain(|_, last_sent| is_recent(last_sent));
 
-        cooldowns
-            .retain(|_, last_sent| last_sent.elapsed().as_secs() < Self::RESEND_COOLDOWN_SECS * 2);
-
-        tracing::debug!("Cleaned up old verification cooldowns");
+        tracing::debug!("Cleaned up old email cooldowns");
     }
 }
 
@@ -1158,6 +1199,17 @@ mod tests {
     /// every hash stored before the 0.6 upgrade.
     const HASH_FROM_PASSWORD_HASH_0_5: &str = "$argon2id$v=19$m=19456,t=2,p=1$eoSyx2BJoFLPSMz8gGkxwQ$5yGrW5pib17d+D/Rrn9OggnTPpKtTmajQo1AQauRoEU";
     const PASSWORD: &str = "correct horse battery staple";
+
+    #[tokio::test]
+    async fn a_cooldown_ends_after_its_seconds() {
+        let length = std::time::Duration::from_secs(AuthService::RESEND_COOLDOWN_SECS);
+        for (ago, is_over) in [(length / 2, false), (length, true)] {
+            let started = Instant::now().checked_sub(ago).unwrap();
+            let cooldowns = RwLock::new(HashMap::from([((), started)]));
+            let claimed = AuthService::claim_cooldown(&cooldowns, ()).await;
+            assert_eq!(claimed.is_ok(), is_over, "{ago:?}");
+        }
+    }
 
     #[test]
     fn verifies_a_hash_stored_by_password_hash_0_5() {

@@ -29,7 +29,10 @@ use crate::server::{
         r#impl::base::{IPAddress, mac_of},
         service::IPAddressService,
     },
-    lldp::{IdentityResolution, LldpInventorySnapshot, LldpResolver, resolver::LldpResolverImpl},
+    lldp::{
+        IdentityResolution, LldpInventorySnapshot, LldpResolver,
+        resolver::{LldpResolverImpl, port_named_by_mac},
+    },
     organizations::service::OrganizationService,
     ports::{r#impl::base::Port, service::PortService},
     services::{
@@ -232,6 +235,7 @@ mod removed_guests;
 mod same_device;
 mod self_report;
 mod stale_ports;
+mod stored_services;
 pub(crate) mod subnet_vlans;
 mod tiers;
 mod topology;
@@ -778,23 +782,24 @@ impl HostService {
             .await
     }
 
+    /// Every live host, counted per site. A site with none is absent.
+    pub async fn live_count_by_site(&self) -> Result<HashMap<Uuid, u64>> {
+        let live = StorableFilter::<Host>::new_for_server_wide_job().live();
+        let counts = self.count_by_id(live, "hosts.site_id").await?;
+        Ok(counts.into_iter().collect())
+    }
+
     /// Live hosts waiting for a person to confirm, merge or dismiss them, counted per site of
     /// these. A site with none is absent.
     pub async fn unconfirmed_count_by_site(&self, site_ids: &[Uuid]) -> Result<Vec<(Uuid, u64)>> {
-        let groups = self
-            .storage
-            .count_by_group(
-                StorableFilter::<Host>::new_from_site_ids(site_ids)
-                    .live()
-                    .not_dismissed()
-                    .unconfirmed(true),
-                "hosts.site_id",
-            )
-            .await?;
-        Ok(groups
-            .into_iter()
-            .filter_map(|(site_id, count)| Some((site_id?.parse().ok()?, count)))
-            .collect())
+        self.count_by_id(
+            StorableFilter::<Host>::new_from_site_ids(site_ids)
+                .live()
+                .not_dismissed()
+                .unconfirmed(true),
+            "hosts.site_id",
+        )
+        .await
     }
 }
 

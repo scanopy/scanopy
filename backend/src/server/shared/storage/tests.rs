@@ -553,11 +553,9 @@ async fn storage_selects_every_live_column() {
 #[allow(dead_code)]
 const DB_ENUM_BASELINE_PATH: &str = "tests/fixtures/db_enum_baseline.json";
 
-/// Canonical note text written to the fixture by every regen. Documents the
-/// alias-preservation contract so future reviewers don't reintroduce a lossy
-/// overwrite.
+/// Written to the fixture by every regen.
 #[allow(dead_code)]
-const DB_ENUM_BASELINE_NOTE: &str = "Extra variants beyond the current binary's VARIANTS list are preserved across regens for #[serde(alias = \"…\")] tolerance. To accept a breaking rename, delete the old entry from this file manually and declare Deploy-Mode: downtime for the release.";
+const DB_ENUM_BASELINE_NOTE: &str = "The names the last release can write to the database. release.yml regenerates this file after each release. A name the code no longer has leaves the list then.";
 
 /// Read the baseline fixture, filter out top-level metadata keys (anything
 /// starting with `_`, e.g. `_note`), and return the enum→variants map. Future
@@ -586,66 +584,12 @@ fn load_db_enum_baseline() -> std::collections::BTreeMap<String, Vec<String>> {
         .collect()
 }
 
-/// Merge the existing baseline with the current binary's variants.
-///
-/// - Enums in `current` keep their entry; if an entry exists in `existing`,
-///   union the variant lists (existing order first, new variants appended).
-/// - Enums only in `current` are written as-is.
-/// - Enums only in `existing` are dropped — whole-enum removal is treated as
-///   genuine, not as an alias to preserve.
-///
-/// Variant-level removals are never applied: if a name appears in `existing`
-/// but not in `current`, it stays in the merged output. That's the whole point
-/// — `#[serde(alias = "OldName")]` doesn't show up in `strum::VariantNames`,
-/// so the only record that the project tolerates `OldName` is the fixture
-/// entry. Reviewers accept a breaking rename by hand-deleting the entry; the
-/// regen then has nothing to preserve.
-#[allow(dead_code)]
-fn merge_db_enum_baseline(
-    existing: &std::collections::BTreeMap<String, Vec<String>>,
-    current: &std::collections::BTreeMap<String, Vec<String>>,
-) -> std::collections::BTreeMap<String, Vec<String>> {
-    current
-        .iter()
-        .map(|(enum_name, current_variants)| {
-            let merged = match existing.get(enum_name) {
-                Some(existing_variants) => {
-                    let mut out = existing_variants.clone();
-                    for v in current_variants {
-                        if !out.contains(v) {
-                            out.push(v.clone());
-                        }
-                    }
-                    out
-                }
-                None => current_variants.clone(),
-            };
-            (enum_name.clone(), merged)
-        })
-        .collect()
-}
-
-/// Read the existing fixture's enum entries (filtered through
-/// [`load_db_enum_baseline`]) without panicking when the file is missing —
-/// regen tolerates a fresh checkout.
-#[allow(dead_code)]
-fn read_existing_db_enum_baseline() -> std::collections::BTreeMap<String, Vec<String>> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DB_ENUM_BASELINE_PATH);
-    if !path.exists() {
-        return std::collections::BTreeMap::new();
-    }
-    load_db_enum_baseline()
-}
-
 /// Forward-compat: every variant the previous release could emit must still
-/// deserialize into the current binary's type (directly or via a
-/// `#[serde(alias)]`). Catches rename-without-alias and variant-removal.
+/// be a variant of the current binary's type.
 ///
-/// With a variant-names baseline, "still deserializes" is checked as "name is
-/// still a known variant" via `strum::VariantNames` on the current enum. If an
-/// alias covers the rename, the baseline can be extended manually to include
-/// the old name and regeneration will preserve it (regen warns on any name in
-/// the current fixture that isn't a current-binary variant).
+/// A rename with a `#[serde(alias)]` fails too, although the current binary reads the old name: the
+/// previous binary can't read the new one, so a rename needs `Deploy-Mode: downtime`, which skips
+/// both checks.
 #[test]
 #[ignore = "release-time coexistence gate: run by release.yml with --ignored, not on every build"]
 fn test_current_reads_previous_release_variants() {
@@ -686,18 +630,10 @@ fn test_current_reads_previous_release_variants() {
              previous binary will fail to deserialize in the new binary.\n\n\
              Missing variants:\n  - {}\n\n\
              Fix options:\n  \
-             (a) Restore the variant — safest if the rename wasn't intentional.\n  \
-             (b) Keep serde-level compatibility: add `#[serde(alias = \"{}\")]` \
-             on the enum mapping the old name to a current variant, and add \
-             the old name to `db_enum_baseline.json` manually for this release. \
-             Future regens will preserve the entry automatically (the regen \
-             merges the existing fixture with current VARIANTS rather than \
-             overwriting).\n  \
-             (c) Accept the removal as a breaking rename: delete the entry \
-             from `db_enum_baseline.json` by hand and declare \
-             `Deploy-Mode: downtime` for the release. Rows written by the \
-             previous binary that contain this variant will fail to \
-             deserialize until migrated.",
+             (a) Restore the variant, if it was dropped by mistake.\n  \
+             (b) Keep the removal or rename, and declare `Deploy-Mode: downtime` for the \
+             release. A rename also needs `#[serde(alias = \"{}\")]`, and a removal needs a \
+             migration for the rows that hold the name.",
             missing.join("\n  - "),
             example,
         );
@@ -763,16 +699,7 @@ fn test_current_writes_subset_of_previous_release() {
 fn regenerate_db_enum_baseline() {
     use crate::server::shared::storage::traits::SqlValue;
 
-    // Merge-aware: preserves variants present in the existing fixture but absent
-    // from current VARIANTS, so #[serde(alias)] entries survive release-cycle
-    // regens. Whole-enum removals (enum gone from the codebase) are pruned.
-    let existing = read_existing_db_enum_baseline();
-    let current: std::collections::BTreeMap<String, Vec<String>> =
-        SqlValue::collect_all_db_enum_variants()
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect();
-    let merged = merge_db_enum_baseline(&existing, &current);
+    let current = SqlValue::collect_all_db_enum_variants();
 
     // Build the output object. serde_json::Map without the `preserve_order`
     // feature uses BTreeMap, so keys serialize alphabetically — the `_note`
@@ -784,9 +711,9 @@ fn regenerate_db_enum_baseline() {
         "_note".to_string(),
         serde_json::Value::String(DB_ENUM_BASELINE_NOTE.to_string()),
     );
-    for (enum_name, variants) in &merged {
+    for (enum_name, variants) in &current {
         out.insert(
-            enum_name.clone(),
+            enum_name.to_string(),
             serde_json::Value::Array(
                 variants
                     .iter()
@@ -804,88 +731,7 @@ fn regenerate_db_enum_baseline() {
     }
     std::fs::write(&path, format!("{}\n", body)).expect("write baseline fixture");
     println!("Regenerated DB-enum baseline at {:?}", path);
-    println!("{} enums catalogued:", merged.len());
-    for (enum_name, variants) in &merged {
-        let preserved = existing
-            .get(enum_name)
-            .map(|prev| {
-                prev.iter()
-                    .filter(|v| !current.get(enum_name).is_some_and(|cur| cur.contains(v)))
-                    .count()
-            })
-            .unwrap_or(0);
-        if preserved > 0 {
-            println!(
-                "  {}: {} variants ({} preserved from previous baseline for serde alias)",
-                enum_name,
-                variants.len(),
-                preserved,
-            );
-        } else {
-            println!("  {}: {} variants", enum_name, variants.len());
-        }
-    }
-    let dropped: Vec<&String> = existing
-        .keys()
-        .filter(|k| !current.contains_key(*k))
-        .collect();
-    if !dropped.is_empty() {
-        println!(
-            "Dropped {} enum(s) no longer present in the codebase: {:?}",
-            dropped.len(),
-            dropped,
-        );
-    }
-}
-
-#[test]
-fn test_merge_db_enum_baseline_preserves_alias_entries() {
-    use std::collections::BTreeMap;
-
-    // Existing baseline carries an alias-tolerated old name (`LegacyDaemon`)
-    // and a fully-removed enum (`OldEnum`).
-    let existing: BTreeMap<String, Vec<String>> = BTreeMap::from([
-        (
-            "EntitySource".to_string(),
-            vec![
-                "Daemon".to_string(),
-                "User".to_string(),
-                "LegacyDaemon".to_string(),
-            ],
-        ),
-        ("OldEnum".to_string(), vec!["A".to_string()]),
-    ]);
-    // Current codebase has `EntitySource` without `LegacyDaemon` (alias only),
-    // a brand-new enum `NewEnum`, and no `OldEnum`.
-    let current: BTreeMap<String, Vec<String>> = BTreeMap::from([
-        (
-            "EntitySource".to_string(),
-            vec!["Daemon".to_string(), "User".to_string()],
-        ),
-        ("NewEnum".to_string(), vec!["X".to_string()]),
-    ]);
-
-    let merged = merge_db_enum_baseline(&existing, &current);
-
-    assert_eq!(
-        merged.get("EntitySource"),
-        Some(&vec![
-            "Daemon".to_string(),
-            "User".to_string(),
-            "LegacyDaemon".to_string(),
-        ]),
-        "alias-only variant LegacyDaemon must survive regen",
-    );
-    assert_eq!(
-        merged.get("NewEnum"),
-        Some(&vec!["X".to_string()]),
-        "newly-added enum must appear in merged output",
-    );
-    assert!(
-        !merged.contains_key("OldEnum"),
-        "enums absent from current codebase must be pruned, not preserved",
-    );
-    assert_eq!(merged.len(), 2, "expected exactly EntitySource + NewEnum");
+    println!("{} enums listed", current.len());
 }
 
 /// Every filter the server-side field filters build must be SQL Postgres will

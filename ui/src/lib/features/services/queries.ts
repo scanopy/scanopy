@@ -14,6 +14,7 @@ import { queryKeys } from '#lib/api/query-client.ts';
 import { apiClient } from '#lib/api/client.ts';
 import { fetchByIds, requireSuccess, unwrapData, unwrapEnvelope } from '#lib/api/query-helpers.ts';
 import type { Service } from './types/base';
+import type { ServiceToSave } from '#lib/features/hosts/types/base.ts';
 import { utcTimeZoneSentinel } from '#lib/shared/utils/formatting.ts';
 import { v4 as uuidv4 } from 'uuid';
 import type { components, operations } from '#lib/api/schema';
@@ -154,16 +155,25 @@ export function useCreateServiceMutation() {
 
 /**
  * Mutation hook for updating a service
+ *
+ * The endpoint takes the whole service and records a type that differs from the stored one as a
+ * person's choice. A service without a type is saved with the one stored now, because a scan can
+ * have changed it since the page loaded.
  */
 export function useUpdateServiceMutation() {
 	const queryClient = useQueryClient();
 
 	return createMutation(() => ({
-		mutationFn: async (service: Service) => {
+		mutationFn: async (service: ServiceToSave) => {
+			const path = { id: service.id };
+			const service_definition =
+				service.service_definition ??
+				unwrapData(await apiClient.GET('/api/v1/services/{id}', { params: { path } }))
+					.service_definition;
 			return unwrapData(
 				await apiClient.PUT('/api/v1/services/{id}', {
-					params: { path: { id: service.id } },
-					body: service
+					params: { path },
+					body: { ...service, service_definition }
 				})
 			);
 		},
@@ -250,6 +260,7 @@ export function createDefaultService(
 		host_id,
 		tags: [],
 		service_definition: serviceType,
+		detected_definition: null,
 		name: serviceType,
 		bindings: [],
 		virtualization_metadata: null,

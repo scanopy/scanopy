@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getLocalDateTimeMin } from '#lib/shared/utils/formatting.ts';
 	/**
 	 * The editable fields of an API key, plus its generate/rotate control.
 	 *
@@ -52,12 +53,6 @@
 		showTags = true
 	}: Props = $props();
 
-	// Minimum selectable expiry (now), in the local format datetime-local expects.
-	function getLocalDateTimeMin(): string {
-		const now = new Date();
-		const pad = (n: number) => String(n).padStart(2, '0');
-		return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-	}
 	const today = getLocalDateTimeMin();
 </script>
 

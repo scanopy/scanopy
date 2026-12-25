@@ -1,10 +1,10 @@
-use anyhow::{Context, Error, Result};
+use anyhow::{Context, Result};
 use async_fs;
 use clap::{Args, Parser, Subcommand, arg, command};
 use directories_next::ProjectDirs;
 use figment::{
     Figment,
-    providers::{Env, Format, Json, Serialized},
+    providers::{Format, Json, Serialized},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -18,7 +18,7 @@ use std::net::IpAddr;
 
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::{api::LegacyCapabilities, base::DaemonMode};
-use crate::server::shared::env_file::apply_file_env_vars;
+use crate::server::shared::env_file::{EnvSettings, load_config};
 use crate::server::shared::legacy::rewrite_from_network_wire;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
@@ -76,6 +76,28 @@ fn parse_integration_target_token(token: &str) -> anyhow::Result<IntegrationTarg
             credential_id: parse_credential_id(token, token)?,
         }),
     }
+}
+
+/// The interface names in a comma-separated `interfaces` value. `\,` is a comma inside a name, and
+/// a backslash anywhere else is part of the name, as in `\Device\NPF_{GUID}`. The app's install form
+/// previews the split with `splitInterfaces`, which follows the same rule.
+pub(crate) fn split_interfaces(list: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for part in list.split(',') {
+        match names.last_mut() {
+            Some(name) if name.ends_with('\\') => {
+                name.pop();
+                name.push(',');
+                name.push_str(part);
+            }
+            _ => names.push(part.to_string()),
+        }
+    }
+    names
+        .iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect()
 }
 
 /// The daemon config file's contents with the names it was written under before the site rename
@@ -174,6 +196,11 @@ pub struct RestartArgs {
 pub struct InstallArgs {
     #[command(flatten)]
     pub args: DaemonArgs,
+
+    /// A file holding the daemon's API key, or - to read it from standard input. Keeps the key out
+    /// of the command.
+    #[arg(long, conflicts_with = "daemon_api_key")]
+    pub daemon_api_key_file: Option<PathBuf>,
 
     /// Only place the binary and write config; do not register or start the system service.
     #[arg(long)]
@@ -355,8 +382,9 @@ pub struct DaemonArgs {
     #[arg(long)]
     pub port_scan_batch_size: Option<usize>,
 
-    /// The daemon scans every subnet its host has an interface with. List interfaces to scan only those, for example eth0,eth1
-    #[arg(long, value_delimiter = ',')]
+    /// The daemon scans every subnet its host has an interface with. List interfaces to scan only those, for example eth0,eth1, or Ethernet 4,Wi-Fi on Windows. If a name contains a comma, type \, for it
+    // One comma-separated list per use of the flag, as typed. `AppConfig::load` splits it.
+    #[arg(long)]
     pub interfaces: Option<Vec<String>>,
 
     /// Directory that holds this daemon's `config.json`. Overrides the default per-user location.
@@ -388,7 +416,7 @@ pub struct InstallConfigPair {
     /// `backend/wix/parse-filename.js`.
     pub msi_key: Option<&'static str>,
     /// Environment variable for the docker-compose install, e.g. `SCANOPY_LOG_LEVEL`. These are
-    /// the names Figment picks up via `Env::prefixed("SCANOPY_")` below.
+    /// the names [`AppConfig::load`] reads through [`EnvSettings`].
     pub env_var: Option<&'static str>,
     /// Rendered value.
     pub value: String,
@@ -684,6 +712,10 @@ pub struct AppConfig {
     /// `trusted_ca_bundle`, read and validated once by [`AppConfig::load`]. Runtime-only.
     #[serde(skip)]
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
+    /// lldpd's control socket from `SCANOPY_LLDPD_SOCKET`, when it isn't at lldpd's default path.
+    /// Read on every start and never written back to `config.json`.
+    #[serde(default, skip_serializing)]
+    pub lldpd_socket: Option<PathBuf>,
 }
 
 fn default_accept_invalid_scan_certs() -> bool {
@@ -750,6 +782,7 @@ impl Default for AppConfig {
             ssh_known_host_keys: std::collections::BTreeMap::new(),
             config_path: None,
             trusted_ca: None,
+            lldpd_socket: None,
         }
     }
 }
@@ -805,6 +838,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("Scanopy").join("daemon")
@@ -843,7 +877,7 @@ impl AppConfig {
     }
 
     pub fn load(cli_args: DaemonArgs) -> anyhow::Result<Self> {
-        apply_file_env_vars::<AppConfig>()?;
+        let settings = EnvSettings::read::<AppConfig>()?;
 
         // Determine config path from the daemon name and any explicit --config-dir override.
         let (config_exists, config_path) = AppConfig::get_config_path_for_name(
@@ -860,13 +894,8 @@ impl AppConfig {
         }
 
         // Handle SCANOPY_INTERFACES specially - Figment doesn't auto-split comma-separated values
-        if let Ok(interfaces_str) = std::env::var("SCANOPY_INTERFACES") {
-            let interfaces: Vec<String> = interfaces_str
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            figment = figment.merge(("interfaces", interfaces));
+        if let Some(interfaces_str) = settings.var("SCANOPY_INTERFACES") {
+            figment = figment.merge(("interfaces", split_interfaces(&interfaces_str)));
         }
 
         // SCANOPY_CREDENTIAL_IDS carries the compact integration-target token grammar (see
@@ -874,7 +903,7 @@ impl AppConfig {
         // they're parsed into `integration_targets` after extraction (below), since the typed
         // enum doesn't round-trip cleanly through Figment env merging. CLI tokens take priority.
         let env_target_tokens: Option<Vec<String>> =
-            std::env::var("SCANOPY_CREDENTIAL_IDS").ok().map(|s| {
+            settings.var("SCANOPY_CREDENTIAL_IDS").map(|s| {
                 s.split(',')
                     .map(|t| t.trim().to_string())
                     .filter(|t| !t.is_empty())
@@ -883,18 +912,12 @@ impl AppConfig {
 
         // Add environment variables (interfaces and credential_ids handled above to support
         // comma-separated values)
-        figment = figment.merge(
-            Env::prefixed("SCANOPY_")
-                .ignore(&["INTERFACES", "CREDENTIAL_IDS"])
-                // Composes written before the site rename set SCANOPY_NETWORK_ID.
-                .map(|key| {
-                    if key == "network_id" {
-                        "site_id".into()
-                    } else {
-                        key.into()
-                    }
-                }),
-        );
+        figment = figment.merge(settings.layer(|name| match name {
+            "interfaces" | "credential_ids" => None,
+            // Composes written before the site rename set SCANOPY_NETWORK_ID.
+            "network_id" => Some("site_id"),
+            name => Some(name),
+        }));
 
         // Add CLI overrides (highest priority) - only if explicitly provided
         if let Some(server_url) = cli_args.server_url {
@@ -940,7 +963,7 @@ impl AppConfig {
         // inferred from server_url presence after extraction below, so the
         // two-flag install works: `--server-url … --api-key …` => DaemonPoll,
         // `--api-key …` (no server url) => ServerPoll.
-        let mode_explicitly_set = cli_args.mode.is_some() || std::env::var("SCANOPY_MODE").is_ok();
+        let mode_explicitly_set = cli_args.mode.is_some() || settings.var("SCANOPY_MODE").is_some();
         if let Some(mode) = cli_args.mode {
             figment = figment.merge(("mode", mode));
         }
@@ -971,12 +994,11 @@ impl AppConfig {
         if let Some(port_scan_batch_size) = cli_args.port_scan_batch_size {
             figment = figment.merge(("port_scan_batch_size", port_scan_batch_size));
         }
-        if let Some(interface) = cli_args.interfaces {
-            figment = figment.merge(("interfaces", interface));
+        if let Some(lists) = cli_args.interfaces {
+            let interfaces: Vec<String> = lists.iter().flat_map(|l| split_interfaces(l)).collect();
+            figment = figment.merge(("interfaces", interfaces));
         }
-        let mut config: AppConfig = figment
-            .extract()
-            .map_err(|e| Error::msg(format!("Configuration error: {}", e)))?;
+        let mut config: AppConfig = load_config(&figment)?;
 
         // Infer mode from server_url when it was not explicitly set: DaemonPoll
         // dials the server (needs a server_url), ServerPoll is dialed by the
@@ -1033,6 +1055,7 @@ impl AppConfig {
 
         #[cfg(target_os = "macos")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             if let Some(home) = std::env::var_os("HOME") {
                 PathBuf::from(home)
                     .join("Library/Logs/scanopy")
@@ -1044,6 +1067,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("scanopy").join(&filename)
@@ -1064,6 +1088,7 @@ impl AppConfig {
 
         #[cfg(target_os = "windows")]
         {
+            #[allow(clippy::disallowed_methods, reason = "A variable of the host")]
             let program_data =
                 std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
             PathBuf::from(program_data).join("scanopy").join(&filename)
@@ -1253,6 +1278,10 @@ impl ConfigStore {
 
     pub async fn get_trusted_ca(&self) -> Option<Arc<TrustedCaBundle>> {
         self.config.read().await.trusted_ca.clone()
+    }
+
+    pub async fn get_lldpd_socket(&self) -> Option<PathBuf> {
+        self.config.read().await.lldpd_socket.clone()
     }
 
     pub async fn get_api_key(&self) -> Result<Option<String>> {
@@ -1455,9 +1484,12 @@ mod tests {
     use serial_test::serial;
 
     use crate::daemon::shared::config::{
-        ConfigStore, DaemonArgs, DaemonCli, config_with_site_names, parse_integration_target_tokens,
+        ConfigStore, DaemonArgs, DaemonCli, config_with_site_names,
+        parse_integration_target_tokens, split_interfaces,
     };
     use crate::server::credentials::r#impl::mapping::IntegrationTarget;
+    use crate::server::daemons::r#impl::base::DaemonMode;
+    use crate::server::shared::env_file::tests::assert_text_settings_keep_their_text;
     use crate::{daemon::shared::config::AppConfig, tests::DAEMON_CONFIG_FIXTURE};
     use clap::{CommandFactory, Parser};
     use std::collections::HashMap;
@@ -1639,29 +1671,22 @@ mod tests {
     fn pre_rename_env_var_and_flag_set_the_site() {
         let from_env = Uuid::new_v4();
         let from_flag = Uuid::new_v4();
-        let original = std::env::var("SCANOPY_NETWORK_ID").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe { std::env::set_var("SCANOPY_NETWORK_ID", from_env.to_string()) };
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("SCANOPY_NETWORK_ID", from_env);
 
-        let env_only = AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args);
-        let flag = from_flag.to_string();
-        let with_flag = AppConfig::load(
-            DaemonCli::parse_from(["scanopy-daemon", "--network-id", &flag]).run_args,
-        );
+            let env_only = AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args);
+            let flag = from_flag.to_string();
+            let with_flag = AppConfig::load(
+                DaemonCli::parse_from(["scanopy-daemon", "--network-id", &flag]).run_args,
+            );
 
-        // SAFETY: This test runs serially
-        unsafe {
-            match original {
-                Some(val) => std::env::set_var("SCANOPY_NETWORK_ID", val),
-                None => std::env::remove_var("SCANOPY_NETWORK_ID"),
-            }
-        }
-
-        assert_eq!(env_only.expect("env config loads").site_id, Some(from_env));
-        assert_eq!(
-            with_flag.expect("flag config loads").site_id,
-            Some(from_flag)
-        );
+            assert_eq!(env_only.expect("env config loads").site_id, Some(from_env));
+            assert_eq!(
+                with_flag.expect("flag config loads").site_id,
+                Some(from_flag)
+            );
+            Ok(())
+        });
     }
 
     /// The `install` subcommand doubles as reconfigure: it is re-run against an already-installed
@@ -1969,6 +1994,35 @@ mod tests {
             .to_string()
     }
 
+    /// The app's `splitInterfaces` is tested on the same file, so its preview shows this split.
+    #[test]
+    fn interfaces_split_on_unescaped_commas() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            value: String,
+            names: Vec<String>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../tests/interface-list-cases.json")).unwrap();
+        for Case { value, names } in cases {
+            assert_eq!(split_interfaces(&value), names, "{value}");
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn interfaces_flag_takes_a_list_and_repeats() {
+        let cli = DaemonCli::parse_from([
+            "scanopy-daemon",
+            "--interfaces",
+            r"Office\, Floor 2,Wi-Fi",
+            "--interfaces",
+            "eth0",
+        ]);
+        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+        assert_eq!(config.interfaces, ["Office, Floor 2", "Wi-Fi", "eth0"]);
+    }
+
     /// Regression test for https://github.com/scanopy/scanopy/issues/463
     /// Verifies that SCANOPY_INTERFACES env var correctly populates the interfaces config field.
     /// The bug was that CLI field name (interfaces) didn't match config struct field name (interface_filter),
@@ -1976,30 +2030,65 @@ mod tests {
     #[test]
     #[serial]
     fn test_scanopy_interfaces_env_var() {
-        // Save and clear any existing value
-        let original = std::env::var("SCANOPY_INTERFACES").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe { std::env::set_var("SCANOPY_INTERFACES", "eth0,enp6s18") };
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("SCANOPY_INTERFACES", "eth0,enp6s18");
 
-        // Load config with empty CLI args (env var should take effect)
-        let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
-        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+            // Load config with empty CLI args (env var should take effect)
+            let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
+            let config = AppConfig::load(cli.run_args).expect("Failed to load config");
 
-        // Restore original value
-        // SAFETY: This test runs serially
-        unsafe {
-            if let Some(val) = original {
-                std::env::set_var("SCANOPY_INTERFACES", val);
-            } else {
-                std::env::remove_var("SCANOPY_INTERFACES");
-            }
-        }
+            assert_eq!(
+                config.interfaces,
+                vec!["eth0", "enp6s18"],
+                "SCANOPY_INTERFACES env var should populate interfaces field"
+            );
+            Ok(())
+        });
+    }
 
-        assert_eq!(
-            config.interfaces,
-            vec!["eth0", "enp6s18"],
-            "SCANOPY_INTERFACES env var should populate interfaces field"
+    #[test]
+    #[serial]
+    fn text_settings_keep_their_text() {
+        assert_text_settings_keep_their_text(
+            || AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args),
+            &["daemon_api_key", "name"],
         );
+    }
+
+    /// Every setting the loader reads on its own, and one the config layer renames, given as files.
+    #[test]
+    #[serial]
+    fn settings_from_files_reach_the_config() {
+        let credential_id = Uuid::new_v4();
+        let site_id = Uuid::new_v4();
+        figment::Jail::expect_with(|jail| {
+            for (name, value) in [
+                ("INTERFACES", "eth0,enp6s18".to_string()),
+                ("CREDENTIAL_IDS", format!("{credential_id}")),
+                ("MODE", "server_poll".to_string()),
+                ("SERVER_URL", "https://scanopy.example".to_string()),
+                ("NETWORK_ID", site_id.to_string()),
+                ("LLDPD_SOCKET", "/run/other/lldpd.socket".to_string()),
+            ] {
+                jail.create_file(name, &format!("{value}\n"))?;
+                jail.set_env(format!("SCANOPY_{name}_FILE"), name);
+            }
+            let config =
+                AppConfig::load(DaemonCli::parse_from::<[&str; 0], &str>([]).run_args).unwrap();
+            assert_eq!(config.interfaces, ["eth0", "enp6s18"]);
+            assert_eq!(
+                config.integration_targets,
+                [IntegrationTarget::Site { credential_id }]
+            );
+            // A server URL alone would mean `DaemonPoll`.
+            assert_eq!(config.mode, DaemonMode::ServerPoll);
+            assert_eq!(config.site_id, Some(site_id));
+            assert_eq!(
+                config.lldpd_socket.as_deref(),
+                Some(Path::new("/run/other/lldpd.socket"))
+            );
+            Ok(())
+        });
     }
 
     /// Verifies that SCANOPY_CREDENTIAL_IDS accepts a comma-separated list of integration-target
@@ -2012,42 +2101,30 @@ mod tests {
         let id1 = Uuid::parse_str("d0f384e1-3ac0-47ab-b9b9-3fc806353b76").unwrap();
         let id2 = Uuid::parse_str("36045aa7-c38c-45f6-928d-eccfbfabdede").unwrap();
 
-        // Save and clear any existing value
-        let original = std::env::var("SCANOPY_CREDENTIAL_IDS").ok();
-        // SAFETY: This test runs serially and restores the original value after
-        unsafe {
-            std::env::set_var(
+        figment::Jail::expect_with(|jail| {
+            jail.set_env(
                 "SCANOPY_CREDENTIAL_IDS",
                 format!("{id1}@127.0.0.1,{id1},{id2}@10.0.0.5+10.0.0.6"),
-            )
-        };
+            );
 
-        // Load config with empty CLI args (env var should take effect)
-        let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
-        let config = AppConfig::load(cli.run_args).expect("Failed to load config");
+            // Load config with empty CLI args (env var should take effect)
+            let cli = DaemonCli::parse_from::<[&str; 0], &str>([]);
+            let config = AppConfig::load(cli.run_args).expect("Failed to load config");
 
-        // Restore original value
-        // SAFETY: This test runs serially
-        unsafe {
-            if let Some(val) = original {
-                std::env::set_var("SCANOPY_CREDENTIAL_IDS", val);
-            } else {
-                std::env::remove_var("SCANOPY_CREDENTIAL_IDS");
-            }
-        }
-
-        assert_eq!(
-            config.integration_targets,
-            vec![
-                IntegrationTarget::DaemonHost { credential_id: id1 },
-                IntegrationTarget::Site { credential_id: id1 },
-                IntegrationTarget::Hosts {
-                    credential_id: id2,
-                    ips: vec!["10.0.0.5".parse().unwrap(), "10.0.0.6".parse().unwrap()],
-                },
-            ],
-            "SCANOPY_CREDENTIAL_IDS env var should populate integration_targets field"
-        );
+            assert_eq!(
+                config.integration_targets,
+                vec![
+                    IntegrationTarget::DaemonHost { credential_id: id1 },
+                    IntegrationTarget::Site { credential_id: id1 },
+                    IntegrationTarget::Hosts {
+                        credential_id: id2,
+                        ips: vec!["10.0.0.5".parse().unwrap(), "10.0.0.6".parse().unwrap()],
+                    },
+                ],
+                "SCANOPY_CREDENTIAL_IDS env var should populate integration_targets field"
+            );
+            Ok(())
+        });
     }
 
     #[test]

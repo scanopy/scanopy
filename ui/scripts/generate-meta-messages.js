@@ -46,6 +46,8 @@ export const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
  * - 'fieldDefinitions': entries are flat field definitions {id, label, placeholder, help_text}
  * - 'credentialTypes': typeMetadata plus nested metadata.fields[] field definitions and
  *   metadata.transport_note (as meta_<fixtureKey>_<id>_transportNote)
+ * - 'troubleshootingChecks': typeMetadata plus metadata.steps[] texts (_step_<type>),
+ *   metadata.note (_note) and metadata.errors[] (_error_<type>_name, _cause and _fix)
  * - 'registryFields': only the entity field registry labels in metadata.fields[], as
  *   meta_<fixtureKey>_<id>_field_<fieldId>_label (names and descriptions of these fixtures are
  *   translated elsewhere)
@@ -69,6 +71,7 @@ export const COVERED_FIXTURES = [
 	},
 	{ file: 'dependency-types.json', key: 'dependency_types', kind: 'typeMetadata' },
 	{ file: 'permissions.json', key: 'permissions', kind: 'typeMetadata' },
+	{ file: 'api-key-types.json', key: 'api_key_types', kind: 'typeMetadata' },
 	{ file: 'resources.json', key: 'resources', kind: 'typeMetadata' },
 	{ file: 'scan-settings.json', key: 'scan_settings', kind: 'fieldDefinitions' },
 	{ file: 'subnet-types.json', key: 'subnet_types', kind: 'typeMetadata' },
@@ -156,6 +159,14 @@ export const COVERED_FIXTURES = [
 		key: 'malformed_neighbour_consequences',
 		kind: 'typeMetadata'
 	},
+	// The rows of the daemon and server troubleshooting checklists, keyed by `TroubleshootingCheck`.
+	{
+		file: 'troubleshooting-checks.json',
+		key: 'troubleshooting_checks',
+		kind: 'troubleshootingChecks'
+	},
+	// Why a self-hosted server has no working license, keyed by `LicenseProblem`.
+	{ file: 'license-problems.json', key: 'license_problems', kind: 'typeMetadata' },
 	{ file: 'entities.json', key: 'entities', kind: 'registryFields' },
 	{ file: 'edge-types.json', key: 'edge_types', kind: 'registryFields' }
 ];
@@ -234,6 +245,17 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 			const issueSentence = item.metadata?.issue_sentence;
 			if (issueSentence && issueSentence !== item.description) {
 				messages[`${prefix}_issueSentence`] = issueSentence;
+			}
+			if (kind === 'troubleshootingChecks') {
+				for (const step of item.metadata.steps) {
+					if (step.text) messages[`${prefix}_step_${step.type}`] = step.text;
+				}
+				if (item.metadata.note) messages[`${prefix}_note`] = item.metadata.note;
+				for (const error of item.metadata.errors) {
+					messages[`${prefix}_error_${error.type}_name`] = error.name;
+					messages[`${prefix}_error_${error.type}_cause`] = error.cause;
+					messages[`${prefix}_error_${error.type}_fix`] = error.fix;
+				}
 			}
 			if (kind === 'credentialTypes') {
 				if (item.metadata?.transport_note) {

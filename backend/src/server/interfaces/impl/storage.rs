@@ -17,6 +17,7 @@ use crate::server::{
             snapshot::{DiscoveryTracked, FkMaps, Snapshotable},
             traits::{Entity, SqlValue, Storable},
         },
+        types::entities::EntitySource,
     },
 };
 
@@ -269,6 +270,13 @@ impl Entity for Interface {
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
     }
+
+    fn set_source(&mut self, source: EntitySource) {
+        // The port merge never takes a person's row for a duplicate.
+        if source == EntitySource::Manual {
+            self.base.interface_source = AttributeSource::Manual;
+        }
+    }
 }
 
 impl Interface {
@@ -291,9 +299,15 @@ impl Interface {
     /// never weighed against a probe's rank.
     pub(crate) fn merge_discovered(&mut self, existing: &Self, collected: InterfaceDataComplete) {
         let incoming_source = self.base.interface_source;
+        // Read before the registry rules fill in the stored row's name.
+        let describes_port = !self.is_known_only_by_mac() || existing.is_known_only_by_mac();
+        if !describes_port {
+            // The MAC written out, which is no name for a port that has one.
+            self.base.if_descr = None;
+        }
         self.preserve_immutable_fields(existing);
         self.preserve_uncollected_data(existing, collected);
-        self.defer_to_owning_source(existing, incoming_source);
+        self.defer_to_owning_source(existing, incoming_source, describes_port);
     }
 
     pub(crate) fn merge_interface_source(&mut self, existing: &Self) {

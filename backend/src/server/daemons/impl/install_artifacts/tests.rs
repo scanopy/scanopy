@@ -20,6 +20,7 @@ fn daemon(mode: DaemonMode, url: &str) -> Daemon {
         standby_cleared_at: None,
         os: None,
         install_report: None,
+        listen_port: None,
     })
 }
 
@@ -37,7 +38,7 @@ fn shell_split(command: &str) -> Vec<String> {
                 in_quotes = !in_quotes;
                 has_token = true;
             }
-            '\\' if in_quotes => {
+            '\\' if !in_quotes => {
                 if let Some(next) = chars.next() {
                     current.push(next);
                 }
@@ -344,6 +345,7 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         heartbeat_interval: Some(45),
+        interfaces: Some(vec![r"Office\, Floor 2,Wi-Fi".to_string()]),
         ..Default::default()
     };
     let artifacts = build_install_artifacts(
@@ -364,6 +366,8 @@ fn docker_install_yields_a_compose_carrying_config_but_never_identity() {
     assert!(compose.contains(&format!("SCANOPY_DAEMON_API_KEY={API_KEY_PLACEHOLDER}")));
     assert!(compose.contains("SCANOPY_LOG_LEVEL=debug"));
     assert!(compose.contains("SCANOPY_HEARTBEAT_INTERVAL=45"));
+    // The escaped comma reaches the daemon as typed.
+    assert!(compose.contains(r"SCANOPY_INTERFACES=Office\, Floor 2,Wi-Fi"));
     // Docker-only: logs must land on the mounted volume.
     assert!(compose.contains("SCANOPY_LOG_FILE=/var/log/scanopy/edge-01.log"));
     // The env lines are also exposed structurally.
@@ -433,7 +437,9 @@ fn emitted_command_parses_back_into_the_same_config() {
         log_file: Some("/var/log/my daemon/d.log".to_string()),
         heartbeat_interval: Some(45),
         bind_address: Some("10.0.0.5".to_string()),
-        interfaces: Some(vec!["eth0".to_string(), "Ethernet 2".to_string()]),
+        interfaces: Some(vec![
+            r"Office\, Floor 2,Wi-Fi,\Device\NPF_{A77E386F}".to_string(),
+        ]),
         allow_self_signed_certs: Some(true),
         accept_invalid_scan_certs: Some(false),
         ..Default::default()
@@ -452,10 +458,7 @@ fn emitted_command_parses_back_into_the_same_config() {
     assert_eq!(args.log_file.as_deref(), Some("/var/log/my daemon/d.log"));
     assert_eq!(args.heartbeat_interval, Some(45));
     assert_eq!(args.bind_address.as_deref(), Some("10.0.0.5"));
-    assert_eq!(
-        args.interfaces,
-        Some(vec!["eth0".to_string(), "Ethernet 2".to_string()])
-    );
+    assert_eq!(args.interfaces, config.interfaces);
     assert_eq!(args.allow_self_signed_certs, Some(true));
     assert_eq!(args.accept_invalid_scan_certs, Some(false));
     assert_eq!(args.daemon_api_key.as_deref(), Some(API_KEY_PLACEHOLDER));
@@ -507,7 +510,9 @@ fn msi_filename_carries_advanced_config() {
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         heartbeat_interval: Some(45),
-        interfaces: Some(vec!["eth0".to_string(), "Ethernet 2".to_string()]),
+        interfaces: Some(vec![
+            r"Office\, Floor 2,Wi-Fi,\Device\NPF_{A77E386F}".to_string(),
+        ]),
         allow_self_signed_certs: Some(true),
         ..Default::default()
     };
@@ -524,8 +529,8 @@ fn msi_filename_carries_advanced_config() {
     assert_eq!(fields.get("loglevel").map(String::as_str), Some("debug"));
     assert_eq!(fields.get("heartbeat").map(String::as_str), Some("45"));
     assert_eq!(
-        fields.get("interfaces").map(String::as_str),
-        Some("eth0,Ethernet 2")
+        fields.get("interfaces").cloned(),
+        config.interfaces.map(|lists| lists.join(","))
     );
     assert_eq!(
         fields.get("allowselfsigned").map(String::as_str),
@@ -897,6 +902,52 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades: a daemon
+/// the `scanopy` CLI installed goes through the CLI, unless the server serves its own downloads,
+/// where the host may not have it.
+#[test]
+fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use clap::Parser;
+
+    let floor = last_without_installer_cli();
+    let with_cli = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
+    let daemon = daemon_at(Some(&with_cli), "edge");
+
+    let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
+    let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
+    let windows = restart
+        .windows
+        .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+    for command in [unix, windows] {
+        let Target::Daemon(CliCommand::Restart(args)) =
+            Cli::parse_from(shell_split(&command)).target
+        else {
+            panic!("not a CLI restart: {command}");
+        };
+        assert_eq!(args.instance, Some(daemon.id.to_string()), "{command}");
+    }
+
+    for (version, source) in [
+        (
+            floor.to_string(),
+            DaemonDownload::from(DownloadSource::Scarf),
+        ),
+        (with_cli, from_server()),
+    ] {
+        let daemon = daemon_at(Some(&version), "edge");
+        let restart = build_upgrade_artifacts(&daemon, source).restart.linux;
+        let command = restart.strip_prefix("sudo ").unwrap();
+        let Some(DaemonCommand::Restart(args)) =
+            DaemonCli::parse_from(shell_split(command)).command
+        else {
+            panic!("not a daemon restart: {restart}");
+        };
+        assert_eq!(args.instance, Some(daemon.id.to_string()), "{restart}");
+    }
+}
+
 /// Every download the server hands out for one plan's server: each OS's install command, the
 /// docker compose, and the upgrade steps for a current and a pre-install-engine daemon.
 fn generated_downloads(plan: &BillingPlan) -> Vec<String> {
@@ -1131,6 +1182,7 @@ fn offline_commands_name_bundle_files_for_their_os() {
 
 /// Runs a Docker install command in an empty folder, with `curl` and `docker` replaced by stubs
 /// that log their arguments. Returns the folder, the compose file the command wrote, and the log.
+#[cfg(unix)]
 fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>) {
     let work = tempfile::tempdir().unwrap();
     let stubs = tempfile::tempdir().unwrap();
@@ -1180,6 +1232,7 @@ fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>)
 
 /// The Docker install is one paste: it writes the compose file and starts it, and from the
 /// server it loads the image first. Sent as one text, such as by email, it does the same.
+#[cfg(unix)]
 #[test]
 fn a_docker_install_command_writes_its_compose_and_starts_it() {
     for (source, loads) in [
@@ -1259,6 +1312,7 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }
 
+#[cfg(unix)]
 fn from_folder() -> DaemonDownload {
     DaemonDownload::Folder {
         version: semver::Version::new(0, 18, 2),
@@ -1269,6 +1323,7 @@ fn from_folder() -> DaemonDownload {
 /// A copied-folder install runs the daemon for the host's architecture out of the
 /// `daemon-bundle` folder, under the name the bundle download saves it as, and passes it the same
 /// config the online command does.
+#[cfg(unix)]
 #[test]
 fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
     use clap::Parser;

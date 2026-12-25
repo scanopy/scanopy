@@ -16,7 +16,7 @@ use super::*;
     Ord,
     EnumDiscriminants,
 )]
-#[strum_discriminants(derive(strum::VariantNames))]
+#[strum_discriminants(derive(strum::VariantNames, strum::AsRefStr))]
 #[serde(tag = "type")]
 pub enum IssueKey {
     /// An Issue about one entity: a daemon's health, a credential, a site, an integration's hosts.
@@ -112,6 +112,17 @@ impl IssueEntry {
 pub struct OpenIssue {
     pub key: IssueKey,
     pub open_since: DateTime<Utc>,
+}
+
+impl OpenIssue {
+    /// Whether it alerts at `priority` once open this long: its type alerts and the priority's
+    /// [`IssuePriority::stuck_after`] has passed.
+    pub(crate) fn past_threshold(&self, priority: IssuePriority, now: DateTime<Utc>) -> bool {
+        self.key.issue_type().alerts()
+            && priority
+                .stuck_after()
+                .is_some_and(|stuck_after| now - self.open_since >= stuck_after)
+    }
 }
 
 /// An Issue the sweep reported stuck. It stays on the reported list while open, so it is reported

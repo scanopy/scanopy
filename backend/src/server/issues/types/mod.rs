@@ -156,9 +156,9 @@ pub enum Issue {
         site_id: Uuid,
         /// The newest run that raised the code.
         discovery_id: Uuid,
-        /// The scan that run belongs to, whose settings answer some codes. `None` for a run
-        /// recorded before runs carried it.
-        scan_id: Option<Uuid>,
+        /// The scans whose latest runs raised the code, newest run first. Their settings answer
+        /// some codes. A rescan, and a run recorded before runs carried their scan, add none.
+        scan_ids: Vec<Uuid>,
         /// The warning code.
         code: DiscoveryWarningCode,
         /// Every warning of the code from the daemon's latest runs.

@@ -4,6 +4,7 @@ use cidr::IpCidr;
 
 #[cfg(test)]
 use crate::server::auth::access::record_check;
+use crate::server::auth::middleware::features::McpServerFeature;
 use crate::server::{
     auth::access::{AccessSet, Action, Grants, Resource},
     config::AppState,
@@ -23,7 +24,7 @@ use crate::server::{
     users::r#impl::{base::User, permissions::UserOrgPermissions},
 };
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, OriginalUri},
     http::{HeaderMap, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -154,6 +155,9 @@ pub enum AuthenticatedEntity {
         user_id: Uuid,
         organization_id: Uuid,
         permissions: UserOrgPermissions,
+        /// User or MCP. An entity stored before MCP keys existed holds none, and was a user key.
+        #[serde(default)]
+        key_type: ApiKeyType,
         /// Resolved per request, and never serialized.
         #[serde(skip)]
         access: AccessSet,
@@ -388,6 +392,17 @@ impl AuthenticatedEntity {
         matches!(self, AuthenticatedEntity::ApiKey { .. })
     }
 
+    /// Whether an AI agent calls with an MCP key.
+    pub fn is_mcp_key(&self) -> bool {
+        matches!(
+            self,
+            AuthenticatedEntity::ApiKey {
+                key_type: ApiKeyType::Mcp,
+                ..
+            }
+        )
+    }
+
     /// Check if this is an external service
     pub fn is_external_service(&self) -> bool {
         matches!(self, AuthenticatedEntity::ExternalService { .. })
@@ -558,14 +573,33 @@ impl AuthenticatedEntity {
             // Detect key type from prefix
             let (key_type, _is_prefixed) = ApiKeyType::from_key(api_key_raw);
 
+            // Nested routers strip their prefix from `parts.uri`.
+            let path = parts
+                .extensions
+                .get::<OriginalUri>()
+                .map_or(parts.uri.path(), |uri| uri.path());
+            if !key_type.opens(&parts.method, path) {
+                return Err(AuthError(ApiError::forbidden(match key_type {
+                    ApiKeyType::Mcp => {
+                        "An MCP key works only with the MCP server. Create an API key to call the API."
+                    }
+                    ApiKeyType::User | ApiKeyType::Daemon => {
+                        "The MCP server needs an MCP key. Create one in API Keys."
+                    }
+                })));
+            }
+
             match key_type {
-                ApiKeyType::User => {
-                    // User API key authentication
+                ApiKeyType::User | ApiKeyType::Mcp => {
+                    // User API key authentication. A key whose prefix disagrees with its stored
+                    // type is refused as invalid: a server from before MCP keys gives any key it
+                    // rotates a user prefix, which would open the REST API to an MCP key.
                     if let Ok(Some(user_api_key)) = app_state
                         .services
                         .user_api_key_service
                         .get_by_key(&hashed_key)
                         .await
+                        && user_api_key.key_type() == key_type
                     {
                         let api_key_id = user_api_key.id;
                         let user_id = user_api_key.base.user_id;
@@ -606,9 +640,12 @@ impl AuthenticatedEntity {
                         )
                         .await
                         .map_err(AuthError)?;
-                        let plan = organization.base.plan;
+                        let plan = organization.base.plan.features();
 
-                        if !plan.features().api_access {
+                        if key_type == ApiKeyType::Mcp {
+                            McpServerFeature::refuse(&plan, cfg!(debug_assertions))
+                                .map_err(AuthError)?;
+                        } else if !plan.api_access {
                             return Err(AuthError(ApiError::payment_required(
                                 "Your plan does not include api access",
                             )));
@@ -634,6 +671,7 @@ impl AuthenticatedEntity {
                             user_id,
                             organization_id,
                             permissions,
+                            key_type,
                             access,
                         });
                     }
@@ -1073,6 +1111,8 @@ pub struct AuthenticatedApiKey {
     pub user_id: Uuid,
     pub organization_id: Uuid,
     pub permissions: UserOrgPermissions,
+    #[serde(default)]
+    pub key_type: ApiKeyType,
     #[serde(skip)]
     pub access: AccessSet,
 }
@@ -1084,6 +1124,7 @@ impl From<AuthenticatedApiKey> for AuthenticatedEntity {
             user_id: value.user_id,
             organization_id: value.organization_id,
             permissions: value.permissions,
+            key_type: value.key_type,
             access: value.access,
         }
     }
@@ -1104,12 +1145,14 @@ where
                 user_id,
                 organization_id,
                 permissions,
+                key_type,
                 access,
             } => Ok(AuthenticatedApiKey {
                 api_key_id,
                 user_id,
                 organization_id,
                 permissions,
+                key_type,
                 access,
             }),
             _ => Err(AuthError(ApiError::api_key_required())),

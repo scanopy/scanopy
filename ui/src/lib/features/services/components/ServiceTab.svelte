@@ -18,7 +18,7 @@
 	import { useSubnetsQuery, isContainerSubnet } from '#lib/features/subnets/queries.ts';
 	import { formatIPAddress } from '#lib/features/hosts/address-labels.ts';
 	import { formatPort } from '#lib/shared/utils/formatting.ts';
-	import type { IPAddress, Port } from '#lib/features/hosts/types/base.ts';
+	import type { IPAddress, Port, ServiceToSave } from '#lib/features/hosts/types/base.ts';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { Trash2, Edit } from '@lucide/svelte';
 	import type { Service } from '../types/base';
@@ -360,7 +360,7 @@
 		}
 	}
 
-	async function handleServiceUpdate(id: string, data: Service) {
+	async function handleServiceUpdate(id: string, data: ServiceToSave) {
 		try {
 			await updateServiceMutation.mutateAsync(data);
 			showServiceEditor = false;

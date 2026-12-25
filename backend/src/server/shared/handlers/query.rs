@@ -208,11 +208,12 @@ pub struct GroupIdQuery {
 // Combined query types for child entities with site filtering
 // ============================================================================
 
-/// Query for filtering ports by host_id and/or site_id.
+/// Query for filtering ports and interfaces by their hosts and/or site_id.
 #[derive(Deserialize, Default, Debug, Clone, IntoParams)]
 pub struct HostChildQuery {
-    /// Filter by host ID
-    pub host_id: Option<Uuid>,
+    /// Filter by host ID. Repeat the parameter to pass several.
+    #[serde(alias = "host_id")]
+    pub host_ids: Option<Vec<Uuid>>,
     /// Filter by site ID
     pub site_id: Option<Uuid>,
     /// Filter by specific entity IDs (for selective loading)
@@ -251,8 +252,8 @@ impl FilterQueryExtractor for HostChildQuery {
             None => filter.site_ids(user_site_ids),
         };
         // Then apply host filter
-        match self.host_id {
-            Some(id) => filter.host_id(&id),
+        match &self.host_ids {
+            Some(ids) => filter.host_ids(ids),
             None => filter,
         }
     }
@@ -523,6 +524,26 @@ pub fn narrow_by_tags_and_search<T: Entity>(
         Some(search) if !search.trim().is_empty() => filter.text_search(search),
         _ => filter,
     })
+}
+
+#[cfg(test)]
+mod host_child_query_tests {
+    use super::*;
+    use crate::server::shared::extractors::Query;
+
+    /// A client from before `host_ids` still gets the rows of its one host, not of every host.
+    #[test]
+    fn the_old_host_id_name_still_filters() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        for (query, hosts) in [
+            (format!("host_id={a}"), vec![a]),
+            (format!("host_ids={a}&host_ids={b}"), vec![a, b]),
+        ] {
+            let uri = format!("/ports?{query}").parse().unwrap();
+            let Query(parsed) = Query::<HostChildQuery>::try_from_uri(&uri).unwrap();
+            assert_eq!(parsed.host_ids, Some(hosts), "{query}");
+        }
+    }
 }
 
 #[cfg(test)]

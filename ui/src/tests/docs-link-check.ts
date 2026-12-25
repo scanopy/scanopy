@@ -3,7 +3,9 @@
  *
  * Each unique URL is fetched and must return 2xx after redirects. If a URL carries a `#fragment`,
  * the final page must contain that anchor (`id="fragment"`): a valid page with a stale anchor is
- * still a broken link. Requests retry with backoff before a URL is declared broken, so a transient
+ * still a broken link. A section shown for one choice only (`?edition=commercial`) isn't in the served
+ * HTML, but the page's table of contents links to it, so that counts when the URL makes a choice.
+ * Requests retry with backoff before a URL is declared broken, so a transient
  * network blip doesn't red the suite.
  */
 
@@ -30,8 +32,9 @@ function splitFragment(url: string): { base: string; fragment: string | null } {
 	return { base: url.slice(0, hashIdx), fragment: url.slice(hashIdx + 1) };
 }
 
-function anchorPresent(html: string, fragment: string): boolean {
+function anchorPresent(html: string, fragment: string, makesChoice: boolean): boolean {
 	const frag = decodeURIComponent(fragment).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	if (makesChoice && new RegExp(`href="#${frag}"`).test(html)) return true;
 	// Statically-rendered docs headings emit `id="fragment"` (or `name="fragment"`).
 	return new RegExp(`(?:id|name)\\s*=\\s*["']${frag}["']`).test(html);
 }
@@ -62,7 +65,8 @@ async function checkOnce(url: string): Promise<void> {
 	if (!res.ok) throw new Error(`status ${res.status}`);
 	if (fragment) {
 		const html = await res.text();
-		if (!anchorPresent(html, fragment)) throw new Error(`missing anchor #${fragment}`);
+		if (!anchorPresent(html, fragment, base.includes('?')))
+			throw new Error(`missing anchor #${fragment}`);
 	}
 }
 

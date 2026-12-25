@@ -161,7 +161,6 @@
 					installRequires={command.install_requires}
 					copyStep={settings_serverSetup_airGappedCopyStep()}
 					removeDownload={command.remove_download}
-					archCheck={command.arch_check}
 					installLabel={common_airGappedRunInFolderLabel()}
 					target="server"
 					report={null}

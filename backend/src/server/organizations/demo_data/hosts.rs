@@ -371,7 +371,7 @@ pub(super) fn generate_hosts_and_services(
     ));
     result.push(unifi_switch);
 
-    // 4. Pi-hole DNS: a macvlan container on docker-prod01, listed after it (13b).
+    // 4. PowerDNS: a macvlan container on docker-prod01, listed after it (13b).
 
     // 5. Grafana
     {
@@ -1212,14 +1212,14 @@ pub(super) fn generate_hosts_and_services(
         });
     }
 
-    // 13b. Pi-hole DNS: a Compose-managed container on docker-prod01's macvlan network, so it
+    // 13b. PowerDNS: a Compose-managed container on docker-prod01's macvlan network, so it
     // answers DNS from its own address on the Servers LAN rather than through a published port.
     // Docker assigns the endpoint's MAC (02:42 + the IP) and keeps it for the container's life.
     {
         let (mut host, mut ip_address) = create_host(
-            "pihole",
-            Some("pihole.acme.local"),
-            Some("Pi-hole DNS ad blocker (macvlan container on docker-prod01)"),
+            "dns01",
+            Some("dns01.acme.local"),
+            Some("PowerDNS authoritative server (macvlan container on docker-prod01)"),
             hq,
             hq_servers,
             Ipv4Addr::new(10, 0, 20, 21),
@@ -1228,14 +1228,14 @@ pub(super) fn generate_hosts_and_services(
             Some((
                 HostVirtualization::Docker(ContainerHostVirtualization {
                     state: Default::default(),
-                    container_name: Some("pihole".to_string()),
+                    container_name: Some("dns01".to_string()),
                     container_id: Some("e3f4a5b6c7d8".to_string()),
                     orchestration: Some(ContainerOrchestration::Compose {
                         project: "dns".to_string(),
-                        service: Some("pihole".to_string()),
+                        service: Some("dns01".to_string()),
                         number: Some(1),
                     }),
-                    image: Some("pihole/pihole:2025.03.0".to_string()),
+                    image: Some("powerdns/pdns-auth-49:4.9.4".to_string()),
                     network_type: ContainerNetworkType::MacVlan,
                 }),
                 docker_hq_svc_id,
@@ -1244,7 +1244,7 @@ pub(super) fn generate_hosts_and_services(
         );
         // Discovered and titled by the Docker integration, as the daemon records a container host.
         host.base.source = EntitySource::Discovery;
-        host.base.name = HostName::from_controller("pihole".to_string(), ClientProbe::Docker);
+        host.base.name = HostName::from_controller("dns01".to_string(), ClientProbe::Docker);
         ip_address.base.mac_address = Some(MacEvidence::new(
             MacEvidenceValue(MacAddress::new([0x02, 0x42, 0x0a, 0x00, 0x14, 0x15])),
             AttributeSource::HypervisorConfig,
@@ -1253,7 +1253,7 @@ pub(super) fn generate_hosts_and_services(
         result.push(host_with_services!(
             (host, ip_address),
             now,
-            ("Pi-Hole", "Pi-hole", Some(PortType::Http), vec![]),
+            ("PowerDNS", "PowerDNS", Some(PortType::Http8081), vec![]),
         ));
     }
 

@@ -30,26 +30,34 @@ pub(super) fn run_warning_items(ctx: &IssueContext) -> Vec<Issue> {
                 continue;
             }
             let code = warning.code();
-            let existing = items.iter_mut().find_map(|item| match item {
+            let mut existing = items.iter_mut().find_map(|item| match item {
                 Issue::RunWarnings {
                     daemon_id,
                     code: c,
                     warnings,
+                    scan_ids,
                     ..
-                } if *daemon_id == daemon.id && *c == code => Some(warnings),
+                } if *daemon_id == daemon.id && *c == code => Some((warnings, scan_ids)),
                 _ => None,
             });
+            if let Some((_, scan_ids)) = &mut existing
+                && let Some(scan_id) = run.scan_id
+                && !scan_ids.contains(&scan_id)
+            {
+                scan_ids.push(scan_id);
+            }
             match existing {
                 // A failed run and the completed run before it can report the same credential
                 // failure. It is one fact about the credential, so it is listed once.
-                Some(warnings) if code.concerns_credential() && warnings.contains(warning) => {}
-                Some(warnings) => warnings.push(warning.clone()),
+                Some((warnings, _)) if code.concerns_credential() && warnings.contains(warning) => {
+                }
+                Some((warnings, _)) => warnings.push(warning.clone()),
                 None => items.push(Issue::RunWarnings {
                     daemon_id: daemon.id,
                     daemon_name: daemon.name.clone(),
                     site_id: daemon.site_id,
                     discovery_id: run.discovery_id,
-                    scan_id: run.scan_id,
+                    scan_ids: run.scan_id.into_iter().collect(),
                     code,
                     warnings: vec![warning.clone()],
                 }),

@@ -361,6 +361,14 @@ async fn the_hosts_export_carries_upstream_and_downstream_hosts() {
     assert_eq!(rows[&core]["downstream_hosts"], floor);
     assert_eq!(rows[&floor]["upstream_host_id"], core);
     assert_eq!(rows[&floor]["downstream_hosts"], "");
+
+    // Links are read live, so an export of an earlier moment leaves them out.
+    let now = crate::server::shared::clock::now();
+    let at = now.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    let csv = get(&format!("/export/csv?at={at}")).await;
+    let text = String::from_utf8_lossy(&csv);
+    assert!(text.contains("floor-sw"), "{text}");
+    assert_eq!(text.matches(&core).count(), 1, "only its own row: {text}");
 }
 
 /// The map and the host list place the same hosts under the same parents, and neither links

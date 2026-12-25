@@ -792,6 +792,7 @@ mod lab_tests {
     #[tokio::test]
     #[ignore = "reads a live UniFi controller"]
     async fn reads_the_controllers_networks() {
+        #[allow(clippy::disallowed_methods, reason = "Names the lab for this test")]
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
         let host = var("UNIFI_HOST").expect("UNIFI_HOST");
         let auth = match var("UNIFI_API_KEY") {

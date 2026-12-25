@@ -4,6 +4,7 @@ pub mod categories;
 pub mod confidence;
 pub mod container_image;
 pub mod definitions;
+pub mod detected_type;
 pub mod endpoints;
 pub mod handlers;
 pub mod patterns;

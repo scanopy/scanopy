@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createForm } from '@tanstack/svelte-form';
+	import type { ComponentProps } from 'svelte';
 	import { Copy, Check, Mail, Server } from '@lucide/svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
@@ -12,9 +13,26 @@
 		useUpdateServerMutation
 	} from '#lib/features/servers/queries.ts';
 	import {
+		connectedIds,
 		newerReport,
+		newlyConnected,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
+	import SetupWithAi from '#lib/shared/components/setup/SetupWithAi.svelte';
+	import SetupMethodStep from '#lib/shared/components/setup/SetupMethodStep.svelte';
+	import {
+		agentActions,
+		agentInstallActions,
+		backToMethod,
+		isAgentStep,
+		type AgentStep,
+		agentSetupStatus,
+		newAgentSetup,
+		offersAiSetup,
+		setupTabs,
+		type AgentSetup,
+		type SetupMethod
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
@@ -68,8 +86,6 @@
 		useEmailServerInstallCommandMutation,
 		useInvoiceBillingStatusQuery,
 		useServerInstallCommandQuery,
-		type ServerArch,
-		type ServerDistro,
 		type InstallMethod,
 		type ServerInstallSettings,
 		type ServerOs
@@ -108,11 +124,7 @@
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
 		settings_serverSetup_titleAddServer,
-		settings_serverSetup_pickArch,
-		settings_serverSetup_pickArchAndOs,
 		settings_serverSetup_pickMethod,
-		settings_serverSetup_pickMethodAndArch,
-		settings_serverSetup_pickOs,
 		settings_serverSetup_publicUrlUseDaemonPoll,
 		settings_serverSetup_publicUrlUseEmail,
 		settings_serverSetup_publicUrlUseInvites,
@@ -275,7 +287,11 @@
 	// Set when an unverified user asks for the email. The server would refuse it, so the click
 	// shows how to verify instead; the notice clears itself once the address is verified.
 	let emailAskedUnverified = $state(false);
-	type Step = 'deployment' | 'features' | 'configure' | 'install';
+	// The agent's steps follow an AI setup method, and the rest a manual one.
+	type Step = 'method' | AgentStep | 'deployment' | 'features' | 'configure' | 'install';
+	// Until AI setup ships there is one method, so the steps start at the server type.
+	let setupMethod = $state<SetupMethod | null>(null);
+	let agentSetup = $state<AgentSetup>(newAgentSetup());
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
@@ -283,52 +299,12 @@
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
-	// Air-gapped only: the server's architecture and OS, picked on the install step. The download
-	// runs on another machine, so it can't detect them.
-	let arch = $state<ServerArch | null>(null);
-	let distro = $state<ServerDistro | null>(null);
 	// The OS the server runs on, picked on the install step: it picks the commands' shell and
 	// service manager.
 	let os = $state<ServerOs>('linux');
-	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
-	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
-	let requestSettings = $derived(
-		settings && {
-			...settings,
-			os,
-			arch: arch ?? 'amd64',
-			distro: distro ?? 'debian12',
-			method
-		}
-	);
-	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
+	// The command is fetched as soon as the settings are, so the step opens without waiting.
+	let requestSettings = $derived(settings && { ...settings, os, method });
 	let existingDatabase = $derived(settings?.external_database != null);
-	// Windows has one install method and one architecture, so the install step asks neither.
-	let windows = $derived(os === 'windows');
-	let asksArch = $derived(airGapped && !windows);
-	let asksOs = $derived(asksArch && method === 'binary' && !existingDatabase);
-	let choicesComplete = $derived(
-		method != null && (!asksArch || (arch != null && (!asksOs || distro != null)))
-	);
-	// The OS, and the air-gapped platform picks, for the install events. An online install picks
-	// neither.
-	let platform = $derived({
-		os,
-		...(asksArch ? { arch, distro: asksOs ? distro : null } : {})
-	});
-	// Names the choices still missing, where the commands will appear once they are made.
-	let pickHint = $derived.by(() => {
-		const needArch = asksArch && arch == null;
-		const needOs = asksOs && distro == null;
-		if (method == null)
-			return needArch
-				? settings_serverSetup_pickMethodAndArch()
-				: settings_serverSetup_pickMethod();
-		if (needArch)
-			return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
-		if (needOs) return settings_serverSetup_pickOs();
-		return null;
-	});
 	// Air-gapped only: the download command was copied, so the footer offers the server command.
 	let copiedPrepare = $state(false);
 
@@ -346,7 +322,7 @@
 		trackEvent('server_setup_verified', {
 			running,
 			method,
-			...platform,
+			os,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 		// An air-gapped server never checks in, so the user's yes is what marks it running.
@@ -401,17 +377,14 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
-			return null;
+		if (!artifacts || !keyMatches || !keyQuery.data?.key || method == null) return null;
 		const chosen = artifacts[method];
 		if (!chosen) return null;
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets(chosen.install),
 			installRequires: chosen.install_requires,
-			removeDownload: chosen.remove_download ?? null,
-			archCheck: chosen.arch_check ?? null,
-			osCheck: chosen.os_check ?? null
+			removeDownload: chosen.remove_download ?? null
 		};
 	});
 
@@ -614,8 +587,6 @@
 		savedSettings = JSON.stringify({
 			...saved,
 			os,
-			arch: arch ?? 'amd64',
-			distro: distro ?? 'debian12',
 			method,
 			name: serverName || null
 		});
@@ -625,8 +596,6 @@
 	function loadSettings(saved: ServerInstallSettings) {
 		deployment = saved.air_gapped ? 'Offline' : 'Online';
 		os = saved.os ?? 'linux';
-		arch = saved.air_gapped ? (saved.arch ?? null) : null;
-		distro = saved.air_gapped ? (saved.distro ?? null) : null;
 		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
 		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
 			// The name is on the server's row, not in its saved settings, and is already prefilled.
@@ -674,12 +643,35 @@
 		});
 	}
 
-	let tabs = $derived<ModalTab[]>([
+	let manualTabs = $derived<ModalTab[]>([
 		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
 		{ id: 'features', label: common_features(), disabled: deploymentBlocked },
 		{ id: 'configure', label: common_configure(), disabled: deploymentBlocked },
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
+
+	let tabs = $derived(setupTabs(setupMethod, manualTabs, agentSetup, status));
+
+	function handleMethodNext() {
+		if (setupMethod == null) return;
+		trackEvent('setup_method_chosen', { target: 'server', method: setupMethod });
+		activeTab = setupMethod === 'ai' ? 'agent' : 'deployment';
+	}
+
+	function switchToManual() {
+		trackEvent('setup_with_ai_switched_to_manual', {
+			target: 'server',
+			command: agentSetupStatus(agentSetup)
+		});
+		setupMethod = 'manual';
+		handleTabChange('deployment');
+	}
+
+	// Who runs the install that the last step shows. The user has picked a method by then.
+	let installer = $derived.by<ComponentProps<typeof InstallOutcome>['installer'] | null>(() => {
+		if (activeTab === 'agent-install') return { type: 'agent', onManual: switchToManual };
+		return method && { type: 'user', method };
+	});
 
 	function resetProgress() {
 		status = 'idle';
@@ -698,13 +690,19 @@
 
 	function handleTabChange(id: string) {
 		if (
+			id === 'method' ||
+			isAgentStep(id) ||
 			id === 'deployment' ||
 			(id === 'features' && !deploymentBlocked) ||
 			(id === 'configure' && !deploymentBlocked) ||
 			(id === 'install' && settings != null)
 		) {
+			// The wait for the agent's server starts with its step and ends when the user leaves the agent.
+			if (id === 'agent-install' && status !== 'connected') {
+				resetProgress();
+				status = 'waiting';
+			} else if (isAgentStep(activeTab) && !isAgentStep(id)) resetProgress();
 			activeTab = id;
-			resetProgress();
 		}
 	}
 
@@ -725,7 +723,7 @@
 	// key on a plan without it first moves the org to the plan with it, as the card said. A failure
 	// stays on the install step, where the error shows and the button retries.
 	async function generateKey() {
-		if (generating || !choicesComplete) return;
+		if (generating || method == null) return;
 		const startsTrial = trialPending;
 		const switchesPlan = airGapped && access.switchesPlan ? access.airGappedPlan : null;
 		generating = true;
@@ -835,13 +833,13 @@
 			step,
 			method,
 			air_gapped: airGapped,
-			...platform,
+			os,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 	}
 
 	function handleEmail() {
-		if (!requestSettings || !choicesComplete || method == null) return;
+		if (!requestSettings || method == null) return;
 		if (verification.pending) {
 			emailAskedUnverified = true;
 			return;
@@ -860,25 +858,42 @@
 
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
-		else {
-			knownInstances = new Set(servers.filter((s) => s.first_seen_at).map((s) => s.id));
-			status = 'waiting';
-		}
-		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
+		else startWaiting();
+		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, os });
 	}
+
+	function startWaiting() {
+		knownInstances = connectedIds(servers);
+		status = 'waiting';
+	}
+
+	// The agent's server is one that hadn't connected when its first step opened.
+	$effect(() => {
+		if (!isAgentStep(activeTab) || knownInstances != null) return;
+		if (!serversQuery.isSuccess || serversQuery.isFetching) return;
+		knownInstances = connectedIds(servers);
+	});
 
 	// The saved server checking in is the arrival. A server that reinstalls onto a database it already
 	// ran on keeps that database's id, so a checked-in server the key didn't list when the command ran
 	// counts too. The live-update stream refreshes the list, so nothing polls.
-	let knownInstances = $state<Set<string>>(new Set());
-	let arrived = $derived(
-		setupServer?.first_seen_at != null ||
-			servers.some((s) => s.first_seen_at != null && !knownInstances.has(s.id))
-	);
+	let knownInstances = $state<Set<string> | null>(null);
+	let newServer = $derived(newlyConnected(servers, knownInstances));
+	let arrived = $derived(setupServer?.first_seen_at != null || newServer != null);
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
-		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
+		if (isAgentStep(activeTab)) {
+			if (status === 'connected' || agentSetup.state.type !== 'ready' || newServer == null) return;
+			// The agent saved this server and chose how it runs. This form's own settings and check
+			// aren't its.
+			settings = null;
+			verifyResult = null;
+			setupServerId = newServer.id;
+			agentSetup.state.command = 'connected';
+			activeTab = 'agent-install';
+		} else if (!((status === 'waiting' || status === 'trouble') && arrived)) return;
+		status = 'connected';
 	});
 
 	function handleTimeout(reason?: 'troubleshoot') {
@@ -886,19 +901,26 @@
 		status = 'trouble';
 		trackEvent(
 			reason === 'troubleshoot' ? 'server_setup_troubleshoot_opened' : 'server_setup_timeout',
-			{ method }
+			{ method: installer?.type === 'user' ? installer.method : null, setup_method: setupMethod }
 		);
 	}
 
 	function handleOpen() {
-		activeTab = 'deployment';
+		// A server's own setup and a link to the server type have settled how it is set up.
+		const isManual = !offersAiSetup() || $modalState.id != null || $modalState.tab === 'deployment';
+		setupMethod = isManual ? 'manual' : null;
+		agentSetup = newAgentSetup();
+		knownInstances = null;
+		activeTab = isManual ? 'deployment' : 'method';
 		generateError = null;
 		os = 'linux';
 		method = null;
-		arch = null;
-		distro = null;
 		advancing = false;
 		staleReportAt = null;
+		// The last setup's server may have connected, which would end this one's wait at once.
+		setupServerId = null;
+		// An air-gapped setup reopened with the same settings still needs its server saved.
+		savedSettings = null;
 		resetProgress();
 		resetCopied();
 		serverName = '';
@@ -916,8 +938,29 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
+		if (activeTab === 'method') {
+			return [
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleMethodNext,
+					disabled: setupMethod == null
+				}
+			];
+		}
+		if (activeTab === 'agent') {
+			return agentActions(agentSetup, 'server', status, {
+				onBack: () => handleTabChange('method'),
+				onNext: () => handleTabChange('agent-install'),
+				onClose: handleClose
+			});
+		}
+		if (activeTab === 'agent-install' && status !== 'connected') {
+			return agentInstallActions(() => handleTabChange('agent'), handleClose);
+		}
 		if (activeTab === 'deployment') {
 			return [
+				...backToMethod(() => handleTabChange('method')),
 				{
 					role: 'primary',
 					label: common_next(),
@@ -997,8 +1040,8 @@
 							role: 'secondary' as const,
 							label: daemons_emailInstallCommand(),
 							onClick: handleEmail,
-							disabled: emailMutation.isPending || settings == null || !choicesComplete,
-							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
+							disabled: emailMutation.isPending || settings == null || method == null,
+							tooltip: method == null ? settings_serverSetup_pickMethod() : undefined,
 							icon: Mail
 						}
 					]
@@ -1026,7 +1069,7 @@
 								: daemons_installCopyCommand(),
 							onClick: handleCopy,
 							disabled: command == null,
-							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
+							tooltip: method == null ? settings_serverSetup_pickMethod() : undefined,
 							icon: Copy
 						}
 		];
@@ -1036,8 +1079,6 @@
 	function selectOs(value: ServerOs) {
 		os = value;
 		method = value === 'windows' ? 'binary' : null;
-		arch = null;
-		distro = null;
 		resetCopied();
 		trackEvent('server_setup_os_selected', { os: value });
 	}
@@ -1068,12 +1109,17 @@
 			onsubmit={(e) => {
 				e.preventDefault();
 				if (advancing) return;
-				if (activeTab === 'deployment') handleDeploymentNext();
+				if (activeTab === 'method') handleMethodNext();
+				else if (activeTab === 'deployment') handleDeploymentNext();
 				else if (activeTab === 'features') handleFeaturesNext();
 				else if (activeTab === 'configure') form.handleSubmit();
 			}}
 		>
-			{#if activeTab === 'deployment'}
+			{#if activeTab === 'method'}
+				<SetupMethodStep bind:method={setupMethod} target="server" />
+			{:else if activeTab === 'agent'}
+				<SetupWithAi target="server" bind:progress={agentSetup} onManual={switchToManual} />
+			{:else if activeTab === 'deployment'}
 				<ServerTypeStep
 					bind:deployment
 					{access}
@@ -1103,13 +1149,13 @@
 					{publicUrlUses}
 					adminContactShown={values.admin_contact && !hiddenFeatures.has('admin_contact')}
 				/>
-			{:else if method != null && (verifyResult != null || status !== 'idle')}
+			{:else if installer && (installer.type === 'agent' || verifyResult != null || status !== 'idle')}
 				<InstallOutcome
+					{installer}
 					{verifyResult}
 					{status}
-					{method}
 					{os}
-					publicUrl={settings?.public_url ?? null}
+					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}
 					onTimeout={handleTimeout}
 				/>
@@ -1117,13 +1163,9 @@
 				<InstallCommand
 					{os}
 					bind:method
-					bind:arch
-					bind:distro
 					{airGapped}
-					{asksOs}
 					{existingDatabase}
 					{command}
-					{pickHint}
 					{keyMatches}
 					{generateError}
 					{trialNote}
@@ -1132,7 +1174,7 @@
 						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
 						: settings_serverSetup_generateKey()}
 					{generating}
-					generateDisabled={generating || !choicesComplete}
+					generateDisabled={generating || method == null}
 					onGenerate={generateKey}
 					{emailAskedUnverified}
 					onOsSelect={selectOs}

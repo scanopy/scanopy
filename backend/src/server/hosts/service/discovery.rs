@@ -605,17 +605,34 @@ fn reject_manual_collection_claims(
     rejected
 }
 
+/// The interface that holds the address a MAC is on, given the host's interfaces that carry the MAC.
+///
+/// The only one that carries it, or, among several, the port [`port_named_by_mac`] picks because the
+/// device's own address table lists it. Switches that report the chassis base MAC as `ifPhysAddress`
+/// on every port (GH #668) otherwise match all of them against the management IP, giving every port
+/// on a 48-port switch the same `ip_address_id`, which is what `resolve_ip_address_for_interface`
+/// anchors topology edges on. Losing the link costs such a device nothing: that fallback already
+/// resolves a host with a single IP without it. A Linux bridge shares its member port's MAC and holds
+/// the address itself, so being the only physical port is not enough.
+pub(super) fn address_holder(carrying: &[&Interface]) -> Option<Uuid> {
+    if let [only] = carrying {
+        return Some(only.id);
+    }
+    let IdentityResolution::Resolved(port) = port_named_by_mac(carrying.iter().copied()) else {
+        return None;
+    };
+    carrying
+        .iter()
+        .any(|i| i.id == port && i.base.ip_configured)
+        .then_some(port)
+}
+
 /// Which IPAddress row each of a host's unlinked interfaces should point at.
 ///
 /// Returns `(interface_id, ip_address_id)` pairs. Pure, so the rules below can be exercised
 /// without a database — the same split `match_existing_interface` uses for interface dedup.
 ///
-/// A MAC only links an interface when exactly one of the host's interfaces carries it. Switches
-/// that report the chassis base MAC as `ifPhysAddress` on every port (GH #668) otherwise match all
-/// of them against the management IP, giving every port on a 48-port switch the same
-/// `ip_address_id` — which is what `resolve_ip_address_for_interface` anchors topology edges on.
-/// Losing the link costs such a device nothing: that fallback already resolves a host with a single
-/// IP without it.
+/// A MAC links at most one of the interfaces that carry it, chosen by [`address_holder`].
 ///
 /// The reverse multiplicity is deliberately *not* guarded. Several IPs on one NIC share a MAC, and
 /// that is an ordinary configuration where every candidate is a correct answer rather than an
@@ -637,13 +654,16 @@ fn plan_interface_ip_links(
         .filter_map(|ip| mac_of(&ip.base.mac_address).map(|mac| (mac, ip.id)))
         .collect();
 
-    let mut interfaces_per_mac: HashMap<MacAddress, usize> = HashMap::new();
-    for mac in interfaces
-        .iter()
-        .filter_map(|i| mac_of(&i.base.mac_address))
-    {
-        *interfaces_per_mac.entry(mac).or_default() += 1;
+    let mut carrying: HashMap<MacAddress, Vec<&Interface>> = HashMap::new();
+    for interface in interfaces {
+        if let Some(mac) = mac_of(&interface.base.mac_address) {
+            carrying.entry(mac).or_default().push(interface);
+        }
     }
+    let holder_by_mac: HashMap<MacAddress, Uuid> = carrying
+        .into_iter()
+        .filter_map(|(mac, rows)| address_holder(&rows).map(|id| (mac, id)))
+        .collect();
 
     interfaces
         .iter()
@@ -653,7 +673,7 @@ fn plan_interface_ip_links(
                 loopback_ip_id
             } else {
                 mac_of(&i.base.mac_address)
-                    .filter(|mac| interfaces_per_mac.get(mac) == Some(&1))
+                    .filter(|mac| holder_by_mac.get(mac) == Some(&i.id))
                     .and_then(|mac| ip_by_mac.get(&mac).copied())
             }?;
             Some((i.id, target))

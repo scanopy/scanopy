@@ -22,16 +22,16 @@ const CLI_EXE_GITHUB_URL: &str =
 /// version is pinned: bump it to the newest 17.x when a release goes out.
 pub(super) const POSTGRES_INSTALLER_URL: &str =
     "https://get.enterprisedb.com/postgresql/postgresql-17.12-1-windows-x64.exe";
-const POSTGRES_INSTALLER: &str = "postgresql-installer.exe";
+pub(super) const POSTGRES_INSTALLER: &str = "postgresql-installer.exe";
 /// The Windows service the installer registers, which the server's service depends on.
 pub(super) const POSTGRES_SERVICE: &str = "postgresql-x64-17";
 /// The env file, readable by administrators only. The service runs from its folder, which also
 /// holds `server.log` and the daemon bundle.
 pub(super) const WINDOWS_ENV_FILE: &str = r"$env:ProgramData\Scanopy\server.env";
 const WINDOWS_DATA_DIR: &str = r"$env:ProgramData\Scanopy";
-/// The Windows install's database URL. `${DbPassword}` expands in the env file's here-string.
-pub(super) const WINDOWS_DATABASE_URL: &str =
-    "postgresql://scanopy:${DbPassword}@localhost:5432/scanopy";
+/// The file in the data folder that PostgreSQL's installer reads the superuser's password from. Gone
+/// once the database is there.
+pub(crate) const POSTGRES_SETUP_FILE: &str = "postgresql-setup";
 /// The port other machines reach the server on, which the firewall rule opens.
 const SERVER_PORT: u16 = 60072;
 
@@ -51,17 +51,15 @@ pub(crate) fn in_powershell(script: &str) -> String {
     format!("& {{\n{PREAMBLE}\n{script}\n}}")
 }
 
-/// Polls the local server every 5 seconds for up to 3 minutes, then prints the edition and
-/// license fields of `/api/config`. 127.0.0.1, because the server listens on IPv4 and `localhost`
-/// resolves to IPv6 first on Windows.
-const WAIT_AND_VERIFY: &str = r#"# Wait up to 3 minutes for the server to start, then check it runs as "commercial"
-foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }
-[regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
+/// Polls the local server every 5 seconds for up to 3 minutes.
+const WAIT_FOR_SERVER: &str = r#"foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }"#;
+/// Prints the edition and license fields of `/api/config`. 127.0.0.1, because the server listens
+/// on IPv4 and `localhost` resolves to IPv6 first on Windows.
+pub(crate) const VERIFY_COMMAND: &str = r#"[regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
 
 /// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
 /// and the service registration all fail partway, so stop before anything runs and say why.
-const REQUIRE_ADMIN: &str = r#"# Check this PowerShell was opened with Run as administrator
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
+const REQUIRE_ADMIN: &str = r#"if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
 
 /// A 48-character hex secret from the system's cryptographic random source.
 const NEW_SECRET: &str = r#"function New-Secret { $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') }) }"#;
@@ -74,10 +72,13 @@ pub(super) enum Files {
 }
 
 /// Installs PostgreSQL 17 as a Windows service and creates the scanopy database and its user,
-/// unless an earlier run did, in which case the password it wrote to the env file is kept. A
-/// PostgreSQL 17 this command didn't install leaves no password to keep, so the command stops and
-/// asks for the existing-database setup instead.
-fn local_database(files: Files) -> String {
+/// unless an earlier run did, in which case the password it wrote to the env file is kept. The
+/// superuser's password stays in the data folder until the database is there, so a run that stopped
+/// in between can be repeated. A PostgreSQL 17 this command didn't install leaves no password to
+/// keep, so the command stops and asks for the existing-database setup instead.
+fn local_database(files: Files, password: &str, kept: bool) -> String {
+    let password = quote_powershell(password);
+    let kept = if kept { "$true" } else { "$false" };
     let download = match files {
         Files::Online(_) => format!(
             "\n  Invoke-WebRequest -UseBasicParsing -Uri \"{POSTGRES_INSTALLER_URL}\" -OutFile {POSTGRES_INSTALLER}"
@@ -85,17 +86,20 @@ fn local_database(files: Files) -> String {
         Files::Copied => String::new(),
     };
     format!(
-        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a generated password
-## A later run keeps the password the first one wrote.
+        r#"# {}
 {NEW_SECRET}
-$DbPassword = $null
-$Written = if (Test-Path "{WINDOWS_ENV_FILE}") {{ Select-String -Path "{WINDOWS_ENV_FILE}" -Pattern '^SCANOPY_DATABASE_URL=postgresql://scanopy:([0-9a-f]+)@' }}
-if ($Written) {{ $DbPassword = $Written.Matches[0].Groups[1].Value }}
-if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{download}
-  $DbPassword = New-Secret
+## An earlier run's password, or a new one
+$DbPassword = {password}
+$Kept = {kept}
+$Options = "{WINDOWS_DATA_DIR}\{POSTGRES_SETUP_FILE}"
+if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{
+  ## Its password file is there when an earlier run of this command stopped
+  if ((Test-Path "$env:ProgramFiles\PostgreSQL\17") -and -not (Test-Path $Options)) {{
+    throw "$env:ProgramFiles\PostgreSQL\17 already exists, and this install didn't set it up. To use that PostgreSQL, run the Scanopy setup again with your existing database chosen, and enter its details. If nothing uses it, uninstall PostgreSQL 17, delete that folder, then run this again."
+  }}{download}
   $Superuser = New-Secret
   ## In a file, since other users can read a running program's arguments
-  $Options = (New-TemporaryFile).FullName
+{}
   Set-Content -Encoding ASCII $Options "superpassword=$Superuser"
   $Setup = New-Object System.Diagnostics.ProcessStartInfo
   $Setup.FileName = (Resolve-Path .\{POSTGRES_INSTALLER}).Path
@@ -105,56 +109,125 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
   if (-not (Get-CimInstance Win32_ComputerSystem).PartOfDomain) {{ $Setup.EnvironmentVariables['USERDOMAIN'] = $env:COMPUTERNAME }}
   $Installer = [System.Diagnostics.Process]::Start($Setup)
   $Installer.WaitForExit()
-  Remove-Item -Force $Options
   if ($Installer.ExitCode -ne 0) {{ throw "The PostgreSQL installer failed with exit code $($Installer.ExitCode)" }}
-  $env:PGPASSWORD = $Superuser
+}} elseif (-not $Kept) {{
+  throw "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
+}}
+if (Test-Path $Options) {{
+  $env:PGPASSWORD = (Get-Content $Options) -replace '^superpassword=', ''
   ## On its input, since other users can read a running command's arguments
-  "CREATE ROLE scanopy LOGIN PASSWORD '$DbPassword';", "CREATE DATABASE scanopy OWNER scanopy;" | & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -v ON_ERROR_STOP=1
+  "SELECT 'CREATE ROLE scanopy' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') \gexec", "ALTER ROLE scanopy LOGIN PASSWORD '$DbPassword';", "SELECT 'CREATE DATABASE scanopy OWNER scanopy' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'scanopy') \gexec" | & "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -X -U postgres -h localhost -v ON_ERROR_STOP=1
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
-}} elseif (-not $DbPassword) {{
-  throw "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
-}}"#
+  Remove-Item -Force $Options
+}}"#,
+        ScriptStep::InstallWindowsPostgresql,
+        private_file(&format!(r"{WINDOWS_DATA_DIR}\{POSTGRES_SETUP_FILE}"))
     )
 }
 
-/// Writes the env file, installs the server as a service that starts at boot (after PostgreSQL,
-/// when it is local), opens its port, waits for the server, and then installs the integrated
-/// daemon when chosen, so the daemon finds the server running.
-fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
-    let depends_on = if local_db {
-        format!(" --depends-on {POSTGRES_SERVICE}")
-    } else {
-        String::new()
+/// Makes an empty file at `path` that only administrators can read.
+fn private_file(path: &str) -> String {
+    format!(
+        r#"if (Test-Path "{path}") {{ Remove-Item -Force "{path}" }}
+New-Item -ItemType File "{path}" | Out-Null
+icacls "{path}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "Restricting {path} to administrators failed" }}"#
+    )
+}
+
+/// Writes the env file unless the host's stays, then installs the database. In that order, a run that
+/// stops during the database leaves a file with its password, and can be repeated.
+fn settings_and_database(settings: &NewSettings, files: Files) -> String {
+    let SettingsChange::Write {
+        file,
+        backup_suffix,
+        local_password,
+    } = &settings.change
+    else {
+        return String::new();
+    };
+    let write = write_settings(file, backup_suffix.as_deref());
+    let database = local_password.as_ref().map_or_else(String::new, |local| {
+        format!("\n{}", local_database(files, &local.password, local.kept))
+    });
+    format!("\n{}{database}", write.trim_end())
+}
+
+/// Writes `file`, saving a copy of the file it replaces. It goes to a new file only
+/// administrators can read, which then takes the env file's place, so an interrupted write leaves the
+/// old one whole.
+fn write_settings(file: &SettingsFile, backup_suffix: Option<&str>) -> String {
+    use base64ct::Encoding;
+    let backup = backup_suffix.map_or_else(String::new, |suffix| {
+        let copy = format!("{WINDOWS_ENV_FILE}.{suffix}");
+        format!(
+            "# {} {copy}\n{}\nCopy-Item -Force \"{WINDOWS_ENV_FILE}\" \"{copy}\"\n",
+            ScriptStep::SaveEarlierSettings,
+            private_file(&copy)
+        )
+    });
+    let new = format!("{WINDOWS_ENV_FILE}.new");
+    format!(
+        r#"{backup}# {} {WINDOWS_ENV_FILE}, readable by administrators only
+New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
+{}
+[IO.File]::WriteAllBytes("{new}", [Convert]::FromBase64String('{}'))
+## In one step, which moving over an existing file is not
+if (Test-Path "{WINDOWS_ENV_FILE}") {{ [IO.File]::Replace("{new}", "{WINDOWS_ENV_FILE}", [NullString]::Value) }} else {{ Move-Item "{new}" "{WINDOWS_ENV_FILE}" }}
+"#,
+        ScriptStep::WriteSettings,
+        private_file(&new),
+        base64ct::Base64::encode_string(file.text().as_bytes())
+    )
+}
+
+/// Installs the server as a service that starts at boot (after PostgreSQL, when it is local), opens
+/// its port, waits for the server, and then installs the integrated daemon when chosen, so the daemon
+/// finds the server running.
+fn configure(settings: &NewSettings, files: Files, daemon: bool) -> String {
+    let (find_postgres, depends_on) = match &settings.change {
+        SettingsChange::Write {
+            local_password: Some(_),
+            ..
+        } => (String::new(), format!(" --depends-on {POSTGRES_SERVICE}")),
+        // The host's own file stays, and can name the database an earlier install put here.
+        SettingsChange::Keep { .. } => (
+            format!(
+                "$Depends = @()\nif (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue) {{ $Depends = '--depends-on', '{POSTGRES_SERVICE}' }}\n"
+            ),
+            " @Depends".to_string(),
+        ),
+        SettingsChange::Write { .. } => Default::default(),
     };
     let daemon_exe = DaemonBundleFile::WindowsExe.to_string();
     let daemon_step = match (daemon, files) {
         (false, _) => String::new(),
         (true, Files::Online(source)) => format!(
-            "\n# Install the daemon that scans this host's networks, as a Windows service\n{}\n{}",
+            "\n# {}\n{}\n# {}\n{}",
+            ScriptStep::DownloadWindowsDaemon,
             source.windows_exe_download(&daemon_exe),
+            ScriptStep::InstallWindowsDaemon,
             daemon_install(&daemon_exe)
         ),
         (true, Files::Copied) => format!(
-            "\n# Install the copied daemon, which scans this host's networks, as a Windows service\n{}",
+            "\n# {}\n{}",
+            ScriptStep::InstallCopiedWindowsDaemon,
             daemon_install(&daemon_exe)
         ),
     };
     format!(
-        r#"# Write your settings and license key to {WINDOWS_ENV_FILE}, readable by administrators only
-New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
-$Settings = @"
-{env}
-"@
-[IO.File]::WriteAllText("{WINDOWS_ENV_FILE}", "$Settings`n")
-icacls "{WINDOWS_ENV_FILE}" /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators failed" }}
-# Install the server as a Windows service that starts at boot
-.\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
+        r#"# {}
+{find_postgres}.\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
-# Let other machines reach the server on port {SERVER_PORT}
+# {} {SERVER_PORT}
 if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
-{WAIT_AND_VERIFY}{daemon_step}"#
+# {}
+{WAIT_FOR_SERVER}
+{VERIFY_COMMAND}{daemon_step}"#,
+        ScriptStep::RegisterWindowsService,
+        ScriptStep::OpenPort,
+        ScriptStep::WaitForServer
     )
 }
 
@@ -169,26 +242,24 @@ fn daemon_install(daemon_exe: &str) -> String {
 /// Downloads the server and installs it with its database, from a folder under TEMP. Running it
 /// again reuses the folder.
 pub(super) fn windows_install(
-    env: &str,
+    settings: &NewSettings,
     source: DownloadSource,
     daemon: bool,
-    local_db: bool,
 ) -> String {
-    let database = if local_db {
-        format!("\n{}", local_database(Files::Online(source)))
-    } else {
-        String::new()
-    };
+    let database = settings_and_database(settings, Files::Online(source));
     format!(
-        r#"{REQUIRE_ADMIN}
-# Download the server into a scanopy folder under TEMP
+        r#"# {}
+{REQUIRE_ADMIN}
+# {}
 ## An administrator PowerShell starts in System32, so the download goes to its own folder.
 New-Item -ItemType Directory -Force "$env:TEMP\scanopy" | Out-Null
 Set-Location "$env:TEMP\scanopy"
 {}{database}
 {}"#,
+        ScriptStep::CheckAdministrator,
+        ScriptStep::DownloadWindowsServer,
         source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
-        configure(env, Files::Online(source), daemon, local_db)
+        configure(settings, Files::Online(source), daemon)
     )
 }
 
@@ -225,21 +296,21 @@ Set-Location scanopy
 
 /// Installs from the copied folder with no network access: PostgreSQL from its installer, the
 /// daemon bundle into the server's folder, then the server and the integrated daemon.
-pub(super) fn windows_offline_install(env: &str, daemon: bool, local_db: bool) -> String {
-    let database = if local_db {
-        format!("\n{}", local_database(Files::Copied))
-    } else {
-        String::new()
-    };
+pub(super) fn windows_offline_install(settings: &NewSettings, daemon: bool) -> String {
+    let database = settings_and_database(settings, Files::Copied);
     format!(
-        r#"{REQUIRE_ADMIN}
-# Check this runs inside the scanopy folder you copied over
+        r#"# {}
+{REQUIRE_ADMIN}
+# {}
 if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
-# Copy the daemon files the server gives daemon hosts, when the download fetched them
+# {}
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
-        configure(env, Files::Copied, daemon, local_db)
+        ScriptStep::CheckAdministrator,
+        ScriptStep::CheckCopiedFolder,
+        ScriptStep::CopyDaemonFiles,
+        configure(settings, Files::Copied, daemon)
     )
 }

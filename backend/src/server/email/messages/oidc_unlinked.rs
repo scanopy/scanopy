@@ -1,3 +1,4 @@
+use super::compose::html_escape;
 use super::{Body, Content, Email, EmailCategory};
 
 /// Sent as a security notice when an OIDC login provider is unlinked from a
@@ -42,7 +43,7 @@ impl Email for OidcUnlinked<'_> {
                     .paragraph("Hi there,")
                     .paragraph(&format!(
                         "Your {0} account has been unlinked from your Scanopy account. You can no longer sign in using {0}.",
-                        self.provider_name
+                        html_escape(self.provider_name)
                     ))
                     .paragraph("If you didn't make this change, please sign in to your account and review your security settings."),
             )

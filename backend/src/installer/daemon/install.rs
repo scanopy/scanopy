@@ -13,6 +13,7 @@ use crate::daemon::shared::config::DaemonArgs;
 use crate::installer::data_folder::{LimitDataFolder, limit_data_folder};
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
+use crate::installer::key_file::read_key;
 use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
 use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
 use crate::installer::runner::{
@@ -278,7 +279,10 @@ impl Reporter for ServerReporter {
 
 /// Install a daemon on this host: `scanopy-daemon install`, or `scanopy daemon install` with a
 /// download source.
-pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> Result<()> {
+pub async fn run_install(mut args: InstallArgs, download: Option<ReleaseSource>) -> Result<()> {
+    if let Some(file) = args.daemon_api_key_file.take() {
+        args.args.daemon_api_key = Some(read_key(&file)?);
+    }
     let settings = DaemonInstall::new(args, download);
     let install = settings.steps();
     let reporter = settings.reporter();
@@ -376,10 +380,7 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
         // the old daemon's, and the server rejects it alongside the new key. Re-running install
         // with the same key keeps it.
         if let Some(existing) = installed.iter().find(|i| i.slot == slot)
-            && replaces_daemon(
-                existing.api_key.as_deref(),
-                identity_args.daemon_api_key.as_deref(),
-            )
+            && existing.is_replaced_by(selector.as_deref(), identity_args.daemon_api_key.as_deref())
         {
             config.forget_server_identity(&identity_args);
         }

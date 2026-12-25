@@ -6,7 +6,7 @@ use super::*;
 /// Print a uniform per-item disposition line for uninstall, e.g.
 /// `Config at /etc/…/config.json: Deleted` or
 /// `Binary at /usr/local/bin/scanopy-daemon: Kept (re-run with --purge to delete)`.
-pub(crate) fn report_disposition(label: &str, deleted: bool) {
+fn report_disposition(label: &str, deleted: bool) {
     if deleted {
         println!("{label}: Deleted");
     } else {
@@ -16,6 +16,9 @@ pub(crate) fn report_disposition(label: &str, deleted: bool) {
 
 pub(super) async fn run_uninstall(args: UninstallArgs) -> Result<()> {
     require_elevation("uninstall")?;
+    if let Some(folder) = crate::installer::data_folder::data_folder() {
+        crate::installer::data_folder::limit_for_uninstall(&folder)?;
+    }
 
     let installed = installed_daemons();
     let targets = uninstall_targets(&installed, &args)?;
@@ -212,7 +215,7 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
     if platform::deregister_service(&spec).context("Failed to remove the system service")? {
         removed_anything = true;
         found_anything = true;
-        println!("Service '{}': Removed", spec.service_id);
+        println!("Service '{}': Deleted", spec.service_id);
     } else {
         println!("Service '{}': Not found", spec.service_id);
     }
@@ -237,6 +240,8 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
             }
         }
     }
+    // The folder of every daemon's slot, after the last one.
+    let _ = std::fs::remove_dir(AppConfig::default_system_config_dir());
 
     // 3. Log files. The service logs to a known, installer-baked path
     //    (`--log-file`, always `default_system_log_path` == `spec.log_file`);

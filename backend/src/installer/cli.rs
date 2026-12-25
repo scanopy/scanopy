@@ -30,6 +30,11 @@ pub enum Target {
     /// Install a licensed Scanopy server on this host.
     #[command(subcommand)]
     Server(ServerCommand),
+    /// Give your AI agent access to Scanopy. AI clients start this themselves: run `scanopy mcp
+    /// install` to add it to them.
+    // Hidden while `Feature::McpServer` is Coming soon. Unhide it in the same change.
+    #[command(hide = true)]
+    Mcp(crate::installer::mcp::McpArgs),
 }
 
 #[derive(Subcommand)]
@@ -127,7 +132,10 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
     use crate::daemon::shared::config::DaemonCommand as Engine;
     use crate::installer::daemon;
 
+    #[cfg(unix)]
+    crate::installer::sudo::rerun_if_needed(&cli.target);
     match cli.target {
+        Target::Mcp(args) => crate::installer::mcp::run(args).await,
         Target::Daemon(command) => match command {
             DaemonCommand::Install(args) => {
                 let source = args.download.source();

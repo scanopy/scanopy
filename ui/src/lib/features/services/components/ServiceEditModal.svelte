@@ -9,7 +9,8 @@
 	import type { Service } from '../types/base';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ServiceConfigPanel from '#lib/features/hosts/components/HostEditModal/Services/ServiceConfigPanel.svelte';
-	import type { Host, HostFormData } from '#lib/features/hosts/types/base.ts';
+	import { serviceToSubmit } from '#lib/features/hosts/components/HostEditModal/Services/service-type.ts';
+	import type { Host, HostFormData, ServiceToSave } from '#lib/features/hosts/types/base.ts';
 	import { useIPAddressesQuery } from '#lib/features/ip-addresses/queries.ts';
 	import { usePortsQuery } from '#lib/features/ports/queries.ts';
 	import { useServicesCacheQuery } from '#lib/features/services/queries.ts';
@@ -65,7 +66,7 @@
 		service: Service;
 		host: Host;
 		isOpen?: boolean;
-		onUpdate: (id: string, data: Service) => Promise<void> | void;
+		onUpdate: (id: string, data: ServiceToSave) => Promise<void> | void;
 		onClose: () => void;
 		onDelete?: ((id: string) => Promise<void> | void) | null;
 		name?: string;
@@ -84,6 +85,8 @@
 	let loading = $state(false);
 	let deleting = $state(false);
 	let formData = $state(untrack(() => service));
+	// The type the editor opened with.
+	let openedType = untrack(() => service.service_definition);
 
 	// Hydrate host to form data for ServiceConfigPanel
 	let hostFormData = $derived(hydrateHostToFormData(host));
@@ -102,6 +105,7 @@
 
 	function handleOpen() {
 		formData = { ...service };
+		openedType = service.service_definition;
 		form.reset();
 	}
 
@@ -114,10 +118,10 @@
 		// rather than formData, which may be stale due to createForm's
 		// reactive callback re-evaluating on formData changes
 		const formName = form.state.values.services?.[0]?.name;
-		const serviceData: Service = {
-			...formData,
-			name: (formName ?? formData.name).trim()
-		};
+		const serviceData = serviceToSubmit(
+			{ ...formData, name: (formName ?? formData.name).trim() },
+			openedType
+		);
 
 		loading = true;
 		try {

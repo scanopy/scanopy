@@ -144,6 +144,19 @@ export function metaIssueSentence(fixtureKey: string, id: string, fallback: stri
 	);
 }
 
+/**
+ * Resolve a text of a troubleshooting check (`step_<type>`, `note` or `error_<type>_<part>`) and
+ * fill its slots.
+ */
+export function metaCheckText(
+	check: string,
+	part: string,
+	params: Record<string, unknown>,
+	fallback: string
+): string {
+	return resolveMetaWith(`meta_troubleshooting_checks_${check}_${part}`, params, fallback);
+}
+
 /** Resolve a credential type's translated transport note, falling back to the fixture string. */
 export function metaTransportNote(fixtureKey: string, id: string | null, fallback: string): string {
 	if (!id) return fallback;

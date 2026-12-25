@@ -6,6 +6,7 @@ import {
 	sidebarEntryOpens,
 	type Organization
 } from '#lib/features/organizations/types.ts';
+import { mcpShipped } from '#lib/features/user_api_keys/queries.ts';
 import { modalTabId } from '#lib/shared/entity-ui-config.ts';
 
 type Plan = NonNullable<Organization['plan']>;
@@ -33,9 +34,16 @@ function plan(type: string): Plan {
 /** The sidebar entries an org sees, out of a nav with the main tabs, Issues and Settings. */
 function visibleEntries(o: Organization, isCloud: boolean): string[] {
 	const tabs = licenseHomeTabs(o, isCloud);
-	return ['setup', 'topology', 'hosts', 'daemons-group', 'issues', 'users', 'settings'].filter(
-		(id) => sidebarEntryOpens(id, tabs)
-	);
+	return [
+		'setup',
+		'topology',
+		'hosts',
+		'daemons-group',
+		'issues',
+		'users',
+		'api-keys',
+		'settings'
+	].filter((id) => sidebarEntryOpens(id, tabs));
 }
 
 describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
@@ -56,9 +64,15 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 	};
 
 	it.each(Object.entries(lifecycle))(
-		'shows only Setup, Issues, Users and Settings (%s)',
+		'shows only Setup, Issues, Users and Settings, and API Keys once MCP opens (%s)',
 		(_, o) => {
-			expect(visibleEntries(o, true)).toEqual(['setup', 'issues', 'users', 'settings']);
+			expect(visibleEntries(o, true)).toEqual([
+				'setup',
+				'issues',
+				'users',
+				...(mcpShipped() ? ['api-keys'] : []),
+				'settings'
+			]);
 		}
 	);
 
@@ -71,12 +85,13 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 			'daemons-group',
 			'issues',
 			'users',
+			'api-keys',
 			'settings'
 		]);
 	});
 
 	it('shows every entry on a self-hosted server, whatever the plan', () => {
-		expect(visibleEntries(lifecycle.trialing, false)).toHaveLength(7);
+		expect(visibleEntries(lifecycle.trialing, false)).toHaveLength(8);
 	});
 });
 

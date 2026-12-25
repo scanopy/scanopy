@@ -14,6 +14,8 @@ use lettre::transport::smtp::client::{Certificate as SmtpCertificate, TlsParamet
 use rustls::RootCertStore;
 use rustls::pki_types::{CertificateDer, pem::PemObject};
 
+use crate::server::shared::tls_provider::preferring_hybrid;
+
 pub struct TrustedCaBundle {
     path: PathBuf,
     certs: Vec<CertificateDer<'static>>,
@@ -85,6 +87,23 @@ impl TrustedCaBundle {
         })
     }
 
+    /// What a connection between server and daemon verifies a public certificate with: the bundled
+    /// webpki roots plus an optional bundle, as [`Self::apply`], and the hybrid key exchange when the
+    /// other end has it.
+    pub fn daemon_client_config(bundle: Option<&Self>) -> rustls::ClientConfig {
+        let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        for cert in bundle.iter().flat_map(|bundle| &bundle.certs) {
+            roots
+                .add(cert.clone())
+                .expect("the bundle's certificates were checked when it was loaded");
+        }
+        rustls::ClientConfig::builder_with_provider(preferring_hybrid())
+            .with_safe_default_protocol_versions()
+            .expect("the provider has cipher suites for the default versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    }
+
     /// TLS parameters for an SMTP connection to `domain`: the default roots plus the bundle.
     pub fn smtp_tls_parameters(&self, domain: String) -> Result<TlsParameters> {
         self.certs
@@ -113,19 +132,25 @@ pub fn is_untrusted_certificate(err: &(dyn std::error::Error + 'static)) -> bool
 pub fn certificate_error<'a>(
     err: &'a (dyn std::error::Error + 'static),
 ) -> Option<&'a rustls::CertificateError> {
+    match tls_error(err)? {
+        rustls::Error::InvalidCertificate(certificate) => Some(certificate),
+        _ => None,
+    }
+}
+
+/// The rustls error in `err`'s source chain, if there is one.
+pub fn tls_error<'a>(err: &'a (dyn std::error::Error + 'static)) -> Option<&'a rustls::Error> {
     let mut current = Some(err);
     while let Some(e) = current {
-        if let Some(rustls::Error::InvalidCertificate(certificate)) =
-            e.downcast_ref::<rustls::Error>()
-        {
-            return Some(certificate);
+        if let Some(tls) = e.downcast_ref::<rustls::Error>() {
+            return Some(tls);
         }
-        if let Some(certificate) = e
+        if let Some(tls) = e
             .downcast_ref::<std::io::Error>()
             .and_then(|io| io.get_ref())
-            .and_then(|inner| certificate_error(inner))
+            .and_then(|inner| tls_error(inner))
         {
-            return Some(certificate);
+            return Some(tls);
         }
         current = e.source();
     }
@@ -165,7 +190,7 @@ AOnxnoWex0mLqM9xYpe6tBEQ5fvXWSd0j9xeuADx4pFkAiEAtCgwG4o+Vx0DH3pR
 V2zF7MPMNdHDZSZ6SAJfCuoVZSs=
 -----END CERTIFICATE-----
 ";
-    const LEAF_CERT: &str = "-----BEGIN CERTIFICATE-----
+    pub(crate) const LEAF_CERT: &str = "-----BEGIN CERTIFICATE-----
 MIIBwTCCAWegAwIBAgIURzCMoUtXS1kOIE7H379JjpWBLtEwCgYIKoZIzj0EAwIw
 HDEaMBgGA1UEAwwRU2Nhbm9weSBUZXN0IENBIGEwIBcNMjYwOTI4MjEwNjE1WhgP
 MjEyNjA5MDQyMTA2MTVaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDBZMBMGByqGSM49
@@ -185,20 +210,57 @@ gmu95Yd7uZxtJbQXLR9MMCrVsZrYo5TIOleHgzRpYW2Dv4IDEiS4yt42
 -----END PRIVATE KEY-----
 ";
 
+    // A second `localhost` certificate, self-signed.
+    pub(crate) const SELF_SIGNED_CERT: &str = "-----BEGIN CERTIFICATE-----
+MIIBejCCASCgAwIBAgIUFfCF55wJfkxGfa7Xz7uQX2rB3bkwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIyMzE5MTQxOFoYDzIxMjYxMTI5
+MTkxNDE4WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAAS7hVTKhBSeo0g9JJeFlnaCHMib74v8LbeN4bBSDOO7E+6lOWKGQ9bn
+DM6GjNMUTmTTSNcCmVxMB+2PL+3qMxZCo04wTDAdBgNVHQ4EFgQUb/B0nocjHu1E
+v5/wHNtXrPgkDnkwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhv
+c3SHBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIhAMFcP2rMpA+ZCa3o6ouzVr7Oetig
+cYJeG3KOpPzYbHn7AiB7cKQe//yNI/gmyLWaXs4CMlSKHkkxaXZQ6BhaIXZyUQ==
+-----END CERTIFICATE-----
+";
+    pub(crate) const SELF_SIGNED_KEY: &str = "-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg1o5Qw646nTVaK7Nl
+GNspc1y2UbHwpUb5rHwC7W9kMLChRANCAAS7hVTKhBSeo0g9JJeFlnaCHMib74v8
+LbeN4bBSDOO7E+6lOWKGQ9bnDM6GjNMUTmTTSNcCmVxMB+2PL+3qMxZC
+-----END PRIVATE KEY-----
+";
+
     /// Serve HTTPS on 127.0.0.1 with a leaf signed by CA A, answering every request with
     /// `200 ok`. Returns the port; reach it as `https://localhost:<port>/`.
     pub(crate) async fn serve_test_tls() -> u16 {
-        let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
+        serve_tls(LEAF_CERT, LEAF_KEY).await
+    }
+
+    /// Serves one certificate and signs with one key, whether or not they belong together.
+    #[derive(Debug)]
+    struct Shown(Arc<rustls::sign::CertifiedKey>);
+
+    impl rustls::server::ResolvesServerCert for Shown {
+        fn resolve(
+            &self,
+            _: rustls::server::ClientHello<'_>,
+        ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+            Some(self.0.clone())
+        }
+    }
+
+    pub(crate) async fn serve_tls(certificate: &str, key: &str) -> u16 {
+        let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).unwrap();
+        let shown = rustls::sign::CertifiedKey::new(
+            vec![CertificateDer::from_pem_slice(certificate.as_bytes()).unwrap()],
+            rustls::crypto::ring::sign::any_supported_type(&key).unwrap(),
+        );
+        let server_config = rustls::ServerConfig::builder_with_provider(
+            crate::server::shared::tls_provider::preferring_hybrid(),
+        )
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
-        .with_single_cert(
-            vec![CertificateDer::from_pem_slice(LEAF_CERT.as_bytes()).unwrap()],
-            PrivateKeyDer::from_pem_slice(LEAF_KEY.as_bytes()).unwrap(),
-        )
-        .unwrap();
+        .with_cert_resolver(Arc::new(Shown(Arc::new(shown))));
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();

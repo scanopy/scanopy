@@ -195,12 +195,17 @@ pub(crate) mod tests {
                 std::env::current_dir().unwrap().canonicalize().unwrap(),
                 dir.canonicalize().unwrap()
             );
-            assert_eq!(
-                std::env::var("SCANOPY_PUBLIC_URL").as_deref(),
-                Ok("http://scanopy.example.com")
-            );
+            #[allow(clippy::disallowed_methods, reason = "Checks what the env file set")]
+            let public_url = std::env::var("SCANOPY_PUBLIC_URL");
+            assert_eq!(public_url.as_deref(), Ok("http://scanopy.example.com"));
             // SAFETY: the Jail holds the env lock for this test's duration.
-            unsafe { std::env::remove_var("SCANOPY_PUBLIC_URL") };
+            #[expect(
+                unsafe_code,
+                reason = "The Jail restores only the variables it set, and `dotenvy` set this one"
+            )]
+            unsafe {
+                std::env::remove_var("SCANOPY_PUBLIC_URL")
+            };
             Ok(())
         });
     }

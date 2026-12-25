@@ -324,6 +324,8 @@ pub enum DeletionReason {
     },
     /// An assumed range found inside another range, and merged into it.
     SubnetMergedInto { subnet_id: Uuid },
+    /// A second row for one port, merged into the row that stays.
+    InterfaceMergedInto { interface_id: Uuid },
     /// A complete reading of what it belonged to no longer has it: an interface a full ifTable
     /// walk didn't return, a binding a broader one replaced.
     EntityNoLongerReported,
@@ -384,6 +386,9 @@ impl DeletionReason {
                 join(proven_by)
             ),
             Self::SubnetMergedInto { subnet_id } => format!("merged into subnet {subnet_id}"),
+            Self::InterfaceMergedInto { interface_id } => {
+                format!("merged into interface {interface_id}")
+            }
             Self::EntityNoLongerReported => "no longer reported".to_string(),
             Self::EntitySuperseded => "superseded by a newer record".to_string(),
             Self::InviteConsumed => "it was used".to_string(),
@@ -448,6 +453,10 @@ pub enum UpdateReason {
     },
     /// A person asked the server to try an unreachable daemon again.
     DaemonRetryRequested,
+    /// The server gave up on the daemon and then reached it again on its own.
+    DaemonReachedAgain,
+    /// The daemon now serves HTTPS, so the server moved its address from `http://`.
+    DaemonMovedToHttps,
     /// The daemon went quiet and was put on standby, or came back from it.
     DaemonStandbyChanged,
     /// Discovery matched this host to an existing one, by `matched_by`.
@@ -457,10 +466,14 @@ pub enum UpdateReason {
     /// It took the container details of the generic container service discovery found on its
     /// port.
     ServiceContainerAdopted,
+    /// Discovery identified the same software as another type.
+    ServiceReidentified,
     /// A neighbour advertised its OS over LLDP.
     HostOsAdvertisedOverLldp,
     /// A MAC address tied it to its IP address.
     InterfaceLinkedByMac,
+    /// Interface `interface_id`, a second row for the same port, was merged into it.
+    InterfaceMergedFrom { interface_id: Uuid },
     /// Its interface moved to a new address in the same range.
     IpAddressRehomed,
     /// Its subnet was merged into a range that contains it.
@@ -549,7 +562,83 @@ pub enum HostMatchedBy {
     ContainerIdentity,
 }
 
+/// What an update does with a service's type, by the update's reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceTypeWrite {
+    /// The type is what a person asked for.
+    PersonsChoice,
+    /// The caller settled the type itself.
+    AsGiven,
+    /// The caller carries a copy of the row it read earlier, which can predate a person's choice.
+    KeepStored,
+}
+
 impl UpdateReason {
+    /// Every reason is named, so a new one for a person's edit can't silently drop the type.
+    pub fn service_type_write(&self) -> ServiceTypeWrite {
+        match self {
+            Self::EntityRequested => ServiceTypeWrite::PersonsChoice,
+            Self::EntityMergedFrom { .. } => ServiceTypeWrite::AsGiven,
+            Self::EntityTagsChanged
+            | Self::EntityRediscovered
+            | Self::EntityVirtualizerRepointed
+            | Self::EntityKeyBound
+            | Self::EntityKeyExpired
+            | Self::EntityKeyUsed
+            | Self::EntityAddressesDetached { .. }
+            | Self::EntityMaintained
+            | Self::DaemonHeartbeat
+            | Self::DaemonStatusReported
+            | Self::DaemonStarted
+            | Self::DaemonInstallReported
+            | Self::ServerInstallReported
+            | Self::DaemonReregistered
+            | Self::DaemonPollFailed { .. }
+            | Self::DaemonRetryRequested
+            | Self::DaemonReachedAgain
+            | Self::DaemonMovedToHttps
+            | Self::DaemonStandbyChanged
+            | Self::HostRediscovered { .. }
+            | Self::ServiceContainerDetailsRejected
+            | Self::ServiceContainerAdopted
+            | Self::ServiceReidentified
+            | Self::HostOsAdvertisedOverLldp
+            | Self::InterfaceLinkedByMac
+            | Self::InterfaceMergedFrom { .. }
+            | Self::IpAddressRehomed
+            | Self::IpAddressSubnetMerged
+            | Self::IpAddressSubnetNarrowed
+            | Self::IpAddressSubnetWidened
+            | Self::DependencyMembersChanged
+            | Self::SubnetRediscovered
+            | Self::DiscoveryScheduleFailed { .. }
+            | Self::OrganizationBillingSynced
+            | Self::OrganizationLicenseKeyChanged
+            | Self::OrganizationSetupRecorded
+            | Self::OrganizationDemoPopulated
+            | Self::OrganizationReset { .. }
+            | Self::OrganizationNotificationRecorded
+            | Self::UserUnsubscribed { .. }
+            | Self::UserEmailComplaintReceived
+            | Self::UserUnsubscribeTokenIssued
+            | Self::UserOidcLinked
+            | Self::UserOidcUnlinked
+            | Self::UserPasswordChanged
+            | Self::UserPasswordResetRequested
+            | Self::UserPasswordResetExpired
+            | Self::UserPasswordReset
+            | Self::UserVerificationRequested
+            | Self::UserEmailChanged
+            | Self::UserEmailVerified
+            | Self::UserJoinedOrganization
+            | Self::UserReleaseNotesSeen
+            | Self::UserTermsAccepted
+            | Self::UserTermsNotified
+            | Self::UserTermsNoticeDeferred
+            | Self::EntityKeyRotated => ServiceTypeWrite::KeepStored,
+        }
+    }
+
     /// The reason as the end of a sentence about the updated entity: "updated: <this>".
     pub fn describe(&self) -> String {
         match self {
@@ -582,6 +671,8 @@ impl UpdateReason {
             ),
             Self::DaemonPollFailed { error, .. } => format!("polling failed: {error}"),
             Self::DaemonRetryRequested => "a retry was requested".to_string(),
+            Self::DaemonReachedAgain => "the server reached it again".to_string(),
+            Self::DaemonMovedToHttps => "it now serves HTTPS".to_string(),
             Self::DaemonStandbyChanged => "its standby state changed".to_string(),
             Self::HostRediscovered { matched_by } => match matched_by {
                 HostMatchedBy::Mac => "rediscovered, matched by MAC address".to_string(),
@@ -605,8 +696,12 @@ impl UpdateReason {
             Self::ServiceContainerAdopted => {
                 "it took the details of the generic container on its port".to_string()
             }
+            Self::ServiceReidentified => "discovery identified it as another type".to_string(),
             Self::HostOsAdvertisedOverLldp => "a neighbour advertised its OS".to_string(),
             Self::InterfaceLinkedByMac => "linked to its address by MAC".to_string(),
+            Self::InterfaceMergedFrom { interface_id } => {
+                format!("interface {interface_id}, a second row for the same port, was merged in")
+            }
             Self::IpAddressRehomed => "its interface changed address".to_string(),
             Self::IpAddressSubnetMerged => "its subnet was merged into another".to_string(),
             Self::IpAddressSubnetNarrowed => {

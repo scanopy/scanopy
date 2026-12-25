@@ -1,6 +1,7 @@
 //! The folder Scanopy keeps its settings, keys and logs in on Windows, `%ProgramData%\Scanopy`.
 //! Only administrators and SYSTEM, which the services run as, have access to it.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use crate::installer::report::{InstallFailure, InstallStage};
 use crate::installer::runner::{InstallContext, InstallStep, StepError};
 
 /// `%ProgramData%\Scanopy`. `None` on other systems.
+#[allow(clippy::disallowed_methods, reason = "A variable of the host")]
 pub fn data_folder() -> Option<PathBuf> {
     if !cfg!(windows) {
         return None;
@@ -28,15 +30,55 @@ pub fn in_data_folder(path: &Path) -> bool {
 /// Limits all it can, then fails with what it found: a link, or something that isn't an
 /// administrator's. Does nothing on other systems.
 pub fn limit_data_folder() -> anyhow::Result<()> {
-    #[cfg(windows)]
-    if let Some(folder) = data_folder() {
-        return windows_acl::limit(&folder).or_else(|_| {
-            // A file that is being deleted, or another Scanopy service doing the same.
-            std::thread::sleep(Duration::from_secs(1));
-            windows_acl::limit(&folder)
-        });
+    data_folder().map_or(Ok(()), |folder| limit(&folder))
+}
+
+/// [`limit_data_folder`] for `folder`, before an uninstall reads or removes what it holds. Leaves a
+/// missing folder missing.
+pub fn limit_for_uninstall(folder: &Path) -> anyhow::Result<()> {
+    if std::fs::symlink_metadata(folder).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+        return Ok(());
     }
-    Ok(())
+    limit(folder)
+}
+
+fn limit(folder: &Path) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    return windows_acl::limit(folder).or_else(|_| {
+        // A file that is being deleted, or another Scanopy service doing the same.
+        std::thread::sleep(Duration::from_secs(1));
+        windows_acl::limit(folder)
+    });
+    #[cfg(not(windows))]
+    {
+        let _ = folder;
+        Ok(())
+    }
+}
+
+/// Whether a service may write its log to `path` after [`limit_data_folder_at_start`] returned
+/// `limited`. A log in the data folder needs the log and the folders around it limited. Other
+/// problems in the folder leave the log usable, since it is where a service reports them.
+pub fn may_log_to(path: &Path, limited: &anyhow::Result<()>) -> bool {
+    let Ok(path) = std::path::absolute(path) else {
+        return limited.is_ok();
+    };
+    limited.is_ok()
+        || !in_data_folder(&path)
+        || data_folder().is_some_and(|folder| is_log_limited(&path, &folder))
+}
+
+#[cfg(windows)]
+fn is_log_limited(log: &Path, folder: &Path) -> bool {
+    let limited = |path: &Path| windows_acl::is_limited(path).unwrap_or(false);
+    let is_missing = std::fs::symlink_metadata(log).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+    let depth = log.components().count() - folder.components().count();
+    (is_missing || limited(log)) && log.ancestors().skip(1).take(depth).all(limited)
+}
+
+#[cfg(not(windows))]
+fn is_log_limited(_log: &Path, _folder: &Path) -> bool {
+    true
 }
 
 /// [`limit_data_folder`] with a time limit, so a service starts even when the check hangs.
@@ -88,7 +130,7 @@ fn shown(name: &str) -> String {
 /// character that isn't plain, since the person pastes the command.
 #[cfg(any(windows, test))]
 fn icacls(path: &str, change: &str) -> Option<String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_".contains(c);
+    let plain = |c: char| c.is_ascii_alphanumeric() || r" \:.-_~".contains(c);
     path.chars()
         .all(plain)
         .then(|| format!("icacls '{path}' {change} /L"))
@@ -96,6 +138,12 @@ fn icacls(path: &str, change: &str) -> Option<String> {
 
 #[cfg(windows)]
 mod windows_acl;
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "Checks and changes each item through one open handle, which no maintained crate offers and icacls can't do"
+)]
+mod windows_security;
 
 #[cfg(test)]
 mod tests {
@@ -104,7 +152,7 @@ mod tests {
     #[test]
     fn only_a_plain_path_gets_a_command() {
         let folder = r"C:\ProgramData\Scanopy\daemon-bundle\";
-        assert!(icacls(&format!("{folder}version 2_a.txt"), "/reset").is_some());
+        assert!(icacls(&format!("{folder}version 2_a~1.txt"), "/reset").is_some());
         for name in [
             "$(calc)",
             "a`b",
@@ -117,6 +165,16 @@ mod tests {
         ] {
             assert_eq!(icacls(&format!("{folder}{name}"), "/reset"), None, "{name}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_the_data_folder_and_what_it_holds_count_as_in_it() {
+        let folder = data_folder().unwrap();
+        let upper = PathBuf::from(folder.to_string_lossy().to_uppercase());
+        assert!(in_data_folder(&folder) && in_data_folder(&upper.join("daemon-bundle")));
+        assert!(!in_data_folder(&folder.with_file_name("Scanopy2")));
+        assert!(!in_data_folder(folder.parent().unwrap()));
     }
 
     #[test]

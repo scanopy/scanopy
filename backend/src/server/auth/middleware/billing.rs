@@ -209,6 +209,9 @@ pub enum LicenseHomeTab {
     /// refreshes the list and the setup modal as an install reports its stages. The org has no
     /// sites, so the stream sends it only its servers' updates.
     Servers,
+    /// The user's own API and MCP keys, which let scripts and AI agents set up the org's servers.
+    #[serde(rename = "api-keys")]
+    ApiKeys,
 }
 
 impl LicenseHomeTab {
@@ -221,6 +224,9 @@ impl LicenseHomeTab {
                         .strip_prefix("/api/v1/servers/")
                         .is_some_and(|rest| !rest.is_empty())
             }
+            LicenseHomeTab::ApiKeys => path
+                .strip_prefix("/api/v1/user-api-keys")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
             LicenseHomeTab::Setup => {
                 (*method == Method::GET && path == "/api/v1/setup")
                     || (*method == Method::POST
@@ -297,6 +303,23 @@ pub(crate) fn settings_route(method: &Method, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::billing::types::base::PlanConfig;
+
+    /// The tab and its routes open together, when the MCP server does.
+    #[test]
+    fn a_license_org_manages_keys_once_the_mcp_server_opens() {
+        let opens = |tabs: &[LicenseHomeTab]| {
+            license_plan_route(tabs, &Method::GET, "/api/v1/user-api-keys")
+        };
+        assert!(opens(&[LicenseHomeTab::ApiKeys]));
+        for plan in [
+            BillingPlan::SelfHostedStandard(PlanConfig::default()),
+            BillingPlan::SelfHostedPlus(PlanConfig::default()),
+        ] {
+            let tabs = plan.license_home_tabs().unwrap();
+            assert_eq!(opens(&tabs), !Feature::McpServer.is_coming_soon(), "{plan}");
+        }
+    }
 
     #[test]
     fn a_license_org_reads_the_live_update_stream_with_its_servers_tab() {

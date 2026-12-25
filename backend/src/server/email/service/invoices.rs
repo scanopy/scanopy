@@ -73,10 +73,9 @@ impl EmailService {
         invoice: &BillingInvoice,
         po_number: Option<String>,
     ) -> Result<()> {
-        let key_expires = invoice
+        let key_stops_at = invoice
             .provisional_paid_through()
-            .map(format_timestamp)
-            .unwrap_or_default();
+            .map(crate::server::license::mint::key_stops_at);
         let cta_href = invoice
             .hosted_invoice_url
             .0
@@ -90,7 +89,7 @@ impl EmailService {
                 currency: &invoice.currency,
                 invoice_id: &invoice.stripe_invoice_id,
                 due_date: invoice.due_date,
-                key_expires: &key_expires,
+                key_stops_at,
                 po_number: po_number.as_deref(),
                 cta_href: &cta_href,
             },

@@ -17,6 +17,7 @@ use crate::server::hosts::r#impl::virtualization::{
 };
 use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
+use crate::server::ports::r#impl::base::Port;
 use crate::server::ports::r#impl::coverage::PortCoverage;
 use crate::server::services::r#impl::base::Service;
 use crate::server::services::r#impl::virtualization::{
@@ -194,7 +195,7 @@ impl Lab<'_> {
     }
 
     /// The runtime's stored service id.
-    async fn runtime_id(&self) -> Uuid {
+    pub(super) async fn runtime_id(&self) -> Uuid {
         self.named("Docker").await.expect("runtime stored").id
     }
 
@@ -208,20 +209,40 @@ impl Lab<'_> {
         address: IPAddress,
         runtime_id: Uuid,
     ) -> Uuid {
+        self.submit_lan_host(
+            Some((name, container_id, compose_project)),
+            address,
+            runtime_id,
+            vec![],
+            vec![],
+        )
+        .await
+    }
+
+    /// The host at `address` with the ports and services found on it: the runtime's report of
+    /// `container` (its name, ID and Compose project), or a report without container details.
+    pub(super) async fn submit_lan_host(
+        &self,
+        container: Option<(&str, &str, Option<&str>)>,
+        address: IPAddress,
+        runtime_id: Uuid,
+        ports: Vec<Port>,
+        services: Vec<Service>,
+    ) -> Uuid {
         let host = Host::new(HostBase {
             site_id: self.site_id,
             source: EntitySource::Discovery,
-            virtualization_service_id: Some(runtime_id),
-            virtualization_metadata: Some(HostVirtualization::Docker(
-                ContainerHostVirtualization {
+            virtualization_service_id: container.map(|_| runtime_id),
+            virtualization_metadata: container.map(|(name, container_id, compose_project)| {
+                HostVirtualization::Docker(ContainerHostVirtualization {
                     state: Default::default(),
                     container_name: Some(name.to_string()),
                     container_id: Some(container_id.to_string()),
                     orchestration: compose_project.map(|project| compose(project, None, None)),
                     image: None,
                     network_type: ContainerNetworkType::MacVlan,
-                },
-            )),
+                })
+            }),
             ..Default::default()
         });
         self.services
@@ -229,8 +250,8 @@ impl Lab<'_> {
             .discover_host(
                 host,
                 vec![address],
-                vec![],
-                vec![],
+                ports,
+                services,
                 vec![],
                 vec![],
                 false,

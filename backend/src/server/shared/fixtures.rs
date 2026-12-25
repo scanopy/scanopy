@@ -29,6 +29,7 @@ use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::definitions::{ServiceDefinition, ServiceDefinitionExt};
 use crate::server::services::r#impl::patterns::ClientProbe;
+use crate::server::shared::api_key_common::ApiKeyType;
 use crate::server::shared::attribution::{AttributeMethod, AttributeSourceDiscriminants};
 use crate::server::shared::build_cache;
 use crate::server::shared::concepts::Concept;
@@ -53,6 +54,10 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use quick_xml::XmlVersion;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::reader::Reader;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
 /// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
@@ -157,7 +162,7 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
             continue;
         };
         assert!(
-            svg.contains("currentColor") && !svg.contains("<script"),
+            svg.contains("currentColor") && !can_run_script(&svg),
             "{} is drawn in the text color, so it must use currentColor and carry no script",
             file.display()
         );
@@ -392,6 +397,21 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .collect();
     write_fixture(&network_problems, output_dir, "network-problems.json");
 
+    // The rows of the daemon and server troubleshooting checklists, keyed by
+    // `TroubleshootingCheck`.
+    let checks: Vec<TypeMetadata> = crate::installer::checks::TroubleshootingCheck::iter()
+        .map(|c| c.to_metadata())
+        .collect();
+    write_fixture(&checks, output_dir, "troubleshooting-checks.json");
+
+    // Why a self-hosted server has no working license, keyed by `LicenseProblem`.
+    let license_problems: Vec<TypeMetadata> =
+        crate::server::license::problem::LicenseProblem::all()
+            .iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(&license_problems, output_dir, "license-problems.json");
+
     // Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`.
     let daemon_reach_problems: Vec<TypeMetadata> =
         crate::server::daemons::r#impl::api::DaemonReachProblem::iter()
@@ -513,6 +533,9 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .map(|p| p.to_metadata())
         .collect();
     write_fixture(&permissions, output_dir, "permissions.json");
+
+    let api_key_types: Vec<TypeMetadata> = ApiKeyType::iter().map(|t| t.to_metadata()).collect();
+    write_fixture(&api_key_types, output_dir, "api-key-types.json");
 
     // What the role comparison lists: each resource with its level under every role.
     let resources: Vec<TypeMetadata> = Resource::iter().map(|r| r.to_metadata()).collect();
@@ -1043,9 +1066,62 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) -> b
     failed.is_empty()
 }
 
+/// Whether an SVG drawn inline in the page could run a script. One that doesn't parse counts,
+/// because a browser draws what it can of it. So does a comment, CDATA, processing instruction or
+/// DOCTYPE: HTML ends those elsewhere than XML does, so the browser can find an element inside.
+fn can_run_script(svg: &str) -> bool {
+    let mut reader = Reader::from_str(svg);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) if element_can_run_script(&e) => return true,
+            Ok(Event::Comment(_) | Event::CData(_) | Event::PI(_) | Event::DocType(_)) | Err(_) => {
+                return true;
+            }
+            Ok(Event::Eof) => return false,
+            Ok(_) => {}
+        }
+    }
+}
+
+fn element_can_run_script(element: &BytesStart<'_>) -> bool {
+    let name = element.local_name().as_ref().to_lowercase();
+    ["script", "foreignobject"].contains(&name.as_str())
+        || element.attributes().any(|attribute| {
+            let Ok(attribute) = attribute else {
+                return true;
+            };
+            let Ok(value) = attribute.normalized_value(XmlVersion::Implicit1_0) else {
+                return true;
+            };
+            // A browser ignores white space inside a URL's scheme.
+            let value: String = value.split_whitespace().collect();
+            attribute.key.as_ref().to_lowercase().starts_with("on")
+                || value.to_lowercase().contains("javascript:")
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_svg_that_could_run_a_script_is_found() {
+        for svg in [
+            r#"<svg><SCRIPT>x()</SCRIPT></svg>"#,
+            r#"<svg onload="x()"></svg>"#,
+            "<svg><path\nonclick = 'x()'/></svg>",
+            r#"<svg><a href="javascript:x()"/></svg>"#,
+            r#"<svg><a href="java&#115;cript:x()"/></svg>"#,
+            "<svg><foreignObject><p>x</p></foreignObject></svg>",
+            "<svg><?x ><img src=x onerror=x()>?></svg>",
+            "<svg><!--><img src=x onerror=x()>--></svg>",
+        ] {
+            assert!(can_run_script(svg), "{svg}");
+        }
+        assert!(!can_run_script(
+            r#"<svg fill="currentColor"><path d="M0 0" transform="rotate(1)"/></svg>"#
+        ));
+    }
 
     #[test]
     fn readme_generated_spans_are_current() {

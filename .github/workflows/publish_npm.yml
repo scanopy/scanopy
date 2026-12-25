@@ -1,0 +1,54 @@
+name: Publish CLI to npm
+
+# Publishes the scanopy CLI from the binaries attached to a release. promote_to_latest.yml starts it
+# once the release is marked latest. Run it by hand to retry a release, or to publish a test version.
+#
+# Its file name is part of the trusted publisher set up for each package on npmjs.com, so renaming
+# this file stops publishing until those are updated.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag whose CLI binaries to publish (e.g., v1.0.0)'
+        required: true
+        type: string
+      version:
+        description: 'npm version for a test publish (e.g., 1.0.0-rc.1). Leave empty for the release version.'
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm trusted publishing: npm accepts this workflow's identity in place of a stored token.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Moving `latest` with trusted publishing needs npm 11.21.0, and "Allow npm dist-tag" on each
+      # package's trusted publisher.
+      - name: Install npm
+        run: npm install -g npm@11.21.3
+
+      - name: Test the launcher
+        run: node --test npm/cli/pack.test.mjs
+
+      - name: Publish
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          VERSION: ${{ inputs.version }}
+        run: npm/cli/publish.sh "$RELEASE_TAG" ${VERSION:+--version "$VERSION"}

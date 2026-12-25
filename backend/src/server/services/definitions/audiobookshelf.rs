@@ -24,14 +24,15 @@ impl ServiceDefinition for AudioBookShelf {
     }
 
     /// `/status` is unauthenticated and names the application in its own body, which a listener
-    /// that merely accepts the connection cannot produce.
+    /// that merely accepts the connection cannot produce. The container listens on 80, and the
+    /// install guide publishes it on 13378.
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(
-            PortType::new_tcp(13378),
-            "/status",
-            "\"app\":\"audiobookshelf\"",
-            None,
-        )
+        const APP: &str = "\"app\":\"audiobookshelf\"";
+        Pattern::AnyOf(vec![
+            Pattern::ContainerImage(&["ghcr.io/advplyr/audiobookshelf", "advplyr/audiobookshelf"]),
+            Pattern::Endpoint(PortType::new_tcp(13378), "/status", APP, None),
+            Pattern::Endpoint(PortType::Http, "/status", APP, None),
+        ])
     }
 
     fn logo(&self) -> Option<Logo> {

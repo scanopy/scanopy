@@ -17,8 +17,8 @@ use axum::{
 };
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
+use scanopy::installer::data_folder::{in_data_folder, limit_data_folder_at_start, may_log_to};
 use scanopy::server::metrics::db::DbTimingLayer;
-use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
     auth::middleware::{
         demo_mode::demo_mode_middleware, logging::request_logging_middleware,
@@ -26,6 +26,7 @@ use scanopy::server::{
     },
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
+    daemons::r#impl::install_artifacts::{daemon_bundle_dir, refuse_daemon_bundle},
     github::latest_release::run_latest_release_checks,
     launch::{
         SERVICE_LOG_FILE, ServerCommand, ServerLaunch, enter_env_file, record_startup_error,
@@ -34,15 +35,17 @@ use scanopy::server::{
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
     shared::handlers::factory::{create_public_share_routes, create_router},
-    shared::web_assets::{self, WebUi},
+    shared::{
+        csp,
+        web_assets::{self, WebUi},
+    },
     shared::{services::traits::CrudService, storage::filter::StorableFilter},
-    shares::handlers::{ShareIndexHtml, share_html_handler},
+    shares::handlers::share_html_handler,
 };
 use tower::ServiceBuilder;
 use tower_http::{
     compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
-    services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
@@ -70,7 +73,8 @@ fn main() -> anyhow::Result<()> {
             if let Err(err) = enter_env_file(env_file) {
                 // The folder may not be entered yet, so the log goes beside the env file.
                 let beside = env_file.with_file_name(SERVICE_LOG_FILE);
-                record_startup_error(launch.service.then_some(beside.as_path()), &err);
+                let may_log = launch.service && may_log_to(&beside, &limit_data_folder_at_start());
+                record_startup_error(may_log.then_some(beside.as_path()), &err);
                 return Err(err);
             }
         }
@@ -120,6 +124,16 @@ async fn run(
     log_file: Option<PathBuf>,
     shutdown: impl Future<Output = std::io::Result<()>>,
 ) -> anyhow::Result<()> {
+    // The Windows service, which alone has a log file, runs from its env file's folder. Checked
+    // before the log opens, since the check can replace the log.
+    let is_service = log_file.is_some();
+    let limited = if is_service {
+        limit_data_folder_at_start()
+    } else {
+        Ok(())
+    };
+    let log_file = log_file.filter(|path| may_log_to(path, &limited));
+
     // Load configuration using figment
     let config = ServerConfig::load(cli).inspect_err(|err| {
         record_startup_error(log_file.as_deref(), err);
@@ -138,12 +152,6 @@ async fn run(
             "scanopy={lvl},server={lvl},request_log={lvl},events={lvl}",
             lvl = config.log_level
         ))
-    };
-    // The Windows service, which alone has a log file, runs from the data folder. Checked before the
-    // log opens, since the check can replace the log.
-    let limited = match &log_file {
-        Some(_) => scanopy::installer::data_folder::limit_data_folder_at_start(),
-        None => Ok(()),
     };
     // Written synchronously, as the daemon's log file is, so the lines before a crash aren't lost
     // in a queue.
@@ -174,11 +182,21 @@ async fn run(
         .with(DbTimingLayer.with_filter(DbTimingLayer::filter()))
         .init();
 
+    let bundle = daemon_bundle_dir();
+    let is_outside = is_service && !in_data_folder(&bundle);
+    if is_outside || limited.is_err() {
+        refuse_daemon_bundle(bundle.clone());
+    }
+    if is_outside {
+        tracing::warn!(
+            target: LOG_TARGET,
+            "This server gives daemon hosts no files from {}, because the folder is outside Scanopy's \
+             data folder. Move server.env and daemon-bundle to %ProgramData%\\Scanopy, then run \
+             scanopy-server.exe install --env-file with the new path.",
+            bundle.display()
+        );
+    }
     if let Err(e) = limited {
-        use scanopy::server::daemons::r#impl::install_artifacts::{
-            daemon_bundle_dir, refuse_daemon_bundle,
-        };
-        refuse_daemon_bundle(daemon_bundle_dir());
         tracing::error!(
             target: LOG_TARGET,
             "Scanopy's data folder isn't limited to administrators, so this server gives daemon hosts \
@@ -191,6 +209,7 @@ async fn run(
         web_assets::is_embedded(),
         cfg!(debug_assertions),
     );
+    let web_ui = Arc::new(web_ui);
 
     // Startup banner
     tracing::info!(target: LOG_TARGET, "");
@@ -287,7 +306,7 @@ async fn run(
             interval.tick().await;
             let auth_service = &auth_cleanup_state.services.auth_service;
             auth_service.cleanup_old_login_attempts().await;
-            auth_service.cleanup_old_verification_cooldowns().await;
+            auth_service.cleanup_old_email_cooldowns().await;
         }
     });
 
@@ -484,24 +503,8 @@ async fn run(
     let base_router = base_router.with_state(state.clone());
     tracing::info!(target: LOG_TARGET, "  Routes registered");
 
-    let api_router = match &web_ui {
-        WebUi::External { path, .. } => {
-            tracing::debug!(target: LOG_TARGET, "  Serving web assets from {:?}", path);
-            base_router.fallback_service(
-                ServeDir::new(path)
-                    .append_index_html_on_directories(true)
-                    .fallback(ServeFile::new(path.join("index.html"))),
-            )
-        }
-        WebUi::Embedded => {
-            tracing::debug!(target: LOG_TARGET, "  Serving web assets compiled into the binary");
-            base_router.fallback(web_assets::fallback_handler)
-        }
-        WebUi::Disabled => {
-            tracing::debug!(target: LOG_TARGET, "  Web assets not configured (API-only mode)");
-            base_router
-        }
-    };
+    let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
+    let api_router = web_ui.mount(base_router, oidc_logo_sources.clone());
 
     let session_store = state.session_store.clone();
 
@@ -567,31 +570,11 @@ async fn run(
         HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
 
-    let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
-
-    // Every outside host the browser may reach comes from the browser's outbound connections,
-    // so a host with no docs row is refused.
-    let csp_value = format!(
-        "default-src 'self'; \
-        script-src 'self' 'unsafe-inline' {script}; \
-        style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: {img} {oidc_logo_sources}; \
-        font-src 'self'; \
-        connect-src 'self' {connect}; \
-        frame-src 'self' {frame}; \
-        frame-ancestors 'self'; \
-        base-uri 'self'; \
-        form-action 'self'",
-        script = csp_sources(CspDirective::Script),
-        img = csp_sources(CspDirective::Img),
-        connect = csp_sources(CspDirective::Connect),
-        frame = csp_sources(CspDirective::Frame),
-        oidc_logo_sources = oidc_logo_sources
-    );
-
+    // The page sets its own, which also allows its inline scripts.
     let csp = SetResponseHeaderLayer::if_not_present(
         HeaderName::from_static("content-security-policy"),
-        HeaderValue::from_str(&csp_value).expect("OIDC values will not change during runtime"),
+        HeaderValue::from_str(&csp::app_policy(&[], &oidc_logo_sources))
+            .expect("OIDC values will not change during runtime"),
     );
 
     // Create main app with all middleware
@@ -653,13 +636,11 @@ async fn run(
     // global (looser) CSP, so we intercept the HTML here.
     // The embedded branch serves the compiled-in copy, so a standalone binary
     // serves share links with the same per-share CSP a container deploy does.
-    if let Some(index_html) = web_ui.share_index_html() {
-        let share_index = ShareIndexHtml(Arc::new(index_html));
-
+    if web_ui.is_enabled() {
         public_share_app = public_share_app
             .route("/share/{id}", axum::routing::get(share_html_handler))
             .route("/share/{id}/embed", axum::routing::get(share_html_handler))
-            .layer(Extension(share_index));
+            .layer(Extension(web_ui.clone()));
     }
 
     let public_share_app = public_share_app
@@ -867,8 +848,8 @@ async fn run(
             }
         }
     }
-    match &web_ui {
-        WebUi::External { path, .. } => {
+    match web_ui.as_ref() {
+        WebUi::External { path } => {
             tracing::info!(target: LOG_TARGET, "  Web UI:          enabled (from {})", path.display());
         }
         WebUi::Embedded => {

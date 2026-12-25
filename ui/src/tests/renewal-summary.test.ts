@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
-import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
+import {
+	linkedPlan,
+	paymentSummaryPlan,
+	planMoveWarning,
+	renewalSummary
+} from '#lib/features/billing/renewal.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 
 const now = Date.UTC(2026, 9, 25);
 const day = 24 * 60 * 60 * 1000;
@@ -72,5 +79,69 @@ describe('paymentSummaryPlan', () => {
 		expect(paymentSummaryPlan(org({ plan_status: 'past_due' }), null, false, now)).toBeNull();
 		const free = org({ plan: plan('Month', { base_cents: 0 }) });
 		expect(paymentSummaryPlan(free, null, true, now)).toBeNull();
+	});
+});
+
+describe('planMoveWarning', () => {
+	const cloud = plan('Year');
+	const selfHosted = plan('Year', { type: 'SelfHostedStandard' });
+	const keyUntil = '2027-05-01T12:00:00Z';
+
+	it('says what closes when a cloud org moves to a self-hosted plan', () => {
+		expect(planMoveWarning(org({ plan: cloud }), selfHosted)).toBe(
+			m.billing_moveClosesCloudInventory()
+		);
+	});
+
+	it('says what a current air-gapped key loses when its org moves to a cloud plan', () => {
+		const holdsKey = org({ plan: selfHosted, air_gapped_key_current_until: keyUntil });
+		expect(planMoveWarning(holdsKey, cloud)).toBe(
+			m.billing_airGappedMoveToCloud({ date: formatLongDate(keyUntil) })
+		);
+	});
+
+	it('says nothing when the move gives up neither', () => {
+		const holdsKey = org({ plan: selfHosted, air_gapped_key_current_until: keyUntil });
+		expect(planMoveWarning(holdsKey, selfHosted)).toBeNull();
+		expect(planMoveWarning(org({ plan: selfHosted }), cloud)).toBeNull();
+		expect(planMoveWarning(org({ plan: cloud }), cloud)).toBeNull();
+		expect(planMoveWarning(org({ plan: cloud }), null)).toBeNull();
+	});
+});
+
+describe('linkedPlan', () => {
+	const monthly = plan('Month', { type: 'SelfHostedStandard' });
+	const yearly = plan('Year', { type: 'SelfHostedStandard' });
+	const plus = plan('Year', { type: 'SelfHostedPlus' });
+	const free = plan('Month', { type: 'Free', base_cents: 0 });
+	const offered = [free, plan('Month'), monthly, yearly, plus];
+	const open = (type: string, holder: Organization) =>
+		linkedPlan(offered, type, holder, holder.plan.type);
+
+	it("opens the plan at the org's rate", () => {
+		const holder = org({ plan: plan('Year'), plan_status: 'active' });
+		expect(open('SelfHostedStandard', holder)).toBe(yearly);
+	});
+
+	it('opens nothing that would change the plan with no confirm step, or that is not sold', () => {
+		const holder = org({ plan_status: 'active' });
+		expect(open('Free', holder)).toBeNull();
+		expect(open('Nonsense', holder)).toBeNull();
+	});
+
+	it("opens the org's own plan only once it has lapsed", () => {
+		const holder = org({ plan: yearly, plan_status: 'active' });
+		expect(open('SelfHostedStandard', holder)).toBeNull();
+		expect(open('SelfHostedStandard', { ...holder, plan_status: 'cancelled' })).toBe(yearly);
+	});
+
+	it('opens no other self-hosted plan while an air-gapped key is current', () => {
+		const holder = org({
+			plan: yearly,
+			plan_status: 'active',
+			air_gapped_key_current_until: '2027-05-01T12:00:00Z'
+		});
+		expect(open('SelfHostedPlus', holder)).toBeNull();
+		expect(open('Pro', holder)).not.toBeNull();
 	});
 });

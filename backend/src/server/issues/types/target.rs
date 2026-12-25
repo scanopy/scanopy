@@ -17,10 +17,11 @@ pub enum IssueFixTarget {
     External(String),
 }
 
-/// Where a daemon that isn't connecting is fixed: its troubleshooting dialog. Its DaemonHealth
-/// Issue and, for the org's first daemon, the InstallDaemon step both lead here.
-pub fn troubleshoot_daemon_path(daemon_id: Uuid) -> String {
-    format!("?modal=daemon-troubleshoot&id={daemon_id}#issues")
+/// Where a daemon that isn't connecting is fixed: its troubleshooting dialog, over the tab that
+/// asked. That is Issues for its DaemonHealth Issue and, for the org's first daemon, Setup, which
+/// can name it before any Issue is open.
+pub fn troubleshoot_daemon_path(daemon_id: Uuid, tab: &str) -> String {
+    format!("?modal=daemon-troubleshoot&id={daemon_id}#{tab}")
 }
 
 /// Where a license-plan org's server is set up and its install read. Its ServerHealth Issue and,
@@ -64,7 +65,10 @@ impl Issue {
                 "daemons",
                 daemon.map(|id| format!("?modal=daemon-editor&id={id}#daemons")),
             ),
-            A::TroubleshootConnection => tab_or("daemons", daemon.map(troubleshoot_daemon_path)),
+            A::TroubleshootConnection => tab_or(
+                "daemons",
+                daemon.map(|id| troubleshoot_daemon_path(id, "issues")),
+            ),
             A::TroubleshootLicenseCheckIn => App("?modal=server-troubleshoot#issues".to_string()),
             A::OpenServer => App(match self {
                 Issue::ServerHealth { server_id, .. } => server_setup_path(*server_id),
@@ -327,9 +331,19 @@ impl Issue {
     /// failed scan.
     fn scan_id(&self) -> Option<Uuid> {
         match self {
-            Self::RunWarnings { scan_id, .. } => *scan_id,
+            Self::RunWarnings { scan_ids, .. } => scan_ids.first().copied(),
             Self::FailedScans { scans, .. } => scans.first().map(|s| s.scan_id),
             _ => None,
+        }
+    }
+
+    /// The scans whose next finished run clears this Issue, once its cause is fixed. Empty when no
+    /// scan is known to, as for a warning whose scan was deleted.
+    pub fn cleared_by_scans(&self) -> Vec<Uuid> {
+        match self {
+            Self::RunWarnings { scan_ids, .. } => scan_ids.clone(),
+            Self::FailedScans { scans, .. } => scans.iter().map(|s| s.scan_id).collect(),
+            _ => Vec::new(),
         }
     }
 }

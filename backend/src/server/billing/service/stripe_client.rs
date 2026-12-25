@@ -218,6 +218,23 @@ pub(crate) mod tests {
         server.abort();
     }
 
+    /// Webhooks call Stripe while holding the organization's lock, so a request Stripe never
+    /// answers has to end.
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_request_ends() {
+        let router = Router::new().route("/{*path}", get(std::future::pending::<&str>));
+        let (url, server) = fake_stripe(router).await;
+        let quota = Quota::per_second(NonZeroU32::new(100).unwrap());
+        let client = client_for(&url, quota, Duration::from_secs(1));
+
+        let request = RetrieveSubscription::new("sub_1");
+        let answer = tokio::time::timeout(Duration::from_secs(300), request.send(&client))
+            .await
+            .expect("ends on its own");
+        assert!(matches!(answer, Err(StripeError::Timeout)));
+        server.abort();
+    }
+
     /// A revoked or wrong secret key is answered with 401 on every call, and is counted as a
     /// credentials failure so the auth alert fires on the first one.
     #[tokio::test]

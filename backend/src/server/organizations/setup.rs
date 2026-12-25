@@ -373,6 +373,7 @@ impl OrgSetupService {
                     // The integrated daemon dials the server, so it needs no reachable url.
                     mode: DaemonMode::DaemonPoll,
                     url: None,
+                    listen_port: None,
                     seed_credential_refs: Vec::new(),
                     daemon_id: None,
                     // The integrated daemon runs on this server's host: Linux in the server image

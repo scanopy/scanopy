@@ -92,6 +92,9 @@ export function buildDefaultValues(
 			defaults[def.id] = def.defaultValue ?? '';
 		}
 	}
+	// What the wizard starts with, not defaults of the daemon's own settings.
+	defaults.daemonUrl = 'https://';
+	defaults.behindProxy = false;
 	return defaults;
 }
 
@@ -106,7 +109,18 @@ export interface AdvancedInstallConfig {
 	bind_address?: string;
 	allow_self_signed_certs?: boolean;
 	accept_invalid_scan_certs?: boolean;
-	interfaces?: string[];
+	/** The comma-separated list as typed: the daemon splits it. */
+	interfaces?: string;
+}
+
+/**
+ * The interface names in an `interfaces` value, split as the daemon splits it (`split_interfaces`
+ * in the daemon's config): on each comma, with `\,` for a comma inside a name.
+ */
+export function splitInterfaces(value: string): string[] {
+	return (value.match(/(?:\\,|[^,])+/g) ?? [])
+		.map((name) => name.replaceAll('\\,', ',').trim())
+		.filter(Boolean);
 }
 
 /**
@@ -120,7 +134,7 @@ export interface AdvancedInstallConfig {
 export function buildInstallConfig(
 	values: Record<string, string | number | boolean>
 ): AdvancedInstallConfig {
-	const config: Record<string, string | number | boolean | string[]> = {};
+	const config: Record<string, string | number | boolean> = {};
 
 	for (const def of fieldDefs) {
 		if (!def.section || def.docsOnly) continue;
@@ -129,16 +143,6 @@ export function buildInstallConfig(
 		if (value === '' || value === null || value === undefined) continue;
 		if (value === def.defaultValue) continue;
 		if (!fieldPassesValidation(def, value)) continue;
-
-		// `--interfaces` is comma-delimited on the CLI but a list here.
-		if (def.id === 'interfaces') {
-			const list = String(value)
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean);
-			if (list.length > 0) config.interfaces = list;
-			continue;
-		}
 
 		config[camelToSnake(def.id)] = value;
 	}
@@ -163,6 +167,29 @@ export function constructDaemonUrl(baseUrl: string, port: number): string {
 	} catch {
 		return `${baseUrl}:${port}`;
 	}
+}
+
+/** Whether an address, complete or still being typed, is plain HTTP. */
+export function isHttpUrl(url: string): boolean {
+	return url.trim().toLowerCase().startsWith('http://');
+}
+
+/** The port a ServerPoll daemon listens on unless the user sets another. */
+export const DEFAULT_DAEMON_PORT = 60073;
+
+/**
+ * Where the server connects and where the daemon listens. The two differ only behind a reverse
+ * proxy, whose address is used as entered. Over plain HTTP the proxy has no certificate to check,
+ * so it isn't recorded.
+ */
+export function daemonAddress(
+	baseUrl: string,
+	port: number,
+	behindProxy: boolean
+): { url: string; listen_port: number | null } {
+	return behindProxy && !isHttpUrl(baseUrl)
+		? { url: baseUrl.replace(/\/+$/, ''), listen_port: port }
+		: { url: constructDaemonUrl(baseUrl, port), listen_port: null };
 }
 
 export function isHttpsUrl(url: string): boolean {

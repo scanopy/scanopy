@@ -153,6 +153,11 @@ impl StuckIssue {
     }
 }
 
+/// What was last reported of `key`, if anything was.
+fn reported<'a>(notifications: &'a OrgNotifications, key: &IssueKey) -> Option<&'a ReportedIssue> {
+    notifications.issues_reported.iter().find(|r| r.key == *key)
+}
+
 /// The open keys due an alert at `now`: each open key past its priority's `stuck_after` and not
 /// reported. A reported key whose priority is now more urgent than the one it was reported at is
 /// due again once its new priority's `stuck_after` has passed since it opened; at the same or a
@@ -175,13 +180,7 @@ pub(crate) fn stuck(
         let Some(&priority) = listed.get(&open.key) else {
             continue;
         };
-        if !open.key.issue_type().alerts() {
-            continue;
-        }
-        let Some(stuck_after) = priority.stuck_after() else {
-            continue;
-        };
-        if now - open.open_since < stuck_after {
+        if !open.past_threshold(priority, now) {
             continue;
         }
         let window = (priority == IssuePriority::Deadline).then(|| {
@@ -194,10 +193,6 @@ pub(crate) fn stuck(
         if window == Some(DeadlineWindow::Distant) {
             continue;
         }
-        let reported = notifications
-            .issues_reported
-            .iter()
-            .find(|r| r.key == open.key);
         let due_again = |reported: &ReportedIssue| {
             // More urgent than when it was reported: a daemon on standby that went unreachable.
             priority < reported.priority
@@ -205,7 +200,7 @@ pub(crate) fn stuck(
                 || (priority == reported.priority
                     && window.is_some_and(|window| window < reported.deadline_window()))
         };
-        if reported.is_none_or(due_again) {
+        if reported(notifications, &open.key).is_none_or(due_again) {
             due.push(StuckIssue {
                 key: open.key.clone(),
                 priority,
@@ -215,6 +210,19 @@ pub(crate) fn stuck(
         }
     }
     due
+}
+
+/// Whether an open Issue can be due an alert at `now`, by the stored keys alone. `false` means
+/// [`stuck`] finds none whatever priority each Issue has now, so its Issues needn't be read.
+pub(crate) fn may_be_stuck(notifications: &OrgNotifications, now: DateTime<Utc>) -> bool {
+    notifications.issues_open.iter().any(|open| {
+        // The most urgent an Issue of the type gets.
+        let priority = open.key.issue_type().priority();
+        open.past_threshold(priority, now)
+            && reported(notifications, &open.key).is_none_or(|reported| {
+                reported.priority > priority || reported.priority == IssuePriority::Deadline
+            })
+    })
 }
 
 /// Record `stuck` as reported, each at its priority.
@@ -309,14 +317,30 @@ mod tests {
         daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
         server::{
             billing::plans::get_enterprise_plan,
-            issues::types::{IssueDiscriminants, IssueOperationDiscriminants},
+            daemons::r#impl::api::DaemonHealth,
+            issues::types::{Issue, IssueDiscriminants, IssueOperationDiscriminants},
         },
     };
     use chrono::Duration;
-    use strum::IntoDiscriminant;
+    use strum::{IntoDiscriminant, IntoEnumIterator};
     use uuid::Uuid;
 
     use IssueOperationDiscriminants::{Opened, Resolved, Stuck};
+
+    /// [`may_be_stuck`] reads the type's priority, so an Issue that came due earlier than its type
+    /// would be missed.
+    #[test]
+    fn no_issue_is_more_urgent_than_its_type() {
+        for item_type in IssueDiscriminants::iter().filter(|t| t.alerts()) {
+            for issue in item_type.sample_issues() {
+                let (own, of_type) = (issue.priority(), item_type.priority());
+                assert!(own >= of_type, "{issue:?}");
+                let waits =
+                    |priority: IssuePriority| priority.stuck_after().unwrap_or(Duration::MAX);
+                assert!(waits(own) >= waits(of_type), "{issue:?}");
+            }
+        }
+    }
 
     /// A key of each priority's type-level cooldown: FailedScans (Critical), RunWarnings
     /// (Degraded), TargetlessCredential (Improvement).
@@ -400,6 +424,7 @@ mod tests {
             let listed = listed.iter().cloned().collect();
             let mut operations = sweep(&mut self.notifications, &listed, now);
             let due = stuck(&self.notifications, &listed, &BTreeMap::new(), now);
+            assert!(due.is_empty() || may_be_stuck(&self.notifications, now));
             record_stuck(&mut self.notifications, &due);
             operations.extend(due.iter().map(|issue| issue.operation(&account, None)));
             operations
@@ -426,6 +451,36 @@ mod tests {
         assert_eq!(org.at(0, &[targetless()]), [Opened]);
         assert!(org.at(24 * 30, &[targetless()]).is_empty());
         assert!(org.notifications.issues_reported.is_empty());
+    }
+
+    /// A daemon has one health Issue whatever its status, so a parked daemon that turns from Not
+    /// checking in or Standby to Restart needed opens no Issue and sends no second alert.
+    #[test]
+    fn a_daemon_that_turns_restart_needed_keeps_its_issue_and_alert() {
+        let daemon_id = Uuid::new_v4();
+        let issue = |health: DaemonHealth| {
+            let issue = Issue::DaemonHealth {
+                daemon_id,
+                name: "parked".to_string(),
+                site_id: Uuid::nil(),
+                health,
+                sunset: None,
+            };
+            (issue.key(), issue.priority())
+        };
+        for before in [DaemonHealth::NotCheckingIn, DaemonHealth::Standby] {
+            let mut org = Org::new();
+            org.at_priority(0, &[issue(before)]);
+            org.at_priority(24, &[issue(before)]);
+            assert_eq!(org.notifications.issues_reported.len(), 1, "{before:?}");
+            for hours in [25, 24 * 30] {
+                let reports = org.at_priority(hours, &[issue(DaemonHealth::RestartNeeded)]);
+                assert!(
+                    reports.is_empty(),
+                    "{before:?} after {hours} h: {reports:?}"
+                );
+            }
+        }
     }
 
     /// An Issue stays due an alert until a claim records it: a pass that deferred the alert finds

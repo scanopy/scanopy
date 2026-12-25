@@ -6,7 +6,10 @@
 	import type { HostFormData } from '#lib/features/hosts/types/base.ts';
 	import { serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
-	import { ServiceTypeDisplay } from '#lib/shared/components/forms/selection/display/ServiceTypeDisplay.svelte';
+	import {
+		ServiceTypeDisplay,
+		addableServiceTypes
+	} from '#lib/shared/components/forms/selection/display/ServiceTypeDisplay.svelte';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
 	import { virtualizedSummary } from '#lib/features/services/virtualized-count.ts';
 	import EntityMetadataSection from '#lib/shared/components/forms/EntityMetadataSection.svelte';
@@ -41,12 +44,7 @@
 	let selectedPortBindings = $state<PortBinding[]>([]);
 
 	// Available service types for adding
-	let availableServiceTypes = $derived(
-		serviceDefinitions
-			.getItems()
-			?.filter((service) => service.metadata?.can_be_added !== false)
-			.sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'en')) || []
-	);
+	let availableServiceTypes = $derived(addableServiceTypes());
 
 	function handleItemSelect() {
 		selectedPortBindings = [];

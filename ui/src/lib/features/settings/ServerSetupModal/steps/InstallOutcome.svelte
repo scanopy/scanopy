@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
+	import type { AgentInstaller } from '#lib/shared/components/setup/setup-method.ts';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import {
@@ -12,9 +14,8 @@
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import type { Server } from '#lib/features/servers/queries.ts';
-	import ServerTroubleshootingChecklist, {
-		verifyCommand
-	} from '../ServerTroubleshootingChecklist.svelte';
+	import ServerTroubleshootingChecklist from '../ServerTroubleshootingChecklist.svelte';
+	import { checkSteps } from '#lib/shared/components/setup/troubleshooting-checks.ts';
 	import {
 		settings_servers_manage,
 		settings_serverSetup_connectedDesc,
@@ -31,7 +32,9 @@
 		settings_serverSetup_waitingDesc,
 		settings_serverSetup_waitingTitle,
 		common_troubleshoot,
-		installWait_terminalHint
+		installWait_terminalHint,
+		setupWithAi_airGappedWaitingDesc,
+		setupWithAi_serverWaitingDesc
 	} from '#lib/paraglide/messages.js';
 
 	/**
@@ -41,7 +44,11 @@
 	interface Props {
 		verifyResult: 'asking' | 'running' | 'trouble' | null;
 		status: ConnectionStatus;
-		method: InstallMethod;
+		/**
+		 * Who runs the install, and how. An agent picks the method itself, and asks the user questions
+		 * first, so its wait has no limit.
+		 */
+		installer: { type: 'user'; method: InstallMethod } | AgentInstaller;
 		os: ServerOs;
 		/** Where the server is, when the setup set its address. */
 		publicUrl: string | null;
@@ -51,7 +58,7 @@
 		onTimeout: (reason?: 'troubleshoot') => void;
 	}
 
-	let { verifyResult, status, method, os, publicUrl, report, onTimeout }: Props = $props();
+	let { verifyResult, status, installer, os, publicUrl, report, onTimeout }: Props = $props();
 
 	// A first install downloads the server's images or binary before it starts, which took about two
 	// minutes in testing, and the command then waits up to three more for the server to come up. The
@@ -114,7 +121,9 @@
 			{settings_serverSetup_verifyTroubleTitle()}
 		</h3>
 	</div>
-	<ServerTroubleshootingChecklist {method} {os} airGapped={true} />
+	{#if installer.type === 'user'}
+		<ServerTroubleshootingChecklist method={installer.method} {os} airGapped={true} />
+	{/if}
 {:else if verifyResult === 'asking'}
 	<div>
 		<h3 class="text-base font-semibold text-primary">
@@ -127,11 +136,12 @@
 		expandable={false}
 		maxHeight=""
 		showLineNumbers={false}
-		code={verifyCommand(os)}
+		code={checkSteps('server_edition', os).find((step) => step.command)?.command ?? ''}
 	/>
 {:else if status !== 'idle'}
 	<ConnectionWait
 		{status}
+		progressing={installer.type === 'user'}
 		durationMs={SERVER_CONNECTION_WAIT_MS}
 		{report}
 		onTimeout={() => onTimeout()}
@@ -142,8 +152,13 @@
 				<h3 class="text-base font-semibold text-primary">
 					{settings_serverSetup_waitingTitle()}
 				</h3>
-				<p class="mt-1 text-sm text-secondary">{settings_serverSetup_waitingDesc()}</p>
-				<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
+				{#if installer.type === 'agent'}
+					<p class="mt-1 text-sm text-secondary">{setupWithAi_serverWaitingDesc()}</p>
+					<p class="mt-1 text-sm text-secondary">{setupWithAi_airGappedWaitingDesc()}</p>
+				{:else}
+					<p class="mt-1 text-sm text-secondary">{settings_serverSetup_waitingDesc()}</p>
+					<p class="mt-1 text-sm text-secondary">{installWait_terminalHint()}</p>
+				{/if}
 			</div>
 			<button type="button" class="btn-secondary text-sm" onclick={() => onTimeout('troubleshoot')}>
 				{common_troubleshoot()}
@@ -188,8 +203,10 @@
 			{#if report}
 				<InstallStages target="server" {report} />
 			{/if}
-			{#if connectionChecklist(report) !== 'none'}
-				<ServerTroubleshootingChecklist {method} {os} airGapped={false} />
+			{#if installer.type === 'agent'}
+				<AgentTroubleshooting step="agent-install" target="server" onManual={installer.onManual} />
+			{:else if connectionChecklist(report) !== 'none'}
+				<ServerTroubleshootingChecklist method={installer.method} {os} airGapped={false} />
 			{/if}
 		{/snippet}
 	</ConnectionWait>

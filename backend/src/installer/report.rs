@@ -4,6 +4,8 @@
 //! address, a hostname, a path or a key, so it can travel to the daemon's server or to Scanopy
 //! Cloud and be shown on any page that may show the install.
 
+use std::path::Path;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
@@ -43,6 +45,28 @@ pub const DAEMON_CONNECTION_PROBLEM_FILE: &str = "connection-problem.json";
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallTarget {
+    Daemon,
+    Server,
+    /// `scanopy mcp install`: Scanopy as a tool of an AI agent.
+    Agent,
+}
+
+/// What an AI agent sets up for its user.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    IntoStaticStr,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum SetupTarget {
     Daemon,
     Server,
 }
@@ -90,6 +114,8 @@ pub enum InstallStage {
     Start,
     /// The daemon registered with its server, or the server checked in with its license.
     Connect,
+    /// Scanopy added to the AI agent's own list of tools.
+    AddToAgent,
 }
 
 impl InstallStage {
@@ -98,19 +124,12 @@ impl InstallStage {
         use InstallTarget::*;
         match self {
             Self::Settings | Self::Database => &[Server],
-            Self::Preflight
-            | Self::Download
-            | Self::Place
-            | Self::WriteConfig
-            | Self::Service
-            | Self::Start
-            | Self::Connect => &[Daemon, Server],
+            Self::AddToAgent => &[Agent],
+            Self::Preflight | Self::WriteConfig => &[Daemon, Server, Agent],
+            Self::Download | Self::Place | Self::Service | Self::Start | Self::Connect => {
+                &[Daemon, Server]
+            }
         }
-    }
-
-    /// The stages a target passes through, in order.
-    pub fn for_target(target: InstallTarget) -> impl Iterator<Item = Self> {
-        Self::iter().filter(move |s| s.targets().contains(&target))
     }
 }
 
@@ -146,6 +165,9 @@ pub enum InstallFailure {
     /// systemd, launchd, rc.d or the Windows service manager isn't available.
     #[schema(title = "ServiceManagerMissing")]
     ServiceManagerMissing,
+    /// curl, which the server's script downloads with, isn't installed.
+    #[schema(title = "CurlMissing")]
+    CurlMissing,
     /// Docker isn't installed.
     #[schema(title = "DockerMissing")]
     DockerMissing,
@@ -167,9 +189,20 @@ pub enum InstallFailure {
     /// Scanopy Cloud has no setup settings for this key and server type.
     #[schema(title = "SettingsMissing")]
     SettingsMissing,
+    /// The host already has another Scanopy server, or one installed by the other method, or the
+    /// database of an earlier install whose password isn't in the folder.
+    #[schema(title = "ServerInstalled")]
+    ServerInstalled,
     /// The copied folder was downloaded for another architecture or OS release than this server.
     #[schema(title = "FolderMismatch")]
     FolderMismatch,
+    /// The host's PostgreSQL can't hold the server's database: it isn't installed, doesn't answer,
+    /// is too old or lacks an extension.
+    #[schema(title = "PostgresqlNotReady")]
+    PostgresqlNotReady,
+    /// A file the install needs is there and couldn't be read.
+    #[schema(title = "ReadFailed")]
+    ReadFailed,
     /// The local database step failed: PostgreSQL couldn't be installed, or the scanopy database
     /// couldn't be created in it.
     #[schema(title = "DatabaseInstallFailed")]
@@ -186,7 +219,8 @@ pub enum InstallFailure {
     /// A file couldn't be written: no space, or no permission on its folder.
     #[schema(title = "WriteFailed")]
     WriteFailed,
-    /// The service manager refused to register or start the service.
+    /// The service manager refused to register or start the service, or Docker to start the
+    /// containers.
     #[schema(title = "ServiceRegisterFailed")]
     ServiceRegisterFailed,
     /// The configuration didn't load.
@@ -195,6 +229,10 @@ pub enum InstallFailure {
     /// The process exited or crashed after it started.
     #[schema(title = "Crashed")]
     Crashed,
+    /// The server answers, and runs an older release than the install's or doesn't name one. Only
+    /// warns.
+    #[schema(title = "ReleaseUnconfirmed")]
+    ReleaseUnconfirmed,
     /// The server refused the daemon's key, or Scanopy Cloud refused the license key.
     #[schema(title = "KeyRejected")]
     KeyRejected,
@@ -217,6 +255,15 @@ pub enum InstallFailure {
     /// The server didn't reach a ServerPoll daemon on its port in time.
     #[schema(title = "ServerCantReach")]
     ServerCantReach,
+    /// The user has none of the AI agents Scanopy can add itself to.
+    #[schema(title = "AgentMissing")]
+    AgentMissing,
+    /// The user has several AI agents and picked none of them.
+    #[schema(title = "AgentNotChosen")]
+    AgentNotChosen,
+    /// An AI agent's command or settings file didn't take Scanopy.
+    #[schema(title = "AgentRefused")]
+    AgentRefused,
 }
 
 impl InstallFailure {
@@ -230,12 +277,16 @@ impl InstallFailure {
             UnsupportedPlatform,
             PortInUse,
             ServiceManagerMissing,
+            CurlMissing,
             DockerMissing,
             ComposeMissing,
             DockerPermission,
             ChecksumMismatch,
             SettingsMissing,
+            ServerInstalled,
             FolderMismatch,
+            PostgresqlNotReady,
+            ReadFailed,
             DatabaseInstallFailed,
             DatabaseAuth,
             DatabaseUnreachable,
@@ -244,12 +295,16 @@ impl InstallFailure {
             ServiceRegisterFailed,
             ConfigInvalid,
             Crashed,
+            ReleaseUnconfirmed,
             KeyRejected,
             VersionTooOld,
             OsMismatch,
             OsBelowMinimum,
             ConnectTimeout,
             ServerCantReach,
+            AgentMissing,
+            AgentNotChosen,
+            AgentRefused,
         ];
         for problem in NetworkProblem::iter() {
             all.push(Unreachable(problem));
@@ -267,7 +322,9 @@ impl InstallFailure {
             | NotElevated
             | UnsupportedPlatform
             | PortInUse
+            | ServerInstalled
             | ServiceManagerMissing
+            | CurlMissing
             | DockerMissing
             | ComposeMissing
             | DockerPermission
@@ -276,26 +333,54 @@ impl InstallFailure {
             | VersionTooOld
             | OsMismatch
             | OsBelowMinimum => InstallStage::Preflight,
-            SettingsMissing | FolderMismatch => InstallStage::Settings,
+            SettingsMissing | FolderMismatch | PostgresqlNotReady | ReadFailed => {
+                InstallStage::Settings
+            }
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
             WriteFailed => InstallStage::WriteConfig,
             ServiceRegisterFailed => InstallStage::Service,
-            ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed => {
-                InstallStage::Start
-            }
+            ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed
+            | ReleaseUnconfirmed => InstallStage::Start,
             ConnectTimeout | DaemonCantReach(_) | ServerCantReach => InstallStage::Connect,
+            AgentMissing | AgentNotChosen | AgentRefused => InstallStage::AddToAgent,
         }
     }
 
-    /// The installs that can fail this way: its stage's targets, less the failures only one
-    /// target's steps raise. The docs have a section for each.
+    /// The installs that can fail this way. The docs have a section for each.
     pub fn targets(self) -> &'static [InstallTarget] {
         use InstallFailure::*;
+        use InstallTarget::*;
         match self {
-            VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[InstallTarget::Daemon],
-            DatabaseAuth | DatabaseUnreachable | MigrationFailed => &[InstallTarget::Server],
-            _ => self.stage().targets(),
+            VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[Daemon],
+            ServerInstalled
+            | CurlMissing
+            | SettingsMissing
+            | FolderMismatch
+            | PostgresqlNotReady
+            | ReadFailed
+            | DatabaseInstallFailed
+            | DatabaseAuth
+            | DatabaseUnreachable
+            | MigrationFailed
+            | ReleaseUnconfirmed => &[Server],
+            AgentMissing | AgentNotChosen | AgentRefused => &[Agent],
+            CommandInvalid | Unreachable(_) | WriteFailed | KeyRejected => &[Daemon, Server, Agent],
+            NotElevated
+            | UnsupportedPlatform
+            | PortInUse
+            | ServiceManagerMissing
+            | DockerMissing
+            | ComposeMissing
+            | DockerPermission
+            | DownloadFailed(_)
+            | ChecksumMismatch
+            | ServiceRegisterFailed
+            | ConfigInvalid
+            | Crashed
+            | OsMismatch
+            | OsBelowMinimum
+            | ConnectTimeout => &[Daemon, Server],
         }
     }
 
@@ -313,6 +398,7 @@ impl InstallFailure {
         let page = match target {
             InstallTarget::Daemon => "https://scanopy.net/docs/troubleshooting/daemon-setup/",
             InstallTarget::Server => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
+            InstallTarget::Agent => "https://scanopy.net/docs/troubleshooting/ai-agent/",
         };
         format!("{page}#{}", heading_anchor(self.name()))
     }
@@ -407,6 +493,12 @@ pub struct InstallReportRequest {
 }
 
 impl InstallReportRequest {
+    /// The report an install left in a daemon's config folder.
+    pub fn read_left_in(config_dir: &Path) -> Option<Self> {
+        let bytes = std::fs::read(config_dir.join(DAEMON_INSTALL_REPORT_FILE)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
     /// A request reporting that `failure` stopped its stage.
     pub fn failed(failure: InstallFailure) -> Self {
         Self {
@@ -453,6 +545,7 @@ impl EntityMetadataProvider for InstallStage {
             Self::Service => Icon::Cog,
             Self::Start => Icon::Play,
             Self::Connect => Icon::Plug,
+            Self::AddToAgent => Icon::Sparkle,
         }
     }
 }
@@ -469,6 +562,7 @@ impl TypeMetadataProvider for InstallStage {
             Self::Service => "Start the service",
             Self::Start => "Start up",
             Self::Connect => "Connect",
+            Self::AddToAgent => "Add to agent",
         }
     }
 
@@ -493,19 +587,23 @@ impl EntityMetadataProvider for InstallFailure {
         match self {
             CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
-            UnsupportedPlatform | OsMismatch | OsBelowMinimum | FolderMismatch => Icon::Cpu,
+            UnsupportedPlatform | OsMismatch | OsBelowMinimum => Icon::Cpu,
             PortInUse => Icon::Plug,
+            ServerInstalled => Icon::Server,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
             Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
-            DownloadFailed(_) | ChecksumMismatch => Icon::Download,
-            SettingsMissing | ConfigInvalid => Icon::FileX,
-            DatabaseInstallFailed | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
-                Icon::Database
-            }
-            WriteFailed => Icon::HardDrive,
+            CurlMissing | DownloadFailed(_) | ChecksumMismatch => Icon::Download,
+            SettingsMissing | FolderMismatch | ConfigInvalid => Icon::FileX,
+            PostgresqlNotReady
+            | DatabaseInstallFailed
+            | DatabaseAuth
+            | DatabaseUnreachable
+            | MigrationFailed => Icon::Database,
+            WriteFailed | ReadFailed => Icon::HardDrive,
             Crashed => Icon::Bug,
-            VersionTooOld => Icon::CircleArrowUp,
+            VersionTooOld | ReleaseUnconfirmed => Icon::CircleArrowUp,
+            AgentMissing | AgentNotChosen | AgentRefused => Icon::Sparkle,
         }
     }
 }
@@ -519,6 +617,7 @@ impl TypeMetadataProvider for InstallFailure {
             UnsupportedPlatform => "Unsupported platform",
             PortInUse => "Port already in use",
             ServiceManagerMissing => "No service manager",
+            CurlMissing => "curl not installed",
             DockerMissing => "Docker not installed",
             ComposeMissing => "Docker Compose not installed",
             DockerPermission => "No access to Docker",
@@ -526,7 +625,10 @@ impl TypeMetadataProvider for InstallFailure {
             DownloadFailed(_) => "Download failed",
             ChecksumMismatch => "Download corrupted",
             SettingsMissing => "No setup settings",
-            FolderMismatch => "Folder for another server",
+            ServerInstalled => "Server already installed",
+            FolderMismatch => "Folder is missing files",
+            PostgresqlNotReady => "PostgreSQL not ready",
+            ReadFailed => "Couldn't read a file",
             DatabaseInstallFailed => "PostgreSQL install failed",
             DatabaseAuth => "Database password rejected",
             DatabaseUnreachable => "Database not answering",
@@ -535,6 +637,7 @@ impl TypeMetadataProvider for InstallFailure {
             ServiceRegisterFailed => "Service didn't start",
             ConfigInvalid => "Configuration invalid",
             Crashed => "Crashed after starting",
+            ReleaseUnconfirmed => "Release not confirmed",
             KeyRejected => "Key rejected",
             VersionTooOld => "Version too old",
             OsMismatch => "Wrong operating system",
@@ -542,6 +645,9 @@ impl TypeMetadataProvider for InstallFailure {
             ConnectTimeout => "Didn't connect",
             DaemonCantReach(_) => "Can't reach the server",
             ServerCantReach => "Server can't reach the daemon",
+            AgentMissing => "No AI agent found",
+            AgentNotChosen => "No AI agent chosen",
+            AgentRefused => "Agent refused Scanopy",
         }
     }
 
@@ -563,6 +669,7 @@ impl TypeMetadataProvider for InstallFailure {
             ServiceManagerMissing => {
                 "Install on a host with systemd, launchd or the Windows service manager, or run the binary yourself."
             }
+            CurlMissing => "Install curl, then run the command again.",
             DockerMissing => "Install Docker, then run the install command again.",
             ComposeMissing => {
                 "Install the Docker Compose plugin (docker compose), then run the install command again."
@@ -582,8 +689,17 @@ impl TypeMetadataProvider for InstallFailure {
             SettingsMissing => {
                 "Save the server's settings in the setup form, then run the install command again."
             }
+            ServerInstalled => {
+                "This host already has a Scanopy server, or the data of one. Install on another host, or follow the install's message to replace it."
+            }
             FolderMismatch => {
-                "The folder was downloaded for another server. Pick this server's architecture and OS in the setup, then run the download again."
+                "The copied folder lacks a file this server installs from. Run the download again and copy the whole folder over."
+            }
+            PostgresqlNotReady => {
+                "The server needs PostgreSQL 13 or later, running on this host with the pgcrypto extension. Follow the install's message, then run the install command again."
+            }
+            ReadFailed => {
+                "The installer couldn't read a file it needs. Check the file's permissions and text encoding."
             }
             DatabaseInstallFailed => {
                 "PostgreSQL couldn't be set up on this server. Fix the error the install printed, or run the setup again with an existing database chosen."
@@ -601,13 +717,16 @@ impl TypeMetadataProvider for InstallFailure {
                 "The installer couldn't write its files. Check free disk space and folder permissions."
             }
             ServiceRegisterFailed => {
-                "The service manager didn't start the service. Check its logs."
+                "The service manager or Docker didn't start the service. Check the install's output and the service's logs."
             }
             ConfigInvalid => {
                 "The configuration didn't load. Run the install command again to rewrite it."
             }
             Crashed => {
                 "The process stopped after it started. Check its logs, and report a bug with them."
+            }
+            ReleaseUnconfirmed => {
+                "The server answers, but not with the release this install is for. Run `scanopy server upgrade`. With Docker Compose, first check the image your compose file names."
             }
             KeyRejected => {
                 "The key was refused. Copy the install command again from the setup page."
@@ -629,6 +748,15 @@ impl TypeMetadataProvider for InstallFailure {
             }
             ServerCantReach => {
                 "The server couldn't reach the daemon on its port. Allow the server through the host's firewall to that port."
+            }
+            AgentMissing => {
+                "Install an AI agent Scanopy supports and run the command again, or add the settings the command prints to your own agent."
+            }
+            AgentNotChosen => {
+                "Run the command again and type the number of the agent that should do the setup, or add the settings the command prints to your own agent."
+            }
+            AgentRefused => {
+                "Scanopy couldn't be added to your AI agent. Add it yourself with what the command prints."
             }
         }
     }
@@ -675,12 +803,25 @@ mod tests {
         }
     }
 
+    /// A failure stops a stage that each install it can happen to passes through.
+    #[test]
+    fn a_failure_belongs_to_the_installs_that_reach_its_stage() {
+        for failure in InstallFailure::all() {
+            for target in failure.targets() {
+                assert!(
+                    failure.stage().targets().contains(target),
+                    "{failure:?} can't stop a {target:?} install"
+                );
+            }
+        }
+    }
+
     /// Every failure links to a section of its own on the page for the install that failed, and
     /// failures share a section only when they share a name.
     #[test]
     fn every_failure_links_to_its_own_section_for_each_install() {
         use crate::server::shared::types::metadata::TypeMetadataProvider;
-        for target in [InstallTarget::Daemon, InstallTarget::Server] {
+        for target in InstallTarget::iter() {
             let mut anchors = std::collections::HashMap::new();
             for failure in InstallFailure::all()
                 .into_iter()

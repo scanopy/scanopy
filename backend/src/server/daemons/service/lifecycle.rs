@@ -25,14 +25,11 @@ impl DaemonService {
         Self {
             daemon_storage,
             interfaced_subnet_storage,
-            client: TrustedCaBundle::apply(
-                trusted_ca,
-                crate::server::daemons::ssrf::daemon_client_builder(
-                    crate::server::shared::outbound::local_client()
-                        .timeout(Duration::from_secs(10)),
-                    daemon_urls,
-                ),
+            client: crate::server::daemons::ssrf::daemon_client_builder(
+                crate::server::shared::outbound::local_client().timeout(DAEMON_TIMEOUT),
+                daemon_urls,
             )
+            .use_preconfigured_tls(TrustedCaBundle::daemon_client_config(trusted_ca))
             .build()
             .expect("Failed to create HTTP client"),
             event_bus,
@@ -51,6 +48,7 @@ impl DaemonService {
             daemon_urls,
             has_email_service,
             classified_interfaces: Default::default(),
+            first_contact_keys: Default::default(),
             install_watch: Default::default(),
             live_update_tx: tokio::sync::broadcast::channel(100).0,
         }
@@ -419,6 +417,7 @@ impl DaemonService {
         &self,
         daemon: &mut Daemon,
         authentication: AuthenticatedEntity,
+        reason: UpdateReason,
     ) -> Result<(), anyhow::Error> {
         if daemon.base.last_seen.is_none() {
             self.install_watch.write().await.insert(
@@ -430,8 +429,7 @@ impl DaemonService {
             return Ok(());
         }
         daemon.base.is_unreachable = false;
-        self.update(daemon, authentication, UpdateReason::DaemonRetryRequested)
-            .await?;
+        self.update(daemon, authentication, reason).await?;
         Ok(())
     }
 }

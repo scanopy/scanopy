@@ -110,7 +110,9 @@ export const ERROR_CODES = {
 	daemon_site_mismatch: 'Cannot send updates for a different site',
 	daemon_identity_mismatch: 'Cannot send updates for a different daemon',
 	daemon_standby:
-		'The daemon is on standby because it has not completed a discovery in over 30 days. Restart the daemon or start a discovery to resume.',
+		'The daemon is on standby because it has completed no scan in 30 days. Start a scan to wake it. If the scan does not begin within a few minutes, restart the daemon.',
+	daemon_restart_needed:
+		"{daemon} is on standby, and its version can't be woken from the app. Restart the daemon, then start the scan.",
 	daemon_not_registered:
 		'Daemon not found on server. It may have been deleted or the database was reset. Reinstall or reconfigure the daemon.',
 	daemon_plan_required: 'Your plan includes one daemon. Choose a plan to add more.',
@@ -119,7 +121,7 @@ export const ERROR_CODES = {
 	daemon_os_mismatch:
 		'This daemon was created for {expected} but is running on {actual}. Create a new daemon for this OS, or install this one on the OS it was created for.',
 	daemon_url_requires_https:
-		'Scanopy Cloud connects to daemons over HTTPS only. Put a reverse proxy with a certificate in front of the daemon, and enter its https:// address.',
+		'Scanopy Cloud connects to daemons over HTTPS only. Enter an https:// address. The daemon serves HTTPS itself.',
 	user_email_in_use: "Email '{email}' is already in use",
 	organization_has_active_subscription:
 		'Cancel your subscription before deleting your organization',
@@ -140,7 +142,7 @@ export const ERROR_CODES = {
 	billing_air_gapped_key_still_current:
 		'Your air-gapped key is still valid. You can switch back to an online key once the current license period ends.',
 	billing_air_gapped_plan_change_blocked:
-		'Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date.',
+		'Your air-gapped key runs until {date}. You can choose another self-hosted plan from that date.',
 	billing_trial_start_failed: "Couldn't start your trial. Try again.",
 	billing_card_declined: 'Your card was declined. Try again, or use another card.',
 	billing_payment_processing: "Your payment is being processed. Try again when it's done.",
@@ -240,6 +242,7 @@ export interface ErrorParams {
 	daemon_site_mismatch: Record<string, never>;
 	daemon_identity_mismatch: Record<string, never>;
 	daemon_standby: Record<string, never>;
+	daemon_restart_needed: { daemon: string | number };
 	daemon_not_registered: Record<string, never>;
 	daemon_plan_required: Record<string, never>;
 	daemon_version_too_old: {

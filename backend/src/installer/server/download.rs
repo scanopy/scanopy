@@ -11,6 +11,7 @@ use clap::Args;
 
 use crate::installer::bundle::{BundleSettings, DownloadBundle};
 use crate::installer::download::{ReleaseSource, latest_tag};
+use crate::installer::key_file::read_key;
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
 use crate::installer::runner::{
@@ -18,7 +19,9 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
+    COMPOSE_FILE, InstallMethod, NEW_SUFFIX, POSTGRES_INSTALLER, ServerArch, ServerDistro,
+    ServerInstallSettings, ServerInstallValues, ServerOs, WINDOWS_CLI_FILE, WINDOWS_SERVER_ASSET,
+    render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 
@@ -29,12 +32,18 @@ pub const SETTINGS_FILE: &str = "settings.json";
 /// The license key the download step writes into the folder, readable by its owner only, which the
 /// install reads so its command carries no key.
 pub const LICENSE_KEY_FILE: &str = "license.key";
+/// The script the download step writes into a Linux server's folder, which starts its CLI.
+const CLI_FILE: &str = "scanopy";
 
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
     /// The air-gapped license key from Settings > License in Scanopy Cloud.
-    #[arg(long)]
-    pub license_key: String,
+    #[arg(long, required_unless_present = "license_key_file")]
+    pub license_key: Option<String>,
+    /// A file holding the license key, or - to read it from standard input. Keeps the key out of
+    /// the command.
+    #[arg(long, conflicts_with = "license_key")]
+    pub license_key_file: Option<PathBuf>,
     /// Download for the non-production server set up in Scanopy Cloud.
     #[arg(long)]
     pub non_production: bool,
@@ -60,13 +69,22 @@ impl ServerDownloadArgs {
     pub fn render_flags(&self, quote: impl Fn(&str) -> String) -> String {
         let Self {
             license_key,
+            license_key_file,
             non_production,
             docker,
             license_server_url,
             no_download_gateway,
             disable_install_reports,
         } = self;
-        let mut flags = vec![format!("--license-key {}", quote(license_key))];
+        let mut flags: Vec<String> = license_key
+            .iter()
+            .map(|key| format!("--license-key {}", quote(key)))
+            .collect();
+        flags.extend(
+            license_key_file
+                .iter()
+                .map(|file| format!("--license-key-file {}", quote(&file.to_string_lossy()))),
+        );
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
@@ -89,6 +107,8 @@ impl ServerDownloadArgs {
 /// What the download's steps read and fill in.
 pub struct ServerDownload {
     args: ServerDownloadArgs,
+    /// The key from the command or its key file.
+    license_key: String,
     /// The setup Scanopy Cloud returned, once the Settings step has run.
     settings: Option<ServerInstallSettings>,
     /// Shared with the reporter, which then names the server the setup created.
@@ -131,8 +151,9 @@ impl InstallStep<ServerDownload> for FetchDownloadSetup {
             .unwrap_or(CLOUD_BASE_URL);
         let fetched = super::fetch_setup(
             cloud,
-            download.args.license_key.trim(),
+            &download.license_key,
             download.args.non_production,
+            None,
         )
         .await?;
         if let Some(id) = fetched.instance_id {
@@ -191,6 +212,7 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
                 )
             })?;
         let assets = settings.air_gapped_assets(method);
+        super::curl_for(&prepare)?;
         run_script(&prepare, Path::new("."))?;
         // The server's script takes the server from `latest`, so the daemon bundle and the
         // files the setup names are for the same release.
@@ -200,17 +222,115 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
             Some(dir) => ReleaseSource::Dir(dir),
             None => ReleaseSource::Tag(download.tag.clone()),
         };
-        for (asset, saved_as) in assets {
+        for asset in &assets {
             println!("    {asset}");
-            let fetched = download
+            download
                 .bundle_source
-                .fetch(&asset, &download.parent)
+                .fetch(asset, &download.parent)
                 .await?;
-            std::fs::rename(&fetched, download.parent.join(saved_as))
-                .or_fail(InstallFailure::WriteFailed)?;
+        }
+        if settings.os == ServerOs::Linux {
+            write_cli(&download.parent).or_fail(InstallFailure::WriteFailed)?;
         }
         Ok(())
     }
+}
+
+/// Writes the folder's `scanopy`, which the install command runs: it starts the downloaded CLI for
+/// the server's architecture.
+fn write_cli(folder: &Path) -> std::io::Result<()> {
+    use strum::IntoEnumIterator;
+    let picks: String = ServerArch::iter()
+        .map(|arch| format!("{}) cli={} ;;\n", arch.uname(), arch.cli_asset()))
+        .collect();
+    let path = folder.join(CLI_FILE);
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\n# Runs the scanopy CLI in this folder for this machine's architecture.\ncase \"$(uname -m)\" in\n{picks}*) echo \"Scanopy has no release for $(uname -m).\" >&2; exit 1 ;;\nesac\nexec \"$(dirname \"$0\")/$cli\" \"$@\"\n"
+        ),
+    )?;
+    #[cfg(unix)]
+    for file in ServerArch::iter()
+        .map(|arch| folder.join(arch.cli_asset()))
+        .chain([path])
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+/// The air-gapped download in a folder, told by its setup file or its license key.
+pub(super) struct Download {
+    settings: bool,
+    key: bool,
+    names: Vec<String>,
+}
+
+impl Download {
+    pub(super) fn in_folder(folder: &Path) -> Self {
+        let settings = std::fs::read(folder.join(SETTINGS_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<super::CopiedSetup>(&bytes).ok())
+            .is_some_and(|setup| setup.settings.air_gapped);
+        // Every license key is a JWT, which starts so.
+        let key = std::fs::read_to_string(folder.join(LICENSE_KEY_FILE))
+            .is_ok_and(|key| key.trim_start().starts_with("ey"));
+        Self {
+            settings,
+            key,
+            names: download_names(),
+        }
+    }
+
+    pub(super) fn is_here(&self) -> bool {
+        self.settings || self.key
+    }
+
+    /// Whether the download put the file `name` in its folder.
+    pub(super) fn has(&self, name: &str) -> bool {
+        match name {
+            SETTINGS_FILE => self.settings,
+            LICENSE_KEY_FILE => self.key,
+            _ => {
+                let name = name.strip_suffix(".part").unwrap_or(name);
+                self.is_here() && self.names.iter().any(|own| own == name)
+            }
+        }
+    }
+}
+
+/// The files a download puts in its folder besides the setup, the key and the daemon files, with
+/// the names v0.20.6 and v0.20.7 saved some of them under.
+fn download_names() -> Vec<String> {
+    use strum::IntoEnumIterator;
+    let earlier = [
+        "scanopy-server",
+        "scanopy-daemon",
+        "scanopy-images.tar",
+        "postgresql.tar",
+    ];
+    [
+        CLI_FILE,
+        COMPOSE_FILE,
+        WINDOWS_CLI_FILE,
+        WINDOWS_SERVER_ASSET,
+        POSTGRES_INSTALLER,
+    ]
+    .into_iter()
+    .chain(earlier)
+    .map(str::to_string)
+    .chain(ServerArch::iter().flat_map(|arch| {
+        [
+            arch.cli_asset(),
+            arch.server_asset(),
+            arch.compose_images_asset(),
+        ]
+        .into_iter()
+        .chain(ServerDistro::iter().map(move |distro| distro.postgresql_asset(arch)))
+    }))
+    .collect()
 }
 
 /// Writes the fetched setup into the folder, where `scanopy server install` reads it.
@@ -227,8 +347,13 @@ impl InstallStep<ServerDownload> for WriteSettings {
     async fn run(&self, ctx: &mut InstallContext<ServerDownload>) -> Result<(), StepError> {
         let download = &ctx.settings;
         let path = download.parent.join(SETTINGS_FILE);
-        let bytes =
-            serde_json::to_vec_pretty(&download.settings).or_fail(InstallFailure::WriteFailed)?;
+        let bytes = serde_json::to_vec_pretty(&download.settings.as_ref().map(|settings| {
+            super::CopiedSetup {
+                instance_id: download.instance_id.get().copied(),
+                settings: settings.clone(),
+            }
+        }))
+        .or_fail(InstallFailure::WriteFailed)?;
         std::fs::write(&path, bytes).map_err(|e| {
             StepError::new(
                 InstallFailure::WriteFailed,
@@ -237,7 +362,7 @@ impl InstallStep<ServerDownload> for WriteSettings {
         })?;
         write_private(
             &download.parent.join(LICENSE_KEY_FILE),
-            download.args.license_key.trim().as_bytes(),
+            download.license_key.as_bytes(),
         )
         .map_err(|(path, e)| {
             StepError::new(
@@ -248,17 +373,43 @@ impl InstallStep<ServerDownload> for WriteSettings {
     }
 }
 
-/// Write `bytes` to a file only its owner can read: it holds the license key.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+/// Write `bytes` to a file only its owner can read: it holds a key. A file that already exists is
+/// made private before the key goes in.
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(
-        &mut options.open(path).map_err(|e| (path.to_path_buf(), e))?,
-        bytes,
-    )
-    .map_err(|e| (path.to_path_buf(), e))
+    let write = || {
+        let mut file = options.open(path)?;
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        std::io::Write::write_all(&mut file, bytes)
+    };
+    write().map_err(|e| (path.to_path_buf(), e))
+}
+
+/// Replace `path` in one step, so an interrupted write can't leave half of it. The new file is
+/// private to its owner unless `permissions` says otherwise.
+pub(crate) fn replace_private(
+    path: &Path,
+    bytes: &[u8],
+    permissions: Option<std::fs::Permissions>,
+) -> std::io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(NEW_SUFFIX);
+    let new = path.with_file_name(name);
+    let written = write_private(&new, bytes)
+        .map_err(|(_, e)| e)
+        .and_then(|()| match permissions {
+            Some(permissions) => std::fs::set_permissions(&new, permissions),
+            None => Ok(()),
+        })
+        .and_then(|()| std::fs::rename(&new, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// The license key a download wrote into `folder`.
@@ -287,13 +438,18 @@ fn steps() -> Install<ServerDownload> {
 
 /// Download an air-gapped server's files: `scanopy server download`.
 pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
+    let license_key = match (&args.license_key, &args.license_key_file) {
+        (Some(key), _) => key.trim().to_string(),
+        (None, Some(file)) => read_key(file)?,
+        (None, None) => anyhow::bail!("Add --license-key or --license-key-file."),
+    };
     let instance_id = super::InstanceId::default();
     // Install reports paused until the Terms of Service update that allows install reports. This
     // reported each stage to Scanopy Cloud with the key, unless the command turned reports off.
     // let reporter = super::install_reporter(
     //     (!args.disable_install_reports).then(|| super::ReportTo {
     //         cloud_url: args.license_server_url.as_deref(),
-    //         license_key: &args.license_key,
+    //         license_key: &license_key,
     //         non_production: args.non_production,
     //     }),
     //     instance_id.clone(),
@@ -302,6 +458,7 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
     let mut ctx = InstallContext {
         settings: ServerDownload {
             args,
+            license_key,
             settings: None,
             instance_id,
             tag: String::new(),
@@ -358,7 +515,8 @@ mod tests {
     #[test]
     fn the_rendered_download_command_parses_back_to_the_same_args() {
         let args = ServerDownloadArgs {
-            license_key: "key".to_string(),
+            license_key: Some("key".to_string()),
+            license_key_file: None,
             non_production: true,
             docker: true,
             license_server_url: Some("https://dev.example.com".to_string()),

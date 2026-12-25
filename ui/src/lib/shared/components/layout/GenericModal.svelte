@@ -576,7 +576,7 @@
 			}
 
 			if (name) {
-				// Read subEntityId, returnUrl, returnTitle and entityData before openModal
+				// Read subEntityId, returnUrl, returnTitle, entityData and prefill before openModal
 				// clears them. entityData is what the opener handed this modal (the plan a
 				// payment dialog is collecting a card for); re-registering without it
 				// dropped the plan the moment the dialog opened.
@@ -584,12 +584,14 @@
 				const returnUrl = state.name === name ? (state.returnUrl ?? undefined) : undefined;
 				const savedReturnTitle = state.name === name ? (state.returnTitle ?? undefined) : undefined;
 				const entityData = state.name === name ? (state.entityData ?? undefined) : undefined;
+				const prefill = state.name === name ? state.prefill : undefined;
 				openModal(name, {
 					id: entityId,
 					tab: activeTab || undefined,
 					returnUrl,
 					returnTitle: savedReturnTitle,
-					entityData
+					entityData,
+					prefill
 				});
 				if (subEntityId && onSubEntityNavigation) {
 					onSubEntityNavigation(subEntityId);

@@ -10,7 +10,7 @@ use super::{
     view::ViewBuilder,
 };
 use crate::server::{
-    interfaces::r#impl::base::{InterfaceLinkState, Neighbor, if_type::EXCLUDED_IF_TYPES},
+    interfaces::r#impl::base::{InterfaceLinkState, Neighbor},
     shared::entities::EntityDiscriminants,
     topology::types::{
         edges::{Edge, EdgeHandle, EdgeType, EdgeViewConfig},
@@ -266,10 +266,7 @@ impl ViewBuilder for L2Builder {
                 // so the far end of nearly every link reports no neighbour of its own. Judging the
                 // outbound direction here dropped exactly the ports the metadata filter had kept,
                 // and `EdgeBuilder` then dropped the link that named them.
-                if entry
-                    .base
-                    .if_type
-                    .is_some_and(|if_type| EXCLUDED_IF_TYPES.contains(&if_type))
+                if !entry.is_physical()
                     && ctx.interface_link_state(entry.id) == InterfaceLinkState::Unlinked
                 {
                     continue;

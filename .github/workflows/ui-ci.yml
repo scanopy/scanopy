@@ -6,10 +6,14 @@ on:
     branches: [main]
     paths:
       - 'ui/**'
+      - 'messages/**'
+      - 'npm/**'
       - '.github/workflows/ui-ci.yml'
   pull_request:
     paths:
       - 'ui/**'
+      - 'messages/**'
+      - 'npm/**'
       - '.github/workflows/ui-ci.yml'
 
 permissions:
@@ -20,8 +24,17 @@ defaults:
     working-directory: ./ui
 
 jobs:
+  scope:
+    uses: ./.github/workflows/notes_only.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   lint-and-test:
     name: ui-lint-and-test
+    needs: scope
+    # A skipped job satisfies the required check. If the scope lookup fails, this runs.
+    if: ${{ !cancelled() && needs.scope.outputs.notes_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -74,6 +87,16 @@ jobs:
       
       - name: Type check
         run: npm run check
+
+      # Skips the two suites that fetch pages from the live website, so an outage there can't fail CI.
+      - name: Test
+        env:
+          SCANOPY_SKIP_ONLINE_TESTS: 1
+        run: npm test
+
+      - name: Test the npm launcher
+        working-directory: .
+        run: node --test npm/cli/pack.test.mjs
       
       - name: Build
         run: npm run build

@@ -65,6 +65,7 @@ use crate::server::{
     users::service::UserService,
 };
 
+#[cfg_attr(test, derive(Clone))]
 pub struct IssueService {
     pub site_service: Arc<SiteService>,
     pub daemon_service: Arc<DaemonService>,
@@ -1010,7 +1011,7 @@ mod tests {
             daemon_name: "edge-01".to_string(),
             site_id: site,
             discovery_id: Uuid::new_v4(),
-            scan_id: Some(scan_id),
+            scan_ids: vec![scan_id],
             code: crate::daemon::discovery::types::warnings::DiscoveryWarningCode::ScanTimeLimit,
             warnings: Vec::new(),
         };

@@ -12,6 +12,7 @@ use crate::server::{
     interface_neighbors::service::InterfaceNeighborService,
     interfaces::r#impl::base::{Interface, InterfaceDataComplete, if_type},
     ip_addresses::service::IPAddressService,
+    lldp::resolver::row_known_by_mac,
     services::r#impl::patterns::ClientProbe,
     shared::{
         events::{bus::EventBus, types::UpdateReason},
@@ -281,14 +282,15 @@ impl InterfaceService {
 /// 2. `(host_id, if_index)` — legacy devices without ifXTable and pre-`if_name`
 ///    rows.
 /// 3. `(host_id, mac_address)` with single-MAC guard — last resort for a port
-///    that was both renamed and renumbered but kept its NIC.
+///    that was both renamed and renumbered but kept its NIC. A reading that is only a MAC goes to
+///    the row that stands for it ([`row_known_by_mac`]), also when several rows share the MAC.
 ///
 /// Any row whose id is in `claimed` (already matched/created by an earlier
 /// interface in the same batch) is skipped at every tier, so two distinct
 /// ifTable entries can never collapse onto one row (issue #614). The single-MAC
 /// guard is applied after the `claimed` filter: a MAC shared by more than one
 /// *unclaimed* existing row stays ambiguous (VLAN sub-interfaces / bond members)
-/// and yields no match.
+/// and yields no match for a reading that names or numbers its port.
 pub(crate) fn match_existing_interface(
     entry: &Interface,
     existing: &[Interface],
@@ -330,15 +332,20 @@ pub(crate) fn match_existing_interface(
     // multiple unclaimed existing rows indicates VLAN sub-interfaces or bond
     // members and must not collapse into a single match — only accept a 1:1
     // MAC pairing.
+    //
+    // A reading that is only a MAC has no other tier, so it goes to the row that already stands for
+    // it. Inserted instead, it was a new row on every scan for the port merge to delete.
     if let Some(mac) = mac_of(&entry.base.mac_address) {
-        let mut candidates = existing
+        let carrying: Vec<&Interface> = existing
             .iter()
             .filter(available)
-            .filter(|e| mac_of(&e.base.mac_address) == Some(mac));
-        if let Some(first) = candidates.next()
-            && candidates.next().is_none()
-        {
-            return Some(first.id);
+            .filter(|e| mac_of(&e.base.mac_address) == Some(mac))
+            .collect();
+        if let [only] = carrying.as_slice() {
+            return Some(only.id);
+        }
+        if entry.is_known_only_by_mac() {
+            return row_known_by_mac(&carrying).map(|row| row.id);
         }
     }
 
@@ -956,6 +963,24 @@ mod tests {
                 port.base.fdb_macs.as_ref().map(|f| f.source()),
                 Some(CLIENT_PORT)
             );
+        }
+
+        /// Only a source that read the device's own address table knows which port is IP-configured,
+        /// so a lower-ranked source reporting the same port can't clear it.
+        #[test]
+        fn a_lower_ranked_reading_leaves_the_port_ip_configured() {
+            let mut walked = usw_snmp();
+            walked[0].base.ip_configured = true;
+            let name = walked[0].base.if_name.clone().unwrap();
+            let reported = row(
+                AttributeSource::ForwardingTable,
+                1,
+                &name,
+                &name,
+                if_type::ETHERNET_CSMA_CD,
+            );
+            let rows = scan(scan(vec![], walked), vec![reported]);
+            assert!(named(&rows, &name).base.ip_configured);
         }
     }
 }

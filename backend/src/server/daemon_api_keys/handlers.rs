@@ -14,7 +14,7 @@ use crate::server::{
             },
             traits::{
                 BulkDeleteResponse, CrudHandlers, bulk_delete_handler, delete_handler,
-                update_handler,
+                load_accessible, load_for_bulk_delete, update_handler,
             },
         },
         services::traits::CrudService,
@@ -242,16 +242,8 @@ pub async fn update_daemon_api_key(
     Path(id): Path<Uuid>,
     ApiJson(mut request): ApiJson<DaemonApiKey>,
 ) -> ApiResult<Json<ApiResponse<DaemonApiKey>>> {
-    let site_ids = auth.site_ids();
-
     // Fetch existing to preserve immutable fields
-    let existing = DaemonApiKey::get_service(&state)
-        .get_by_id(&id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<DaemonApiKey>(id))?;
-
-    // Validate user has access to this key's site
-    validate_site_access(Some(existing.base.site_id), &site_ids, "update")?;
+    let existing = load_accessible::<DaemonApiKey>(&state, &auth, &id).await?;
 
     // Preserve the key hash - don't allow it to be changed via update
     request.preserve_immutable_fields(&existing);
@@ -285,11 +277,7 @@ pub async fn rotate_key_handler(
 
     let service = DaemonApiKey::get_service(&state);
 
-    let existing = service
-        .get_by_id(&api_key_id)
-        .await?
-        .ok_or_else(|| ApiError::entity_not_found::<DaemonApiKey>(api_key_id))?;
-    validate_site_access(Some(existing.base.site_id), &auth.site_ids(), "rotate")?;
+    load_accessible::<DaemonApiKey>(&state, &auth, &api_key_id).await?;
 
     let key = service
         .rotate_key(api_key_id, ip, user_agent, auth.into_entity())
@@ -329,6 +317,8 @@ pub async fn delete_daemon_api_key(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
+    load_accessible::<DaemonApiKey>(&state, &auth, &id).await?;
+
     let filter = StorableFilter::<Daemon>::new_from_uuid_column("api_key_id", &id);
     let daemons = state
         .services
@@ -369,7 +359,10 @@ pub async fn bulk_delete_daemon_api_keys(
     auth: Authorized<Can<DaemonApiKey, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
-    let filter = StorableFilter::<Daemon>::new_from_uuids_column("api_key_id", &ids);
+    let keys = load_for_bulk_delete::<DaemonApiKey>(&state, &auth, &ids).await?;
+    let key_ids: Vec<Uuid> = keys.iter().map(|key| key.id).collect();
+
+    let filter = StorableFilter::<Daemon>::new_from_uuids_column("api_key_id", &key_ids);
     let daemons = state
         .services
         .daemon_service

@@ -25,6 +25,7 @@ use crate::{
             events::traits::{DiscoveryScope, Event},
             types::{
                 Color, Icon,
+                api::ApiError,
                 metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
             },
         },
@@ -620,7 +621,8 @@ impl ServerCapabilities {
 }
 
 /// First contact request from server to ServerPoll daemon.
-/// Sent on first poll to hand the daemon its server-side identity.
+/// Hands the daemon its server-side identity: on the first poll, and again whenever the server's
+/// connection to the daemon starts over.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct FirstContactRequest {
     /// The daemon's server-assigned ID
@@ -680,16 +682,11 @@ impl DaemonResponse {
     }
 }
 
-/// How long a DaemonPoll daemon may go without checking in before its health says so. It checks
-/// in on every work request, every 30 seconds by default. The server doesn't know an interval a
-/// user set, so this sits at three times the 5-minute stall threshold, well above any interval
-/// that still lets a scan report progress.
-const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
-
 /// A daemon's status, the most severe that applies, in that order.
 ///
 /// Unsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a
-/// symptom and the version is the actionable cause. The daemons list sorts and groups by it, and
+/// symptom and the version is the actionable cause. Restart needed ranks above Not checking in for the
+/// same reason: standby is why the daemon went quiet. The daemons list sorts and groups by it, and
 /// filters on its value, which reads the same in every language.
 #[derive(
     Debug,
@@ -708,6 +705,7 @@ const CHECK_IN_GRACE: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
 pub enum DaemonHealth {
     Unsupported,
     Unreachable,
+    RestartNeeded,
     NotCheckingIn,
     InstallFailed,
     Standby,
@@ -757,11 +755,10 @@ impl DaemonHealth {
         if daemon.is_unreachable {
             return Some(Self::Unreachable);
         }
-        if daemon.mode == DaemonMode::DaemonPoll
-            && daemon.last_seen.is_some_and(|seen| {
-                crate::server::shared::clock::now().signed_duration_since(seen) > CHECK_IN_GRACE
-            })
-        {
+        if daemon.is_parked() {
+            return Some(Self::RestartNeeded);
+        }
+        if daemon.has_gone_quiet() {
             return Some(Self::NotCheckingIn);
         }
         if daemon.standby {
@@ -778,6 +775,7 @@ impl DaemonHealth {
             Self::InstallFailed | Self::Installing | Self::AwaitingConnection => true,
             Self::Unsupported
             | Self::Unreachable
+            | Self::RestartNeeded
             | Self::NotCheckingIn
             | Self::Standby
             | Self::Deprecated
@@ -788,11 +786,11 @@ impl DaemonHealth {
     }
 
     /// The daemon has connected before and stopped checking in: a DaemonPoll daemon past
-    /// [`CHECK_IN_GRACE`], or a ServerPoll daemon the server can't reach. It can't end a
+    /// `CHECK_IN_GRACE` or parked, or a ServerPoll daemon the server can't reach. It can't end a
     /// discovery session itself, so deleting it ends them. No wildcard, as for `is_unconnected`.
     pub fn has_stopped_checking_in(self) -> bool {
         match self {
-            Self::Unreachable | Self::NotCheckingIn => true,
+            Self::Unreachable | Self::RestartNeeded | Self::NotCheckingIn => true,
             Self::Unsupported
             | Self::InstallFailed
             | Self::Installing
@@ -838,6 +836,7 @@ impl DaemonHealth {
         matches!(
             self,
             Self::Unreachable
+                | Self::RestartNeeded
                 | Self::NotCheckingIn
                 | Self::InstallFailed
                 | Self::Installing
@@ -858,7 +857,9 @@ impl IssueOverrides for DaemonHealth {
             Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
                 IssuePriority::Critical
             }
-            Self::Installing | Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Installing | Self::AwaitingConnection | Self::Standby | Self::RestartNeeded => {
+                IssuePriority::Degraded
+            }
             Self::Deprecated => IssuePriority::Deadline,
             Self::Outdated | Self::Unknown => IssuePriority::Improvement,
             Self::Healthy => return None,
@@ -870,6 +871,7 @@ impl IssueOverrides for DaemonHealth {
             Self::Unsupported => "Daemon version no longer supported",
             Self::Unreachable => "Daemon unreachable",
             Self::NotCheckingIn => "Daemon stopped checking in",
+            Self::RestartNeeded => "Restart or upgrade the daemon to end standby",
             Self::Standby => "Daemon on standby",
             Self::InstallFailed => "Daemon install failed",
             Self::Installing => "Daemon install hasn't finished",
@@ -891,6 +893,9 @@ impl IssueOverrides for DaemonHealth {
             Self::InstallFailed | Self::Installing => IssueFix::new(A::TroubleshootConnection),
             Self::Unreachable | Self::NotCheckingIn => {
                 IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
+            }
+            Self::RestartNeeded => {
+                IssueFix::with_docs(A::UpgradeDaemon, fix_docs::DAEMON_RESTART_NEEDED)
             }
             Self::Standby => IssueFix::new(A::WakeDaemon),
             Self::Deprecated => {
@@ -916,7 +921,7 @@ impl EntityMetadataProvider for DaemonHealth {
             Self::Unsupported | Self::Unreachable | Self::NotCheckingIn | Self::InstallFailed => {
                 Color::Red
             }
-            Self::Standby => Color::Purple,
+            Self::Standby | Self::RestartNeeded => Color::Purple,
             Self::Installing | Self::AwaitingConnection => Color::Blue,
             Self::Deprecated => Color::Orange,
             Self::Outdated => Color::Yellow,
@@ -931,6 +936,7 @@ impl EntityMetadataProvider for DaemonHealth {
             Self::Unreachable => Icon::WifiOff,
             Self::NotCheckingIn => Icon::Unplug,
             Self::InstallFailed => Icon::CircleX,
+            Self::RestartNeeded => Icon::RotateCcw,
             Self::Standby => Icon::Moon,
             Self::Installing => Icon::LoaderCircle,
             Self::AwaitingConnection => Icon::Hourglass,
@@ -949,6 +955,7 @@ impl TypeMetadataProvider for DaemonHealth {
             Self::Unreachable => "Unreachable",
             Self::NotCheckingIn => "Not checking in",
             Self::InstallFailed => "Install failed",
+            Self::RestartNeeded => "Restart needed",
             Self::Standby => "Standby",
             Self::Installing => "Installing",
             Self::AwaitingConnection => "Awaiting connection",
@@ -970,8 +977,11 @@ impl TypeMetadataProvider for DaemonHealth {
             Self::NotCheckingIn => {
                 "The daemon hasn't checked in with the server for over 15 minutes. Check that it is running and can reach the server."
             }
+            Self::RestartNeeded => {
+                "The daemon went on standby after 30 days without a completed scan, and this version can't be woken from the app. Restart or upgrade it. If it doesn't come back, check that it is running and can reach the server."
+            }
             Self::Standby => {
-                "The daemon has run no discovery in 30 days, so the server sends it no work."
+                "The daemon has completed no scan in 30 days, so it is on standby. Run a scan to wake it. The scan starts within about 2 minutes."
             }
             Self::InstallFailed => {
                 "The daemon's install reported a failed step, and the daemon hasn't connected."
@@ -1016,6 +1026,11 @@ pub struct ProvisionDaemonRequest {
     /// ServerPoll, unused for DaemonPoll (the daemon dials out instead).
     #[serde(default)]
     pub url: Option<String>,
+    /// The port the daemon listens on, when a reverse proxy answers at `url`. Left out, the daemon
+    /// itself answers at `url` and listens on that port. ServerPoll only.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    pub listen_port: Option<u16>,
     /// Credential/integration references to seed onto the daemon's first
     /// discovery run. References only — never secret material. Empty by default.
     #[serde(default)]
@@ -1058,11 +1073,42 @@ pub struct ProvisionDaemonResponse {
 /// Request to test reachability of a daemon URL.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TestReachabilityRequest {
-    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073")
-    pub url: String,
+    /// Full URL of the daemon (e.g. "https://daemon.example.com:60073"). Send this or `daemon_id`.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Test this daemon at its stored address, in place of `url`. Over `https://` that the daemon
+    /// itself serves, the health check then also verifies that its certificate matches its API key.
+    #[serde(default)]
+    pub daemon_id: Option<Uuid>,
     /// If true, also perform an HTTP GET to {url}/health after the TCP check
     #[serde(default)]
     pub check_health: bool,
+    /// A reverse proxy answers at `url`, so also check its certificate. Not with `daemon_id`: the
+    /// stored daemon says who answers.
+    #[serde(default)]
+    pub behind_proxy: bool,
+}
+
+/// What a reachability test connects to.
+pub enum ReachabilityTarget {
+    Stored(Uuid),
+    Address { url: String, behind_proxy: bool },
+}
+
+impl TestReachabilityRequest {
+    /// The one target the request names. A request that names none or both is refused.
+    pub fn target(self) -> Result<ReachabilityTarget, ApiError> {
+        match (self.daemon_id, self.url) {
+            (Some(id), None) if !self.behind_proxy => Ok(ReachabilityTarget::Stored(id)),
+            (None, Some(url)) => Ok(ReachabilityTarget::Address {
+                url,
+                behind_proxy: self.behind_proxy,
+            }),
+            _ => Err(ApiError::bad_request(
+                "Send either daemon_id, or url with an optional behind_proxy",
+            )),
+        }
+    }
 }
 
 /// Whether provisioning another daemon would be refused for the caller's organization. Both
@@ -1140,8 +1186,64 @@ pub enum DaemonReachProblem {
     AddressUnavailable,
     /// The port answers, but not with a Scanopy daemon's health check.
     NotScanopy,
+    /// The port answers over HTTPS with a certificate that doesn't match the daemon's API key.
+    OtherCertificate,
+    /// The address is `https://`, and the daemon's port answers without HTTPS.
+    NoHttps,
+    /// The proxy's certificate comes from an authority the server doesn't trust.
+    ProxyCertificateUntrusted,
+    /// The proxy's certificate has expired, or isn't valid yet.
+    ProxyCertificateNotCurrent,
+    /// The proxy's certificate doesn't cover the host in the daemon's URL.
+    ProxyCertificateOtherName,
+    /// The address is `https://`, and the proxy answers without HTTPS.
+    ProxyNoHttps,
+    /// The connection to the proxy ended before its certificate was checked.
+    ProxyHandshakeFailed,
     /// Any other connection failure.
     Other,
+}
+
+impl DaemonReachProblem {
+    /// Whether the certificate of the proxy in front of the daemon is at fault. The daemon doesn't
+    /// have to run for the server to find that out.
+    pub fn is_proxy_certificate(self) -> bool {
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed
+            | Self::Other => false,
+        }
+    }
+
+    /// Whether the proxy in front of the daemon is at fault, so its advice applies before the daemon
+    /// is installed.
+    pub fn is_proxy(self) -> bool {
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::Other => false,
+        }
+    }
 }
 
 impl HasId for DaemonReachProblem {
@@ -1168,6 +1270,13 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::TimedOut => "The daemon's port didn't answer",
             Self::AddressUnavailable => "The daemon's address isn't reachable",
             Self::NotScanopy => "Something else answers on the daemon's port",
+            Self::OtherCertificate => "The certificate doesn't match the daemon's key",
+            Self::NoHttps => "The daemon's port doesn't answer over HTTPS",
+            Self::ProxyCertificateUntrusted => "The server doesn't trust the proxy's certificate",
+            Self::ProxyCertificateNotCurrent => "The proxy's certificate isn't valid today",
+            Self::ProxyCertificateOtherName => "The proxy's certificate is for another name",
+            Self::ProxyNoHttps => "The proxy doesn't answer over HTTPS",
+            Self::ProxyHandshakeFailed => "The HTTPS connection to the proxy failed",
             Self::Other => "The server couldn't connect to the daemon",
         }
     }
@@ -1189,8 +1298,36 @@ impl TypeMetadataProvider for DaemonReachProblem {
             Self::NotScanopy => {
                 "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
             }
+            Self::OtherCertificate => {
+                "The server didn't send the daemon's key. If you changed the key, run the new install command on the host. If a reverse proxy answers at this URL, turn on the proxy setting. Otherwise another service uses that port."
+            }
+            Self::NoHttps => {
+                "Older daemons answer only over HTTP. Update the daemon, or check that no other service uses that port."
+            }
+            Self::ProxyCertificateUntrusted => {
+                "Give the proxy a certificate from a public certificate authority. On a self-hosted server, you can add your own CA with SCANOPY_TRUSTED_CA_BUNDLE instead. Or turn off the proxy setting and use the daemon's own address: the daemon serves HTTPS itself."
+            }
+            Self::ProxyCertificateNotCurrent => {
+                "It has expired, or isn't valid yet. Renew it, and check the clock on the server."
+            }
+            Self::ProxyCertificateOtherName => {
+                "Use a name from the certificate in the daemon URL, or give the proxy a certificate for this address."
+            }
+            Self::ProxyNoHttps => {
+                "The daemon URL starts with https://, but the proxy answers there without HTTPS. Turn on HTTPS in the proxy, or correct the port in the daemon URL."
+            }
+            Self::ProxyHandshakeFailed => {
+                "The connection to the proxy opened, but its HTTPS handshake didn't finish. Check the proxy's HTTPS settings and its log."
+            }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "is_proxy": self.is_proxy(),
+            "is_proxy_certificate": self.is_proxy_certificate(),
+        })
     }
 }
 
@@ -1461,7 +1598,10 @@ mod scanned_payload_tests {
 mod health_tests {
     use super::*;
     use crate::installer::report::{InstallFailure, InstallReport, InstallStage};
-    use crate::server::daemons::r#impl::version::DaemonVersionPolicy;
+    use crate::server::daemons::r#impl::base::CHECK_IN_GRACE;
+    use crate::server::daemons::r#impl::version::{
+        DaemonVersionPolicy, last_without_standby_polling,
+    };
 
     /// A rejected version is the actionable cause, so it outranks the unreachability it causes;
     /// a daemon that never checked in is awaiting connection whatever its version says.
@@ -1508,7 +1648,8 @@ mod health_tests {
                 Some(InstallReport::reached(InstallStage::Download)),
                 Some(InstallReport::failed(InstallFailure::WriteFailed)),
             ];
-            for (is_unreachable, standby, connected, silent, install_report) in itertools::iproduct!(
+            for (is_unreachable, standby, connected, silent, parks, install_report) in itertools::iproduct!(
+                [false, true],
                 [false, true],
                 [false, true],
                 [false, true],
@@ -1520,7 +1661,10 @@ mod health_tests {
                 } else {
                     now
                 };
+                let mut asks_on_standby = last_without_standby_polling();
+                asks_on_standby.patch += 1;
                 let base = DaemonBase {
+                    version: (!parks).then_some(asks_on_standby),
                     is_unreachable,
                     standby,
                     last_seen: connected.then_some(seen),

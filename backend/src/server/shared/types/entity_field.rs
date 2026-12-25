@@ -189,6 +189,7 @@ pub enum MetadataFixture {
     DiscoveryProtocols,
     Permissions,
     CredentialTypes,
+    ApiKeyTypes,
 }
 
 impl MetadataFixture {
@@ -205,7 +206,8 @@ impl MetadataFixture {
             | MetadataFixture::DiscoveryTypes
             | MetadataFixture::DiscoveryProtocols
             | MetadataFixture::Permissions
-            | MetadataFixture::CredentialTypes => false,
+            | MetadataFixture::CredentialTypes
+            | MetadataFixture::ApiKeyTypes => false,
         }
     }
 }

@@ -14,7 +14,8 @@ use uuid::Uuid;
 use crate::server::{
     interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor},
     interfaces::r#impl::base::{Interface, if_type},
-    ip_addresses::r#impl::base::IPAddress,
+    ip_addresses::r#impl::base::{IPAddress, mac_of},
+    lldp::{IdentityResolution, resolver::port_named_by_mac},
     shared::attribution::AttributeSource,
 };
 
@@ -209,6 +210,61 @@ impl LearnedPlacement {
     }
 }
 
+/// Gives each device in `learned` with no interface holding its address the port its MAC names, so
+/// the topology has an end to draw to.
+///
+/// A bridge holds the address its member port's MAC is on, and bond members share one, so neither has
+/// a port the address is linked to. Several ports the MAC can't tell apart give the lowest-numbered
+/// one: the link says the device is there, and has to end on the same port each time. Not part of
+/// [`learned_hosts`], whose empty list is what makes the forwarding-table pass record a port.
+fn draw_to_ports_sharing_a_mac<'a>(
+    learned: &mut HashMap<Uuid, Vec<LearnedHost>>,
+    interfaces: impl IntoIterator<Item = &'a Interface>,
+) {
+    let mut portless: HashMap<(Uuid, MacAddress), Vec<&Interface>> = learned
+        .values()
+        .flatten()
+        .filter(|device| device.interface_ids.is_empty())
+        .flat_map(|device| {
+            device
+                .macs
+                .iter()
+                .map(|mac| ((device.host_id, *mac), vec![]))
+        })
+        .collect();
+    if portless.is_empty() {
+        return;
+    }
+    for interface in interfaces {
+        if let Some(mac) = mac_of(&interface.base.mac_address)
+            && let Some(carrying) = portless.get_mut(&(interface.base.host_id, mac))
+        {
+            carrying.push(interface);
+        }
+    }
+    for device in learned
+        .values_mut()
+        .flatten()
+        .filter(|device| device.interface_ids.is_empty())
+    {
+        for mac in &device.macs {
+            let carrying = &portless[&(device.host_id, *mac)];
+            let port = match port_named_by_mac(carrying.iter().copied()) {
+                IdentityResolution::Resolved(port) => Some(port),
+                IdentityResolution::Ambiguous(ports) => carrying
+                    .iter()
+                    .filter(|i| ports.contains(&i.id))
+                    // `None` sorts before every number, and a row without one isn't a member the device
+                    // lists.
+                    .min_by_key(|i| (i.base.if_index.is_none(), i.base.if_index, i.id))
+                    .map(|i| i.id),
+                IdentityResolution::NotFound | IdentityResolution::NoStrategy => None,
+            };
+            device.interface_ids.extend(port);
+        }
+    }
+}
+
 /// [`learned_hosts`], with each port's other devices moved behind the port's link partner.
 ///
 /// A port takes one cable. When the adjacency rows name exactly one device at the other end of a
@@ -225,7 +281,8 @@ pub fn learned_placement<'a>(
     ip_addresses: impl IntoIterator<Item = &'a IPAddress>,
     neighbours: &[InterfaceNeighborRow],
 ) -> LearnedPlacement {
-    let learned = learned_hosts(interfaces.clone(), ip_addresses);
+    let mut learned = learned_hosts(interfaces.clone(), ip_addresses);
+    draw_to_ports_sharing_a_mac(&mut learned, interfaces.clone());
     if neighbours.is_empty() {
         return LearnedPlacement {
             by_port: learned,

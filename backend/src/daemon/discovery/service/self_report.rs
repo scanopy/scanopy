@@ -158,7 +158,8 @@ impl DiscoveryRunner {
     /// the rows go up undecorated — exactly as they did before this read existed (GH #689).
     #[cfg(unix)]
     async fn apply_lldpd_neighbours(&self, interfaces: &mut [Interface]) -> bool {
-        let Some(socket) = lldpd::socket_path() else {
+        let configured = self.service.config_store.get_lldpd_socket().await;
+        let Some(socket) = lldpd::socket_path(configured) else {
             return false;
         };
         match lldpd::read_neighbors(&socket).await {
@@ -302,6 +303,7 @@ impl DiscoveryRunner {
         let daemon_service = Service::new(ServiceBase {
             name: ServiceDefinition::name(&daemon_service_definition).to_string(),
             service_definition: Box::new(daemon_service_definition),
+            detected_definition: None,
             tags: Vec::new(),
             site_id,
             bindings: daemon_service_bound_interfaces

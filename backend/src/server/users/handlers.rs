@@ -7,7 +7,8 @@ use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::extractors::Query;
 use crate::server::shared::handlers::query::{FilterQueryExtractor, NoFilterQuery};
 use crate::server::shared::handlers::traits::{
-    BulkDeleteResponse, CrudHandlers, delete_handler, validate_entity_references,
+    BulkDeleteResponse, CrudHandlers, delete_handler, load_accessible, load_for_bulk_delete,
+    validate_entity_references,
 };
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
@@ -69,18 +70,11 @@ pub async fn get_user_by_id(
     if !auth.entity.can(Resource::Member, Action::Read) && auth.user_id() != Some(id) {
         return Err(ApiError::permission_denied());
     }
-    let service = User::get_service(&state);
-
-    let mut user = service
+    let mut user = User::get_service(&state)
         .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
+        .await?
+        .filter(|user| user.base.organization_id == auth_org_id)
         .ok_or_else(|| ApiError::entity_not_found::<User>(id))?;
-
-    // Validate user is in the same organization
-    if user.base.organization_id != auth_org_id {
-        return Err(ApiError::permission_denied());
-    }
 
     // Hydrate site_ids from junction table
     state
@@ -191,12 +185,7 @@ pub async fn delete_user(
         .lock_organization_owners(organization_id)
         .await?;
 
-    let user_to_be_deleted = state
-        .services
-        .user_service
-        .get_by_id(&id.0)
-        .await?
-        .ok_or_else(|| ApiError::not_found(format!("User {} does not exist", id.0)))?;
+    let user_to_be_deleted = load_accessible::<User>(&state, &auth, &id).await?;
 
     let target_access = state
         .services
@@ -324,20 +313,11 @@ async fn admin_update_user(
 
     let service = User::get_service(&state);
 
-    // Verify target user exists
-    let existing = service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<User>(id))?;
-
     // Target must belong to the admin's own organization. This handler calls
     // service.update directly (bypassing the generic org-scoped handler), so
     // without this check an admin could modify a lower-privileged user in
     // another org by id.
-    if existing.base.organization_id != organization_id {
-        return Err(ApiError::permission_denied());
-    }
+    let existing = load_accessible::<User>(&state, &auth, &id).await?;
 
     // Cannot edit yourself through this endpoint
     if admin_user_id == id {
@@ -442,8 +422,7 @@ pub async fn bulk_delete_users(
         .lock_organization_owners(organization_id)
         .await?;
 
-    let user_filter = StorableFilter::<User>::new_from_entity_ids(&ids);
-    let users = state.services.user_service.get_all(user_filter).await?;
+    let users = load_for_bulk_delete::<User>(&state, &auth, &ids).await?;
 
     for user in &users {
         let target_access = state.services.access_service.user_access(user).await?;

@@ -3,6 +3,7 @@
 //! type doesn't compile until it says how it is cleared.
 
 use super::*;
+use crate::installer::{checks::TroubleshootingCheck, report::InstallTarget};
 
 /// What the user does to clear an Issue. The Issue row carries the ids the action needs (the
 /// daemon to open, the hosts to pre-assign), so an action holds only what the row doesn't.
@@ -166,6 +167,133 @@ pub enum IssueAction {
     },
 }
 
+/// Who carries out a fix when an AI agent works through the Issues.
+#[derive(Serialize, Deserialize, ToSchema, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum FixedBy {
+    /// The agent, with a change in Scanopy.
+    AgentInScanopy,
+    /// The agent, on the daemon's or server's host.
+    AgentOnHost,
+    /// The agent, once the user has answered what only they know.
+    AgentAfterAnswer,
+    /// The user, on the screen the Issue links to.
+    User,
+}
+
+impl IssueAction {
+    /// The checks that find the cause on the host.
+    pub fn checks(&self) -> Vec<TroubleshootingCheck> {
+        let target = match self {
+            Self::OpenDaemon | Self::TroubleshootConnection => InstallTarget::Daemon,
+            Self::OpenServer | Self::TroubleshootLicenseCheckIn => InstallTarget::Server,
+            Self::WakeDaemon
+            | Self::RetryScan
+            | Self::RescheduleScan
+            | Self::RaiseMaxDuration
+            | Self::LowerArpCutoff
+            | Self::AddSubnetToScan
+            | Self::NarrowScan
+            | Self::RemoveSubnetFromScan
+            | Self::CreateCredential
+            | Self::AssignCredentialTargets
+            | Self::ReassignCredential
+            | Self::ChangeCredentialTarget
+            | Self::CheckCredentialTarget
+            | Self::CheckCredentialAddress
+            | Self::CheckCredentialPort
+            | Self::SetCredentialDaemonOs
+            | Self::UpgradeDaemon
+            | Self::UpgradeDaemonBeforeSunset
+            | Self::InstallDaemonOnSite
+            | Self::InstallDaemonOnHypervisor
+            | Self::InstallDaemonOnBridge
+            | Self::InstallDaemonOnHost
+            | Self::InstallDaemonOnSubnet
+            | Self::RaiseFdLimit
+            | Self::OpenDaemonConfigGuide
+            | Self::UpgradeServer
+            | Self::SetServerEnv { .. }
+            | Self::ResolveUnconfirmedHost
+            | Self::ReviewUnconfirmedHosts
+            | Self::ResolveAssumedRange
+            | Self::ReviewUnconfirmedSubnets
+            | Self::ChooseSshLogin
+            | Self::UpdateCredentialSecret
+            | Self::ReenterCredential
+            | Self::CheckSnmpCredential
+            | Self::OpenCredential
+            | Self::TroubleshootDevice
+            | Self::OpenScanRun
+            | Self::OpenConnectedPort
+            | Self::MergeDuplicateHosts
+            | Self::ReportBug
+            | Self::AddPaymentMethod
+            | Self::OpenBilling
+            | Self::RenewLicense
+            | Self::ManageLicenseServers
+            | Self::DownloadLicenseKey => return Vec::new(),
+        };
+        TroubleshootingCheck::of(target).collect()
+    }
+
+    /// Who carries this out when an AI agent works through the Issues.
+    pub fn carried_out_by(&self) -> FixedBy {
+        match self {
+            Self::WakeDaemon
+            | Self::RetryScan
+            | Self::RescheduleScan
+            | Self::RaiseMaxDuration
+            | Self::LowerArpCutoff
+            | Self::AddSubnetToScan
+            | Self::NarrowScan
+            | Self::RemoveSubnetFromScan
+            | Self::CreateCredential
+            | Self::AssignCredentialTargets
+            | Self::ReassignCredential
+            | Self::ChangeCredentialTarget
+            | Self::CheckCredentialTarget
+            | Self::CheckCredentialAddress
+            | Self::CheckCredentialPort
+            | Self::SetCredentialDaemonOs => FixedBy::AgentInScanopy,
+            Self::OpenDaemon
+            | Self::TroubleshootConnection
+            | Self::UpgradeDaemon
+            | Self::UpgradeDaemonBeforeSunset
+            | Self::InstallDaemonOnSite
+            | Self::InstallDaemonOnHypervisor
+            | Self::InstallDaemonOnBridge
+            | Self::InstallDaemonOnHost
+            | Self::InstallDaemonOnSubnet
+            | Self::RaiseFdLimit
+            | Self::OpenDaemonConfigGuide
+            | Self::OpenServer
+            | Self::TroubleshootLicenseCheckIn
+            | Self::UpgradeServer
+            | Self::SetServerEnv { .. } => FixedBy::AgentOnHost,
+            Self::ResolveUnconfirmedHost
+            | Self::ReviewUnconfirmedHosts
+            | Self::ResolveAssumedRange
+            | Self::ReviewUnconfirmedSubnets
+            | Self::ChooseSshLogin
+            | Self::UpdateCredentialSecret
+            | Self::ReenterCredential
+            | Self::CheckSnmpCredential
+            | Self::OpenCredential => FixedBy::AgentAfterAnswer,
+            Self::TroubleshootDevice
+            | Self::OpenScanRun
+            | Self::OpenConnectedPort
+            | Self::MergeDuplicateHosts
+            | Self::ReportBug
+            | Self::AddPaymentMethod
+            | Self::OpenBilling
+            | Self::RenewLicense
+            | Self::ManageLicenseServers
+            | Self::DownloadLicenseKey => FixedBy::User,
+        }
+    }
+}
+
 /// The action that clears an Issue, and the docs section that explains it.
 #[derive(Serialize, ToSchema, Clone, Debug, PartialEq, Eq)]
 pub struct IssueFix {
@@ -204,11 +332,12 @@ impl IssueFix {
 pub mod docs {
     pub const SECURITY_SOFTWARE: &str = "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-never-connects-security-software-blocks-it";
     pub const DAEMON_STATUS: &str = "https://scanopy.net/docs/reference/daemon-status/";
+    pub const DAEMON_RESTART_NEEDED: &str =
+        "https://scanopy.net/docs/reference/daemon-status/#restart-needed";
     pub const UPGRADE_DAEMON: &str =
         "https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/";
     pub const SPLIT_SCANS: &str = "https://scanopy.net/docs/plan-your-deployment/daemons/#how-many-subnets-do-you-want-to-scan-on-this-site";
-    pub const RENEW_LICENSE: &str =
-        "https://scanopy.net/docs/self-hosted-server/maintenance/#renew-the-license-key";
+    pub const RENEW_LICENSE: &str = "https://scanopy.net/docs/self-hosted-server/maintenance/?edition=commercial#renew-the-license-key";
     pub const UPGRADE_SERVER: &str = "https://scanopy.net/docs/self-hosted-server/upgrading/";
     pub const SMTP: &str =
         "https://scanopy.net/docs/reference/server-configuration/#smtp-configuration";
@@ -417,6 +546,18 @@ impl IssueDiscriminants {
 mod tests {
     use super::*;
     use strum::IntoEnumIterator;
+
+    /// Checks run on the host, so an action that names some is one an agent carries out there.
+    #[test]
+    fn an_action_with_checks_is_carried_out_on_the_host() {
+        let issues = IssueDiscriminants::iter().flat_map(IssueDiscriminants::sample_issues);
+        for action in issues.map(|issue| issue.fix().action) {
+            assert!(
+                action.checks().is_empty() || action.carried_out_by() == FixedBy::AgentOnHost,
+                "{action:?}"
+            );
+        }
+    }
 
     /// Every action has a button label.
     #[test]
