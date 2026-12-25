@@ -48,6 +48,7 @@ impl DaemonService {
             daemon_urls,
             has_email_service,
             classified_interfaces: Default::default(),
+            first_contact_keys: Default::default(),
             install_watch: Default::default(),
             live_update_tx: tokio::sync::broadcast::channel(100).0,
         }
