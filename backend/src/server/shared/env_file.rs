@@ -8,7 +8,7 @@
 use anyhow::{Result, anyhow};
 use figment::{
     Figment, Metadata, Profile, Provider, Source,
-    error::{Actual, Kind},
+    error::{Actual, Kind, OneOf},
     providers::Env,
     value::{Dict, Map, Value},
 };
@@ -128,15 +128,29 @@ fn without_value(kind: Kind) -> Kind {
             Actual::Other("number".into())
         }
         Actual::Bytes(_) => Actual::Other("bytes".into()),
-        shape => shape,
+        shape @ (Actual::Unit
+        | Actual::Option
+        | Actual::NewtypeStruct
+        | Actual::Seq
+        | Actual::Map
+        | Actual::Enum
+        | Actual::UnitVariant
+        | Actual::NewtypeVariant
+        | Actual::TupleVariant
+        | Actual::StructVariant) => shape,
     };
     match kind {
         Kind::InvalidType(found, expected) => Kind::InvalidType(type_of(found), expected),
         Kind::InvalidValue(found, expected) => Kind::InvalidValue(type_of(found), expected),
         Kind::Unsupported(found) => Kind::Unsupported(type_of(found)),
         Kind::UnsupportedKey(found, expected) => Kind::UnsupportedKey(type_of(found), expected),
-        Kind::UnknownVariant(_, expected) => Kind::UnknownVariant("string".into(), expected),
-        Kind::UnknownField(_, expected) => Kind::UnknownField("string".into(), expected),
+        Kind::UnknownVariant(_, expected) => {
+            Kind::InvalidValue(Actual::Other("string".into()), OneOf(expected).to_string())
+        }
+        Kind::UnknownField(_, expected) => Kind::InvalidValue(
+            Actual::Other("field name".into()),
+            OneOf(expected).to_string(),
+        ),
         Kind::Message(_) | Kind::ISizeOutOfRange(_) | Kind::USizeOutOfRange(_) => {
             Kind::Message("invalid value".into())
         }
