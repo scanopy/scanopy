@@ -3118,6 +3118,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3136,7 +3146,7 @@
           "Credentials"
         ],
         "summary": "Bulk create credentials",
-        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type, none are created. Individual creates are\nsequential, so a mid-batch DB error leaves earlier credentials committed.",
+        "description": "Creates multiple credentials in one request. Validation is atomic — if any\ncredential has an invalid type or assignment, none are created. Individual creates are\nsequential, so a login, a second default, a conflict within the batch or a DB error refused\nmidway leaves earlier credentials committed.",
         "operationId": "bulk_create_credentials",
         "requestBody": {
           "content": {
@@ -3164,6 +3174,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An assigned site or host doesn't exist or you can't access it; none of the credentials is created",
             "content": {
               "application/json": {
                 "schema": {
@@ -3612,6 +3632,16 @@
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request assigns or unassigns a site or host that doesn't exist or that you can't access",
             "content": {
               "application/json": {
                 "schema": {
@@ -6747,6 +6777,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7029,6 +7069,16 @@
           },
           "400": {
             "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member doesn't exist or isn't on the dependency's site",
             "content": {
               "application/json": {
                 "schema": {
@@ -9181,7 +9231,7 @@
           "Hosts"
         ],
         "summary": "Create host",
-        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error\n\n",
+        "description": "Creates a host with optional ip_addresses, ports, and services.\nThe `source` field is automatically set to `Manual`.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services\n\n### Subnets\n\n- An IP address with an all-zero `subnet_id` goes on the subnet the server finds for it\n- Any other subnet must exist on the host's site\n\n",
         "operationId": "create_host",
         "requestBody": {
           "content": {
@@ -9205,7 +9255,7 @@
             }
           },
           "400": {
-            "description": "Validation error: site not found, subnet mismatch, or invalid tags",
+            "description": "Validation error: site not found or invalid tags",
             "content": {
               "application/json": {
                 "schema": {
@@ -9216,6 +9266,16 @@
           },
           "401": {
             "description": "No access to the specified site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -10939,7 +10999,7 @@
           "Hosts"
         ],
         "summary": "Update host",
-        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- Invalid or cross-organization tag UUIDs return a 400 error",
+        "description": "Updates host properties. Children (ip_addresses, ports, services, interfaces) are synced\nfrom the fields on this same request body when provided — omit a field to leave that child\nset untouched.\n\n### Tag Validation\n\n- Tags must exist and belong to your organization\n- Duplicate tag UUIDs are automatically deduplicated\n- An invalid or cross-organization tag UUID returns a 400 error on the host, and a 403 error on\n  one of its services",
         "operationId": "update_host",
         "parameters": [
           {
@@ -10976,6 +11036,16 @@
           },
           "400": {
             "description": "Validation error: invalid tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A subnet, or a tag of a service, doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -12015,7 +12085,7 @@
           "Invites"
         ],
         "summary": "Revoke invites",
-        "description": "Revokes each invite, as `DELETE /{id}` does for one. The request is refused, and\nnothing is revoked, if any invite is invalid or one the caller can't revoke.",
+        "description": "Revokes each invite, as `DELETE /{id}` does for one. An ID that names no invite of the\norganization is skipped. The request is refused, and nothing is revoked, if any invite is\nexpired or one the caller can't revoke.",
         "operationId": "bulk_delete_invites",
         "requestBody": {
           "description": "IDs of the invites to revoke",
@@ -12038,7 +12108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
+                  "$ref": "#/components/schemas/ApiResponse_BulkDeleteResponse"
                 }
               }
             }
@@ -12176,6 +12246,16 @@
           },
           "403": {
             "description": "Cannot revoke this invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invite not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -21772,7 +21852,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type, or tags that can't be set together",
             "content": {
               "application/json": {
                 "schema": {
@@ -21781,8 +21861,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -21832,7 +21912,7 @@
             }
           },
           "400": {
-            "description": "Invalid entity type or tag",
+            "description": "Invalid entity type",
             "content": {
               "application/json": {
                 "schema": {
@@ -21841,8 +21921,8 @@
               }
             }
           },
-          "404": {
-            "description": "Tag not found",
+          "403": {
+            "description": "A tag or a target doesn't exist or isn't accessible",
             "content": {
               "application/json": {
                 "schema": {
@@ -26232,19 +26312,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-24T23:32:27.259912Z",
+              "created_at": "2026-12-25T03:42:45.440232Z",
               "first_discovery_id": null,
-              "id": "8daeb29e-bb20-4487-8f47-a03e175908f6",
+              "id": "d930d254-d742-4041-9a4d-16b7592b993c",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:32:27.259912Z",
+              "last_seen_at": "2026-12-25T03:42:45.440232Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:32:27.259912Z",
-              "valid_from": "2026-12-24T23:32:27.259912Z",
+              "updated_at": "2026-12-25T03:42:45.440232Z",
+              "valid_from": "2026-12-25T03:42:45.440232Z",
               "valid_to": null
             }
           },
@@ -26283,7 +26363,7 @@
             "properties": {
               "deleted_count": {
                 "type": "integer",
-                "description": "How many records were actually deleted.",
+                "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
                 "minimum": 0
               },
               "requested_count": {
@@ -28162,19 +28242,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-24T23:32:27.215981Z",
+                      "created_at": "2026-12-25T03:42:45.397811Z",
                       "first_discovery_id": null,
-                      "id": "46311d54-51e8-453e-8904-5640ca3de2fc",
+                      "id": "1c08e887-bce5-4ddd-abcf-f120cbd8ae15",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-24T23:32:27.215981Z",
+                      "last_seen_at": "2026-12-25T03:42:45.397811Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-24T23:32:27.215981Z",
-                      "valid_from": "2026-12-24T23:32:27.215981Z",
+                      "updated_at": "2026-12-25T03:42:45.397811Z",
+                      "valid_from": "2026-12-25T03:42:45.397811Z",
                       "valid_to": null
                     }
                   ],
@@ -28188,7 +28268,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Docmost",
+                  "service_definition": "Observium",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -30264,19 +30344,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:32:27.251542Z",
+                  "created_at": "2026-12-25T03:42:45.432098Z",
                   "first_discovery_id": null,
-                  "id": "8802c6db-6acb-499c-b5c6-f705ec1bc4e9",
+                  "id": "b3c7d3fc-0655-4bfd-9648-0567364d911d",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:32:27.251542Z",
+                  "last_seen_at": "2026-12-25T03:42:45.432098Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:32:27.251542Z",
-                  "valid_from": "2026-12-24T23:32:27.251542Z",
+                  "updated_at": "2026-12-25T03:42:45.432098Z",
+                  "valid_from": "2026-12-25T03:42:45.432098Z",
                   "valid_to": null
                 }
               ],
@@ -30290,7 +30370,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "Observium",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -33864,19 +33944,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:32:27.212420Z",
+                        "created_at": "2026-12-25T03:42:45.394285Z",
                         "first_discovery_id": null,
-                        "id": "e3a46b96-7cf1-4eaf-a800-8e37706555da",
+                        "id": "f94d404e-ee92-4795-8a1a-0ea9d13474c6",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:32:27.212420Z",
+                        "last_seen_at": "2026-12-25T03:42:45.394285Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:32:27.212420Z",
-                        "valid_from": "2026-12-24T23:32:27.212420Z",
+                        "updated_at": "2026-12-25T03:42:45.394285Z",
+                        "valid_from": "2026-12-25T03:42:45.394285Z",
                         "valid_to": null
                       }
                     ],
@@ -33890,7 +33970,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "Observium",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -35192,19 +35272,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-24T23:32:27.216770Z",
+          "created_at": "2026-12-25T03:42:45.398573Z",
           "first_discovery_id": null,
-          "id": "318f5bf3-742b-4c8c-ac2e-d1069696c986",
+          "id": "d8a73a39-ba8f-48ac-a6d2-8141a3cb8761",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-24T23:32:27.216770Z",
+          "last_seen_at": "2026-12-25T03:42:45.398573Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-24T23:32:27.216770Z",
-          "valid_from": "2026-12-24T23:32:27.216770Z",
+          "updated_at": "2026-12-25T03:42:45.398573Z",
+          "valid_from": "2026-12-25T03:42:45.398573Z",
           "valid_to": null
         }
       },
@@ -35392,7 +35472,7 @@
         "properties": {
           "deleted_count": {
             "type": "integer",
-            "description": "How many records were actually deleted.",
+            "description": "How many records were actually deleted. An ID that names no record the caller can access is\nskipped.",
             "minimum": 0
           },
           "requested_count": {
@@ -36402,7 +36482,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "Observium",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -45771,19 +45851,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-24T23:32:27.215047Z",
+                  "created_at": "2026-12-25T03:42:45.396888Z",
                   "first_discovery_id": null,
-                  "id": "76e061ca-e952-4691-b431-450bb6e6a27d",
+                  "id": "ae88b9e7-1495-433b-87a8-8a5b3e7926cf",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-24T23:32:27.215047Z",
+                  "last_seen_at": "2026-12-25T03:42:45.396888Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-24T23:32:27.215047Z",
-                  "valid_from": "2026-12-24T23:32:27.215047Z",
+                  "updated_at": "2026-12-25T03:42:45.396888Z",
+                  "valid_from": "2026-12-25T03:42:45.396888Z",
                   "valid_to": null
                 }
               ],
@@ -45797,7 +45877,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "Observium",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -53574,19 +53654,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-24T23:32:27.187927Z",
+                        "created_at": "2026-12-25T03:42:45.371518Z",
                         "first_discovery_id": null,
-                        "id": "0187b904-e3cc-4d2d-bb12-f1d532f54377",
+                        "id": "baa47e6e-07fc-4afb-a5e2-a18cbc1672c3",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-24T23:32:27.187927Z",
+                        "last_seen_at": "2026-12-25T03:42:45.371518Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-24T23:32:27.187927Z",
-                        "valid_from": "2026-12-24T23:32:27.187927Z",
+                        "updated_at": "2026-12-25T03:42:45.371518Z",
+                        "valid_from": "2026-12-25T03:42:45.371518Z",
                         "valid_to": null
                       }
                     ],
@@ -53600,7 +53680,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "Observium",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -53937,19 +54017,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-24T23:32:27.250526Z",
+                    "created_at": "2026-12-25T03:42:45.431097Z",
                     "first_discovery_id": null,
-                    "id": "5e19c0d0-c28b-452b-a9f2-4710d3d73e63",
+                    "id": "1f5da678-098b-436a-b45f-1d2531a3384e",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-24T23:32:27.250526Z",
+                    "last_seen_at": "2026-12-25T03:42:45.431097Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-24T23:32:27.250526Z",
-                    "valid_from": "2026-12-24T23:32:27.250526Z",
+                    "updated_at": "2026-12-25T03:42:45.431097Z",
+                    "valid_from": "2026-12-25T03:42:45.431097Z",
                     "valid_to": null
                   }
                 ],
@@ -53963,7 +54043,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Docmost",
+                "service_definition": "Observium",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -57374,19 +57454,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-24T23:32:27.216463Z",
+              "created_at": "2026-12-25T03:42:45.398278Z",
               "first_discovery_id": null,
-              "id": "43d05e23-a662-4c53-af49-670800446933",
+              "id": "fd4cb03d-8c9a-4e3b-a741-2a0e53808366",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-24T23:32:27.216463Z",
+              "last_seen_at": "2026-12-25T03:42:45.398278Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-24T23:32:27.216463Z",
-              "valid_from": "2026-12-24T23:32:27.216463Z",
+              "updated_at": "2026-12-25T03:42:45.398278Z",
+              "valid_from": "2026-12-25T03:42:45.398278Z",
               "valid_to": null
             }
           ],
@@ -57400,7 +57480,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Docmost",
+          "service_definition": "Observium",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -60619,7 +60699,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "44d20b81-7abc-4099-aea2-6a40acaa6d4d",
+                  "id": "068d09c8-d71f-4c69-956e-8343d072f443",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -60629,23 +60709,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "35131345-0aab-4aa6-a412-0110be74151a",
+                  "id": "0a97f5c4-4432-41de-ab3b-1260ae4d8c6c",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "c127d72b-06e5-4991-afdc-07595a8a3573",
+                  "id": "d84dbac2-f7b0-4179-8d23-b6435d2a0483",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "69ea168d-6d32-4d77-a3c1-a87fb46c10e9",
+                  "id": "6863f53b-cea2-4ba1-9320-8970bb418c4a",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "35131345-0aab-4aa6-a412-0110be74151a",
+                  "id": "0a97f5c4-4432-41de-ab3b-1260ae4d8c6c",
                   "rule": "ByHost"
                 }
               ]
@@ -60675,19 +60755,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "72c8e2ad-19bb-4cf2-9fb6-5350addd3074",
+                "id": "85773923-ca4d-457d-8b3d-8c0eb03511a5",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "c8e58fc4-c658-4a96-b828-e40c67d46393",
+                "id": "b34cfdf4-f806-49a0-9eef-21fff5fa78da",
                 "rule": "ByVLAN"
               },
               {
-                "id": "9a072996-28c4-46ef-841e-704d23cfbd25",
+                "id": "2cb062cb-934e-4f52-9766-7bd96233e6fb",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "f9b39859-b9af-4d92-b43c-be280039477c",
+                "id": "94fa68bd-0590-4fee-853f-43a5c14feb5c",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -60708,7 +60788,7 @@
                 }
               },
               {
-                "id": "61d7a2ae-43c6-4747-be8c-aa263dfb36b5",
+                "id": "f2b8961e-060b-4d0e-9992-e999f0405074",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -60717,19 +60797,19 @@
                 }
               },
               {
-                "id": "d324285b-aac2-45be-8623-c4719e71236c",
+                "id": "93dcec58-aa0c-444f-9cd9-3a6271dfb9af",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "5cc9642d-9d81-4dee-b84a-5a0b1f25498c",
+                "id": "ebdb84fa-1e34-437e-82c8-32902d449d75",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "01c7fab2-d42b-4e66-acd6-5dd33f0c1478",
+                "id": "590f9145-7f68-4353-aae4-8786d82b4ad7",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "6c45822c-7b34-4b9b-8c73-8422e23a29c3",
+                "id": "a1d5f7e1-970e-4956-b7e5-0b673c8acbb3",
                 "rule": "ByStack"
               }
             ]
