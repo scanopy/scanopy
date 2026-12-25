@@ -18,12 +18,18 @@ const paths = setupFixPaths.map(({ type, fix_path }) => ({
 	url: new URL(fix_path, 'http://app.invalid/')
 }));
 
-/** The modal names some component opens on: the ones it compares `modalState.name` against. */
+const ISSUES_TAB = path.join(UI, 'src/lib/features/issues');
+
+/**
+ * The modal names some component opens on: the ones it compares `modalState.name` against. The
+ * Issues tab's own don't count: it isn't mounted while no Issue is open, and a step can come first.
+ */
 function openableModals(): Set<string> {
 	const names = new Set<string>();
 	const walk = (dir: string) => {
 		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
 			const full = path.join(dir, entry.name);
+			if (full === ISSUES_TAB) continue;
 			if (entry.isDirectory()) walk(full);
 			else if (/\.(svelte|ts)$/.test(entry.name)) {
 				const source = fs.readFileSync(full, 'utf-8');
