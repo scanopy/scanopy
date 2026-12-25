@@ -33,7 +33,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::ToSchema;
 
 use crate::server::billing::service::BillingService;
-use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings, config_error};
+use crate::server::shared::env_file::{ENV_PREFIX, EnvSettings, load_config};
 use crate::server::shared::storage::factory::StorageFactory;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
@@ -836,7 +836,7 @@ impl ServerConfig {
             ));
         }
 
-        let mut config: ServerConfig = figment.extract().map_err(config_error)?;
+        let mut config: ServerConfig = load_config(&figment)?;
 
         // Parse external service IP restrictions from env vars
         // Format: SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS=192.168.1.0/24,10.0.0.1
@@ -1353,6 +1353,7 @@ mod tests {
 #[cfg(test)]
 mod deployment_tests {
     use super::*;
+    use crate::server::shared::env_file::tests::assert_text_settings_keep_their_text;
 
     #[test]
     fn cloud_ignores_a_configured_license_key() {
@@ -1428,6 +1429,53 @@ mod deployment_tests {
             assert_eq!(config.public_url, "https://scanopy.example");
             assert!(config.public_url_configured);
             assert!(config.enforce_plan_limits_for_testing);
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn text_settings_keep_their_text() {
+        assert_text_settings_keep_their_text(
+            || ServerConfig::load(ServerCli::parse_from(["scanopy-server"])),
+            &["smtp_password", "metrics_token", "stripe_secret"],
+        );
+    }
+
+    /// Digits without quotes, JSON syntax, and a list without braces.
+    #[test]
+    #[serial_test::serial]
+    fn a_refused_text_setting_stays_out_of_the_error() {
+        for providers in [
+            r#"[{name="a",slug="a",issuer_url="a",client_id="a",client_secret=0090210}]"#,
+            r#"[{"name":"a","client_secret":"90210"}]"#,
+            r#"["client_secret=90210"]"#,
+        ] {
+            figment::Jail::expect_with(|jail| {
+                jail.set_env("SCANOPY_OIDC_PROVIDERS", providers);
+                let error = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains("OIDC_PROVIDERS"), "{error}");
+                assert!(!error.contains("90210"), "{error}");
+                Ok(())
+            });
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_line_that_doesnt_parse_stays_out_of_the_error() {
+        figment::Jail::expect_with(|jail| {
+            jail.create_file("oidc.toml", "[[oidc_providers]]\nclient_secret = 0090210\n")?;
+            jail.create_dir("backend")?;
+            jail.change_dir("backend")?;
+            let error = ServerConfig::load(ServerCli::parse_from(["scanopy-server"]))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("line 2"), "{error}");
+            assert!(error.contains("oidc.toml"), "{error}");
+            assert!(!error.contains("90210"), "{error}");
             Ok(())
         });
     }
