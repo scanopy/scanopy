@@ -138,10 +138,12 @@ const INVOICE_DUE_DAYS = 30;
 
 /**
  * Whether `openInvoice` bills the org's whole current term, which a plan change then voids without a
- * credit. The invoice for a term is sent as the term starts, so one sent at another time is for the
- * difference after a plan change, or for a subscription that ended. The server treats those two
- * differently and the response doesn't tell them apart, so the answer is null. A difference invoice
- * sent within a day of the term's start reads as the term's own.
+ * credit. The invoice for a term is sent as the term starts. That is one period before
+ * `next_renewal_at`, or at that date for a renewal, because the date moves only once a renewal is
+ * paid. An invoice sent at another time is for the difference after a plan change, or for a
+ * subscription that ended. The server treats those two differently and the response doesn't tell
+ * them apart, so the answer is null. Either one reads as the term's own when it was sent within a
+ * day of the term's start.
  */
 export function isTermUnpaid(
 	org: Organization,
@@ -150,10 +152,11 @@ export function isTermUnpaid(
 	if (openInvoice == null) return false;
 	if (openInvoice.due_date == null || org.next_renewal_at == null) return null;
 	const sent = new Date(openInvoice.due_date).getTime() - INVOICE_DUE_DAYS * DAY_MS;
-	const offBy = Math.abs(
-		periodEnd(sent, org.plan.rate).getTime() - new Date(org.next_renewal_at).getTime()
-	);
-	return offBy <= DAY_MS ? true : null;
+	const renewal = new Date(org.next_renewal_at).getTime();
+	const opensTerm = Math.abs(periodEnd(sent, org.plan.rate).getTime() - renewal) <= DAY_MS;
+	// Only from the date on: one sent just before it is for a plan change late in the term.
+	const renewsTerm = sent >= renewal && sent - renewal <= DAY_MS;
+	return opensTerm || renewsTerm ? true : null;
 }
 
 /**

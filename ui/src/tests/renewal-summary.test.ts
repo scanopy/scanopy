@@ -250,10 +250,13 @@ describe('isTermUnpaid', () => {
 		expect(isTermUnpaid(holder, null)).toBe(false);
 		// Sent on May 1, 2026, an hour after the term started.
 		expect(isTermUnpaid(holder, due('2026-05-31T11:00:00Z'))).toBe(true);
+		// Sent on May 1, 2027, an hour after the renewal. The date moves once it is paid.
+		expect(isTermUnpaid(holder, due('2027-05-31T11:00:00Z'))).toBe(true);
 	});
 
 	it.each([
 		['sent mid-term for the difference after a plan change', '2026-10-15T00:00:00Z'],
+		['sent hours before the renewal, for a plan change late in the term', '2027-05-31T04:00:00Z'],
 		['sent before the term started, for a subscription that ended', '2026-05-10T00:00:00Z'],
 		['with no due date', null]
 	])('cannot tell for an invoice %s', (_, date) => {
