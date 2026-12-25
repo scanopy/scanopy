@@ -109,7 +109,7 @@
 				{row.text}
 			</a>
 		{:else}
-			<span class="text-sm text-primary">{row.text}</span>
+			<span class="text-sm wrap-anywhere text-primary">{row.text}</span>
 		{/if}
 	</span>
 {/if}
