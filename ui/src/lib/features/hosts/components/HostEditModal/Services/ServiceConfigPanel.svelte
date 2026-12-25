@@ -45,6 +45,7 @@
 		common_tags,
 		common_bindings,
 		common_status,
+		common_detected,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		common_container,
@@ -69,9 +70,7 @@
 		hosts_services_selectBinding,
 		hosts_services_unclaimedPortsHint,
 		hosts_services_unclaimedPortsLearnMore,
-		meta_entities_Service_field_service_definition_label,
-		services_scansDetect,
-		services_useDetectedType
+		meta_entities_Service_field_service_definition_label
 	} from '#lib/paraglide/messages.js';
 
 	// TanStack Query hooks
@@ -452,18 +451,9 @@
 					{/snippet}
 				</EditableFactRow>
 				{#if detectedType}
-					<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-secondary">
-						<span class="inline-flex flex-wrap items-center gap-x-1.5">
-							{services_scansDetect()}
-							<ServiceTypeLabel type={detectedType} />
-						</span>
-						<button
-							type="button"
-							class="btn-secondary text-xs"
-							onclick={() => handleTypeChange(detectedType)}
-						>
-							{services_useDetectedType()}
-						</button>
+					<div class="flex flex-wrap items-center gap-x-1.5 text-sm text-secondary">
+						{common_detected()}
+						<ServiceTypeLabel type={detectedType} />
 					</div>
 				{/if}
 			{/if}
