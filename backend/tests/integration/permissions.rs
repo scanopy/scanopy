@@ -90,7 +90,7 @@ async fn test_cannot_read_host_on_other_site(
         .client
         .get_expect_status(
             &format!("/api/v1/hosts/{}", created_host.id),
-            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
         )
         .await;
 
@@ -137,7 +137,7 @@ async fn test_cannot_create_host_on_other_site(
         interfaces: vec![],
     };
 
-    // Should get 401 Unauthorized (or 403 Forbidden)
+    // The site is refused, whether it exists or not
     let result = ctx
         .client
         .post_expect_status("/api/v1/hosts", &host_request, StatusCode::FORBIDDEN)
@@ -148,7 +148,7 @@ async fn test_cannot_create_host_on_other_site(
         "Should not be able to create host on inaccessible site: {:?}",
         result.err()
     );
-    println!("  ✓ Cannot create host on inaccessible site (returns 401)");
+    println!("  ✓ Cannot create host on inaccessible site (returns 403)");
 
     Ok(())
 }
@@ -177,7 +177,7 @@ async fn test_cannot_create_subnet_on_other_site(
         virtualization_service_id: None,
     });
 
-    // Should get 401 Unauthorized
+    // The site is refused, whether it exists or not
     let result = ctx
         .client
         .post_expect_status("/api/v1/subnets", &subnet, StatusCode::FORBIDDEN)
@@ -188,7 +188,7 @@ async fn test_cannot_create_subnet_on_other_site(
         "Should not be able to create subnet on inaccessible site: {:?}",
         result.err()
     );
-    println!("  ✓ Cannot create subnet on inaccessible site (returns 401)");
+    println!("  ✓ Cannot create subnet on inaccessible site (returns 403)");
 
     Ok(())
 }
