@@ -953,13 +953,14 @@ impl SqlValue {
 
     /// Produces the DB-backed enum baseline for the current binary: every
     /// DB-backed Rust enum reachable through any `SqlValue` variant, with its
-    /// known variant names.
+    /// known variant names, sorted so that moving a variant in the code leaves the baseline as it is.
     pub fn collect_all_db_enum_variants() -> std::collections::BTreeMap<&'static str, Vec<String>> {
         use strum::IntoEnumIterator;
         let mut out = std::collections::BTreeMap::new();
         for sql_type in SqlValueDiscriminants::iter() {
             Self::dispatch_type(sql_type, &mut out);
         }
+        out.values_mut().for_each(|names| names.sort_unstable());
         out
     }
 }
