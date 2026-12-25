@@ -168,7 +168,7 @@ impl DaemonService {
         let mut candidate = daemon.clone();
         candidate.base.url = url;
         if let Err(e) = self.check_answers_as_itself(&candidate, api_key).await {
-            tracing::debug!(daemon_id = %daemon.id, error = %e, "The daemon's address stays on HTTP");
+            tracing::debug!(daemon_id = %daemon.id, error = format!("{e:#}"), "The daemon's address stays on HTTP");
             return unchanged();
         }
         // The record may have changed since this poll read it.

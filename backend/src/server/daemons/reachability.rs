@@ -68,9 +68,7 @@ async fn check_reachability(
 ) -> ApiResult<Json<ApiResponse<TestReachabilityResponse>>> {
     let service = &state.services.daemon_service;
     let should_check_health = request.check_health;
-    let target = request.target().ok_or_else(|| {
-        ApiError::bad_request("Send either daemon_id, or url with an optional behind_proxy")
-    })?;
+    let target = request.target()?;
     let (daemon, url, peer) = match target {
         ReachabilityTarget::Stored(id) => {
             let daemon = load_accessible::<Daemon>(state, auth, &id).await?;

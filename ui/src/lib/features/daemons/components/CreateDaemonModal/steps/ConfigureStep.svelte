@@ -309,7 +309,7 @@
 				<InlineDanger
 					title={reachabilityResult.error ?? 'Port is not reachable'}
 					body={reachabilityResult.problem &&
-					daemonReachProblems.getMetadata(reachabilityResult.problem).is_proxy_certificate
+					daemonReachProblems.getMetadata(reachabilityResult.problem).is_proxy
 						? daemonReachProblems.getDescription(reachabilityResult.problem)
 						: daemons_configureReachabilityFailed()}
 				/>

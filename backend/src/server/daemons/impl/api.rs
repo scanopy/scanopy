@@ -25,6 +25,7 @@ use crate::{
             events::traits::{DiscoveryScope, Event},
             types::{
                 Color, Icon,
+                api::ApiError,
                 metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
             },
         },
@@ -1094,15 +1095,17 @@ pub enum ReachabilityTarget {
 }
 
 impl TestReachabilityRequest {
-    /// The one target the request names, or `None` when it names none or both.
-    pub fn target(self) -> Option<ReachabilityTarget> {
+    /// The one target the request names. A request that names none or both is refused.
+    pub fn target(self) -> Result<ReachabilityTarget, ApiError> {
         match (self.daemon_id, self.url) {
-            (Some(id), None) if !self.behind_proxy => Some(ReachabilityTarget::Stored(id)),
-            (None, Some(url)) => Some(ReachabilityTarget::Address {
+            (Some(id), None) if !self.behind_proxy => Ok(ReachabilityTarget::Stored(id)),
+            (None, Some(url)) => Ok(ReachabilityTarget::Address {
                 url,
                 behind_proxy: self.behind_proxy,
             }),
-            _ => None,
+            _ => Err(ApiError::bad_request(
+                "Send either daemon_id, or url with an optional behind_proxy",
+            )),
         }
     }
 }
@@ -1220,6 +1223,13 @@ impl DaemonReachProblem {
             | Self::Other => false,
         }
     }
+
+    /// Whether the proxy in front of the daemon is at fault, so its advice applies before the daemon
+    /// is installed.
+    pub fn is_proxy(self) -> bool {
+        self.is_proxy_certificate()
+            || matches!(self, Self::ProxyNoHttps | Self::ProxyHandshakeFailed)
+    }
 }
 
 impl HasId for DaemonReachProblem {
@@ -1293,14 +1303,17 @@ impl TypeMetadataProvider for DaemonReachProblem {
                 "The daemon URL starts with https://, but the proxy answers there without HTTPS. Turn on HTTPS in the proxy, or correct the port in the daemon URL."
             }
             Self::ProxyHandshakeFailed => {
-                "The proxy accepted the connection and ended it before the server could check its certificate. Check the proxy's HTTPS settings and its log."
+                "The connection to the proxy opened, but its HTTPS handshake didn't finish. Check the proxy's HTTPS settings and its log."
             }
             Self::Other => "Check the daemon URL, and that the host is running.",
         }
     }
 
     fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({ "is_proxy_certificate": self.is_proxy_certificate() })
+        serde_json::json!({
+            "is_proxy": self.is_proxy(),
+            "is_proxy_certificate": self.is_proxy_certificate(),
+        })
     }
 }
 

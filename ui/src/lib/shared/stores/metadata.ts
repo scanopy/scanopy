@@ -790,7 +790,7 @@ export const networkProblems = createTypeMetadataHelpers<'network_problems'>('ne
 /** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
 export const daemonReachProblems = createTypeMetadataHelpers<
 	'daemon_reach_problems',
-	{ is_proxy_certificate: boolean }
+	{ is_proxy: boolean; is_proxy_certificate: boolean }
 >('daemon_reach_problems');
 /** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
 export const installPrerequisites = createTypeMetadataHelpers<
