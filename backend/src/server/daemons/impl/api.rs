@@ -1227,8 +1227,21 @@ impl DaemonReachProblem {
     /// Whether the proxy in front of the daemon is at fault, so its advice applies before the daemon
     /// is installed.
     pub fn is_proxy(self) -> bool {
-        self.is_proxy_certificate()
-            || matches!(self, Self::ProxyNoHttps | Self::ProxyHandshakeFailed)
+        match self {
+            Self::ProxyCertificateUntrusted
+            | Self::ProxyCertificateNotCurrent
+            | Self::ProxyCertificateOtherName
+            | Self::ProxyNoHttps
+            | Self::ProxyHandshakeFailed => true,
+            Self::Dns
+            | Self::Refused
+            | Self::TimedOut
+            | Self::AddressUnavailable
+            | Self::NotScanopy
+            | Self::OtherCertificate
+            | Self::NoHttps
+            | Self::Other => false,
+        }
     }
 }
 
