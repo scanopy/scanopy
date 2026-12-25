@@ -1139,8 +1139,13 @@ fn an_interrupted_wrapped_script_leaves_no_file() {
             .status()
             .unwrap();
         assert!(!child.wait().unwrap().success());
-        let left = std::fs::read_dir(temp.path()).unwrap().count();
-        assert_eq!(left, 1, "{signal}: only the ready file stays");
+        // The signal ends the outer shell too, which can exit before the subshell has cleaned up.
+        let left = || std::fs::read_dir(temp.path()).unwrap().count();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+        while left() > 1 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(left(), 1, "{signal}: only the ready file stays");
     }
 }
 
