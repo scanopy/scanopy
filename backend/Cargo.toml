@@ -140,7 +140,7 @@ tokio-stream = "0.1"
 pnet = "0.35.0"
 ipnetwork = "0.20"
 cidr = { version = "0.3.2", features = ["serde"] }
-if-addrs = "0.15.0"
+if-addrs = "0.16.0"
 # mDNS/DNS-SD browsing needs IP_MULTICAST_IF to choose which interface a query leaves by, and
 # neither std nor tokio exposes it. Already in the tree via tokio, so this declaration adds no
 # crate and no compile cost — it only makes an existing transitive dependency directly usable.
@@ -411,6 +411,8 @@ tokio = { version = "1.0", features = ["test-util"] }
 rmcp = { version = "3.16", default-features = false, features = ["client"] }
 # Reads the OS floor a release binary records, for the release workflow's floor check.
 object = { version = "0.37", default-features = false, features = ["read", "std"] }
+# Parses our source, for the test that keeps decisions off pieces of text.
+syn = { version = "2.0", features = ["full", "visit"] }
 
 [lints.rust]
 # Say why the code needs it: #[expect(unsafe_code, reason = "...")].

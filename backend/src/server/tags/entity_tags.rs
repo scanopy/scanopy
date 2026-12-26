@@ -18,6 +18,7 @@ use crate::server::shared::storage::{
     generic::GenericPostgresStorage,
     snapshot::{FkMaps, Snapshotable},
     traits::{Entity, SqlValue, Storable, Storage},
+    unique_index::UniqueIndex,
 };
 use crate::server::shared::types::api::{ApiError, ValidationError};
 use crate::server::tags::r#impl::base::Tag;
@@ -596,14 +597,8 @@ impl EntityTagService {
 
         match self.storage.create(&entity_tag).await {
             Ok(_) => Ok(true),
-            Err(e) => {
-                // Check if it's a unique constraint violation (already exists)
-                if e.to_string().contains("already exists") {
-                    Ok(false)
-                } else {
-                    Err(e)
-                }
-            }
+            Err(e) if e.downcast_ref() == Some(&UniqueIndex::EntityTag) => Ok(false),
+            Err(e) => Err(e),
         }
     }
 

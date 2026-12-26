@@ -6,7 +6,10 @@ use uuid::Uuid;
 
 use super::{host, organization, site, subnet, test_services};
 use crate::server::{
-    shared::{entities::EntityDiscriminants, storage::traits::Storage},
+    shared::{
+        entities::EntityDiscriminants,
+        storage::traits::{Storable, Storage},
+    },
     tags::{
         entity_tags::{EntityTag, EntityTagBase},
         groups::base::{TagGroup, TagGroupBase, TagGroupType},
@@ -129,4 +132,46 @@ async fn a_client_tag_applies_to_a_site_and_not_a_host() {
         refused.is_err(),
         "a Client tag must not be applied to a host"
     );
+}
+
+#[tokio::test]
+async fn a_bulk_add_skips_a_host_that_already_has_the_tag() {
+    let (storage, services, _container) = test_services().await;
+
+    let org = organization();
+    storage.organizations.create(&org).await.unwrap();
+    let s = site(&org.id);
+    storage.sites.create(&s).await.unwrap();
+    let (tagged, untagged) = (host(&s.id), host(&s.id));
+    storage.hosts.create(&tagged).await.unwrap();
+    storage.hosts.create(&untagged).await.unwrap();
+    let tag = Tag::new(TagBase {
+        name: "Lab".to_string(),
+        organization_id: org.id,
+        ..Default::default()
+    });
+    storage.tags.create(&tag).await.unwrap();
+
+    let tags = &services.entity_tag_service;
+    tags.add_tag(tagged.id, EntityDiscriminants::Host, tag.id, org.id)
+        .await
+        .unwrap();
+    let added = tags
+        .bulk_add_tag(
+            &[tagged.id, untagged.id],
+            EntityDiscriminants::Host,
+            tag.id,
+            org.id,
+        )
+        .await
+        .expect("the host that has the tag is skipped");
+    assert_eq!(added, 1);
+
+    for host_id in [tagged.id, untagged.id] {
+        let held = tags
+            .get_tags(&host_id, &EntityDiscriminants::Host)
+            .await
+            .unwrap();
+        assert_eq!(held, vec![tag.id]);
+    }
 }

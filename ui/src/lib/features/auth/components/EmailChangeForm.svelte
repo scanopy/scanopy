@@ -23,7 +23,6 @@
 	} from '#lib/paraglide/messages.js';
 
 	let {
-		// eslint-disable-next-line no-useless-assignment -- bound by the parent, which reads it
 		saving = $bindable(false),
 		onChanged
 	}: {
