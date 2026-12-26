@@ -1,5 +1,5 @@
 import { Check, Copy } from '@lucide/svelte';
-import npmCli from '#lib/data/npm-cli.json';
+import cliPerShell from '#lib/data/cli-commands.json';
 import type { components } from '#lib/api/schema';
 import {
 	mcpShipped,
@@ -71,7 +71,7 @@ export interface AgentSetup {
 }
 
 export function newAgentSetup(): AgentSetup {
-	return { state: { type: 'idle' }, os: detectOS(), cli: 'npm' };
+	return { state: { type: 'idle' }, os: detectOS(), cli: DEFAULT_CLI };
 }
 
 /** A text for a terminal on macOS or Linux, and its counterpart for PowerShell. */
@@ -87,25 +87,36 @@ export function shellOf(os: DaemonOS): keyof PerShell {
 /** Where a command gets the `scanopy` CLI from. */
 export type CliSource = components['schemas']['CliSource'];
 
-/** `scanopy <args>` through npx, for a host that may have no `scanopy` command. */
-function npmCommands(args: string): PerShell {
-	return { unix: `${npmCli.unix} ${args}`, windows: `${npmCli.windows} ${args}` };
+/** The source each setup window opens with, where the command has both. */
+export const DEFAULT_CLI: CliSource = 'npm';
+
+/** `scanopy <args>`, with the CLI from `cli`. */
+function cliCommands(cli: CliSource, args: string): PerShell {
+	const { unix, windows } = cliPerShell[cli];
+	return { unix: `${unix} ${args}`, windows: `${windows} ${args}` };
+}
+
+/** Commands that each save a host's logs for a bug report, and the shell they are written for. */
+export interface DiagnoseCommands {
+	commands: string[];
+	shell: keyof PerShell;
 }
 
 /**
  * The commands that save a host's logs for a bug report, by where its install got the CLI from: both
- * when that isn't known. Without an OS, npx is written for a Linux or macOS terminal.
+ * when that isn't known. Without an OS, they are written for a Linux or macOS terminal.
  */
 export function diagnoseCommands(
 	target: SetupTarget,
 	os: DaemonOS | null,
 	cli: CliSource | null
-): string[] {
-	const diagnose = `${target} diagnose`;
-	return [
-		...(cli === 'npm' ? [] : [`scanopy ${diagnose}`]),
-		...(cli === 'script' ? [] : [npmCommands(diagnose)[os ? shellOf(os) : 'unix']])
-	];
+): DiagnoseCommands {
+	const shell = os ? shellOf(os) : 'unix';
+	const sources: CliSource[] = cli ? [cli] : ['script', 'npm'];
+	return {
+		commands: sources.map((source) => cliCommands(source, `${target} diagnose`)[shell]),
+		shell
+	};
 }
 
 /** The commands that connect an agent with a new key, with the CLI from `cli`. */
@@ -126,10 +137,11 @@ export function agentCli({ state, cli }: AgentSetup): CliSource {
 	return state.type === 'ready' && state.key.type === 'saved' ? 'npm' : cli;
 }
 
-/** The command that connects the agent, and starts it on setting up `target`. */
-export function agentCommands(key: AgentKey, target: SetupTarget, cli: CliSource): PerShell {
+/** The command that connects the agent with `key`, and starts it on setting up `target`. */
+export function agentCommands(setup: AgentSetup, key: AgentKey, target: SetupTarget): PerShell {
+	const cli = agentCli(setup);
 	if (key.type === 'new') return mcpCommands(key.commands, cli);
-	return npmCommands(`mcp install --set-up ${target}`);
+	return cliCommands(cli, `mcp install --set-up ${target}`);
 }
 
 /** The command on screen was copied, from the footer or its own button. */
@@ -313,7 +325,7 @@ export function agentActions(
 async function copyAgentCommand(setup: AgentSetup, target: SetupTarget) {
 	if (setup.state.type !== 'ready') return;
 	try {
-		await copyText(agentCommands(setup.state.key, target, setup.cli)[shellOf(setup.os)]);
+		await copyText(agentCommands(setup, setup.state.key, target)[shellOf(setup.os)]);
 		agentCommandCopied(setup, target);
 	} catch (error) {
 		pushWarning(common_failedToCopy({ error: String(error) }));

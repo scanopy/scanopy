@@ -31,6 +31,7 @@
 		offersAiSetup,
 		setupTabs,
 		type AgentSetup,
+		DEFAULT_CLI,
 		type CliSource,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -300,7 +301,7 @@
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
-	let pickedCli = $state<CliSource>('npm');
+	let pickedCli = $state<CliSource>(DEFAULT_CLI);
 	// The OS the server runs on, picked on the install step: it picks the commands' shell and
 	// service manager.
 	let os = $state<ServerOs>('linux');
@@ -383,11 +384,12 @@
 		const chosen = artifacts[method];
 		if (!chosen) return null;
 		// An air-gapped server has no npm command, so nothing to pick.
-		const cli = chosen.npm ? pickedCli : null;
+		const cli: CliSource = chosen.npm ? pickedCli : 'script';
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets((cli === 'npm' && chosen.npm) || chosen.install),
 			cli,
+			canSwitch: chosen.npm != null,
 			installRequires: chosen.install_requires,
 			removeDownload: chosen.remove_download ?? null
 		};
@@ -839,7 +841,7 @@
 			method,
 			air_gapped: airGapped,
 			os,
-			cli_source: command?.cli ?? null,
+			cli_source: command?.canSwitch ? command.cli : null,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 	}
@@ -851,7 +853,7 @@
 			return;
 		}
 		emailMutation.mutate(
-			{ settings: requestSettings, method, cli: command?.cli ?? 'script' },
+			{ settings: requestSettings, method, cli: command?.cli },
 			{
 				onSuccess: () => {
 					// The commands are in their inbox, so the footer moves on as it does after a copy.
@@ -921,7 +923,7 @@
 		generateError = null;
 		os = 'linux';
 		method = null;
-		pickedCli = 'npm';
+		pickedCli = DEFAULT_CLI;
 		advancing = false;
 		staleReportAt = null;
 		// The last setup's server may have connected, which would end this one's wait at once.
@@ -1162,7 +1164,7 @@
 					{verifyResult}
 					{status}
 					{os}
-					cli={command?.cli ?? 'script'}
+					cli={command?.cli ?? null}
 					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}
 					onTimeout={handleTimeout}

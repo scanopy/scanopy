@@ -14,6 +14,7 @@
 	import { pendingTag, setupRowView, type PendingInstall } from '../setup-row-view';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
+	import { diagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
 	import SetupItemSummary from './SetupItemSummary.svelte';
 
 	type DiscoveryUpdatePayload = components['schemas']['DiscoveryUpdatePayload'];
@@ -84,7 +85,11 @@
 			<div class="pointer-events-auto relative z-10 space-y-2 pt-1">
 				<Tag {...pendingTag(pending)} />
 				{#if pending.report}
-					<InstallStages target={pending.target} report={pending.report} />
+					<InstallStages
+						target={pending.target}
+						report={pending.report}
+						diagnose={diagnoseCommands(pending.target, pending.os, null)}
+					/>
 				{/if}
 			</div>
 		{/if}

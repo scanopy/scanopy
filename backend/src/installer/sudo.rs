@@ -7,25 +7,24 @@ use crate::installer::cli::{DaemonCommand, ServerCommand, Target};
 use crate::installer::runner::Platform;
 
 impl Target {
-    /// Whether the command changes the system, so it stops without root.
+    /// Whether the command needs root: it changes the system, or reads a service's journal, which is
+    /// empty for other users.
     fn needs_root(&self) -> bool {
         match self {
             Target::Daemon(command) => match command {
                 DaemonCommand::Install(_)
                 | DaemonCommand::Upgrade(_)
                 | DaemonCommand::Uninstall(_)
-                | DaemonCommand::Restart(_) => true,
-                DaemonCommand::Download(_) | DaemonCommand::List | DaemonCommand::Diagnose(_) => {
-                    false
-                }
+                | DaemonCommand::Restart(_)
+                | DaemonCommand::Diagnose(_) => true,
+                DaemonCommand::Download(_) | DaemonCommand::List => false,
             },
             Target::Server(command) => match command {
                 ServerCommand::Install(_)
                 | ServerCommand::Uninstall(_)
-                | ServerCommand::Upgrade(_) => true,
-                ServerCommand::Download(_)
-                | ServerCommand::Diagnose
-                | ServerCommand::PackagePostgresql(_) => false,
+                | ServerCommand::Upgrade(_)
+                | ServerCommand::Diagnose => true,
+                ServerCommand::Download(_) | ServerCommand::PackagePostgresql(_) => false,
             },
             // It writes only the user's own settings.
             Target::Mcp(_) => false,
@@ -49,7 +48,8 @@ fn is_carried(name: &str) -> bool {
 }
 
 /// Replaces this process with the same command under `sudo` when it needs root. Returns when it
-/// doesn't, or when there is no `sudo`: the command's own check then stops it with the fix.
+/// doesn't, or when there is no `sudo`: an install's own check then stops it with the fix, and
+/// `diagnose` saves what this user can read.
 #[allow(
     clippy::disallowed_methods,
     reason = "Hands the environment to sudo as it is"
@@ -117,6 +117,12 @@ mod tests {
         assert!(should_rerun(&restart, &platform(false, true)));
         assert!(!should_rerun(&restart, &platform(true, true)));
         assert!(!should_rerun(&restart, &platform(false, false)));
+
+        // Its journal is empty without root.
+        assert!(should_rerun(
+            &target(&["server", "diagnose"]),
+            &platform(false, true)
+        ));
 
         let list = target(&["daemon", "list"]);
         assert!(!should_rerun(&list, &platform(false, true)));

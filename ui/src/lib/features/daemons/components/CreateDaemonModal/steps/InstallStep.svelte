@@ -11,7 +11,7 @@
 	import TroubleshootingChecklist from '../../TroubleshootingChecklist.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { downloadDaemonMsi, type DaemonOS } from '../../../utils';
-	import type { InstallArtifacts } from '../../../types/base';
+	import type { InstallArtifacts, InstallStepCommand } from '../../../types/base';
 	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
 	import type { DaemonMode } from '../../../types/base';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -97,9 +97,7 @@
 		windowsMethod?: WindowsMethod;
 		onWindowsMethodChange?: (method: WindowsMethod) => void;
 		/** The server's install command for the selected OS and method, key filled. */
-		command: string;
-		/** Where `command` gets the CLI from, or null for one with a single source. */
-		cli?: CliSource | null;
+		install: InstallStepCommand | null;
 		onCliSwitch?: (cli: CliSource) => void;
 		/** Server-assembled install artifacts (single source of truth), key already filled. */
 		artifacts?: InstallArtifacts | null;
@@ -151,8 +149,7 @@
 		onLinuxMethodChange,
 		windowsMethod = 'exe',
 		onWindowsMethodChange,
-		command,
-		cli = null,
+		install,
 		onCliSwitch,
 		artifacts = null,
 		hasErrors,
@@ -183,6 +180,8 @@
 		belowCommand,
 		installer = { type: 'user' }
 	}: Props = $props();
+
+	let command = $derived(install?.command ?? '');
 
 	const configQuery = useConfigQuery();
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
@@ -318,8 +317,8 @@
 	// server's bundle runs the daemon binary itself.
 	let diagnose = $derived(
 		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
-			? diagnoseCommands('daemon', selectedOS, cli ?? 'script')
-			: []
+			? diagnoseCommands('daemon', selectedOS, install?.cli ?? null)
+			: null
 	);
 
 	// Show waiting UI when connection status is not idle
@@ -403,7 +402,7 @@
 				<!-- Install reports paused until the Terms of Service update that allows install reports.
 				     With them back, restore the stages in place of the spinner and terminal hint above.
 				<div class="w-full max-w-xs text-left">
-					<InstallStages target="daemon" report={installReport} os={installer.type === 'user' ? selectedOS : null} />
+					<InstallStages target="daemon" report={installReport} {diagnose} />
 				</div>
 				-->
 			{/snippet}
@@ -460,7 +459,7 @@
 					<InstallStages
 						target="daemon"
 						report={installReport}
-						os={installer.type === 'user' ? selectedOS : null}
+						diagnose={installer.type === 'user' ? diagnose : diagnoseCommands('daemon', null, null)}
 					/>
 				{/if}
 				{#if installer.type === 'agent'}
@@ -700,8 +699,8 @@
 						preventSelect={true}
 					/>
 				{/if}
-				{#if cli && command && !offlineBlocked}
-					<InstallCliSwitch {cli} onSwitch={onCliSwitch} />
+				{#if install?.canSwitch && !offlineBlocked}
+					<InstallCliSwitch cli={install.cli} onSwitch={onCliSwitch} />
 				{/if}
 				{@render belowCommand?.()}
 			</OsSelector>

@@ -7,6 +7,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::daemon::shared::config::{InstallArgs, RestartArgs, UninstallArgs};
 use crate::installer::download::ReleaseSource;
+use crate::server::daemons::r#impl::install_artifacts::CliSource;
 
 #[derive(Parser)]
 #[command(
@@ -133,16 +134,25 @@ pub(crate) fn is_npx_copy(exe: &std::path::Path) -> bool {
     exe.components().any(|c| c.as_os_str() == "_npx")
 }
 
-/// `scanopy <args>` as the user of this copy runs it, for a message that names a command. The copy
-/// `scanopy mcp install` keeps for an AI agent came from npx too.
-pub(crate) fn command(args: &str) -> String {
-    use crate::server::daemons::r#impl::install_artifacts::NPX_CLI;
+/// Where the copy at `exe` came from. The one `scanopy mcp install` keeps in `kept` for an AI agent
+/// came from npx too.
+fn source_of(exe: &std::path::Path, kept: Option<&std::path::Path>) -> CliSource {
+    if is_npx_copy(exe) || kept.is_some_and(|folder| exe.starts_with(folder)) {
+        CliSource::Npm
+    } else {
+        CliSource::Script
+    }
+}
 
-    let from_npm = std::env::current_exe().is_ok_and(|exe| {
-        let kept = crate::installer::mcp::Connection::folder();
-        is_npx_copy(&exe) || kept.is_ok_and(|folder| exe.starts_with(folder))
-    });
-    format!("{} {args}", if from_npm { NPX_CLI } else { "scanopy" })
+/// `scanopy <args>` as the user of this copy runs it, for a message that names a command.
+pub(crate) fn command(args: &str) -> String {
+    let kept = crate::installer::mcp::Connection::folder().ok();
+    let source = std::env::current_exe()
+        .map(|exe| source_of(&exe, kept.as_deref()))
+        .unwrap_or_default();
+    let cli = source.cli();
+    let cli = if cfg!(windows) { cli.windows } else { cli.unix };
+    format!("{cli} {args}")
 }
 
 pub async fn run(cli: Cli) -> anyhow::Result<()> {
@@ -196,6 +206,16 @@ mod tests {
     #[test]
     fn the_cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn a_copy_npx_runs_or_an_agent_starts_came_from_npm() {
+        let kept = std::path::Path::new("/home/ana/.config/scanopy");
+        let source = |exe: &str| source_of(exe.as_ref(), Some(kept));
+        let cached = "/home/ana/.npm/_npx/84ab/node_modules/@scanopy/cli-linux-x64/bin/scanopy";
+        assert_eq!(source(cached), CliSource::Npm);
+        assert_eq!(source("/home/ana/.config/scanopy/scanopy"), CliSource::Npm);
+        assert_eq!(source("/usr/local/bin/scanopy"), CliSource::Script);
     }
 
     /// The command the setup page generates parses into the daemon's own flags.

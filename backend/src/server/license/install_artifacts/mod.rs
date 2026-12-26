@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
-    CliSource, DAEMON_BUNDLE_FOLDER, DownloadSource, NpmCommands, UNIX_CLI, WINDOWS_CLI,
+    CliSource, DAEMON_BUNDLE_FOLDER, DownloadSource, ShellCommands, UNIX_CLI, WINDOWS_CLI,
 };
 use crate::server::shared::types::{
     Color, Icon,

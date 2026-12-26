@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::installer::report::InstallTarget;
-use crate::installer::runner::StepError;
+use crate::installer::runner::{Platform, StepError};
 
 /// The most log lines a section keeps: the end of the log, where a crash says why.
 const LOG_LINES: usize = 200;
+
+/// Said in the file and in the terminal: the service manager keeps its record from other users.
+const NOT_ELEVATED: &str = "This ran without administrator rights, so the service's log can be missing. Run it as root, or as an administrator on Windows, to include it.";
 
 /// Stands in for every secret in the file.
 const REDACTED: &str = "[redacted]";
@@ -19,12 +22,17 @@ const REDACTED: &str = "[redacted]";
 /// The sections of one diagnostics file, in the order they're written.
 pub struct Diagnostics {
     target: InstallTarget,
+    elevated: bool,
     sections: Vec<(String, String)>,
 }
 
 impl Diagnostics {
     /// Starts with the host: OS, architecture, release and this CLI's version.
     pub fn new(target: InstallTarget) -> Self {
+        Self::as_user(target, Platform::current().elevated)
+    }
+
+    fn as_user(target: InstallTarget, elevated: bool) -> Self {
         let mut host = format!(
             "OS: {} {}\nCLI version: {}",
             std::env::consts::OS,
@@ -36,8 +44,12 @@ impl Diagnostics {
         {
             host.push_str(&format!("\nRelease: {}", name.trim_matches('"')));
         }
+        if !elevated {
+            host.push_str(&format!("\n{NOT_ELEVATED}"));
+        }
         Self {
             target,
+            elevated,
             sections: vec![("Host".to_string(), host)],
         }
     }
@@ -121,10 +133,15 @@ impl Diagnostics {
     /// Write the file and print where, or why it couldn't be written. Never fails the command.
     pub fn save_and_print(&self, secrets: &[&str]) {
         match self.write(secrets) {
-            Ok(path) => println!(
-                "Saved what this host recorded to {}. Attach it to a bug report.",
-                path.display()
-            ),
+            Ok(path) => {
+                println!(
+                    "Saved what this host recorded to {}. Attach it to a bug report.",
+                    path.display()
+                );
+                if !self.elevated {
+                    println!("{NOT_ELEVATED}");
+                }
+            }
             Err(e) => println!("Couldn't save the diagnostics file: {e}"),
         }
     }
@@ -260,6 +277,13 @@ mod tests {
             "the log itself stays: {text}"
         );
         assert!(text.contains("crashed"), "the failure stays: {text}");
+    }
+
+    #[test]
+    fn a_file_saved_without_administrator_rights_says_what_it_can_lack() {
+        let file = |elevated| Diagnostics::as_user(InstallTarget::Server, elevated).render(&[]);
+        assert!(file(false).contains(NOT_ELEVATED));
+        assert!(!file(true).contains(NOT_ELEVATED));
     }
 
     /// A log kept from an earlier install says nothing about this start.

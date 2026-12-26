@@ -19117,7 +19117,7 @@
               "npm": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/NpmCommands",
+                    "$ref": "#/components/schemas/ShellCommands",
                     "description": "The binary commands with the CLI from npm in place of its install script. Only for an install\nfrom the internet."
                   },
                   {
@@ -37591,7 +37591,7 @@
           "npm": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/NpmCommands",
+                "$ref": "#/components/schemas/ShellCommands",
                 "description": "The binary commands with the CLI from npm in place of its install script. Only for an install\nfrom the internet."
               },
               {
@@ -42468,7 +42468,7 @@
         ],
         "properties": {
           "npm": {
-            "$ref": "#/components/schemas/NpmCommands",
+            "$ref": "#/components/schemas/ShellCommands",
             "description": "The same with the CLI from npm in place of its install script."
           },
           "unix": {
@@ -42981,24 +42981,6 @@
             ]
           }
         ]
-      },
-      "NpmCommands": {
-        "type": "object",
-        "description": "A command that runs the CLI through npx, for each shell.",
-        "required": [
-          "unix",
-          "windows"
-        ],
-        "properties": {
-          "unix": {
-            "type": "string",
-            "description": "For a terminal on Linux, macOS or FreeBSD."
-          },
-          "windows": {
-            "type": "string",
-            "description": "For PowerShell on Windows."
-          }
-        }
       },
       "OidcProviderMetadata": {
         "type": "object",
@@ -49315,6 +49297,24 @@
           "topology": {
             "$ref": "#/components/schemas/Topology",
             "description": "The shared topology record."
+          }
+        }
+      },
+      "ShellCommands": {
+        "type": "object",
+        "description": "A command that runs the CLI, for each shell.",
+        "required": [
+          "unix",
+          "windows"
+        ],
+        "properties": {
+          "unix": {
+            "type": "string",
+            "description": "For a terminal on Linux, macOS or FreeBSD."
+          },
+          "windows": {
+            "type": "string",
+            "description": "For PowerShell on Windows."
           }
         }
       },

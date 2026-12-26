@@ -34,7 +34,7 @@
 
 <TroubleshootingPanel
 	guide={{ url: docsUrl('/docs/troubleshooting/ai-agent/'), description: setupWithAi_guideDesc() }}
-	install={step === 'agent' ? { diagnose: [] } : undefined}
+	install={step === 'agent' ? { diagnose: null } : undefined}
 >
 	{#if step === 'agent-install'}
 		<ChecklistItem

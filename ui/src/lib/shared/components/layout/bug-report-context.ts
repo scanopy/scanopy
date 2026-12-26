@@ -7,7 +7,7 @@ import {
 import type { components } from '#lib/api/schema';
 import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 import type { DiscoveryUpdatePayload } from '#lib/features/discovery/types/api.ts';
-import { diagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
+import type { DiagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
 import { installFailures } from '#lib/shared/stores/metadata.ts';
 import { VERSION } from '#lib/version.ts';
 import {
@@ -62,8 +62,8 @@ export type BugReportContext =
 			type: 'Install';
 			target: components['schemas']['InstallTarget'];
 			report: components['schemas']['InstallReport'];
-			/** The host's OS, where the setup or the daemon names it. */
-			os?: DaemonOS | null;
+			/** The commands that save the host's logs, or null where the host has no CLI. */
+			diagnose: DiagnoseCommands | null;
 	  }
 	| {
 			/** A part of the page failed to render. The report carries the error itself. */
@@ -86,7 +86,7 @@ export interface BugReportDetails {
 	code: string;
 	language: string;
 	/** Commands that each save a file for the report to attach, run on the host the report is about. */
-	attachCommands?: string[];
+	attachCommands?: DiagnoseCommands;
 	pasteHint: string;
 	mailSubject: string;
 	mailBody: string;
@@ -146,10 +146,10 @@ export function bugReportDetails(
 		case 'Install': {
 			const { outcome } = context.report;
 			const attachCommands =
-				context.target !== 'agent' &&
+				context.diagnose &&
 				outcome.type === 'failed' &&
 				installFailures.getMetadata(outcome.failure.type).bug
-					? diagnoseCommands(context.target, context.os ?? null, null)
+					? context.diagnose
 					: undefined;
 			const code = [
 				`Install: ${context.target}`,

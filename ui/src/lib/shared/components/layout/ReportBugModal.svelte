@@ -10,6 +10,7 @@
 	import { bugReportDetails, type BugReportContext } from './bug-report-context.ts';
 	import {
 		support_reportBug,
+		support_reportBugDiagnoseEitherHint,
 		support_reportBugDiagnoseHint,
 		support_reportBugDiagnoseStep,
 		support_reportBugEmail,
@@ -76,9 +77,17 @@
 		{#if details.attachCommands}
 			<section class="space-y-2">
 				<h3 class="text-sm font-medium text-primary">2. {support_reportBugDiagnoseStep()}</h3>
-				<p class="text-xs text-tertiary">{support_reportBugDiagnoseHint()}</p>
-				{#each details.attachCommands as command (command)}
-					<CodeContainer code={command} language="bash" expandable={false} />
+				<p class="text-xs text-tertiary">
+					{details.attachCommands.commands.length > 1
+						? support_reportBugDiagnoseEitherHint()
+						: support_reportBugDiagnoseHint()}
+				</p>
+				{#each details.attachCommands.commands as command (command)}
+					<CodeContainer
+						code={command}
+						language={details.attachCommands.shell === 'windows' ? 'powershell' : 'bash'}
+						expandable={false}
+					/>
 				{/each}
 			</section>
 		{/if}

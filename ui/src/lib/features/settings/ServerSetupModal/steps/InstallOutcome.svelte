@@ -2,7 +2,11 @@
 	import { AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
-	import type { AgentInstaller, CliSource } from '#lib/shared/components/setup/setup-method.ts';
+	import {
+		diagnoseCommands,
+		type AgentInstaller,
+		type CliSource
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import {
@@ -50,8 +54,8 @@
 		 */
 		installer: { type: 'user'; method: InstallMethod } | AgentInstaller;
 		os: ServerOs;
-		/** Where the install got the CLI from. */
-		cli: CliSource;
+		/** Where the install got the CLI from, or null when that isn't known. */
+		cli: CliSource | null;
 		/** Where the server is, when the setup set its address. */
 		publicUrl: string | null;
 		/** The latest stage the server this setup saved reported. */
@@ -61,6 +65,13 @@
 	}
 
 	let { verifyResult, status, installer, os, cli, publicUrl, report, onTimeout }: Props = $props();
+
+	// An agent picks the OS and the method itself.
+	let diagnose = $derived(
+		installer.type === 'user'
+			? diagnoseCommands('server', os, cli)
+			: diagnoseCommands('server', null, null)
+	);
 
 	// A first install downloads the server's images or binary before it starts, which took about two
 	// minutes in testing, and the command then waits up to three more for the server to come up. The
@@ -168,7 +179,7 @@
 			<!-- Install reports paused until the Terms of Service update that allows install reports.
 			     With them back, restore the stages in place of the spinner and terminal hint.
 			<div class="w-full max-w-xs text-left">
-				<InstallStages target="server" {report} os={installer.type === 'user' ? os : null} />
+				<InstallStages target="server" {report} {diagnose} />
 			</div>
 			-->
 		{/snippet}
@@ -203,7 +214,7 @@
 			<!-- A reported stage says how far the install got and, if it stopped, why. With none, the
 			     install couldn't reach Scanopy Cloud, so the checklist and its logs command take over. -->
 			{#if report}
-				<InstallStages target="server" {report} os={installer.type === 'user' ? os : null} />
+				<InstallStages target="server" {report} {diagnose} />
 			{/if}
 			{#if installer.type === 'agent'}
 				<AgentTroubleshooting step="agent-install" target="server" onManual={installer.onManual} />

@@ -27,6 +27,7 @@
 	import {
 		mcpCommands,
 		mcpWindowsHint,
+		DEFAULT_CLI,
 		type CliSource
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import type { components } from '#lib/api/schema';
@@ -108,7 +109,7 @@
 	let generatedKey = $state<string | null>(null);
 	/** For a new or rotated MCP key, the command that connects an AI agent with it. */
 	let connectAgent = $state<components['schemas']['McpInstallCommands'] | null>(null);
-	let connectCli = $state<CliSource>('npm');
+	let connectCli = $state<CliSource>(DEFAULT_CLI);
 	let connectHint = $derived(
 		connectCli === 'npm' ? userApiKeys_connectAgentHintNpm() : userApiKeys_connectAgentHint()
 	);
@@ -159,13 +160,13 @@
 		form.reset(defaults);
 		generatedKey = null;
 		connectAgent = null;
-		connectCli = 'npm';
+		connectCli = DEFAULT_CLI;
 	}
 
 	function handleOnClose() {
 		generatedKey = null;
 		connectAgent = null;
-		connectCli = 'npm';
+		connectCli = DEFAULT_CLI;
 		onClose();
 	}
 

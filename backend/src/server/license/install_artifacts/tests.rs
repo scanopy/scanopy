@@ -1470,6 +1470,17 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
     use crate::server::email::messages::install_command::{InstallCommand, InstallTarget};
     use crate::server::shared::types::metadata::TypeMetadataProvider;
 
+    // The npm package sets the Node.js version it needs. The email and the setup windows name it.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(repo.join(file)).unwrap()).unwrap()
+    };
+    let package = read("npm/cli/package.json");
+    let node = package["engines"]["node"].as_str().unwrap();
+    let needs_node = format!("Node.js {} or later", node.trim_start_matches(">="));
+    let shown = read("messages/en.json")["installCli_needsNode"].to_string();
+    assert!(shown.contains(&needs_node), "{shown}");
+
     for os in [ServerOs::Linux, ServerOs::Windows] {
         for air_gapped in [false, true] {
             let settings = ServerInstallSettings {
@@ -1486,51 +1497,58 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 let Some(command) = artifacts.command(method) else {
                     continue;
                 };
-                let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                let steps = command.steps("the-key", CliSource::Script).unwrap();
-                let html = InstallCommand {
-                    steps: steps.clone(),
-                    target: InstallTarget::Server { method, os },
-                }
-                .body_html();
+                for cli in [CliSource::Script, CliSource::Npm] {
+                    let case = format!("{os:?} air_gapped={air_gapped} {method:?} {cli:?}");
+                    let Some(steps) = command.steps("the-key", cli) else {
+                        assert!(air_gapped, "{case}: no steps");
+                        continue;
+                    };
+                    let html = InstallCommand {
+                        steps: steps.clone(),
+                        target: InstallTarget::Server { method, os },
+                    }
+                    .body_html();
 
-                let expected: Vec<String> = command
-                    .install_requires
-                    .iter()
-                    .map(|r| r.purpose.description().to_string())
-                    .chain(steps.download.clone())
-                    .chain(steps.remove_download.clone())
-                    .chain([steps.install.clone()])
-                    .map(|text| html_escape(&text))
-                    .collect();
-                let mut from = 0;
-                for step in &expected {
-                    let at = html[from..]
-                        .find(step.as_str())
-                        .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
-                    from += at + step.len();
+                    let expected: Vec<String> = command
+                        .install_requires
+                        .iter()
+                        .map(|r| r.purpose.description().to_string())
+                        .chain(steps.download.clone())
+                        .chain(steps.remove_download.clone())
+                        .chain([steps.install.clone()])
+                        .map(|text| html_escape(&text))
+                        .collect();
+                    let mut from = 0;
+                    for step in &expected {
+                        let at = html[from..]
+                            .find(step.as_str())
+                            .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
+                        from += at + step.len();
+                    }
+                    // Before you start is the modal's callout: a numbered list under the callout icon,
+                    // each requirement with its docs link.
+                    let has_items = !command.install_requires.is_empty();
+                    assert_eq!(
+                        html.contains("cid:glyph-clipboard-list"),
+                        has_items,
+                        "{case}"
+                    );
+                    for requirement in &command.install_requires {
+                        let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
+                        assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
+                    }
+                    assert_eq!(
+                        command.prepare.is_some(),
+                        steps.download.is_some(),
+                        "{case}"
+                    );
+                    assert!(
+                        !html.contains(LICENSE_KEY_PLACEHOLDER),
+                        "{case}: a command lacks the key"
+                    );
+                    // npx needs Node.js on the host, which the script doesn't.
+                    assert_eq!(html.contains(&needs_node), cli == CliSource::Npm, "{case}");
                 }
-                // Before you start is the modal's callout: a numbered list under the callout icon,
-                // each requirement with its docs link.
-                let has_items = !command.install_requires.is_empty();
-                assert_eq!(
-                    html.contains("cid:glyph-clipboard-list"),
-                    has_items,
-                    "{case}"
-                );
-                for requirement in &command.install_requires {
-                    let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
-                    assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
-                }
-                assert_eq!(
-                    command.prepare.is_some(),
-                    steps.download.is_some(),
-                    "{case}"
-                );
-                assert!(
-                    !html.contains(LICENSE_KEY_PLACEHOLDER),
-                    "{case}: a command lacks the key"
-                );
             }
         }
     }
