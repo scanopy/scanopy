@@ -69,7 +69,6 @@
 	let {
 		activeTab = $bindable('topology'),
 		collapsed = $bindable(false),
-		// eslint-disable-next-line no-useless-assignment
 		allTabs = $bindable<
 			Array<{
 				id: string;
