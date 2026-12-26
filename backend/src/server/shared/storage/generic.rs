@@ -149,10 +149,7 @@ where
                     error = %db_err,
                     "PostgreSQL could not store a value in this write"
                 );
-                ValidationError::new(format!(
-                    "A record contains a value the database cannot store: {db_err}"
-                ))
-                .into()
+                ValidationError::new("A record contains a value the database cannot store").into()
             }
             _ => error.into(),
         }
