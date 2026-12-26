@@ -788,7 +788,7 @@ mod wire_round_trip_tests {
             LldpChassisId::MacAddress("00:1a:2b:3c:4d:5e".into()),
             LldpChassisId::NetworkAddress("192.0.2.7".parse().unwrap()),
             LldpChassisId::InterfaceName("GigabitEthernet0/1".into()),
-            LldpChassisId::LocallyAssigned("C230408".into()),
+            LldpChassisId::LocallyAssigned("C100001".into()),
         ]
     }
 
@@ -1546,7 +1546,7 @@ mod resolution_tests {
 
     /// The Westermo port-11 neighbour, and the one path in this ladder with no second chance.
     ///
-    /// Its chassis id is subtype 7 (`localOther`) `"C230408"` with no sysName and no port
+    /// Its chassis id is subtype 7 (`localOther`) `"C100001"` with no sysName and no port
     /// description — nothing that names a MAC, an address or an interface. The only server-side
     /// record of that identity is `hosts.chassis_id`, written from the far end's own
     /// `lldpLocChassisId` by way of `LldpChassisId::identifier()`. Both halves are exercised
@@ -1559,7 +1559,7 @@ mod resolution_tests {
         let westermo = Uuid::new_v4();
         // Exactly what the daemon stores: from_snmp on the far end's own lldpLocChassisId, then
         // `identifier()`. Anything else here would test a hand-written string, not the round trip.
-        let recorded = LldpChassisId::from_snmp(7, b"C230408")
+        let recorded = LldpChassisId::from_snmp(7, b"C100001")
             .expect("subtype 7 is a chassis id this parses")
             .identifier();
 
@@ -1574,7 +1574,7 @@ mod resolution_tests {
 
         // And exactly what the neighbour advertises, through the same parser.
         let advertised =
-            LldpChassisId::from_snmp(7, b"C230408").expect("the neighbour sends the same bytes");
+            LldpChassisId::from_snmp(7, b"C100001").expect("the neighbour sends the same bytes");
         assert_eq!(
             advertised
                 .resolve_host_id(&inventory, Uuid::new_v4(), AdvertisedIdentity::default())
@@ -1593,7 +1593,7 @@ mod resolution_tests {
             hosts: vec![FakeHost {
                 id: westermo,
                 chassis_id: Some(
-                    LldpChassisId::from_snmp(7, b"C230408")
+                    LldpChassisId::from_snmp(7, b"C100001")
                         .expect("parses")
                         .identifier(),
                 ),
@@ -1602,7 +1602,7 @@ mod resolution_tests {
             ..Default::default()
         };
 
-        let advertised = LldpChassisId::from_snmp(7, b"C230408\0").expect("parses");
+        let advertised = LldpChassisId::from_snmp(7, b"C100001\0").expect("parses");
         assert_eq!(
             advertised
                 .resolve_host_id(&inventory, Uuid::new_v4(), AdvertisedIdentity::default())
@@ -1622,7 +1622,7 @@ mod resolution_tests {
 
         let switch = Uuid::new_v4();
         let target = Uuid::new_v4();
-        let shared = "00:11:b4:8c:02:e0";
+        let shared = "00:11:b4:00:02:e0";
         let mut interfaces = vec![FakeInterface {
             id: target,
             host_id: switch,
@@ -1700,21 +1700,21 @@ mod resolution_tests {
                     id: target,
                     host_id: switch,
                     if_index: 1,
-                    mac: Some("00:11:b4:8c:02:ea".to_string()),
+                    mac: Some("00:11:b4:00:02:ea".to_string()),
                     ..Default::default()
                 },
                 FakeInterface {
                     id: Uuid::new_v4(),
                     host_id: switch,
                     if_index: 2,
-                    mac: Some("00:11:b4:8c:02:eb".to_string()),
+                    mac: Some("00:11:b4:00:02:eb".to_string()),
                     ..Default::default()
                 },
             ],
             ..Default::default()
         };
 
-        let port = LldpPortId::MacAddress("00:11:b4:8c:02:ea".to_string());
+        let port = LldpPortId::MacAddress("00:11:b4:00:02:ea".to_string());
         assert_eq!(
             port.resolve_interface_id(&inventory, switch).await,
             IdentityResolution::Resolved(target)

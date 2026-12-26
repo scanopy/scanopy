@@ -189,7 +189,7 @@ snmpbulkwalk -Cc -v2c -c netdefault 192.168.7.246 1.3.6.1.2.1.4.22.1.1   # all 4
 
 A scan of this host must produce 45 ARP entries. Before the #674 fix it collects 40 and reports the walk as desynchronised; the ARP entry is a join across four columns, so a column that comes up short discards every row the others read — which is how the reporter's switch logged `count=0` while answering hundreds of rows.
 
-**A Westermo WeOS switch, from the customer's own walk (`.247`).** Reconciled against the real device (`172.17.6.193`) in August 2026. It previously modelled a switch whose `lldpLocPortNum` was a separate namespace from `ifIndex`; the customer's LLDP walk disproved that premise, and a fixture that cannot fail the way the reported device does is not a guard.
+**A Westermo WeOS switch, from the customer's own walk (`.247`).** Reconciled against the real device in August 2026. It previously modelled a switch whose `lldpLocPortNum` was a separate namespace from `ifIndex`; the customer's LLDP walk disproved that premise, and a fixture that cannot fail the way the reported device does is not a guard.
 
 What the real device actually reports, and why each column is here:
 
@@ -202,9 +202,9 @@ Its three neighbours are the real ones, and each reaches its far end by a differ
 
 | Local port | Chassis | Port id | Notes |
 |---|---|---|---|
-| 11 (`eth9`) | subtype **7** (local) `C230408` | subtype 3 MAC `e8:80:88:be:30:e7` | no `portDesc`, **no `sysName`** |
-| 19 (`eth1`) | subtype 4 MAC `f0:64:26:b3:84:00` | subtype 5 `1/19` | Extreme 5520 FabricEngine, sysName `VSAFC11` |
-| 16 (`eth4`) | subtype 4 MAC `78:8c:77:e5:92:7d` | subtype 3, same MAC | Lexmark printer |
+| 11 (`eth9`) | subtype **7** (local) `C100001` | subtype 3 MAC `e8:80:88:00:24:02` | no `portDesc`, **no `sysName`** |
+| 19 (`eth1`) | subtype 4 MAC `f0:64:26:00:24:00` | subtype 5 `1/19` | Extreme 5520 FabricEngine, sysName `switch-fabric-01` |
+| 16 (`eth4`) | subtype 4 MAC `78:8c:77:00:24:01` | subtype 3, same MAC | Lexmark printer |
 
 The port-11 row is the one nothing else covers. Its chassis id names no MAC, no address and no interface, so the far end can only be found through `hosts.chassis_id` — recorded from that device's own `lldpLocChassisId`. If those two paths ever canonicalise differently the neighbour is unfindable, and no counter distinguishes that from a device nobody scanned.
 

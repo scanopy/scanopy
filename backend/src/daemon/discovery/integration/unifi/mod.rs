@@ -696,7 +696,7 @@ mod tests {
         }
     }
 
-    /// The failure Motala hit: a rescan of the controller sweeps only the controller's own
+    /// The failure a customer hit: a rescan of the controller sweeps only the controller's own
     /// subnet, but the controller manages switches on a management VLAN it never touches. When
     /// the subnet list came from the sweep, `map_devices` could place none of them and dropped
     /// every switch — so the rescan appeared to do nothing at all.

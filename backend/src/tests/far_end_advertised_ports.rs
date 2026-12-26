@@ -357,7 +357,7 @@ async fn neighbours_sharing_a_port_mac_bind_to_their_own_ports() {
                 name,
                 InterfaceNeighborEvidence {
                     lldp_chassis_id: Some(LldpChassisId::LocallyAssigned(MUTE_SWITCH.into())),
-                    lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())),
+                    lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:00:24:02".into())),
                     lldp_port_desc: Some(port.to_string()),
                     ..Default::default()
                 },
@@ -453,7 +453,7 @@ async fn neighbours_advertising_one_port_mac_make_one_row() {
             name,
             InterfaceNeighborEvidence {
                 lldp_chassis_id: Some(LldpChassisId::LocallyAssigned(MUTE_SWITCH.into())),
-                lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())),
+                lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:00:24:02".into())),
                 ..Default::default()
             },
         )
@@ -592,7 +592,7 @@ async fn a_mac_bound_link_keeps_its_port_when_a_sibling_shares_the_mac() {
     let switch = lab.far_end(MUTE_SWITCH).await;
     let evidence = |desc: &str| InterfaceNeighborEvidence {
         lldp_chassis_id: Some(LldpChassisId::LocallyAssigned(MUTE_SWITCH.into())),
-        lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())),
+        lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:00:24:02".into())),
         lldp_port_desc: Some(desc.to_string()),
         ..Default::default()
     };
