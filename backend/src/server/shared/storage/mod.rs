@@ -11,3 +11,4 @@ pub mod snapshot;
 pub mod tests;
 pub mod traits;
 pub mod transaction;
+pub mod unique_index;
