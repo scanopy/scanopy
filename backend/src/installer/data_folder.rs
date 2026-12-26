@@ -95,6 +95,27 @@ pub fn limit_data_folder_at_start() -> anyhow::Result<()> {
     }
 }
 
+/// Whether only administrators can change the program at `path`, or put another one in its place. On
+/// Windows, the account running this counts as one.
+pub fn only_administrators_change(path: &Path) -> bool {
+    #[cfg(windows)]
+    return windows_acl::only_administrators_change(path).unwrap_or(false);
+    #[cfg(not(windows))]
+    only_owner_changes(path, 0)
+}
+
+/// Whether the file at `path` and its folder belong to `owner`, and no other account can write to
+/// them. Not for a link, which can point anywhere.
+#[cfg(unix)]
+pub(crate) fn only_owner_changes(path: &Path, owner: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let owned = |item: &Path, is_type: fn(&std::fs::Metadata) -> bool| {
+        std::fs::symlink_metadata(item)
+            .is_ok_and(|m| is_type(&m) && m.uid() == owner && m.mode() & 0o022 == 0)
+    };
+    owned(path, |m| m.is_file()) && path.parent().is_some_and(|dir| owned(dir, |m| m.is_dir()))
+}
+
 /// Runs [`limit_data_folder`] before an install or upgrade reads or writes a file in it.
 pub struct LimitDataFolder;
 

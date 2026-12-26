@@ -265,6 +265,11 @@ impl Account<'_> {
         self.is_well_known(WinBuiltinAdministratorsSid) || self.is_system()
     }
 
+    /// Whether it is the account Windows gives its own folders to, such as Program Files.
+    pub(super) fn is_trusted_installer(self) -> bool {
+        self.name() == r"NT SERVICE\TrustedInstaller"
+    }
+
     pub(super) fn name(self) -> String {
         let (mut name, mut domain) = ([0u16; 256], [0u16; 256]);
         let (mut name_len, mut domain_len) = (256, 256);

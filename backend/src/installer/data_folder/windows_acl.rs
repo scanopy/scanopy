@@ -13,9 +13,10 @@ use windows::Win32::Foundation::{
 use windows::Win32::Security::{CONTAINER_INHERIT_ACE, INHERIT_ONLY_ACE, OBJECT_INHERIT_ACE};
 use windows::Win32::Storage::FileSystem::{
     DELETE, FILE_ACCESS_RIGHTS, FILE_ALL_ACCESS, FILE_APPEND_DATA, FILE_ATTRIBUTE_DIRECTORY,
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_SHARE_DELETE, FILE_SHARE_MODE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_DATA, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_READ_DATA,
+    FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_DATA,
+    READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 
 use super::windows_security::{self, Access, Descriptor, Person};
@@ -80,6 +81,23 @@ pub(super) fn is_limited(path: &Path) -> Result<bool> {
     let item = Item { path, file: &file };
     let is_folder = item.is_plain_folder(Place::Deeper)?;
     Descriptor::of(&file)?.is_limited(is_folder, false)
+}
+
+/// Whether only administrators, the account running this and Windows itself can change the file at
+/// `path`, or put another one in its place.
+pub(super) fn only_administrators_change(path: &Path) -> Result<bool> {
+    let person = Person::current()?;
+    let safe = |path: &Path, is_folder: bool| -> Result<bool> {
+        let file = open(path, FILE_ACCESS_RIGHTS(0), FILE_SHARE_DELETE)?;
+        let item = Item { path, file: &file };
+        let found = Descriptor::of(&file)?;
+        let owner = found.owner()?;
+        Ok(item.is_plain_folder(Place::Deeper)? == is_folder
+            && (owner.is_administrator() || owner.is_trusted_installer() || person.is(owner))
+            && !found.others_can_change(&person)?)
+    };
+    let folder = path.parent().context("It is in no folder")?;
+    Ok(safe(path, false)? && safe(folder, true)?)
 }
 
 /// Whether it is `name`, directly in the data folder.
@@ -482,10 +500,16 @@ impl Item<'_> {
 }
 
 impl Descriptor {
-    /// Whether an account other than administrators, SYSTEM and `person` can write or delete the
-    /// file, or change its permissions.
+    /// Whether an account other than administrators, Windows itself and `person` can write or delete
+    /// the item or what it holds, or change its permissions.
     fn others_can_change(&self, person: &Person) -> Result<bool> {
-        let change = (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE | WRITE_DAC | WRITE_OWNER).0
+        let change = (FILE_WRITE_DATA
+            | FILE_APPEND_DATA
+            | FILE_DELETE_CHILD
+            | DELETE
+            | WRITE_DAC
+            | WRITE_OWNER)
+            .0
             | GENERIC_WRITE.0
             | GENERIC_ALL.0;
         let Some(entries) = self.entries()? else {
@@ -499,6 +523,7 @@ impl Descriptor {
                     applies
                         && rights & change != 0
                         && !account.is_administrator()
+                        && !account.is_trusted_installer()
                         && !person.is(account)
                 }
                 // Nothing here vouches for it.
@@ -790,6 +815,25 @@ mod tests {
 
         set(&folder, OPEN);
         assert!(!is_log_limited(&log, &folder));
+    }
+
+    #[test]
+    fn a_program_is_trusted_only_where_no_other_account_can_change_it() {
+        let (_dir, folder, program) = data_folder();
+        // As Program Files gives it: everyone may read and run.
+        const READ: &str = "O:BAD:P(A;;FA;;;BA)(A;;FRFX;;;WD)";
+        let trusted = || only_administrators_change(&program).unwrap();
+        set(&folder, READ);
+        set(&program, READ);
+        assert!(trusted());
+        set(&program, "O:BAD:P(A;;FA;;;BA)(A;;FW;;;WD)");
+        assert!(!trusted(), "everyone can write the program");
+        set(&program, READ);
+        set(&folder, "O:BAD:P(A;;FA;;;BA)(A;;0x40;;;WD)");
+        assert!(!trusted(), "everyone can delete what the folder holds");
+        set(&folder, READ);
+        give_away(&program);
+        assert!(!trusted(), "another account owns the program");
     }
 
     #[test]

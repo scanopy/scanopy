@@ -10,6 +10,7 @@ use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
 use super::port_report::{PortReport, PortReporter};
 use super::*;
 use crate::daemon::shared::config::DaemonArgs;
+use crate::installer::cli::{KeepCli, runs_through_npx};
 use crate::installer::data_folder::{LimitDataFolder, limit_data_folder};
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
@@ -129,6 +130,9 @@ impl DaemonInstall {
         if cfg!(windows) && !self.no_service {
             // Before the target step reads the settings an earlier install left there.
             steps.insert(1, Box::new(LimitDataFolder));
+        }
+        if runs_through_npx() {
+            steps.insert(1, Box::new(KeepCli));
         }
         if !self.no_service {
             steps.push(Box::new(ServiceManagerPresent));

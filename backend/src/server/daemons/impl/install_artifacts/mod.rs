@@ -960,7 +960,7 @@ pub struct RestartCommands {
 
 /// How `daemon` restarts, by the version that installed it. The upgrade steps end with the same
 /// restart, except for a daemon the `scanopy` CLI upgrades, which that upgrade restarts itself.
-fn restart_commands(daemon: &Daemon) -> RestartCommands {
+fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands {
     use crate::installer::daemon::{launchd_label, service_id};
 
     let version = daemon.base.version.as_ref();
@@ -980,10 +980,20 @@ fn restart_commands(daemon: &Daemon) -> RestartCommands {
             docker,
         };
     }
-    // The daemon's own program, since an install through npx leaves no `scanopy` command.
+    let has_cli =
+        matches!(source, DaemonDownload::Internet(_)) && upgrades_through_installer_cli(version);
     let restart = format!("restart --instance {}", daemon.id);
-    let unix = format!("sudo scanopy-daemon {restart}");
-    let windows = format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}");
+    let (unix, windows) = if has_cli {
+        (
+            format!("{UNIX_CLI} daemon {restart}"),
+            format!("{WINDOWS_CLI} daemon {restart}"),
+        )
+    } else {
+        (
+            format!("sudo scanopy-daemon {restart}"),
+            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+        )
+    };
     RestartCommands {
         linux: unix.clone(),
         macos: unix.clone(),
@@ -1014,7 +1024,7 @@ pub fn build_upgrade_artifacts(
     let version = daemon.base.version.as_ref();
     let legacy_service_name = !installed_by_install_engine(version);
     let unix_download = |os| UpgradeStep::new(Download, source.unix_upgrade_download(os));
-    let restart = restart_commands(daemon);
+    let restart = restart_commands(daemon, &source);
     let unix = |os, restart: &str| vec![unix_download(os), UpgradeStep::new(Restart, restart)];
 
     let (linux, macos, freebsd, windows) = if legacy_service_name {

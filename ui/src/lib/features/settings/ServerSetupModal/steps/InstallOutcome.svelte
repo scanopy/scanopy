@@ -3,9 +3,8 @@
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
 	import {
-		diagnoseCommands,
-		type AgentInstaller,
-		type CliSource
+		diagnoseCommand,
+		type AgentInstaller
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
@@ -55,7 +54,6 @@
 		installer: { type: 'user'; method: InstallMethod } | AgentInstaller;
 		os: ServerOs;
 		/** Where the install got the CLI from, or null when that isn't known. */
-		cli: CliSource | null;
 		/** Where the server is, when the setup set its address. */
 		publicUrl: string | null;
 		/** The latest stage the server this setup saved reported. */
@@ -64,14 +62,10 @@
 		onTimeout: (reason?: 'troubleshoot') => void;
 	}
 
-	let { verifyResult, status, installer, os, cli, publicUrl, report, onTimeout }: Props = $props();
+	let { verifyResult, status, installer, os, publicUrl, report, onTimeout }: Props = $props();
 
 	// An agent picks the OS and the method itself.
-	let diagnose = $derived(
-		installer.type === 'user'
-			? diagnoseCommands('server', os, cli)
-			: diagnoseCommands('server', null, null)
-	);
+	let diagnose = $derived(diagnoseCommand('server', installer.type === 'user' ? os : null));
 
 	// A first install downloads the server's images or binary before it starts, which took about two
 	// minutes in testing, and the command then waits up to three more for the server to come up. The
@@ -135,7 +129,7 @@
 		</h3>
 	</div>
 	{#if installer.type === 'user'}
-		<ServerTroubleshootingChecklist method={installer.method} {os} {cli} airGapped={true} />
+		<ServerTroubleshootingChecklist method={installer.method} {os} airGapped={true} />
 	{/if}
 {:else if verifyResult === 'asking'}
 	<div>
@@ -219,7 +213,7 @@
 			{#if installer.type === 'agent'}
 				<AgentTroubleshooting step="agent-install" target="server" onManual={installer.onManual} />
 			{:else if connectionChecklist(report) !== 'none'}
-				<ServerTroubleshootingChecklist method={installer.method} {os} {cli} airGapped={false} />
+				<ServerTroubleshootingChecklist method={installer.method} {os} airGapped={false} />
 			{/if}
 		{/snippet}
 	</ConnectionWait>

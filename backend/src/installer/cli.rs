@@ -3,11 +3,17 @@
 //! It downloads the daemon or server release, checks it against the release's checksums, and
 //! installs it with the same engine the daemon's own `install` subcommand runs.
 
+use std::path::Path;
+
+use async_trait::async_trait;
 use clap::{Args, Parser, Subcommand};
 
 use crate::daemon::shared::config::{InstallArgs, RestartArgs, UninstallArgs};
 use crate::installer::download::ReleaseSource;
-use crate::server::daemons::r#impl::install_artifacts::CliSource;
+use crate::installer::report::InstallStage;
+use crate::installer::runner::{InstallContext, InstallStep, StepError};
+use crate::installer::service_manager::default_bin_dir;
+use crate::server::daemons::r#impl::install_artifacts::{CliSource, UNIX_CLI, WINDOWS_CLI};
 
 #[derive(Parser)]
 #[command(
@@ -129,14 +135,115 @@ pub struct UpgradeArgs {
     pub download: DownloadArgs,
 }
 
-/// Whether npx runs this copy: npm clears the cache it's in, and leaves no `scanopy` on the host.
-pub(crate) fn is_npx_copy(exe: &std::path::Path) -> bool {
+/// Whether npx runs this copy: npm clears the cache it's in.
+pub(crate) fn is_npx_copy(exe: &Path) -> bool {
     exe.components().any(|c| c.as_os_str() == "_npx")
+}
+
+/// Whether npx runs this process.
+pub(crate) fn runs_through_npx() -> bool {
+    std::env::current_exe().is_ok_and(|exe| is_npx_copy(&exe))
+}
+
+/// Puts the copy npx runs where the install script puts the CLI, so the host has the `scanopy`
+/// command that restarts and diagnoses what this install sets up. It runs before the checks that
+/// can stop the install, as the script does. Never stops the install itself.
+pub(crate) struct KeepCli;
+
+#[async_trait]
+impl<S: Send> InstallStep<S> for KeepCli {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Adding the scanopy command"
+    }
+    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
+        let dest = default_bin_dir().join(format!("scanopy{}", std::env::consts::EXE_SUFFIX));
+        let kept = match std::env::current_exe() {
+            Ok(exe) => {
+                let trusted = crate::installer::data_folder::only_administrators_change;
+                keep_cli(&exe, &dest, env!("CARGO_PKG_VERSION"), trusted).await
+            }
+            Err(e) => Err(e.into()),
+        };
+        let problem = match kept {
+            Ok(Kept::Placed) => return Ok(()),
+            Ok(Kept::Installed(version)) => {
+                println!("    Kept scanopy {version} at {}.", dest.display());
+                return Ok(());
+            }
+            Ok(Kept::Foreign) => format!(
+                "Kept {}: Scanopy's installer didn't put it there, or another account can change it.",
+                dest.display()
+            ),
+            Err(e) => format!("Couldn't add {}: {e:#}.", dest.display()),
+        };
+        let npx = CliSource::Npm.cli();
+        let (shown, instead) = if cfg!(windows) {
+            (WINDOWS_CLI, npx.windows)
+        } else {
+            (UNIX_CLI, npx.unix)
+        };
+        println!(
+            "    {problem}\n    Where a command from Scanopy starts with `{shown}`, use `{instead}` instead."
+        );
+        Ok(())
+    }
+}
+
+/// What [`keep_cli`] left in the CLI's place.
+#[derive(Debug, PartialEq)]
+enum Kept {
+    Placed,
+    /// This release or a newer one was there already.
+    Installed(semver::Version),
+    /// Something this install can't vouch for, which it neither ran nor replaced.
+    Foreign,
+}
+
+/// Copy `src`, of `version`, to `dest`, unless `dest` holds this release, a newer one, or a file
+/// Scanopy didn't put there. An install runs this as an administrator, so it asks a file for its
+/// version only once `trusted` says that no other account can change it.
+async fn keep_cli(
+    src: &Path,
+    dest: &Path,
+    version: &str,
+    trusted: impl Fn(&Path) -> bool,
+) -> anyhow::Result<Kept> {
+    if std::fs::symlink_metadata(dest).is_ok() {
+        let installed = match trusted(dest) {
+            true => cli_version(dest).await,
+            false => None,
+        };
+        let Some(installed) = installed else {
+            return Ok(Kept::Foreign);
+        };
+        if installed >= semver::Version::parse(version)? {
+            return Ok(Kept::Installed(installed));
+        }
+    }
+    crate::installer::daemon::place_binary_from(src, dest)?;
+    Ok(Kept::Placed)
+}
+
+/// The release of the Scanopy CLI at `path`, or `None` when another program is there.
+async fn cli_version(path: &Path) -> Option<semver::Version> {
+    // A program that isn't ours can wait forever.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+    let output = tokio::process::Command::new(path)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let output = tokio::time::timeout(LIMIT, output).await.ok()?.ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    semver::Version::parse(text.trim().strip_prefix("scanopy ")?).ok()
 }
 
 /// Where the copy at `exe` came from. The one `scanopy mcp install` keeps in `kept` for an AI agent
 /// came from npx too.
-fn source_of(exe: &std::path::Path, kept: Option<&std::path::Path>) -> CliSource {
+fn source_of(exe: &Path, kept: Option<&Path>) -> CliSource {
     if is_npx_copy(exe) || kept.is_some_and(|folder| exe.starts_with(folder)) {
         CliSource::Npm
     } else {
@@ -210,12 +317,102 @@ mod tests {
 
     #[test]
     fn a_copy_npx_runs_or_an_agent_starts_came_from_npm() {
-        let kept = std::path::Path::new("/home/ana/.config/scanopy");
+        let kept = Path::new("/home/ana/.config/scanopy");
         let source = |exe: &str| source_of(exe.as_ref(), Some(kept));
         let cached = "/home/ana/.npm/_npx/84ab/node_modules/@scanopy/cli-linux-x64/bin/scanopy";
         assert_eq!(source(cached), CliSource::Npm);
         assert_eq!(source("/home/ana/.config/scanopy/scanopy"), CliSource::Npm);
         assert_eq!(source("/usr/local/bin/scanopy"), CliSource::Script);
+    }
+
+    /// A program that runs `body`. A shell writes it: a write handle this process still holds
+    /// would stop the file from running.
+    #[cfg(unix)]
+    fn program(path: &Path, body: &str) {
+        let script = r##"printf '#!/bin/sh\n%s\n' "$1" > "$0" && chmod 755 "$0""##;
+        let made = std::process::Command::new("sh")
+            .args(["-c", script])
+            .args([path.as_os_str(), body.as_ref()])
+            .status();
+        assert!(made.unwrap().success());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn npx_replaces_only_an_older_scanopy_of_ours() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let own = std::fs::metadata(dir.path()).unwrap().uid();
+        let trusted = |path: &Path| crate::installer::data_folder::only_owner_changes(path, own);
+        let src = dir.path().join("from-npx");
+        program(&src, "echo scanopy 0.21.0");
+        let ours = std::fs::read(&src).unwrap();
+        let installed = |version: &str| Kept::Installed(version.parse().unwrap());
+
+        let dest = dir.path().join("scanopy");
+        for (there, expected) in [
+            (None, Kept::Placed),
+            (Some("echo scanopy 0.20.8"), Kept::Placed),
+            (Some("echo scanopy 0.21.0 # theirs"), installed("0.21.0")),
+            (Some("echo scanopy 0.22.0"), installed("0.22.0")),
+            (Some("echo another tool 1.0.0"), Kept::Foreign),
+            (Some("exec sleep 60"), Kept::Foreign),
+        ] {
+            let _ = std::fs::remove_file(&dest);
+            if let Some(body) = there {
+                program(&dest, body);
+            }
+            let kept = keep_cli(&src, &dest, "0.21.0", trusted).await.unwrap();
+            assert_eq!(kept, expected, "{there:?}");
+            let replaced = std::fs::read(&dest).unwrap() == ours;
+            assert_eq!(replaced, expected == Kept::Placed, "{there:?}");
+        }
+
+        // Another account could have written these, so they never run.
+        let ran = dir.path().join("ran");
+        let spy = format!("touch '{}'; echo scanopy 0.20.8", ran.display());
+        program(&dest, &spy);
+        let mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+        };
+        mode(&dest, 0o775);
+        assert_eq!(
+            keep_cli(&src, &dest, "0.21.0", trusted).await.unwrap(),
+            Kept::Foreign
+        );
+        mode(&dest, 0o755);
+        mode(dir.path(), 0o777);
+        assert_eq!(
+            keep_cli(&src, &dest, "0.21.0", trusted).await.unwrap(),
+            Kept::Foreign
+        );
+        mode(dir.path(), 0o700);
+        let another =
+            |path: &Path| crate::installer::data_folder::only_owner_changes(path, own + 1);
+        assert_eq!(
+            keep_cli(&src, &dest, "0.21.0", another).await.unwrap(),
+            Kept::Foreign
+        );
+        // `npm install -g scanopy` leaves a link.
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&dest, &link).unwrap();
+        assert_eq!(
+            keep_cli(&src, &link, "0.21.0", trusted).await.unwrap(),
+            Kept::Foreign
+        );
+        assert!(link.is_symlink() && !ran.exists());
+    }
+
+    /// Whatever happens to the copy, the install goes on.
+    #[tokio::test]
+    async fn a_failed_copy_is_reported_and_not_fatal() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("cleared-by-npm");
+        let dest = dir.path().join("scanopy");
+        assert!(keep_cli(&missing, &dest, "0.21.0", |_| true).await.is_err());
+        assert!(!dest.exists());
+        let step: &dyn InstallStep<()> = &KeepCli;
+        assert_eq!(step.stage(), InstallStage::Preflight);
     }
 
     /// The command the setup page generates parses into the daemon's own flags.
@@ -259,7 +456,7 @@ mod tests {
         };
         assert!(matches!(
             args.download.source(),
-            ReleaseSource::Dir(dir) if dir == std::path::Path::new("/opt/scanopy-local")
+            ReleaseSource::Dir(dir) if dir == Path::new("/opt/scanopy-local")
         ));
     }
 }

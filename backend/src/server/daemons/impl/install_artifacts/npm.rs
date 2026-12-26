@@ -1,5 +1,5 @@
-//! The `scanopy` CLI through npm: npx downloads and runs it, and leaves no `scanopy` command on the
-//! host.
+//! The `scanopy` CLI through npm: npx downloads and runs it. A daemon or server install then keeps
+//! that copy on the host.
 
 use super::*;
 
