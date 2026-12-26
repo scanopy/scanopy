@@ -57,9 +57,11 @@
 							? installCheck_diagnoseEitherDesc()
 							: installCheck_diagnoseDesc()}
 					</p>
-					{#each install.diagnose as command (command)}
-						<CopyableValue value={command} />
-					{/each}
+					<div class="flex flex-col items-start gap-2">
+						{#each install.diagnose as command (command)}
+							<CopyableValue value={command} />
+						{/each}
+					</div>
 				{/if}
 			{/snippet}
 		</ChecklistItem>
