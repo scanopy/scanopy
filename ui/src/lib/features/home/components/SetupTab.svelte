@@ -114,6 +114,7 @@
 				? {
 						target: 'daemon',
 						name: daemon.name,
+						os: daemon.os ?? null,
 						health: daemon.health,
 						report: daemon.install_report ?? null
 					}

@@ -14,6 +14,7 @@ import {
 	home_setup_fixInstall,
 	home_setup_fixInstallTitle
 } from '#lib/paraglide/messages.js';
+import type { DaemonOS } from '#lib/features/daemons/utils.ts';
 import type { SetupItem } from './setup-list';
 
 type DaemonHealth = components['schemas']['DaemonHealth'];
@@ -26,6 +27,7 @@ export type PendingInstall =
 	| {
 			target: Extract<InstallTarget, 'daemon'>;
 			name: string;
+			os: DaemonOS | null;
 			health: DaemonHealth;
 			report: InstallReport | null;
 	  }

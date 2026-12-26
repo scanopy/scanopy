@@ -403,7 +403,7 @@
 				<!-- Install reports paused until the Terms of Service update that allows install reports.
 				     With them back, restore the stages in place of the spinner and terminal hint above.
 				<div class="w-full max-w-xs text-left">
-					<InstallStages target="daemon" report={installReport} os={installer.type === 'user' ? selectedOS : null} />
+					<InstallStages target="daemon" report={installReport} os={installer.type === 'user' ? selectedOS : null} cli={installer.type === 'user' ? (cli ?? 'script') : null} />
 				</div>
 				-->
 			{/snippet}
@@ -461,6 +461,7 @@
 						target="daemon"
 						report={installReport}
 						os={installer.type === 'user' ? selectedOS : null}
+						cli={installer.type === 'user' ? (cli ?? 'script') : null}
 					/>
 				{/if}
 				{#if installer.type === 'agent'}

@@ -168,7 +168,7 @@
 			<!-- Install reports paused until the Terms of Service update that allows install reports.
 			     With them back, restore the stages in place of the spinner and terminal hint.
 			<div class="w-full max-w-xs text-left">
-				<InstallStages target="server" {report} os={installer.type === 'user' ? os : null} />
+				<InstallStages target="server" {report} os={installer.type === 'user' ? os : null} cli={installer.type === 'user' ? cli : null} />
 			</div>
 			-->
 		{/snippet}
@@ -203,7 +203,12 @@
 			<!-- A reported stage says how far the install got and, if it stopped, why. With none, the
 			     install couldn't reach Scanopy Cloud, so the checklist and its logs command take over. -->
 			{#if report}
-				<InstallStages target="server" {report} os={installer.type === 'user' ? os : null} />
+				<InstallStages
+					target="server"
+					{report}
+					os={installer.type === 'user' ? os : null}
+					cli={installer.type === 'user' ? cli : null}
+				/>
 			{/if}
 			{#if installer.type === 'agent'}
 				<AgentTroubleshooting step="agent-install" target="server" onManual={installer.onManual} />

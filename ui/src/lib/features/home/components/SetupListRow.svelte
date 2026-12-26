@@ -84,7 +84,11 @@
 			<div class="pointer-events-auto relative z-10 space-y-2 pt-1">
 				<Tag {...pendingTag(pending)} />
 				{#if pending.report}
-					<InstallStages target={pending.target} report={pending.report} />
+					<InstallStages
+						target={pending.target}
+						report={pending.report}
+						os={pending.target === 'daemon' ? pending.os : null}
+					/>
 				{/if}
 			</div>
 		{/if}

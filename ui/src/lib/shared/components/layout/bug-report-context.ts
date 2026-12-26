@@ -7,7 +7,7 @@ import {
 import type { components } from '#lib/api/schema';
 import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 import type { DiscoveryUpdatePayload } from '#lib/features/discovery/types/api.ts';
-import { diagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
+import { diagnoseCommands, type CliSource } from '#lib/shared/components/setup/setup-method.ts';
 import { installFailures } from '#lib/shared/stores/metadata.ts';
 import { VERSION } from '#lib/version.ts';
 import {
@@ -64,6 +64,8 @@ export type BugReportContext =
 			report: components['schemas']['InstallReport'];
 			/** The host's OS, where the setup or the daemon names it. */
 			os?: DaemonOS | null;
+			/** Where the install got the CLI from, where the setup names it. */
+			cli?: CliSource | null;
 	  }
 	| {
 			/** A part of the page failed to render. The report carries the error itself. */
@@ -149,7 +151,7 @@ export function bugReportDetails(
 				context.target !== 'agent' &&
 				outcome.type === 'failed' &&
 				installFailures.getMetadata(outcome.failure.type).bug
-					? diagnoseCommands(context.target, context.os ?? null, null)
+					? diagnoseCommands(context.target, context.os ?? null, context.cli ?? null)
 					: undefined;
 			const code = [
 				`Install: ${context.target}`,

@@ -14,6 +14,7 @@
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import type { DaemonOS } from '#lib/features/daemons/utils.ts';
 	import { installStalled } from './connection-status';
+	import type { CliSource } from './setup-method';
 
 	type InstallReport = components['schemas']['InstallReport'];
 	type InstallTarget = components['schemas']['InstallTarget'];
@@ -29,13 +30,15 @@
 		report: InstallReport | null | undefined;
 		/** The host's OS, where it's known, for the commands a bug report shows. */
 		os?: DaemonOS | null;
+		/** Where the install got the CLI from, where it's known, for the same commands. */
+		cli?: CliSource | null;
 		/** The first stage shown: a download runs no host checks, so it starts at its first step. */
 		from?: InstallStage;
 		/** The last stage shown: a download lists the stages up to its own. */
 		through?: InstallStage;
 	}
 
-	let { target, report, os = null, from, through }: Props = $props();
+	let { target, report, os = null, cli = null, from, through }: Props = $props();
 
 	let stages = $derived.by(() => {
 		const all = installStages.getItems().filter((stage) => stage.metadata.targets.includes(target));
@@ -131,7 +134,7 @@
 
 {#if report}
 	<ReportBugModal
-		context={{ type: 'Install', target, report, os }}
+		context={{ type: 'Install', target, report, os, cli }}
 		isOpen={reportingBug}
 		onClose={() => (reportingBug = false)}
 	/>

@@ -1486,51 +1486,58 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 let Some(command) = artifacts.command(method) else {
                     continue;
                 };
-                let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                let steps = command.steps("the-key", CliSource::Script).unwrap();
-                let html = InstallCommand {
-                    steps: steps.clone(),
-                    target: InstallTarget::Server { method, os },
-                }
-                .body_html();
+                for cli in [CliSource::Script, CliSource::Npm] {
+                    let case = format!("{os:?} air_gapped={air_gapped} {method:?} {cli:?}");
+                    let Some(steps) = command.steps("the-key", cli) else {
+                        assert!(air_gapped, "{case}: no steps");
+                        continue;
+                    };
+                    let html = InstallCommand {
+                        steps: steps.clone(),
+                        target: InstallTarget::Server { method, os },
+                    }
+                    .body_html();
 
-                let expected: Vec<String> = command
-                    .install_requires
-                    .iter()
-                    .map(|r| r.purpose.description().to_string())
-                    .chain(steps.download.clone())
-                    .chain(steps.remove_download.clone())
-                    .chain([steps.install.clone()])
-                    .map(|text| html_escape(&text))
-                    .collect();
-                let mut from = 0;
-                for step in &expected {
-                    let at = html[from..]
-                        .find(step.as_str())
-                        .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
-                    from += at + step.len();
+                    let expected: Vec<String> = command
+                        .install_requires
+                        .iter()
+                        .map(|r| r.purpose.description().to_string())
+                        .chain(steps.download.clone())
+                        .chain(steps.remove_download.clone())
+                        .chain([steps.install.clone()])
+                        .map(|text| html_escape(&text))
+                        .collect();
+                    let mut from = 0;
+                    for step in &expected {
+                        let at = html[from..]
+                            .find(step.as_str())
+                            .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
+                        from += at + step.len();
+                    }
+                    // Before you start is the modal's callout: a numbered list under the callout icon,
+                    // each requirement with its docs link.
+                    let has_items = !command.install_requires.is_empty();
+                    assert_eq!(
+                        html.contains("cid:glyph-clipboard-list"),
+                        has_items,
+                        "{case}"
+                    );
+                    for requirement in &command.install_requires {
+                        let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
+                        assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
+                    }
+                    assert_eq!(
+                        command.prepare.is_some(),
+                        steps.download.is_some(),
+                        "{case}"
+                    );
+                    assert!(
+                        !html.contains(LICENSE_KEY_PLACEHOLDER),
+                        "{case}: a command lacks the key"
+                    );
+                    // npx needs Node.js on the host, which the script doesn't.
+                    assert_eq!(html.contains("Node.js"), cli == CliSource::Npm, "{case}");
                 }
-                // Before you start is the modal's callout: a numbered list under the callout icon,
-                // each requirement with its docs link.
-                let has_items = !command.install_requires.is_empty();
-                assert_eq!(
-                    html.contains("cid:glyph-clipboard-list"),
-                    has_items,
-                    "{case}"
-                );
-                for requirement in &command.install_requires {
-                    let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
-                    assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
-                }
-                assert_eq!(
-                    command.prepare.is_some(),
-                    steps.download.is_some(),
-                    "{case}"
-                );
-                assert!(
-                    !html.contains(LICENSE_KEY_PLACEHOLDER),
-                    "{case}: a command lacks the key"
-                );
             }
         }
     }
