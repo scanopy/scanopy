@@ -934,8 +934,8 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         let artifacts = build_upgrade_artifacts(&daemon, DownloadSource::Scarf);
         assert!(!artifacts.legacy_service_name);
 
-        for steps in [&artifacts.linux, &artifacts.macos, &artifacts.freebsd] {
-            let restart = step(steps, UpgradeStepType::Restart);
+        let restart = &artifacts.restart;
+        for restart in [&restart.linux, &restart.macos, &restart.freebsd] {
             let command = restart.strip_prefix("sudo ").unwrap();
             let Some(DaemonCommand::Restart(args)) =
                 DaemonCli::parse_from(shell_split(command)).command
@@ -991,23 +991,34 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
-/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs the
-/// daemon's own program: an install through npx leaves no `scanopy` command on the host.
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs
+/// `scanopy` where the host should have it, and the daemon's own program for an older daemon or one
+/// that downloads from the server.
 #[test]
-fn a_restart_names_the_daemon_and_runs_its_own_program() {
+fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
     use crate::server::daemons::r#impl::version::last_without_installer_cli;
     use clap::Parser;
 
     let floor = last_without_installer_cli();
     let with_cli = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
+    let daemon = daemon_at(Some(&with_cli), "edge");
+
+    let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
+    let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
+    let windows = restart.windows.replace(WINDOWS_CLI, "scanopy");
+    for command in [unix, windows] {
+        let Target::Daemon(CliCommand::Restart(args)) =
+            Cli::parse_from(shell_split(&command)).target
+        else {
+            panic!("not a CLI restart: {command}");
+        };
+        assert_eq!(args.instance, Some(daemon.id.to_string()), "{command}");
+    }
 
     for (version, source) in [
         (
             floor.to_string(),
-            DaemonDownload::from(DownloadSource::Scarf),
-        ),
-        (
-            with_cli.clone(),
             DaemonDownload::from(DownloadSource::Scarf),
         ),
         (with_cli, from_server()),
@@ -1348,15 +1359,16 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
     }
 }
 
-/// A daemon installed by the `scanopy` CLI upgrades through it, and the upgrade names that daemon
-/// and keeps the download source: GitHub only when the server has the download gateway off.
+/// A daemon the install engine set up upgrades through the `scanopy` CLI, which leaves the CLI on the
+/// host for later restarts. The upgrade names that daemon and keeps the download source: GitHub only
+/// when the server has the download gateway off.
 #[test]
 fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
-    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use crate::server::daemons::r#impl::version::last_without_install_engine;
     use clap::Parser;
 
-    let floor = last_without_installer_cli();
+    let floor = last_without_install_engine();
     let first = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
     let daemon = daemon_at(Some(&first), "edge");
 
@@ -1369,8 +1381,8 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             .strip_prefix("sudo ")
             .unwrap()
             .to_string();
-        let windows = step(&artifacts.windows, UpgradeStepType::Restart)
-            .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+        let windows =
+            step(&artifacts.windows, UpgradeStepType::Restart).replace(WINDOWS_CLI, "scanopy");
         for command in [unix, windows] {
             let Target::Daemon(CliCommand::Upgrade(args)) =
                 Cli::parse_from(shell_split(&command)).target
@@ -1381,13 +1393,6 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             assert_eq!(args.download.no_download_gateway, gateway_off, "{command}");
         }
     }
-
-    // The release before the CLI keeps the daemon binary's own restart.
-    let older = build_upgrade_artifacts(
-        &daemon_at(Some(&floor.to_string()), "edge"),
-        DownloadSource::Scarf,
-    );
-    assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }
 
 #[cfg(unix)]

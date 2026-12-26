@@ -19,7 +19,7 @@
 	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
 	import InstallCliSwitch from '#lib/shared/components/setup/InstallCliSwitch.svelte';
 	import {
-		diagnoseCommands,
+		diagnoseCommand,
 		type AgentInstaller,
 		type CliSource
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -317,7 +317,7 @@
 	// server's bundle runs the daemon binary itself.
 	let diagnose = $derived(
 		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
-			? diagnoseCommands('daemon', selectedOS, install?.cli ?? null)
+			? diagnoseCommand('daemon', selectedOS)
 			: null
 	);
 
@@ -459,7 +459,7 @@
 					<InstallStages
 						target="daemon"
 						report={installReport}
-						diagnose={installer.type === 'user' ? diagnose : diagnoseCommands('daemon', null, null)}
+						diagnose={installer.type === 'user' ? diagnose : diagnoseCommand('daemon', null)}
 					/>
 				{/if}
 				{#if installer.type === 'agent'}

@@ -14,6 +14,9 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
             crate::installer::cli::command("daemon install")
         );
     }
+    if crate::installer::cli::runs_through_npx() {
+        crate::installer::cli::keep_npx_copy().await;
+    }
     let asset = daemon_asset().map_err(|e| anyhow::anyhow!("{e}"))?;
     let dir = tempfile::tempdir().context("Failed to create a download folder")?;
     println!("==> Downloading {asset}");

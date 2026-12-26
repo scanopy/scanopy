@@ -14,8 +14,7 @@ use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
 use super::version::{
-    installed_by_install_engine, own_version, persists_docker_config,
-    upgrades_through_installer_cli,
+    expects_installer_cli, installed_by_install_engine, own_version, persists_docker_config,
 };
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
@@ -960,7 +959,7 @@ pub struct RestartCommands {
 
 /// How `daemon` restarts, by the version that installed it. The upgrade steps end with the same
 /// restart, except for a daemon the `scanopy` CLI upgrades, which that upgrade restarts itself.
-fn restart_commands(daemon: &Daemon) -> RestartCommands {
+fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands {
     use crate::installer::daemon::{launchd_label, service_id};
 
     let version = daemon.base.version.as_ref();
@@ -980,10 +979,19 @@ fn restart_commands(daemon: &Daemon) -> RestartCommands {
             docker,
         };
     }
-    // The daemon's own program, since an install through npx leaves no `scanopy` command.
+    let has_cli = matches!(source, DaemonDownload::Internet(_)) && expects_installer_cli(version);
     let restart = format!("restart --instance {}", daemon.id);
-    let unix = format!("sudo scanopy-daemon {restart}");
-    let windows = format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}");
+    let (unix, windows) = if has_cli {
+        (
+            format!("{UNIX_CLI} daemon {restart}"),
+            format!("{WINDOWS_CLI} daemon {restart}"),
+        )
+    } else {
+        (
+            format!("sudo scanopy-daemon {restart}"),
+            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+        )
+    };
     RestartCommands {
         linux: unix.clone(),
         macos: unix.clone(),
@@ -999,8 +1007,9 @@ const WINDOWS_BIN_DIR: &str = "$env:ProgramFiles\\Scanopy";
 /// Assemble the upgrade steps for a daemon.
 ///
 /// A daemon installed by the install engine is restarted with `restart --instance <daemon id>`.
-/// The restart runs the binary the download step just placed, so it has the subcommand whatever
-/// version the daemon reports, and the installer resolves the id to the slot's service on its
+/// Online, the `scanopy` CLI downloads the binary and restarts the daemon. From a server's own
+/// download, the restart runs the binary the download step just placed, so it has the subcommand
+/// whatever version the daemon reports. Either way the installer resolves the id to the slot's service on its
 /// own. The server never names the service. Older daemons get the service named after the
 /// daemon, which is how they were registered before slots.
 pub fn build_upgrade_artifacts(
@@ -1014,7 +1023,7 @@ pub fn build_upgrade_artifacts(
     let version = daemon.base.version.as_ref();
     let legacy_service_name = !installed_by_install_engine(version);
     let unix_download = |os| UpgradeStep::new(Download, source.unix_upgrade_download(os));
-    let restart = restart_commands(daemon);
+    let restart = restart_commands(daemon, &source);
     let unix = |os, restart: &str| vec![unix_download(os), UpgradeStep::new(Restart, restart)];
 
     let (linux, macos, freebsd, windows) = if legacy_service_name {
@@ -1036,11 +1045,9 @@ pub fn build_upgrade_artifacts(
                 UpgradeStep::new(Start, format!("sc.exe start {windows_service}")),
             ],
         )
-    } else if let (DaemonDownload::Internet(internet), true) =
-        (&source, upgrades_through_installer_cli(version))
-    {
-        // Installed by the `scanopy` CLI: get the current CLI, which downloads, checks and places
-        // the new binary and restarts the daemon.
+    } else if let DaemonDownload::Internet(internet) = &source {
+        // Get the current CLI, which downloads, checks and places the new binary and restarts the
+        // daemon. It finds every daemon the install engine set up.
         let instance = daemon.id.to_string();
         let upgrade = |cli| internet.cli_daemon(cli, &format!("upgrade --instance {instance}"));
         let unix = |_os| {

@@ -4,7 +4,7 @@
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
-	import { diagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
+	import { diagnoseCommand } from '#lib/shared/components/setup/setup-method.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import {
 		useDaemonUpgradeCommandQuery,
@@ -80,7 +80,7 @@
 				<InstallStages
 					target="daemon"
 					report={daemon.install_report}
-					diagnose={diagnoseCommands('daemon', daemon.os ?? null, null)}
+					diagnose={diagnoseCommand('daemon', daemon.os ?? null)}
 				/>
 			{/if}
 			{#if daemon.last_seen != null || connectionChecklist(daemon.install_report) !== 'none'}

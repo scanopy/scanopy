@@ -246,6 +246,10 @@ impl Descriptor {
     }
 }
 
+/// `NT SERVICE\TrustedInstaller`, which has the same ID on every Windows.
+pub(super) const TRUSTED_INSTALLER: &str =
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+
 /// An account or group named in a descriptor, which it can't outlive.
 #[derive(Clone, Copy)]
 pub(super) struct Account<'a>(PSID, PhantomData<&'a Descriptor>);
@@ -263,6 +267,17 @@ impl Account<'_> {
     /// Whether it is the Administrators group or SYSTEM.
     pub(super) fn is_administrator(self) -> bool {
         self.is_well_known(WinBuiltinAdministratorsSid) || self.is_system()
+    }
+
+    /// Whether it is the account Windows gives its own folders to, such as Program Files.
+    pub(super) fn is_trusted_installer(self) -> bool {
+        let known = Descriptor::parse(&format!("O:{TRUSTED_INSTALLER}"));
+        known.is_ok_and(|known| {
+            // SAFETY: both accounts point into descriptors that are still alive.
+            known
+                .owner()
+                .is_ok_and(|owner| unsafe { EqualSid(self.0, owner.0) }.is_ok())
+        })
     }
 
     pub(super) fn name(self) -> String {

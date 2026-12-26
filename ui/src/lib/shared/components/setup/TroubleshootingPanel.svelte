@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { DiagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
+	import type { DiagnoseCommand } from '#lib/shared/components/setup/setup-method.ts';
 	import type { Snippet } from 'svelte';
 	import SupportOptions from '#lib/features/support/SupportOptions.svelte';
 	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
@@ -9,7 +9,6 @@
 		daemons_troubleshoot_stillStuck,
 		daemons_troubleshoot_stillStuckDesc,
 		installCheck_diagnoseDesc,
-		installCheck_diagnoseEitherDesc,
 		installCheck_terminalDesc,
 		installCheck_terminalLabel
 	} from '#lib/paraglide/messages.js';
@@ -34,9 +33,9 @@
 		/**
 		 * The thing troubleshot was installed from a terminal and hasn't connected yet, so the first
 		 * row points at what that terminal printed. `diagnose` saves the host's logs, where the
-		 * install used the CLI: two commands when it isn't known which one the host can run.
+		 * install used the CLI.
 		 */
-		install?: { diagnose: DiagnoseCommands | null };
+		install?: { diagnose: DiagnoseCommand | null };
 		/** How the commands are drawn, as in the caller's own rows. */
 		commands?: 'block' | 'inline';
 	} = $props();
@@ -56,16 +55,8 @@
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{installCheck_terminalDesc()}</p>
 				{#if install.diagnose}
-					<p class="mt-2 text-sm text-tertiary">
-						{install.diagnose.commands.length > 1
-							? installCheck_diagnoseEitherDesc()
-							: installCheck_diagnoseDesc()}
-					</p>
-					<div class="flex flex-col items-start gap-2">
-						{#each install.diagnose.commands as command (command)}
-							<CopyableValue variant={commands} value={command} />
-						{/each}
-					</div>
+					<p class="mt-2 text-sm text-tertiary">{installCheck_diagnoseDesc()}</p>
+					<CopyableValue variant={commands} value={install.diagnose.command} />
 				{/if}
 			{/snippet}
 		</ChecklistItem>

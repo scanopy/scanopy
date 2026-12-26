@@ -10,7 +10,6 @@
 	import { bugReportDetails, type BugReportContext } from './bug-report-context.ts';
 	import {
 		support_reportBug,
-		support_reportBugDiagnoseEitherHint,
 		support_reportBugDiagnoseHint,
 		support_reportBugDiagnoseStep,
 		support_reportBugEmail,
@@ -74,27 +73,21 @@
 			<CodeContainer code={details.code} language={details.language} expandable={false} />
 		</section>
 
-		{#if details.attachCommands}
+		{#if details.attachCommand}
 			<section class="space-y-2">
 				<h3 class="text-sm font-medium text-primary">2. {support_reportBugDiagnoseStep()}</h3>
-				<p class="text-xs text-tertiary">
-					{details.attachCommands.commands.length > 1
-						? support_reportBugDiagnoseEitherHint()
-						: support_reportBugDiagnoseHint()}
-				</p>
-				{#each details.attachCommands.commands as command (command)}
-					<CodeContainer
-						code={command}
-						language={details.attachCommands.shell === 'windows' ? 'powershell' : 'bash'}
-						expandable={false}
-					/>
-				{/each}
+				<p class="text-xs text-tertiary">{support_reportBugDiagnoseHint()}</p>
+				<CodeContainer
+					code={details.attachCommand.command}
+					language={details.attachCommand.shell === 'windows' ? 'powershell' : 'bash'}
+					expandable={false}
+				/>
 			</section>
 		{/if}
 
 		<section class="space-y-2">
 			<h3 class="text-sm font-medium text-primary">
-				{details.attachCommands ? 3 : 2}. {support_reportBugOpenStep()}
+				{details.attachCommand ? 3 : 2}. {support_reportBugOpenStep()}
 			</h3>
 			<p class="text-xs text-tertiary">{details.pasteHint}</p>
 			<div class="flex flex-wrap gap-2">

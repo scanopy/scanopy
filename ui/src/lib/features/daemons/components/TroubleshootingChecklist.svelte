@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { DiagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
+	import type { DiagnoseCommand } from '#lib/shared/components/setup/setup-method.ts';
 	import TroubleshootingCheckRow from '#lib/shared/components/setup/TroubleshootingCheckRow.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
 	import {
@@ -58,7 +58,7 @@
 		/** `reach` shows only whether the daemon can reach the server: the install established the rest. */
 		scope?: ConnectionChecklist;
 		/** The install wizard's checklist: its first row points at the install's terminal. */
-		install?: { diagnose: DiagnoseCommands | null };
+		install?: { diagnose: DiagnoseCommand | null };
 	}
 
 	let {

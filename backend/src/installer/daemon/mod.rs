@@ -469,15 +469,8 @@ pub(crate) fn place_binary_from(src: &Path, dest: &Path) -> Result<()> {
     // Stage in the destination directory, so the rename below is same-filesystem (and therefore
     // atomic) rather than a cross-device copy.
     let staged = dest.with_extension("new");
-    std::fs::copy(src, &staged)
+    copy_to_new_file(src, &staged)
         .with_context(|| format!("Failed to copy binary to {}", staged.display()))?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
-            .with_context(|| format!("Failed to set permissions on {}", staged.display()))?;
-    }
 
     // Windows refuses to *replace* a file that is currently executing, but it will let it be
     // renamed out of the way first. The retired copy can only be deleted once nothing is running
@@ -498,6 +491,25 @@ pub(crate) fn place_binary_from(src: &Path, dest: &Path) -> Result<()> {
     remove_retired_binaries(dest);
 
     println!("Installed binary to {}.", dest.display());
+    Ok(())
+}
+
+/// Copy the program `src` to `dest`, as a file this call creates. Another account may be able to write
+/// to the folder: a link it left at `dest` would lead an administrator to overwrite another file, and
+/// a pipe would block.
+fn copy_to_new_file(src: &Path, dest: &Path) -> std::io::Result<()> {
+    let mut program = std::fs::File::open(src)?;
+    match std::fs::remove_file(dest) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut file = std::fs::File::create_new(dest)?;
+    std::io::copy(&mut program, &mut file)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+    }
     Ok(())
 }
 

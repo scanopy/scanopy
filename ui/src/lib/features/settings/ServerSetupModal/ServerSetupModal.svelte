@@ -58,6 +58,7 @@
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
 		formValuesFrom,
+		fitsPowerShell,
 		singleQuoted,
 		type SetupFormValues
 	} from './server-setup-form.ts';
@@ -363,12 +364,15 @@
 		});
 	});
 
+	// Otherwise the command keeps its placeholder, and the install step says why.
+	let databasePasswordFits = $derived(os !== 'windows' || fitsPowerShell(databasePassword));
+
 	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
 		const key = keyQuery.data?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
-		if (databasePassword)
+		if (databasePassword && databasePasswordFits)
 			// Both commands pass it to `scanopy server install` in single quotes, and the CLI encodes it
 			// for the database URL.
 			filled = filled.replaceAll(
@@ -1164,7 +1168,6 @@
 					{verifyResult}
 					{status}
 					{os}
-					cli={command?.cli ?? null}
 					publicUrl={(settings ?? setupServer?.install_settings)?.public_url ?? null}
 					report={installReport}
 					onTimeout={handleTimeout}
@@ -1175,6 +1178,7 @@
 					bind:method
 					{airGapped}
 					{existingDatabase}
+					{databasePasswordFits}
 					{command}
 					{keyMatches}
 					{generateError}

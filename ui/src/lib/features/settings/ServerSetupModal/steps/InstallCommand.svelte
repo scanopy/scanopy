@@ -34,6 +34,7 @@
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_databasePasswordNote,
+		settings_serverSetup_databasePasswordPowerShell,
 		settings_serverSetup_dockerCompose,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
@@ -52,6 +53,8 @@
 	/** The server's OS and method, then the command. */
 	interface Props {
 		os: ServerOs;
+		/** The database password can be in a command for this OS. */
+		databasePasswordFits: boolean;
 		method: InstallMethod | null;
 		airGapped: boolean;
 		existingDatabase: boolean;
@@ -97,6 +100,7 @@
 		method = $bindable(),
 		airGapped,
 		existingDatabase,
+		databasePasswordFits,
 		command,
 		keyMatches,
 		generateError,
@@ -211,7 +215,11 @@
 		<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
 	{/if}
 	{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
-		<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
+		<InlineWarning
+			title={databasePasswordFits
+				? settings_serverSetup_databasePasswordNote()
+				: settings_serverSetup_databasePasswordPowerShell()}
+		/>
 	{/if}
 	{#if command.prepare}
 		<CopiedFolderSteps

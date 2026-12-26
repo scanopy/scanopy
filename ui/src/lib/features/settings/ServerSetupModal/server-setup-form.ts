@@ -21,6 +21,14 @@ export function singleQuoted(value: string, windows: boolean): string {
 	return windows ? value.replaceAll("'", "''") : value.replaceAll("'", "'\\''");
 }
 
+/**
+ * Whether Windows PowerShell 5.1 passes `value` to a program unchanged in single quotes. It drops a
+ * double quote, and a backslash that ends a value with a space takes in the arguments after it.
+ */
+export function fitsPowerShell(value: string): boolean {
+	return !value.includes('"') && !/\s.*\\$/s.test(value);
+}
+
 // The command writes each value into an unquoted heredoc and then an env file, so it takes only
 // the characters the backend accepts (`is_plain` in license/install_artifacts.rs). Checked here
 // first so the field shows the problem, and for the SMTP password, which never reaches the

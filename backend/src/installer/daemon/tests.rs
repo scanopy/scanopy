@@ -593,3 +593,38 @@ fn no_install_command_reports_progress_while_reports_are_paused() {
         assert!(install::DaemonInstall::new(args, None).reporter().is_none());
     }
 }
+
+/// Another account that can write to the program's folder leaves something where the copy is
+/// staged. The install replaces it: a link's target keeps its content, and a pipe blocks nothing.
+#[cfg(unix)]
+#[test]
+fn placing_a_program_never_writes_through_a_planted_file() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    std::fs::write(path("src"), "program").unwrap();
+    std::fs::write(path("target"), "keep").unwrap();
+    std::fs::set_permissions(path("target"), std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let link = || symlink(path("target"), path("scanopy.new")).unwrap();
+    let pipe = || {
+        let made = std::process::Command::new("mkfifo")
+            .arg(path("scanopy.new"))
+            .status();
+        assert!(made.unwrap().success());
+    };
+    for plant in [&link as &dyn Fn(), &pipe] {
+        plant();
+        place_binary_from(&path("src"), &path("scanopy")).unwrap();
+        let placed = std::fs::symlink_metadata(path("scanopy")).unwrap();
+        assert!(placed.is_file());
+        assert_eq!(placed.permissions().mode() & 0o777, 0o755);
+        assert_eq!(std::fs::read(path("scanopy")).unwrap(), b"program");
+    }
+    assert_eq!(std::fs::read(path("target")).unwrap(), b"keep");
+    let mode = std::fs::metadata(path("target"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
