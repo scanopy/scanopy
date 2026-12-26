@@ -10,9 +10,8 @@ on:
       - 'ui/**'
       - 'messages/**'
       - 'npm/**'
-      # The tests read the data generate-fixtures writes from it.
-      - 'backend/src/server/**'
-      - 'backend/src/tests/interface-list-cases.json'
+      # The tests read the data generate-fixtures writes from it: server, daemon and installer code.
+      - 'backend/src/**'
       # The build copies it into the bundle.
       - 'backend/THIRD-PARTY-NOTICES.txt'
       - '.github/workflows/ui-ci.yml'
