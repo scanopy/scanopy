@@ -934,8 +934,8 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         let artifacts = build_upgrade_artifacts(&daemon, DownloadSource::Scarf);
         assert!(!artifacts.legacy_service_name);
 
-        for steps in [&artifacts.linux, &artifacts.macos, &artifacts.freebsd] {
-            let restart = step(steps, UpgradeStepType::Restart);
+        let restart = &artifacts.restart;
+        for restart in [&restart.linux, &restart.macos, &restart.freebsd] {
             let command = restart.strip_prefix("sudo ").unwrap();
             let Some(DaemonCommand::Restart(args)) =
                 DaemonCli::parse_from(shell_split(command)).command
@@ -1360,15 +1360,16 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
     }
 }
 
-/// A daemon installed by the `scanopy` CLI upgrades through it, and the upgrade names that daemon
-/// and keeps the download source: GitHub only when the server has the download gateway off.
+/// A daemon the install engine set up upgrades through the `scanopy` CLI, which leaves the CLI on the
+/// host for later restarts. The upgrade names that daemon and keeps the download source: GitHub only
+/// when the server has the download gateway off.
 #[test]
 fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
-    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use crate::server::daemons::r#impl::version::last_without_install_engine;
     use clap::Parser;
 
-    let floor = last_without_installer_cli();
+    let floor = last_without_install_engine();
     let first = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
     let daemon = daemon_at(Some(&first), "edge");
 
@@ -1393,13 +1394,6 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             assert_eq!(args.download.no_download_gateway, gateway_off, "{command}");
         }
     }
-
-    // The release before the CLI keeps the daemon binary's own restart.
-    let older = build_upgrade_artifacts(
-        &daemon_at(Some(&floor.to_string()), "edge"),
-        DownloadSource::Scarf,
-    );
-    assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }
 
 #[cfg(unix)]

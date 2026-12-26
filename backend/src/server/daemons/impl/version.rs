@@ -243,14 +243,15 @@ pub fn installed_by_install_engine(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_install_engine())
 }
 
-/// The last release before the `scanopy` installer CLI. A later daemon upgrades through
-/// `scanopy daemon upgrade`, which downloads, checks and places the binary and restarts the daemon.
+/// The last release a binary daemon can run on a host without the `scanopy` command: up to it, some
+/// upgrades placed only the daemon, and an install through npx kept no CLI. Every install and upgrade
+/// to a later release puts the CLI on the host.
 pub fn last_without_installer_cli() -> Version {
-    Version::new(0, 20, 5)
+    Version::new(0, 20, 8)
 }
 
-/// Whether the daemon version upgrades through the `scanopy` installer CLI.
-pub fn upgrades_through_installer_cli(version: Option<&Version>) -> bool {
+/// Whether the host of a daemon at this version has the `scanopy` command.
+pub fn has_installer_cli(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_installer_cli())
 }
 
@@ -1073,7 +1074,7 @@ mod tests {
             (
                 "installer_cli",
                 last_without_installer_cli(),
-                upgrades_through_installer_cli,
+                has_installer_cli,
             ),
             (
                 "unified_discovery",

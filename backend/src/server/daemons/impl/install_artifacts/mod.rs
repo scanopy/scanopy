@@ -14,8 +14,7 @@ use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
 use super::version::{
-    installed_by_install_engine, own_version, persists_docker_config,
-    upgrades_through_installer_cli,
+    has_installer_cli, installed_by_install_engine, own_version, persists_docker_config,
 };
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
@@ -980,8 +979,7 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
             docker,
         };
     }
-    let has_cli =
-        matches!(source, DaemonDownload::Internet(_)) && upgrades_through_installer_cli(version);
+    let has_cli = matches!(source, DaemonDownload::Internet(_)) && has_installer_cli(version);
     let restart = format!("restart --instance {}", daemon.id);
     let (unix, windows) = if has_cli {
         (
@@ -1046,11 +1044,9 @@ pub fn build_upgrade_artifacts(
                 UpgradeStep::new(Start, format!("sc.exe start {windows_service}")),
             ],
         )
-    } else if let (DaemonDownload::Internet(internet), true) =
-        (&source, upgrades_through_installer_cli(version))
-    {
-        // Installed by the `scanopy` CLI: get the current CLI, which downloads, checks and places
-        // the new binary and restarts the daemon.
+    } else if let DaemonDownload::Internet(internet) = &source {
+        // Get the current CLI, which downloads, checks and places the new binary and restarts the
+        // daemon. It finds every daemon the install engine set up.
         let instance = daemon.id.to_string();
         let upgrade = |cli| internet.cli_daemon(cli, &format!("upgrade --instance {instance}"));
         let unix = |_os| {
