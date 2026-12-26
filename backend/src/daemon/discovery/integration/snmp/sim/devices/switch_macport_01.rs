@@ -168,19 +168,19 @@ pub fn lldp_table() -> LldpTable {
                 .desc("1000-LX eth1"),
         ])
         .neighbours(vec![
-            RemoteNeighbour::new(11, Advertised::octets(LldpChassisId::LocallyAssigned("C230408".into())), Advertised::octets(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())))
+            RemoteNeighbour::new(11, Advertised::octets(LldpChassisId::LocallyAssigned("C100001".into())), Advertised::octets(LldpPortId::MacAddress("e8:80:88:00:24:02".into())))
                 .time_mark(TimeMark::At(100)),
-            RemoteNeighbour::new(19, Advertised::octets(LldpChassisId::MacAddress("f0:64:26:b3:84:00".into())), Advertised::octets(LldpPortId::InterfaceName("1/19".into())))
+            RemoteNeighbour::new(19, Advertised::octets(LldpChassisId::MacAddress("f0:64:26:00:24:00".into())), Advertised::octets(LldpPortId::InterfaceName("1/19".into())))
                 .time_mark(TimeMark::At(500))
                 .index(2)
                 .port_desc("Extreme Networks 5520-24X-FabricEngine - GbicLx Port 1/19")
-                .sys_name("VSAFC11")
+                .sys_name("switch-fabric-01")
                 .sys_desc("5520-24X-FabricEngine (9.3.1.0)"),
-            RemoteNeighbour::new(16, Advertised::octets(LldpChassisId::MacAddress("78:8c:77:e5:92:7d".into())), Advertised::octets(LldpPortId::MacAddress("78:8c:77:e5:92:7d".into())))
+            RemoteNeighbour::new(16, Advertised::octets(LldpChassisId::MacAddress("78:8c:77:00:24:01".into())), Advertised::octets(LldpPortId::MacAddress("78:8c:77:00:24:01".into())))
                 .time_mark(TimeMark::At(1400))
                 .index(3)
                 .port_desc("eth0")
-                .sys_name("M300.printers.motala.se")
+                .sys_name("printer-300.example.com")
                 .sys_desc("Lexmark Poky (Yocto Project Reference Distro) 4.0.14 (kirkstone) Linux 5.15.58-yocto-standard aarch64"),
         ])
 }
