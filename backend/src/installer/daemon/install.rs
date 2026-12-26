@@ -20,6 +20,7 @@ use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStag
 use crate::installer::runner::{
     Install, InstallContext, InstallStep, Platform, Reporter, StepError, StepResultExt,
 };
+use crate::server::daemons::r#impl::install_artifacts::{UNIX_DAEMON, WINDOWS_DAEMON};
 use crate::server::shared::env_file::EnvSettings;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
@@ -458,9 +459,9 @@ impl DaemonInstall {
             // The other daemon's install put `scanopy-daemon` on this host. The `scanopy` CLI can be
             // missing: an offline server install runs without it.
             let program = if cfg!(windows) {
-                r#"& "$env:ProgramFiles\Scanopy\scanopy-daemon.exe""#
+                WINDOWS_DAEMON
             } else {
-                "sudo scanopy-daemon"
+                UNIX_DAEMON
             };
             let move_command = format!(
                 "{program} install --instance {} --daemon-port {}",

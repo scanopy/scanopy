@@ -191,9 +191,9 @@ enum SlotTarget {
 }
 
 /// The outcome of resolving an `install` command against what is already installed. `Ambiguous`
-/// means the command's key is on no daemon here, so it could equally be a second daemon or a re-key of an existing one — only the
-/// operator knows which, so the caller asks (or, with nowhere to ask, takes the non-destructive
-/// route).
+/// means the command's key is on no daemon here, so it could equally be a second daemon or a re-key
+/// of an existing one. Only the operator knows which, so the caller asks (or, with nowhere to ask,
+/// takes the non-destructive route).
 #[derive(Debug, PartialEq, Eq)]
 enum Resolution {
     Resolved(SlotTarget),
@@ -379,8 +379,8 @@ fn run_list() -> Result<()> {
     Ok(())
 }
 
-/// Ask which daemon an install command with an unknown key is for: an additional daemon alongside the
-/// existing install(s), or a replacement for one of them. With no terminal to ask on, take the
+/// Ask which daemon an install command with an unknown key is for: an additional daemon alongside
+/// the existing install(s), or a replacement for one of them. With no terminal to ask on, take the
 /// only non-destructive option — a new slot — and say so, since the alternative would silently
 /// overwrite a working daemon's credentials.
 fn choose_ambiguous_target(installed: &[Installed], interactive: bool) -> Result<String> {
