@@ -573,8 +573,7 @@
 			startSetupPayment({ org, plan, source: 'billing_tab', trialDaysLeft });
 			return;
 		}
-		// Offered once the plan has ended, so no term is running.
-		continueSummary = renewalSummary(plan, org, { payment: 'method_on_file', termUnpaid: false });
+		continueSummary = renewalSummary(plan, org);
 	}
 
 	async function confirmContinueOnPlan() {

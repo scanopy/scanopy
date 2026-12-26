@@ -6,12 +6,7 @@ const now = Date.UTC(2026, 9, 25);
 const day = 24 * 60 * 60 * 1000;
 
 function org(fields: Partial<Organization>): Organization {
-	return {
-		plan_status: null,
-		trial_end_date: null,
-		trial_available: true,
-		...fields
-	} as Organization;
+	return { plan_status: null, trial_end_date: null, ...fields } as Organization;
 }
 
 function plan(trial_days: number): Organization['plan'] {
@@ -37,13 +32,8 @@ describe('trialChargeDate', () => {
 		expect(trialChargeDate(org({}), plan(14), now)).toEqual(new Date(now + 14 * day));
 	});
 
-	it('charges straight away an org that paid without ever trialing', () => {
-		const paid = org({ plan_status: 'active', trial_available: false });
-		expect(trialChargeDate(paid, plan(14), now)).toBeNull();
-	});
-
 	it('charges straight away once the trial is used or the plan has none', () => {
-		const used = org({ trial_available: false, trial_end_date: '2026-09-01T00:00:00Z' });
+		const used = org({ plan_status: null, trial_end_date: '2026-09-01T00:00:00Z' });
 		expect(trialChargeDate(used, plan(14), now)).toBeNull();
 		expect(trialChargeDate(org({}), plan(0), now)).toBeNull();
 		expect(trialChargeDate(org({ plan_status: 'active' }), null, now)).toBeNull();

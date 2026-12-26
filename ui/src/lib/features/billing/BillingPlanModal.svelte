@@ -3,26 +3,17 @@
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
 	import RenewalConfirmModal from '#lib/features/billing/RenewalConfirmModal.svelte';
-	import {
-		linkedPlan,
-		planMoveWarning,
-		renewalSummary,
-		type RenewalSummary
-	} from '#lib/features/billing/renewal.ts';
+	import { linkedPlan, planMoveWarning, renewalSummary } from '#lib/features/billing/renewal.ts';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
-	import { fetchTermUnpaid, useCheckoutMutation } from '#lib/features/billing/queries.ts';
+	import { useCheckoutMutation } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import type { PaymentFormSource } from '#lib/shared/billing/setup-payment.ts';
-	import {
-		isPlanLapsed,
-		isBillingPlanActive,
-		type Organization
-	} from '#lib/features/organizations/types.ts';
+	import { isPlanLapsed, isBillingPlanActive } from '#lib/features/organizations/types.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import { isLicenseSigningAvailable, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
@@ -127,17 +118,16 @@
 	);
 
 	// A paid plan picked with no payment dialog to follow: the renewal terms, shown before
-	// "Confirm" buys it. Worked out once, when the step opens: the purchase updates the org, and
-	// the terms on screen stay the ones that were confirmed.
-	let confirming = $state<{ summary: RenewalSummary; warning: string | null } | null>(null);
+	// "Confirm" buys it.
+	let confirming = $state<BillingPlan | null>(null);
+	let confirmingSummary = $derived(confirming ? renewalSummary(confirming, organization) : null);
+	let moveWarning = $derived(planMoveWarning(organization, confirming));
 	// Reopened, the picker starts on the plans again.
 	$effect(() => {
 		if (!isOpen) confirming = null;
 	});
 
 	async function handlePlanSelect(plan: BillingPlan) {
-		// The cards are disabled until the org is there.
-		if (organization == null) return;
 		// Every paid plan is bought in the app. The payment-method dialog collects the card
 		// first (and offers invoice billing on self-hosted plans) unless the plan starts with
 		// no card: a license trial the org can still take. A cloud trial converts on the
@@ -160,29 +150,12 @@
 
 		// A paid plan is bought from the confirm step, which shows what renews. Free commits no
 		// charge and is applied at once.
-		if (plan.base_cents > 0) await openConfirmStep(plan, organization);
-		else await buyPlan(plan);
-	}
-
-	async function openConfirmStep(plan: BillingPlan, org: Organization) {
-		let termUnpaid: boolean | null;
-		try {
-			termUnpaid = await fetchTermUnpaid(org);
-		} catch {
-			// The API client toasts the failure. No confirm step: its terms could be wrong.
+		if (plan.base_cents > 0 && confirming == null) {
+			confirming = plan;
 			return;
 		}
-		// Closed while the invoice was being read.
-		if (!isOpen) return;
-		confirming = {
-			summary: renewalSummary(plan, org, { payment: 'method_on_file', termUnpaid }),
-			warning: planMoveWarning(org, plan)
-		};
-	}
+		confirming = null;
 
-	/** Buys `plan` with the payment method on file. A failure leaves the confirm step open to try
-	 *  again. */
-	async function buyPlan(plan: BillingPlan) {
 		// Poll until the selected plan lands, not just any active plan: a switch between
 		// two active plans (e.g. self-hosted ↔ cloud) would otherwise stop on the old one.
 		const planApplied = (org: Parameters<typeof isBillingPlanActive>[0]) =>
@@ -203,7 +176,6 @@
 			});
 
 			await checkoutMutation.mutateAsync(plan);
-			confirming = null;
 			// The signup's hosting choice has opened the picker on its tab; from here
 			// the org's own plan does that.
 			onboardingStore.clearHosting();
@@ -217,7 +189,7 @@
 			// 2000 ms leaves it standing too long.
 			void waitForOrgUpdate(planApplied, { intervalMs: 500 });
 		} catch {
-			// The mutation toasts the failure.
+			// Error handled by mutation
 		}
 	}
 
@@ -268,7 +240,6 @@
 			showHosting={signingAvailable}
 			{initialHosting}
 			onPlanSelect={handlePlanSelect}
-			isOrgLoaded={organization != null}
 			{isReturningCustomer}
 			{isCurrentlyTrialing}
 			{currentPlanType}
@@ -281,10 +252,10 @@
 
 <!-- Stacked over the picker: what renews, confirmed before the plan is bought. -->
 <RenewalConfirmModal
-	summary={confirming?.summary ?? null}
-	warning={confirming?.warning}
+	summary={confirmingSummary}
+	warning={moveWarning}
 	listsFeatures={false}
 	busy={checkoutMutation.isPending}
-	onConfirm={() => confirming && buyPlan(confirming.summary.plan)}
+	onConfirm={() => confirming && handlePlanSelect(confirming)}
 	onClose={() => (confirming = null)}
 />
