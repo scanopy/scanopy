@@ -244,8 +244,9 @@ pub fn installed_by_install_engine(version: Option<&Version>) -> bool {
 }
 
 /// The last release a binary daemon can run on a host without the `scanopy` command: up to it, some
-/// upgrades placed only the daemon, and an install through npx kept no CLI. Every install and upgrade
-/// to a later release puts the CLI on the host.
+/// upgrades placed only the daemon, and an install through npx kept no CLI. Installs and
+/// upgrades to a later release put the CLI on the host. Two don't: the upgrade of a daemon from before
+/// the install engine, and `scanopy daemon upgrade` run through npx.
 pub fn last_without_installer_cli() -> Version {
     Version::new(0, 20, 8)
 }
