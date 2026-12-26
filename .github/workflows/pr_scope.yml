@@ -4,15 +4,11 @@ name: Pull Request Scope
 # pull request, so the workflows start on all of them and skip their jobs here. A skipped job
 # satisfies a required check. A workflow that never starts leaves it pending.
 #
-# Callers run their tests unless `affected` is exactly 'false', so a failed lookup runs them.
+# Callers run their tests unless `affected` is exactly 'false', so a failed lookup runs them and
+# leaves a warning on the run.
 
 on:
   workflow_call:
-    inputs:
-      workflow:
-        description: "File name of the calling workflow, whose `on.push.paths` lists its files"
-        type: string
-        required: true
     outputs:
       affected:
         description: "'false' when the run needs none of the workflow's tests, otherwise 'true' or empty"
@@ -46,8 +42,13 @@ jobs:
       - id: paths
         if: github.event_name == 'pull_request'
         env:
-          WORKFLOW: ${{ inputs.workflow }}
-        run: echo "affected=$(.github/scripts/paths-changed.sh ".github/workflows/$WORKFLOW")" >> "$GITHUB_OUTPUT"
+          # The calling workflow: owner/repo/.github/workflows/<file>@<ref>.
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          workflow=${WORKFLOW_REF%%@*}
+          affected=$(.github/scripts/paths-changed.sh "${workflow#"$GITHUB_REPOSITORY/"}") ||
+            echo "::warning::Looking up the changed files failed, so all tests run"
+          echo "affected=$affected" >> "$GITHUB_OUTPUT"
 
       # Its base branch and the release both run the full tests, so a pull request that only adds
       # release notes and bumps the version runs only the release notes tests.
@@ -61,6 +62,8 @@ jobs:
       - id: dev-push
         if: github.event_name == 'push'
         run: |
-          if [ "$(.github/scripts/release-pr-covers.sh "$GITHUB_SHA")" = "true" ]; then
+          covers=$(.github/scripts/release-pr-covers.sh "$GITHUB_SHA") ||
+            echo "::warning::Looking up the pull request to main failed, so all tests run"
+          if [ "$covers" = "true" ]; then
             echo "affected=false" >> "$GITHUB_OUTPUT"
           fi

@@ -8,7 +8,8 @@ on:
     # passes a pull request untested.
     paths:
       - 'backend/**'
-      # daemon-ci.yml runs the same library tests for these.
+      # daemon-ci.yml runs the same library tests for these on pull requests and on main. A push to
+      # dev that changes only these runs none.
       - '!backend/src/daemon/**'
       # Only the release workflows run the tests that read it.
       - '!backend/tests/fixtures/db_enum_baseline.json'
@@ -41,8 +42,6 @@ defaults:
 jobs:
   scope:
     uses: ./.github/workflows/pr_scope.yml
-    with:
-      workflow: server-ci.yml
     permissions:
       contents: read
       pull-requests: read
@@ -85,7 +84,9 @@ jobs:
       # licences only: the release workflow regenerates THIRD-PARTY-NOTICES.txt itself, so a new
       # dependency needs no local regeneration.
       - name: Install cargo-about
-        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
 
       - name: Check dependency licences
         run: cargo about generate --locked --fail about.hbs -o /dev/null
@@ -206,9 +207,9 @@ jobs:
         env:
           AFFECTED: ${{ needs.scope.outputs.affected }}
           TEST: ${{ needs.test.result }}
-          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.integration.result }} ${{ needs.release-build.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "affected: ${AFFECTED:-unknown}. lint, test, integration, release build: $RESULTS"
+          echo "affected: ${AFFECTED:-unknown}. Results of the needed jobs, in order: $RESULTS"
           case "$RESULTS" in *failure*|*cancelled*) exit 1 ;; esac
           # The tests are skipped only when the run needs none.
           [ "$AFFECTED" = "false" ] || [ "$TEST" = "success" ]

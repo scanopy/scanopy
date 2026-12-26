@@ -35,8 +35,6 @@ defaults:
 jobs:
   scope:
     uses: ./.github/workflows/pr_scope.yml
-    with:
-      workflow: daemon-ci.yml
     permissions:
       contents: read
       pull-requests: read

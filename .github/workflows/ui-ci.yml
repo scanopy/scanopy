@@ -10,8 +10,11 @@ on:
       - 'ui/**'
       - 'messages/**'
       - 'npm/**'
-      # The tests read the data generate-fixtures writes from it: server, daemon and installer code.
+      # The tests read the data generate-fixtures writes from these. Its cache key below names the
+      # same files.
       - 'backend/src/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
       # The build copies it into the bundle.
       - 'backend/THIRD-PARTY-NOTICES.txt'
       - '.github/workflows/ui-ci.yml'
@@ -35,8 +38,6 @@ defaults:
 jobs:
   scope:
     uses: ./.github/workflows/pr_scope.yml
-    with:
-      workflow: ui-ci.yml
     permissions:
       contents: read
       pull-requests: read
