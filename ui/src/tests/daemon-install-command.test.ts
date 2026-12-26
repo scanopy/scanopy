@@ -57,7 +57,8 @@ describe('installStepCommand', () => {
 		for (const [os, linuxMethod, serverCommand] of methods) {
 			const shown = installStepCommand(artifacts, KEY, os, linuxMethod, 'npm');
 			const offered = linuxMethod !== 'docker';
-			expect(shown?.cli).toBe(offered ? 'npm' : null);
+			expect(shown?.canSwitch).toBe(offered);
+			expect(shown?.cli).toBe(offered ? 'npm' : 'script');
 			const npm = os === 'windows' ? artifacts.npm?.windows : artifacts.npm?.unix;
 			expect(shown?.command).toBe(
 				(offered ? npm : serverCommand)?.replaceAll(API_KEY_PLACEHOLDER, KEY)
@@ -69,7 +70,8 @@ describe('installStepCommand', () => {
 		const offline = { ...artifacts, npm: null };
 		expect(installStepCommand(offline, KEY, 'linux', 'binary', 'npm')).toEqual({
 			command: offline.linux.replaceAll(API_KEY_PLACEHOLDER, KEY),
-			cli: null
+			cli: 'script',
+			canSwitch: false
 		});
 	});
 });

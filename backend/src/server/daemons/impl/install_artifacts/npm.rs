@@ -5,18 +5,7 @@ use super::*;
 
 /// Runs the CLI through npx. Without `@latest`, npx runs an older copy from its cache. Without
 /// `--logs-max=0`, npm writes the command, with the keys and passwords in it, to a log file.
-macro_rules! npx_cli {
-    () => {
-        "npx -y --logs-max=0 scanopy@latest"
-    };
-}
-pub(crate) const NPX_CLI: &str = npx_cli!();
-/// PowerShell runs npm's `npx.ps1`, which the default policy on Windows 10 and 11 blocks. The
-/// setting ends with the PowerShell window.
-const NPX_CLI_POWERSHELL: &str = concat!(
-    "Set-ExecutionPolicy Bypass -Scope Process -Force; ",
-    npx_cli!()
-);
+const NPX_CLI: &str = "npx -y --logs-max=0 scanopy@latest";
 
 /// Where a command gets the `scanopy` CLI from.
 #[derive(
@@ -55,13 +44,17 @@ impl CliSource {
     /// How each shell runs the CLI, before its arguments. The Unix CLI runs itself again through
     /// sudo for the commands that need root.
     pub fn cli(self) -> ShellCommands {
-        let (unix, windows) = match self {
-            Self::Npm => (NPX_CLI, NPX_CLI_POWERSHELL),
-            Self::Script => ("scanopy", WINDOWS_CLI),
-        };
-        ShellCommands {
-            unix: unix.to_string(),
-            windows: windows.to_string(),
+        match self {
+            Self::Npm => ShellCommands {
+                unix: NPX_CLI.to_string(),
+                // PowerShell runs npm's `npx.ps1`, which the default policy on Windows 10 and 11
+                // blocks. The setting ends with the PowerShell window.
+                windows: format!("Set-ExecutionPolicy Bypass -Scope Process -Force; {NPX_CLI}"),
+            },
+            Self::Script => ShellCommands {
+                unix: "scanopy".to_string(),
+                windows: WINDOWS_CLI.to_string(),
+            },
         }
     }
 }

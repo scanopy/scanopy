@@ -42,8 +42,9 @@ export const API_KEY_PLACEHOLDER = '<API_KEY>';
 
 export interface InstallStepCommand {
 	command: string;
-	/** Where the command gets the CLI from, or null when it has a single source. */
-	cli: CliSource | null;
+	cli: CliSource;
+	/** The command also comes with the CLI from the other source. */
+	canSwitch: boolean;
 }
 
 /**
@@ -62,10 +63,11 @@ export function installStepCommand(
 	if (!artifacts || !apiKey) return null;
 	const filled = fillInstallArtifactsKey(artifacts, apiKey);
 	const isDocker = os === 'linux' && linuxMethod === 'docker';
-	const cli = filled.npm && !isDocker ? picked : null;
+	const canSwitch = filled.npm != null && !isDocker;
+	const cli = canSwitch ? picked : 'script';
 	const script = isDocker ? filled.docker.command : osInstallCommand(filled, os);
 	const command = cli === 'npm' ? filled.npm?.[shellOf(os)] : script;
-	return command ? { command, cli } : null;
+	return command ? { command, cli, canSwitch } : null;
 }
 
 /** Fill the api-key placeholder in every install method that carries a command. */

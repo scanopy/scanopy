@@ -71,7 +71,7 @@ export interface AgentSetup {
 }
 
 export function newAgentSetup(): AgentSetup {
-	return { state: { type: 'idle' }, os: detectOS(), cli: 'npm' };
+	return { state: { type: 'idle' }, os: detectOS(), cli: DEFAULT_CLI };
 }
 
 /** A text for a terminal on macOS or Linux, and its counterpart for PowerShell. */
@@ -86,6 +86,9 @@ export function shellOf(os: DaemonOS): keyof PerShell {
 
 /** Where a command gets the `scanopy` CLI from. */
 export type CliSource = components['schemas']['CliSource'];
+
+/** The source each setup window opens with, where the command has both. */
+export const DEFAULT_CLI: CliSource = 'npm';
 
 /** `scanopy <args>`, with the CLI from `cli`. */
 function cliCommands(cli: CliSource, args: string): PerShell {
@@ -126,10 +129,11 @@ export function agentCli({ state, cli }: AgentSetup): CliSource {
 	return state.type === 'ready' && state.key.type === 'saved' ? 'npm' : cli;
 }
 
-/** The command that connects the agent, and starts it on setting up `target`. */
-export function agentCommands(key: AgentKey, target: SetupTarget, cli: CliSource): PerShell {
+/** The command that connects the agent with `key`, and starts it on setting up `target`. */
+export function agentCommands(setup: AgentSetup, key: AgentKey, target: SetupTarget): PerShell {
+	const cli = agentCli(setup);
 	if (key.type === 'new') return mcpCommands(key.commands, cli);
-	return cliCommands('npm', `mcp install --set-up ${target}`);
+	return cliCommands(cli, `mcp install --set-up ${target}`);
 }
 
 /** The command on screen was copied, from the footer or its own button. */
@@ -313,7 +317,7 @@ export function agentActions(
 async function copyAgentCommand(setup: AgentSetup, target: SetupTarget) {
 	if (setup.state.type !== 'ready') return;
 	try {
-		await copyText(agentCommands(setup.state.key, target, setup.cli)[shellOf(setup.os)]);
+		await copyText(agentCommands(setup, setup.state.key, target)[shellOf(setup.os)]);
 		agentCommandCopied(setup, target);
 	} catch (error) {
 		pushWarning(common_failedToCopy({ error: String(error) }));

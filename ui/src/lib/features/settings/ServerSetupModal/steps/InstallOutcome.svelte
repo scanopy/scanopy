@@ -54,8 +54,8 @@
 		 */
 		installer: { type: 'user'; method: InstallMethod } | AgentInstaller;
 		os: ServerOs;
-		/** Where the install got the CLI from. */
-		cli: CliSource;
+		/** Where the install got the CLI from, or null when that isn't known. */
+		cli: CliSource | null;
 		/** Where the server is, when the setup set its address. */
 		publicUrl: string | null;
 		/** The latest stage the server this setup saved reported. */

@@ -59,8 +59,10 @@
 		command: {
 			prepare: string | null;
 			install: string;
-			/** Where `install` gets the CLI from, or null when it has a single source. */
-			cli: CliSource | null;
+			/** Where `install` gets the CLI from. */
+			cli: CliSource;
+			/** `install` also comes with the CLI from the other source. */
+			canSwitch: boolean;
 			installRequires: InstallRequirement[];
 			/** Deletes the downloaded folder, which holds the key, from the download machine. */
 			removeDownload: string | null;
@@ -236,7 +238,7 @@
 		onCopy={onCopied}
 		preventSelect={true}
 	/>
-	{#if command.cli}
+	{#if command.canSwitch}
 		<InstallCliSwitch cli={command.cli} onSwitch={onCliSwitch} />
 	{/if}
 	{#if emailAskedUnverified}

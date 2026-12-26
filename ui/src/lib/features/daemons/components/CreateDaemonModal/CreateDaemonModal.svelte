@@ -24,6 +24,7 @@
 		offersAiSetup,
 		setupTabs,
 		type AgentSetup,
+		DEFAULT_CLI,
 		type CliSource,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
@@ -243,13 +244,13 @@
 	let linuxMethod = $state<'binary' | 'docker'>('binary');
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
-	let pickedCli = $state<CliSource>('npm');
+	let pickedCli = $state<CliSource>(DEFAULT_CLI);
 
 	function recordCopy() {
 		trackEvent('daemon_install_command_copied', {
 			os: selectedOS,
 			method: isDockerInstall ? 'compose' : 'binary',
-			cli_source: shownInstall?.cli ?? null,
+			cli_source: shownInstall?.canSwitch ? shownInstall.cli : null,
 			plan: org?.plan?.type ?? null
 		});
 	}
@@ -885,7 +886,7 @@
 		activeTab = firstStep;
 		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
-		pickedCli = 'npm';
+		pickedCli = DEFAULT_CLI;
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -914,7 +915,7 @@
 		activeTab = firstStep;
 		setupMethod = initialMethod;
 		agentSetup = newAgentSetup();
-		pickedCli = 'npm';
+		pickedCli = DEFAULT_CLI;
 		furthestReached = 0;
 		showAdvanced = false;
 		credentialsSeeded = false;
@@ -963,7 +964,7 @@
 				copied_folder: copiedFolder,
 				os: selectedOS,
 				docker: isDockerInstall,
-				cli: shownInstall?.cli ?? 'script',
+				cli: shownInstall?.cli,
 				api_key: keyState
 			},
 			{
@@ -1161,8 +1162,7 @@
 							onLinuxMethodChange={(method) => (linuxMethod = method)}
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
-							command={currentInstallCommand ?? ''}
-							cli={shownInstall?.cli ?? null}
+							install={shownInstall}
 							onCliSwitch={(cli) => (pickedCli = cli)}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}

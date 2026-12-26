@@ -88,11 +88,7 @@
 					<InstallStages
 						target={pending.target}
 						report={pending.report}
-						diagnose={diagnoseCommands(
-							pending.target,
-							pending.target === 'daemon' ? pending.os : null,
-							null
-						)}
+						diagnose={diagnoseCommands(pending.target, pending.os, null)}
 					/>
 				{/if}
 			</div>

@@ -1470,6 +1470,17 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
     use crate::server::email::messages::install_command::{InstallCommand, InstallTarget};
     use crate::server::shared::types::metadata::TypeMetadataProvider;
 
+    // The npm package sets the Node.js version it needs. The email and the setup windows name it.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(repo.join(file)).unwrap()).unwrap()
+    };
+    let package = read("npm/cli/package.json");
+    let node = package["engines"]["node"].as_str().unwrap();
+    let needs_node = format!("Node.js {} or later", node.trim_start_matches(">="));
+    let shown = read("messages/en.json")["installCli_needsNode"].to_string();
+    assert!(shown.contains(&needs_node), "{shown}");
+
     for os in [ServerOs::Linux, ServerOs::Windows] {
         for air_gapped in [false, true] {
             let settings = ServerInstallSettings {
@@ -1536,7 +1547,7 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                         "{case}: a command lacks the key"
                     );
                     // npx needs Node.js on the host, which the script doesn't.
-                    assert_eq!(html.contains("Node.js"), cli == CliSource::Npm, "{case}");
+                    assert_eq!(html.contains(&needs_node), cli == CliSource::Npm, "{case}");
                 }
             }
         }

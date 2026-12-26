@@ -156,7 +156,7 @@
 {:else if ready.command === 'idle'}
 	<div class="space-y-4">
 		<ConnectAgentCommand
-			commands={agentCommands(ready.key, target, progress.cli)}
+			commands={agentCommands(progress, ready.key, target)}
 			hints={isNewKey
 				? {
 						unix: setupWithAi_installHint(),

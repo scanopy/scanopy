@@ -30,7 +30,6 @@ pub use bundle::{
     daemon_image, refuse_daemon_bundle, serve_bundle_file,
 };
 mod npm;
-pub(crate) use npm::NPX_CLI;
 pub use npm::{CliSource, ShellCommands};
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
