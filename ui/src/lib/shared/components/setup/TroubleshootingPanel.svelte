@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { DiagnoseCommands } from '#lib/shared/components/setup/setup-method.ts';
 	import type { Snippet } from 'svelte';
 	import SupportOptions from '#lib/features/support/SupportOptions.svelte';
 	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
@@ -35,7 +36,7 @@
 		 * row points at what that terminal printed. `diagnose` saves the host's logs, where the
 		 * install used the CLI: two commands when it isn't known which one the host can run.
 		 */
-		install?: { diagnose: string[] };
+		install?: { diagnose: DiagnoseCommands | null };
 		/** How the commands are drawn, as in the caller's own rows. */
 		commands?: 'block' | 'inline';
 	} = $props();
@@ -54,14 +55,14 @@
 		>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{installCheck_terminalDesc()}</p>
-				{#if install.diagnose.length > 0}
+				{#if install.diagnose}
 					<p class="mt-2 text-sm text-tertiary">
-						{install.diagnose.length > 1
+						{install.diagnose.commands.length > 1
 							? installCheck_diagnoseEitherDesc()
 							: installCheck_diagnoseDesc()}
 					</p>
 					<div class="flex flex-col items-start gap-2">
-						{#each install.diagnose as command (command)}
+						{#each install.diagnose.commands as command (command)}
 							<CopyableValue variant={commands} value={command} />
 						{/each}
 					</div>

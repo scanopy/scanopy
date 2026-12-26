@@ -96,6 +96,12 @@ function cliCommands(cli: CliSource, args: string): PerShell {
 	return { unix: `${unix} ${args}`, windows: `${windows} ${args}` };
 }
 
+/** Commands that each save a host's logs for a bug report, and the shell they are written for. */
+export interface DiagnoseCommands {
+	commands: string[];
+	shell: keyof PerShell;
+}
+
 /**
  * The commands that save a host's logs for a bug report, by where its install got the CLI from: both
  * when that isn't known. Without an OS, they are written for a Linux or macOS terminal.
@@ -104,11 +110,13 @@ export function diagnoseCommands(
 	target: SetupTarget,
 	os: DaemonOS | null,
 	cli: CliSource | null
-): string[] {
+): DiagnoseCommands {
+	const shell = os ? shellOf(os) : 'unix';
 	const sources: CliSource[] = cli ? [cli] : ['script', 'npm'];
-	return sources.map(
-		(source) => cliCommands(source, `${target} diagnose`)[os ? shellOf(os) : 'unix']
-	);
+	return {
+		commands: sources.map((source) => cliCommands(source, `${target} diagnose`)[shell]),
+		shell
+	};
 }
 
 /** The commands that connect an agent with a new key, with the CLI from `cli`. */

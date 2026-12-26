@@ -318,7 +318,7 @@
 	let diagnose = $derived(
 		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
 			? diagnoseCommands('daemon', selectedOS, install?.cli ?? null)
-			: []
+			: null
 	);
 
 	// Show waiting UI when connection status is not idle
