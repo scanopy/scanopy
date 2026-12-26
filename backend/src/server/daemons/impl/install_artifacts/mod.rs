@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
 use super::version::{
-    has_installer_cli, installed_by_install_engine, own_version, persists_docker_config,
+    expects_installer_cli, installed_by_install_engine, own_version, persists_docker_config,
 };
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
@@ -979,7 +979,7 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
             docker,
         };
     }
-    let has_cli = matches!(source, DaemonDownload::Internet(_)) && has_installer_cli(version);
+    let has_cli = matches!(source, DaemonDownload::Internet(_)) && expects_installer_cli(version);
     let restart = format!("restart --instance {}", daemon.id);
     let (unix, windows) = if has_cli {
         (
@@ -1007,8 +1007,9 @@ const WINDOWS_BIN_DIR: &str = "$env:ProgramFiles\\Scanopy";
 /// Assemble the upgrade steps for a daemon.
 ///
 /// A daemon installed by the install engine is restarted with `restart --instance <daemon id>`.
-/// The restart runs the binary the download step just placed, so it has the subcommand whatever
-/// version the daemon reports, and the installer resolves the id to the slot's service on its
+/// Online, the `scanopy` CLI downloads the binary and restarts the daemon. From a server's own
+/// download, the restart runs the binary the download step just placed, so it has the subcommand
+/// whatever version the daemon reports. Either way the installer resolves the id to the slot's service on its
 /// own. The server never names the service. Older daemons get the service named after the
 /// daemon, which is how they were registered before slots.
 pub fn build_upgrade_artifacts(

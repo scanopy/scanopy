@@ -991,8 +991,9 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
-/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs the
-/// daemon's own program: an install through npx leaves no `scanopy` command on the host.
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs
+/// `scanopy` where the host should have it, and the daemon's own program for an older daemon or one
+/// that downloads from the server.
 #[test]
 fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
     use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
@@ -1005,9 +1006,7 @@ fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
 
     let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
     let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
-    let windows = restart
-        .windows
-        .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+    let windows = restart.windows.replace(WINDOWS_CLI, "scanopy");
     for command in [unix, windows] {
         let Target::Daemon(CliCommand::Restart(args)) =
             Cli::parse_from(shell_split(&command)).target
@@ -1382,8 +1381,8 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             .strip_prefix("sudo ")
             .unwrap()
             .to_string();
-        let windows = step(&artifacts.windows, UpgradeStepType::Restart)
-            .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+        let windows =
+            step(&artifacts.windows, UpgradeStepType::Restart).replace(WINDOWS_CLI, "scanopy");
         for command in [unix, windows] {
             let Target::Daemon(CliCommand::Upgrade(args)) =
                 Cli::parse_from(shell_split(&command)).target

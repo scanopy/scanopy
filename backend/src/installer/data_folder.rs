@@ -95,8 +95,9 @@ pub fn limit_data_folder_at_start() -> anyhow::Result<()> {
     }
 }
 
-/// Whether only administrators can change the program at `path`, or put another one in its place. On
-/// Windows, the account running this counts as one.
+/// Whether only administrators can change the program at `path` or its folder. On Windows, the account
+/// running this counts as one. The folders above aren't checked: an account that can write to one of
+/// them can still swap the program, as it can the daemon's.
 pub fn only_administrators_change(path: &Path) -> bool {
     #[cfg(windows)]
     return windows_acl::only_administrators_change(path).unwrap_or(false);
@@ -104,8 +105,8 @@ pub fn only_administrators_change(path: &Path) -> bool {
     only_owner_changes(path, 0)
 }
 
-/// Whether the file at `path` and its folder belong to `owner`, and no other account can write to
-/// them. Not for a link, which can point anywhere.
+/// Whether the file at `path` and its folder belong to `owner`, and their modes let no other account
+/// write to them. Access given through an ACL isn't seen. Not for a link, which can point anywhere.
 #[cfg(unix)]
 pub(crate) fn only_owner_changes(path: &Path, owner: u32) -> bool {
     use std::os::unix::fs::MetadataExt;

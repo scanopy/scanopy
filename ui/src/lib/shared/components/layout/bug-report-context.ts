@@ -85,7 +85,7 @@ export interface BugReportDetails {
 	hint: string;
 	code: string;
 	language: string;
-	/** Commands that each save a file for the report to attach, run on the host the report is about. */
+	/** The command that saves a file for the report to attach, run on the host the report is about. */
 	attachCommand?: DiagnoseCommand;
 	pasteHint: string;
 	mailSubject: string;

@@ -826,6 +826,12 @@ mod tests {
         set(&folder, READ);
         set(&program, READ);
         assert!(trusted());
+        set(
+            &folder,
+            &format!("{READ}(A;;FA;;;{})", windows_security::TRUSTED_INSTALLER),
+        );
+        assert!(trusted(), "Windows' own installer can change the folder");
+        set(&folder, READ);
         set(&program, "O:BAD:P(A;;FA;;;BA)(A;;FW;;;WD)");
         assert!(!trusted(), "everyone can write the program");
         set(&program, READ);
