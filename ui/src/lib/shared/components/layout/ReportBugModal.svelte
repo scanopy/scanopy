@@ -100,7 +100,7 @@
 				<a
 					href={BUG_REPORT_URL}
 					target="_blank"
-					rel="noopener noreferrer"
+					rel="external noopener noreferrer"
 					class={`${emailSupport ? 'btn-secondary' : 'btn-primary'} inline-flex items-center gap-2`}
 				>
 					<Bug class="h-4 w-4" />
