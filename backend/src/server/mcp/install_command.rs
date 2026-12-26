@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::installer::report::SetupTarget;
-use crate::server::daemons::r#impl::install_artifacts::{DownloadSource, NpmCommands, WINDOWS_CLI};
+use crate::server::daemons::r#impl::install_artifacts::{
+    DownloadSource, ShellCommands, WINDOWS_CLI,
+};
 use crate::server::license::install_artifacts::{quote_bash, quote_powershell};
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::shared::api_key_common::MCP_PATH;
@@ -18,7 +20,7 @@ pub struct McpInstallCommands {
     /// For PowerShell on Windows, opened as administrator: the CLI goes to Program Files.
     pub windows: String,
     /// The same with the CLI from npm in place of its install script.
-    pub npm: NpmCommands,
+    pub npm: ShellCommands,
     /// The address of the MCP server, for an agent that connects with the key and without the CLI.
     pub url: String,
 }
@@ -52,7 +54,7 @@ impl McpInstallCommands {
                 source.windows_cli_bootstrap(),
                 install(quote_powershell)
             ),
-            npm: NpmCommands::new(&install(quote_bash), &install(quote_powershell)),
+            npm: ShellCommands::npm(&install(quote_bash), &install(quote_powershell)),
             url: format!("{}{MCP_PATH}", server_url.trim_end_matches('/')),
         }
     }

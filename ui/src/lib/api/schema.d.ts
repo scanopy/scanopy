@@ -6114,7 +6114,7 @@ export interface components {
                 macos: string;
                 /** @description Windows installer package. */
                 msi: components["schemas"]["MsiInstall"];
-                npm?: components["schemas"]["NpmCommands"] | null;
+                npm?: components["schemas"]["ShellCommands"] | null;
                 /** @description Download for Windows. */
                 windows: string;
             };
@@ -14026,7 +14026,7 @@ export interface components {
             macos: string;
             /** @description Windows installer package. */
             msi: components["schemas"]["MsiInstall"];
-            npm?: components["schemas"]["NpmCommands"] | null;
+            npm?: components["schemas"]["ShellCommands"] | null;
             /** @description Download for Windows. */
             windows: string;
         };
@@ -15814,7 +15814,7 @@ export interface components {
         /** @description The command that connects an AI agent on a machine, with the key in it. */
         McpInstallCommands: {
             /** @description The same with the CLI from npm in place of its install script. */
-            npm: components["schemas"]["NpmCommands"];
+            npm: components["schemas"]["ShellCommands"];
             /** @description For a terminal on Linux, macOS or FreeBSD. */
             unix: string;
             /** @description The address of the MCP server, for an agent that connects with the key and without the CLI. */
@@ -16066,13 +16066,6 @@ export interface components {
             /** @enum {string} */
             node_type: "Element";
         });
-        /** @description A command that runs the CLI through npx, for each shell. */
-        NpmCommands: {
-            /** @description For a terminal on Linux, macOS or FreeBSD. */
-            unix: string;
-            /** @description For PowerShell on Windows. */
-            windows: string;
-        };
         OidcProviderMetadata: {
             /** @description Logo to show on the login button, when the provider has one configured. */
             logo?: string | null;
@@ -18903,6 +18896,13 @@ export interface components {
             share: components["schemas"]["PublicShareMetadata"];
             /** @description The shared topology record. */
             topology: components["schemas"]["Topology"];
+        };
+        /** @description A command that runs the CLI, for each shell. */
+        ShellCommands: {
+            /** @description For a terminal on Linux, macOS or FreeBSD. */
+            unix: string;
+            /** @description For PowerShell on Windows. */
+            windows: string;
         };
         /** @enum {string} */
         SignupIntent: "current_diagram" | "troubleshooting" | "workloads" | "application_dependencies" | "client_documentation" | "inventory" | "audit_evidence" | "other";

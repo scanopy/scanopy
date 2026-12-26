@@ -22,7 +22,8 @@
 		children,
 		guide,
 		onReportBug,
-		install
+		install,
+		commands = 'block'
 	}: {
 		children: Snippet;
 		/** The docs the support options link first, when not the daemon setup guide. */
@@ -35,6 +36,8 @@
 		 * install used the CLI: two commands when it isn't known which one the host can run.
 		 */
 		install?: { diagnose: string[] };
+		/** How the commands are drawn, as in the caller's own rows. */
+		commands?: 'block' | 'inline';
 	} = $props();
 
 	let terminalChecked = $state(false);
@@ -59,7 +62,7 @@
 					</p>
 					<div class="flex flex-col items-start gap-2">
 						{#each install.diagnose as command (command)}
-							<CopyableValue value={command} />
+							<CopyableValue variant={commands} value={command} />
 						{/each}
 					</div>
 				{/if}

@@ -104,6 +104,7 @@
 		description: support_serverGuideDesc()
 	}}
 	install={{ diagnose: diagnoseCommands('server', os, cli) }}
+	commands="inline"
 >
 	{#each checks as check (check)}
 		<TroubleshootingCheckRow

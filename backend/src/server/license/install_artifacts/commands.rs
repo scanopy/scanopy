@@ -130,7 +130,7 @@ fn cli_install_command(
     let args = install_args(settings, source, license_server_url, method);
     let install =
         |quote: fn(&str) -> String| format!("server install {}", args.render_flags(quote));
-    let npm = NpmCommands::new(&install(quote_bash), &install(quote_powershell));
+    let npm = ShellCommands::npm(&install(quote_bash), &install(quote_powershell));
     let (script, npm) = match settings.os {
         ServerOs::Linux => (
             format!(

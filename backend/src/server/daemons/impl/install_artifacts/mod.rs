@@ -31,7 +31,7 @@ pub use bundle::{
 };
 mod npm;
 pub(crate) use npm::NPX_CLI;
-pub use npm::{CliSource, NpmCommands};
+pub use npm::{CliSource, ShellCommands};
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
 /// script downloads from GitHub; [`DownloadSource::Scarf`] appends `--gateway`.
@@ -409,7 +409,7 @@ pub struct InstallArtifacts {
     pub copied_folder: Option<CopiedFolderDownload>,
     /// The binary commands with the CLI from npm in place of its install script. Only for an install
     /// from the internet.
-    pub npm: Option<NpmCommands>,
+    pub npm: Option<ShellCommands>,
 }
 
 impl InstallArtifacts {
