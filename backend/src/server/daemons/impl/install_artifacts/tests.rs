@@ -906,7 +906,7 @@ fn step(steps: &[UpgradeStep], r#type: UpgradeStepType) -> &str {
 /// matching and service naming, for each shape of install a host can hold.
 #[test]
 fn upgrade_restart_resolves_to_the_installed_slots_service() {
-    use crate::installer::daemon::{Installed, restart_target};
+    use crate::installer::daemon::{Installed, installed_target};
     use clap::Parser;
 
     let install = |slot: &str| Installed {
@@ -916,6 +916,7 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         daemon_id: Some(uuid::Uuid::new_v4()),
         api_key: None,
         daemon_port: None,
+        server_url: None,
     };
     // The default slot, an allocated numbered slot, and a pre-slot install named after its daemon.
     let installed = [
@@ -942,7 +943,8 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
             else {
                 panic!("not a restart command: {restart}");
             };
-            let target = restart_target(&installed, args.instance.as_deref()).unwrap();
+            let target =
+                &installed[installed_target(&installed, args.instance.as_deref()).unwrap()];
             assert_eq!(target.service_id(), expected_service, "{restart}");
         }
     }

@@ -304,6 +304,7 @@ fn installed_entry(slot: &str, name: Option<&str>) -> Installed {
         daemon_id: name.map(|_| Uuid::new_v4()),
         api_key: Some("key".to_string()),
         daemon_port: None,
+        server_url: None,
     }
 }
 
@@ -368,32 +369,26 @@ fn ambiguous_target_prompt_names_connected_and_never_connected_installs() {
 }
 
 #[test]
-fn restart_resolves_a_selector_or_the_only_install() {
+fn a_selector_or_the_only_install_is_the_target() {
     let installed = [
         installed_entry(DEFAULT_NAME, Some("edge-01")),
         installed_entry("scanopy-daemon-2", Some("edge-02")),
     ];
     let id = installed[1].daemon_id.unwrap().to_string();
 
-    assert_eq!(
-        restart_target(&installed, Some(&id)).unwrap().slot,
-        "scanopy-daemon-2"
-    );
-    assert_eq!(
-        restart_target(&installed[..1], None).unwrap().slot,
-        DEFAULT_NAME
-    );
+    assert_eq!(installed_target(&installed, Some(&id)).unwrap(), 1);
+    assert_eq!(installed_target(&installed[..1], None).unwrap(), 0);
 }
 
 #[test]
-fn restart_refuses_to_guess_and_lists_what_is_installed() {
+fn an_unclear_target_is_refused_and_lists_what_is_installed() {
     let installed = [
         installed_entry(DEFAULT_NAME, Some("edge-01")),
         installed_entry("scanopy-daemon-2", Some("edge-02")),
     ];
 
     for selector in [Some("edge-99"), None] {
-        let error = restart_target(&installed, selector)
+        let error = installed_target(&installed, selector)
             .unwrap_err()
             .to_string();
         assert!(
@@ -401,7 +396,7 @@ fn restart_refuses_to_guess_and_lists_what_is_installed() {
             "{selector:?}: {error}"
         );
     }
-    assert!(restart_target(&[], None).is_err());
+    assert!(installed_target(&[], None).is_err());
 }
 
 #[test]
@@ -433,6 +428,7 @@ fn only_another_daemons_key_replaces_the_installed_daemon() {
         daemon_id: Some(id),
         api_key: key.map(str::to_string),
         daemon_port: None,
+        server_url: None,
     };
     assert!(holding(Some("old")).is_replaced_by(None, Some("new")));
     assert!(holding(Some("old")).is_replaced_by(Some("edge"), Some("new")));
@@ -526,38 +522,38 @@ fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
 
 /// A re-run of the server install passes `--instance scanopy-integrated-daemon`, which the
 /// integrated daemon no longer matches once the server has renamed it. The re-run updates the
-/// daemon the server's settings name, rather than reading as a second daemon and asking. Without
-/// an integrated daemon, or with another selector, the selector stays as given.
+/// daemon the server's settings name, whether it still has the address the install gave it or the
+/// public one a reconfigure gave it. A daemon of another server on the same port stays as it is, and
+/// the integrated daemon gets its own slot.
 #[test]
 fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
-    use crate::server::license::install_artifacts::INTEGRATED_DAEMON_SELECTOR;
-    let integrated = Installed {
-        daemon_port: Some(60073),
-        ..installed_entry("scanopy-daemon", Some("Scanopy Integrated Daemon"))
+    const LOCAL: &str = "http://127.0.0.1:60072";
+    let env = "SCANOPY_PUBLIC_URL=\"https://scanopy.lan/\"\nSCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60073\n";
+    let resolve = |server_url: &str, env: Option<&str>| {
+        let installed = [
+            Installed {
+                daemon_port: Some(60073),
+                server_url: Some(server_url.to_string()),
+                ..installed_entry(DEFAULT_NAME, Some("Scanopy Integrated Daemon"))
+            },
+            installed_entry("office", Some("Office")),
+        ];
+        let selector = install_selector(
+            INTEGRATED_DAEMON_SELECTOR.to_string(),
+            &installed,
+            env,
+            Some(LOCAL),
+        );
+        let name = Some(INTEGRATED_DAEMON_SELECTOR);
+        resolve_install_target(&installed, Some(&selector), name, None).unwrap()
     };
-    let installed = vec![
-        integrated.clone(),
-        installed_entry("office", Some("Office")),
-    ];
+    let existing = Resolution::Resolved(SlotTarget::Existing(0));
+    let new = Resolution::Resolved(SlotTarget::New("scanopy-daemon-2".to_string()));
 
-    let selector = install_selector(
-        INTEGRATED_DAEMON_SELECTOR.to_string(),
-        &installed,
-        Some(integrated.clone()),
-    );
-    let resolution = resolve_install_target(
-        &installed,
-        Some(&selector),
-        Some(INTEGRATED_DAEMON_SELECTOR),
-        None,
-    )
-    .unwrap();
-    assert_eq!(resolution, Resolution::Resolved(SlotTarget::Existing(0)));
-
-    let without = install_selector(INTEGRATED_DAEMON_SELECTOR.to_string(), &installed, None);
-    assert_eq!(without, INTEGRATED_DAEMON_SELECTOR);
-    let other = install_selector("edge-02".to_string(), &installed, Some(integrated));
-    assert_eq!(other, "edge-02");
+    assert_eq!(resolve(LOCAL, Some(env)), existing);
+    assert_eq!(resolve("https://scanopy.lan", Some(env)), existing);
+    assert_eq!(resolve("https://app.scanopy.net", Some(env)), new);
+    assert_eq!(resolve(LOCAL, None), new);
 }
 
 /// Install reports are paused: neither a DaemonPoll command (which names its server) nor a
