@@ -455,11 +455,18 @@ impl DaemonInstall {
                 .find(|i| i.daemon_port == Some(config.daemon_port))
         {
             let port = config.daemon_port;
-            let move_command = crate::installer::cli::command(&format!(
-                "daemon install --instance {} --daemon-port {}",
+            // The other daemon's install put `scanopy-daemon` on this host. The `scanopy` CLI can be
+            // missing: an offline server install runs without it.
+            let program = if cfg!(windows) {
+                r#"& "$env:ProgramFiles\Scanopy\scanopy-daemon.exe""#
+            } else {
+                "sudo scanopy-daemon"
+            };
+            let move_command = format!(
+                "{program} install --instance {} --daemon-port {}",
                 other.slot,
                 next_free_port(&installed, &slot)
-            ));
+            );
             let daemon_url = if other.server_url.is_none() {
                 "\nChange its Daemon URL in Scanopy to the new port too."
             } else {
