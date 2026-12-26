@@ -377,11 +377,18 @@ impl DaemonInstall {
             daemon_args.daemon_api_key.as_deref(),
         )
         .or_fail(InstallFailure::CommandInvalid)?;
+        let is_unmatched = |s: &&String| !installed.iter().any(|i| i.matches(s));
+        let mut unmatched = selector.as_ref().filter(is_unmatched);
         let slot = match resolution {
             Resolution::Resolved(SlotTarget::Existing(index)) => installed[index].slot.clone(),
             Resolution::Resolved(SlotTarget::New(slot)) => slot,
-            Resolution::Ambiguous => choose_ambiguous_target(&installed, interactive)
-                .or_fail(InstallFailure::CommandInvalid)?,
+            Resolution::Ambiguous => {
+                if let Some(selector) = unmatched.take() {
+                    println!("No daemon matching '{selector}' is installed on this host.");
+                }
+                choose_ambiguous_target(&installed, interactive)
+                    .or_fail(InstallFailure::CommandInvalid)?
+            }
         };
 
         let existing = installed.iter().find(|i| i.slot == slot);
@@ -429,27 +436,40 @@ impl DaemonInstall {
         }
 
         let has_server = config.server_url.is_some() || config.server_target.is_some();
-        let new_without_key = existing.is_none() && config.daemon_api_key.is_none();
+        let without_key = config.daemon_api_key.is_none();
         // A server gives a key only to a DaemonPoll daemon that waits for it, as the server install's
-        // own does. Any other new daemon without a key could never connect.
-        if new_without_key && !(has_server && config.mode == DaemonMode::DaemonPoll) {
+        // own does. Any other daemon without a key could never connect. This asks the loaded config:
+        // the daemon the command means can have its own in another folder, as with --no-service.
+        if without_key && !(has_server && config.mode == DaemonMode::DaemonPoll) {
             let missing = if has_server || identity_args.mode == Some(DaemonMode::ServerPoll) {
                 "--daemon-api-key"
             } else {
                 "--server-url and --daemon-api-key"
             };
+            let elsewhere = existing
+                .filter(|i| i.config_path.parent() != Some(config_dir.as_path()))
+                .map(|i| {
+                    format!(
+                        "\nThe daemon '{}' has its configuration in {}, and this command uses {}.",
+                        i.label(),
+                        i.config_path.display(),
+                        config_dir.join("config.json").display()
+                    )
+                })
+                .unwrap_or_default();
             return Err(StepError::new(
                 InstallFailure::CommandInvalid,
                 format!(
                     "Missing {missing}: a new daemon needs the key Scanopy shows when you create it. \
-                     Run the install command from Discovery > Daemons in Scanopy."
+                     Run the install command from Discovery > Daemons in Scanopy.{elsewhere}"
                 ),
             ));
         }
 
         // The server dials its own daemon on the port in the command, so another daemon there has to
         // move, also one that is stopped now.
-        if new_without_key
+        if existing.is_none()
+            && without_key
             && port_was_requested
             && let Some(other) = installed
                 .iter()
@@ -511,7 +531,7 @@ impl DaemonInstall {
 
         if let Some(existing) = existing {
             println!("Reconfiguring installed daemon '{}'.", existing.label());
-        } else if let Some(selector) = selector {
+        } else if let Some(selector) = unmatched {
             println!(
                 "No daemon matching '{selector}' is installed here yet. Continuing as a fresh install.{}",
                 describe_installed(&installed)
@@ -833,6 +853,12 @@ mod tests {
         ] {
             assert_eq!(host.install_into("new", flags).unwrap().slot, DEFAULT_NAME);
         }
+
+        // The daemon the command means has its config in another folder than the one it loads.
+        let host = Host::with(&[EDGE]);
+        let refusal = host.refusal("--interfaces eth0");
+        let config_path = host.installed[0].config_path.display().to_string();
+        assert!(refusal.detail.contains(&config_path), "{refusal}");
     }
 
     /// The server install adds its own daemon next to another one, unless that one has its port.
