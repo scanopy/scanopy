@@ -58,6 +58,7 @@
 		daemons_dockerInstallCommandDescription,
 		daemons_offline_dockerInstallCommandDescription,
 		daemons_offline_installCommandDescription,
+		daemons_windowsRunAsAdministrator,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -196,12 +197,18 @@
 			? bundle.contents.version
 			: null
 	);
-	let installDescription = $derived(
+	let commandDescription = $derived(
 		copiedFolder
 			? daemons_copiedFolder_installDescription()
 			: serverBundleVersion
 				? daemons_offline_installCommandDescription({ version: serverBundleVersion })
 				: daemons_installCommandDescription()
+	);
+	// Each Windows command registers a service, which needs administrator rights.
+	let installDescription = $derived(
+		selectedOS === 'windows'
+			? `${daemons_windowsRunAsAdministrator()} ${commandDescription}`
+			: commandDescription
 	);
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
@@ -700,7 +707,7 @@
 					/>
 				{/if}
 				{#if install?.canSwitch && !offlineBlocked}
-					<InstallCliSwitch cli={install.cli} onSwitch={onCliSwitch} />
+					<InstallCliSwitch cli={install.cli} os={selectedOS} onSwitch={onCliSwitch} />
 				{/if}
 				{@render belowCommand?.()}
 			</OsSelector>

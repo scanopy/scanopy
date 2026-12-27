@@ -201,7 +201,7 @@ impl Email for InstallCommand<'_> {
         };
 
         if self.steps.cli == CliSource::Npm {
-            content = content.paragraph("This command needs Node.js 18 or later.");
+            content = content.paragraph("This command needs Node.js 18 or later with npm.");
         }
         if self.steps.install.contains(SMTP_PASSWORD_PLACEHOLDER) {
             content = content.paragraph(&format!(
