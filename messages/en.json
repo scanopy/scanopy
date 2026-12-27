@@ -774,6 +774,7 @@
 	"daemons_copiedFolder_copyStep": "Step 2: Copy the daemon-bundle folder to the daemon's host.",
 	"daemons_copiedFolder_installDescription": "This command installs the daemon from the folder as a background service that starts now and on every reboot with your configuration, so no terminal stays open.",
 	"daemons_copiedFolder_installLabel": "Step 3: On the daemon's host, open a shell in the daemon-bundle folder and run",
+	"daemons_copiedFolder_installLabelWindows": "Step 3: On the daemon's host, open PowerShell with Run as administrator, change to the daemon-bundle folder and run",
 	"daemons_createDaemon": "Create Daemon",
 	"daemons_credentialWizardAddDaemonHostTarget": "Target the daemon's own machine",
 	"daemons_credentialWizardAddExisting": "Add existing",
