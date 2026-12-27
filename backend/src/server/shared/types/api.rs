@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{FromRequest, Request, rejection::JsonRejection},
+    extract::{FromRequest, OriginalUri, Request, rejection::JsonRejection},
     http::StatusCode,
     response::Response,
 };
@@ -1058,7 +1058,13 @@ where
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         let method = req.method().clone();
-        let path = req.uri().path().to_string();
+        // A nested router cuts its own prefix off the request's URI.
+        let path = req
+            .extensions()
+            .get::<OriginalUri>()
+            .map_or(req.uri(), |original| &original.0)
+            .path()
+            .to_string();
         match Json::<T>::from_request(req, state).await {
             Ok(Json(value)) => Ok(ApiJson(value)),
             Err(rejection) => {
@@ -1076,7 +1082,7 @@ where
                     _ => ("unreadable body", rejection.body_text()),
                 };
                 let error = ApiError::bad_request(&message);
-                tracing::warn!(%method, %path, status = %error.status, refusal, "Refused a request body");
+                tracing::warn!(%method, %path, status = error.status.as_u16(), refusal, "Refused a request body");
                 Err(error)
             }
         }
@@ -1211,7 +1217,8 @@ mod api_json_tests {
     use crate::server::credentials::r#impl::base::Credential;
     use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
     use crate::server::hosts::r#impl::legacy::HostCreateRequestBody;
-    use axum::{body::Body, response::IntoResponse};
+    use axum::{Router, body::Body, response::IntoResponse, routing::post};
+    use tower::Service;
 
     /// A body a daemon-facing handler can't read is answered in the standard error envelope, so
     /// the daemon can report what the server rejected instead of guessing at the URL.
@@ -1239,25 +1246,32 @@ mod api_json_tests {
         assert!(parsed.error.is_some_and(|message| !message.is_empty()));
     }
 
-    /// Sends `body` to an extractor of `T` that must refuse it. Returns the refusal and the log.
-    async fn refused<T: DeserializeOwned>(path: &str, body: String) -> (ApiError, String) {
+    /// Sends `body` to a route nested as the API's are, whose handler takes a `T` and must refuse
+    /// it. Returns the caller's answer and the log.
+    async fn refused<T: DeserializeOwned + Send + 'static>(
+        path: &str,
+        body: String,
+    ) -> (String, String) {
+        let route = Router::new().route("/", post(|_: ApiJson<T>| async {}));
+        let mut api: Router = Router::new().nest(path, route);
         let request = Request::builder()
             .method("POST")
             .uri(path)
             .header("content-type", "application/json")
             .body(Body::from(body))
             .unwrap();
-        let (result, log) = crate::tests::logged(
-            tracing::Level::TRACE,
-            ApiJson::<T>::from_request(request, &()),
-        )
-        .await;
-        let Err(error) = result else {
-            panic!("the body must be refused");
-        };
-        assert_eq!(error.status, StatusCode::BAD_REQUEST);
-        assert!(log.contains("POST") && log.contains(path), "{log}");
-        (error, log)
+        let (response, log) = crate::tests::logged(tracing::Level::TRACE, api.call(request)).await;
+        let response = response.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let answer: ApiErrorResponse = serde_json::from_slice(&body).unwrap();
+        assert!(
+            log.contains(&format!("method=POST path={path} status=400")),
+            "{log}"
+        );
+        (answer.error.unwrap(), log)
     }
 
     /// A refused credential tells its caller what was expected and where, and leaves the secret out
@@ -1280,8 +1294,8 @@ mod api_json_tests {
             ),
         ] {
             let body = format!(r#"{{"name": "Core", "credential_type": {credential_type}}}"#);
-            let (error, log) = refused::<Credential>("/api/v1/credentials", body).await;
-            assert!(error.message.contains(expected), "{}", error.message);
+            let (answer, log) = refused::<Credential>("/api/v1/credentials", body).await;
+            assert!(answer.contains(expected), "{answer}");
             assert!(!log.contains(SECRET), "{log}");
         }
     }
@@ -1292,9 +1306,9 @@ mod api_json_tests {
     async fn a_refused_host_keeps_its_values_out_of_the_log() {
         const SECRET: &str = "hunter2-pasted";
         let body = format!(r#"{{"name": "edge", "tags": "{SECRET}"}}"#);
-        let (error, log) = refused::<HostCreateRequestBody>("/api/v1/hosts", body).await;
+        let (answer, log) = refused::<HostCreateRequestBody>("/api/v1/hosts", body).await;
         for cause in ["expected a sequence", "missing field `host`"] {
-            assert!(error.message.contains(cause), "{}", error.message);
+            assert!(answer.contains(cause), "{answer}");
         }
         assert!(!log.contains(SECRET), "{log}");
     }
