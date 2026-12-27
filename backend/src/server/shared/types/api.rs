@@ -1065,7 +1065,8 @@ where
                 // The parser's text quotes the value it couldn't read, which can be a password, so
                 // it goes to the caller and never to the log.
                 let (refusal, message) = match &rejection {
-                    // Without axum's own words in front: the field, and what is wrong with it.
+                    // Without axum's own words in front: what is wrong, and the field when serde
+                    // can name it (it can't inside a flattened struct).
                     JsonRejection::JsonDataError(e) => (
                         "wrong type or value",
                         e.source().map_or_else(|| e.body_text(), |e| e.to_string()),
@@ -1209,6 +1210,7 @@ mod api_json_tests {
     use super::*;
     use crate::server::credentials::r#impl::base::Credential;
     use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
+    use crate::server::hosts::r#impl::legacy::HostCreateRequestBody;
     use axum::{body::Body, response::IntoResponse};
 
     /// A body a daemon-facing handler can't read is answered in the standard error envelope, so
@@ -1237,59 +1239,60 @@ mod api_json_tests {
         assert!(parsed.error.is_some_and(|message| !message.is_empty()));
     }
 
-    /// A refused credential names the field to its caller and leaves the secret out of the log.
-    #[tokio::test]
-    async fn a_refused_body_keeps_its_values_out_of_the_log() {
-        const SECRET: &str = "hunter2-community";
-        const PATH: &str = "/api/v1/credentials";
-        let credential = |credential_type: String| {
-            format!(r#"{{"name": "Core switches", "credential_type": {credential_type}}}"#)
+    /// Sends `body` to an extractor of `T` that must refuse it. Returns the refusal and the log.
+    async fn refused<T: DeserializeOwned>(path: &str, body: String) -> (ApiError, String) {
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let (result, log) = crate::tests::logged(
+            tracing::Level::TRACE,
+            ApiJson::<T>::from_request(request, &()),
+        )
+        .await;
+        let Err(error) = result else {
+            panic!("the body must be refused");
         };
-        for (case, body, answer_names) in [
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
+        assert!(log.contains("POST") && log.contains(path), "{log}");
+        (error, log)
+    }
+
+    /// A refused credential tells its caller what was expected and where, and leaves the secret out
+    /// of the log.
+    #[tokio::test]
+    async fn a_refused_credential_keeps_its_secret_out_of_the_log() {
+        const SECRET: &str = "hunter2-community";
+        for (credential_type, expected) in [
+            // Text where an object belongs.
+            (format!(r#""{SECRET}""#), "CredentialType"),
+            // The same in a nested field.
             (
-                "text where an object belongs",
-                credential(format!(r#""{SECRET}""#)),
-                "credential_type",
+                format!(r#"{{"type": "SnmpCommunity", "community": "{SECRET}"}}"#),
+                "SecretValue",
             ),
+            // Broken JSON.
             (
-                "text where a nested object belongs",
-                credential(format!(
-                    r#"{{"type": "SnmpCommunity", "community": "{SECRET}"}}"#
-                )),
-                "credential_type",
-            ),
-            (
-                "broken JSON",
-                credential(format!(
-                    r#"{{"type": "SnmpCommunity", "community": "{SECRET}" oops"#
-                )),
+                format!(r#"{{"type": "SnmpCommunity", "community": "{SECRET}" oops"#),
                 "line 1",
             ),
         ] {
-            let request = Request::builder()
-                .method("POST")
-                .uri(PATH)
-                .header("content-type", "application/json")
-                .body(Body::from(body))
-                .unwrap();
-            let (result, log) = crate::tests::logged(
-                tracing::Level::TRACE,
-                ApiJson::<Credential>::from_request(request, &()),
-            )
-            .await;
-            let Err(error) = result else {
-                panic!("{case}: the body must be refused");
-            };
-
-            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{case}");
-            assert!(
-                error.message.contains(answer_names),
-                "{case}: {}",
-                error.message
-            );
-            assert!(log.contains("POST") && log.contains(PATH), "{case}: {log}");
-            assert!(!log.contains(SECRET), "{case}: {log}");
+            let body = format!(r#"{{"name": "Core", "credential_type": {credential_type}}}"#);
+            let (error, log) = refused::<Credential>("/api/v1/credentials", body).await;
+            assert!(error.message.contains(expected), "{}", error.message);
+            assert!(!log.contains(SECRET), "{log}");
         }
+    }
+
+    /// A host body is read in two formats by its own code, which must not log it either.
+    #[tokio::test]
+    async fn a_refused_host_keeps_its_values_out_of_the_log() {
+        const SECRET: &str = "hunter2-pasted";
+        let body = format!(r#"{{"name": "edge", "hidden": "{SECRET}"}}"#);
+        let (_, log) = refused::<HostCreateRequestBody>("/api/v1/hosts", body).await;
+        assert!(!log.contains(SECRET), "{log}");
     }
 
     /// A `serde_json` error that a handler passes on with `?`.
