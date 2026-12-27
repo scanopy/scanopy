@@ -59,6 +59,7 @@ use stripe_client_core::{
 use stripe_core::customer::CreateCustomer;
 use stripe_core::customer::DeleteCustomer;
 use stripe_core::customer::DeleteDiscountCustomer;
+use stripe_core::customer::ListCustomer;
 use stripe_core::customer::ListPaymentMethodsCustomer;
 use stripe_core::customer::SearchCustomer;
 use stripe_core::customer::UpdateCustomer;

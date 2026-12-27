@@ -129,6 +129,7 @@ pub mod setup_record;
 pub mod snapshot_close_and_clone;
 pub mod snmp_sim_resolution;
 pub mod ssh_logins;
+mod stand_in_stripe;
 pub mod stripe_webhook_retries;
 pub mod stripe_webhooks;
 pub mod subnet_placement;

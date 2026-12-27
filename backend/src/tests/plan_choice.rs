@@ -191,6 +191,7 @@ fn stand_in(account: Account, log: Log) -> Router {
                     "next_page": null, "url": "/v1/customers/search"
                 })
                 .to_string(),
+                ("GET", "/v1/customers") => list(vec![]),
                 ("POST", "/v1/customers") => customer,
                 ("POST", p) if p.starts_with("/v1/customers/") => customer,
                 ("GET", p)
