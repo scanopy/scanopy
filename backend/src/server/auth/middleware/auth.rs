@@ -591,14 +591,22 @@ impl AuthenticatedEntity {
 
             match key_type {
                 ApiKeyType::User | ApiKeyType::Mcp => {
-                    // User API key authentication. A key whose prefix disagrees with its stored
-                    // type is refused as invalid: a server from before MCP keys gives any key it
-                    // rotates a user prefix, which would open the REST API to an MCP key.
-                    if let Ok(Some(user_api_key)) = app_state
+                    // A failed lookup says nothing about the key, so it must not be reported as
+                    // invalid_key: its owner would replace a key that works.
+                    let found_key = app_state
                         .services
                         .user_api_key_service
                         .get_by_key(&hashed_key)
                         .await
+                        .map_err(|e| {
+                            tracing::error!(error = format!("{e:#}"), "API key lookup failed");
+                            AuthError(ApiError::internal_error("API key lookup failed"))
+                        })?;
+
+                    // A key whose prefix disagrees with its stored type is refused as invalid: a server
+                    // from before MCP keys gives any key it rotates a user prefix, which would open the
+                    // REST API to an MCP key.
+                    if let Some(user_api_key) = found_key
                         && user_api_key.key_type() == key_type
                     {
                         let api_key_id = user_api_key.id;
