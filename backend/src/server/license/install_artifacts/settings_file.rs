@@ -1,6 +1,9 @@
 //! A server's settings file (`.env` or `server.env`): how an install writes it, and how it tells
 //! its own file from one the user edited, which it never rewrites.
 
+use std::path::Path;
+
+use anyhow::Context;
 use sha2::{Digest, Sha256};
 
 use super::PREVIOUS_INSTANCE_IDS;
@@ -91,6 +94,15 @@ fn hash(text: &str) -> String {
 }
 
 impl SettingsFile {
+    /// The settings in `file`, or None when there is no such file.
+    pub(crate) fn read(file: &Path) -> anyhow::Result<Option<Self>> {
+        match std::fs::read(file) {
+            Ok(text) => Ok(Some(Self::parse(&String::from_utf8_lossy(&text)))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("Failed to read {}", file.display())),
+        }
+    }
+
     pub fn parse(text: &str) -> Self {
         // Windows editors can save a byte-order mark, which would become part of the first key.
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);

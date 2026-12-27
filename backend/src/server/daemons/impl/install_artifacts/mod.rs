@@ -991,8 +991,8 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
         )
     } else {
         (
-            format!("sudo scanopy-daemon {restart}"),
-            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+            format!("{UNIX_DAEMON} {restart}"),
+            format!("{WINDOWS_DAEMON} {restart}"),
         )
     };
     RestartCommands {

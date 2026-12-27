@@ -31,9 +31,8 @@ impl InstallStep<ServerInstall> for RunInstall {
             move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
                 use std::io::{BufRead, BufReader};
                 // The script runs unattended and its output goes through this pipe, so it gets no
-                // terminal input: a question inside it (the integrated daemon's install asking which
-                // daemon it replaces) would sit unseen behind the pipe, and Debian's `sudo use_pty`
-                // would leave this terminal in raw mode while it waited.
+                // terminal input: a question inside it would sit unseen behind the pipe, and Debian's
+                // `sudo use_pty` would leave this terminal in raw mode while it waited.
                 let mut child = command.stdout(Stdio::piped()).spawn()?;
                 send_script(&mut child, &script)?;
                 // The script announces each step as it starts. The last one announced is the one

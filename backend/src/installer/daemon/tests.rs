@@ -214,13 +214,13 @@ fn a_second_daemon_is_moved_off_the_port_the_first_one_listens_on() {
     let installed = installed_in(base.path());
     let default_port = AppConfig::default().daemon_port;
 
-    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port));
+    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port).is_some());
     let second = next_free_port(&installed, "scanopy-daemon-2");
     assert_ne!(second, default_port);
 
     // Re-running an install against the daemon that already owns the port is not a conflict with
     // itself, so a reconfigure must not shunt a working daemon onto a new port.
-    assert!(!port_conflict(&installed, DEFAULT_NAME, default_port));
+    assert!(port_conflict(&installed, DEFAULT_NAME, default_port).is_none());
     assert_eq!(next_free_port(&installed, DEFAULT_NAME), default_port);
 }
 
@@ -248,7 +248,7 @@ fn an_install_from_before_the_site_rename_is_discovered_untouched() {
     assert_eq!(found[0].name.as_deref(), Some("edge-01"));
     assert_eq!(found[0].daemon_id, Some(id));
     assert_eq!(found[0].api_key.as_deref(), Some("key-a"));
-    assert_eq!(found[0].daemon_port, Some(60074));
+    assert_eq!(found[0].daemon_port, 60074);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
 }
 
@@ -303,7 +303,8 @@ fn installed_entry(slot: &str, name: Option<&str>) -> Installed {
         name: name.map(str::to_string),
         daemon_id: name.map(|_| Uuid::new_v4()),
         api_key: Some("key".to_string()),
-        daemon_port: None,
+        daemon_port: AppConfig::default().daemon_port,
+        mode: None,
         server_url: None,
     }
 }
@@ -427,7 +428,8 @@ fn only_another_daemons_key_replaces_the_installed_daemon() {
         name: Some("edge".to_string()),
         daemon_id: Some(id),
         api_key: key.map(str::to_string),
-        daemon_port: None,
+        daemon_port: AppConfig::default().daemon_port,
+        mode: None,
         server_url: None,
     };
     assert!(holding(Some("old")).is_replaced_by(None, Some("new")));
@@ -435,7 +437,6 @@ fn only_another_daemons_key_replaces_the_installed_daemon() {
     assert!(holding(None).is_replaced_by(None, Some("new")));
     assert!(!holding(Some("same")).is_replaced_by(None, Some("same")));
     assert!(!holding(Some("old")).is_replaced_by(None, None));
-    assert!(!holding(Some("old")).is_replaced_by(None, Some("")));
     // The command that changes a daemon's key names it by id.
     assert!(!holding(Some("old")).is_replaced_by(Some(&id.to_string()), Some("new")));
 }
@@ -494,30 +495,32 @@ fn a_replaced_daemon_keeps_identity_the_install_command_set() {
 /// another port is left alone, and a server without an integrated daemon has none.
 #[test]
 fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
-    let on_port = |slot: &str, port: Option<u16>| Installed {
+    let on_port = |slot: &str, port: u16| Installed {
         daemon_port: port,
         ..installed_entry(slot, Some("Scanopy Integrated Daemon"))
     };
-    let installed = || {
-        vec![
-            on_port("scanopy-daemon", Some(60073)),
-            on_port("office", Some(60074)),
-        ]
-    };
+    let installed = || vec![on_port("scanopy-daemon", 60073), on_port("office", 60074)];
+    let found =
+        |env: &str| integrated_daemon_among(&SettingsFile::parse(env), installed()).map(|i| i.slot);
     let with_daemon = "SCANOPY_PUBLIC_URL=http://scanopy.lan\nSCANOPY_INTEGRATED_DAEMON_URL=\"http://127.0.0.1:60073\"\n";
-    let found = integrated_daemon_among(with_daemon, installed()).map(|i| i.slot);
-    assert_eq!(found.as_deref(), Some("scanopy-daemon"));
+    assert_eq!(found(with_daemon).as_deref(), Some("scanopy-daemon"));
 
     let other_port = "SCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60074\n";
-    let found = integrated_daemon_among(other_port, installed()).map(|i| i.slot);
-    assert_eq!(found.as_deref(), Some("office"));
+    assert_eq!(found(other_port).as_deref(), Some("office"));
 
     let without = "SCANOPY_PUBLIC_URL=http://scanopy.lan\n";
-    assert!(integrated_daemon_among(without, installed()).is_none());
+    assert_eq!(found(without), None);
+}
 
-    // A config that predates the port field listens on the default port.
-    let found = integrated_daemon_among(with_daemon, vec![on_port("scanopy-daemon", None)]);
-    assert!(found.is_some());
+/// A config that predates the port field listens on the default port, so another daemon and the
+/// server's own stay off it.
+#[test]
+fn a_config_without_a_port_claims_the_default_port() {
+    let base = tempfile::tempdir().unwrap();
+    std::fs::write(base.path().join("config.json"), r#"{"name":"edge"}"#).unwrap();
+    let installed = installed_in(base.path());
+    let default_port = AppConfig::default().daemon_port;
+    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port).is_some());
 }
 
 /// A re-run of the server install passes `--instance scanopy-integrated-daemon`, which the
@@ -529,10 +532,11 @@ fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
 fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
     const LOCAL: &str = "http://127.0.0.1:60072";
     let env = "SCANOPY_PUBLIC_URL=\"https://scanopy.lan/\"\nSCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60073\n";
-    let resolve = |server_url: &str, env: Option<&str>| {
+    let env = SettingsFile::parse(env);
+    let resolve = |server_url: &str, env: Option<&SettingsFile>| {
         let installed = [
             Installed {
-                daemon_port: Some(60073),
+                daemon_port: 60073,
                 server_url: Some(server_url.to_string()),
                 ..installed_entry(DEFAULT_NAME, Some("Scanopy Integrated Daemon"))
             },
@@ -550,9 +554,11 @@ fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
     let existing = Resolution::Resolved(SlotTarget::Existing(0));
     let new = Resolution::Resolved(SlotTarget::New("scanopy-daemon-2".to_string()));
 
-    assert_eq!(resolve(LOCAL, Some(env)), existing);
-    assert_eq!(resolve("https://scanopy.lan", Some(env)), existing);
-    assert_eq!(resolve("https://app.scanopy.net", Some(env)), new);
+    assert_eq!(resolve(LOCAL, Some(&env)), existing);
+    for public in ["https://scanopy.lan", "https://Scanopy.lan:443/"] {
+        assert_eq!(resolve(public, Some(&env)), existing, "{public}");
+    }
+    assert_eq!(resolve("https://app.scanopy.net", Some(&env)), new);
     assert_eq!(resolve(LOCAL, None), new);
 }
 

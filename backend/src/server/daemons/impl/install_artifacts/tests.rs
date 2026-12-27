@@ -915,7 +915,8 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         name: Some(format!("{slot} daemon")),
         daemon_id: Some(uuid::Uuid::new_v4()),
         api_key: None,
-        daemon_port: None,
+        daemon_port: 60073,
+        mode: None,
         server_url: None,
     };
     // The default slot, an allocated numbered slot, and a pre-slot install named after its daemon.

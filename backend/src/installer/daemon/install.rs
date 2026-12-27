@@ -1,7 +1,7 @@
 //! `install`: the daemon's install as runner steps, each reporting its stage to the daemon's
 //! server.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -58,7 +58,7 @@ struct Plan {
 impl DaemonInstall {
     pub fn new(args: InstallArgs, download: Option<ReleaseSource>) -> Self {
         let port_report = match (&args.args.server_url, &args.args.daemon_api_key) {
-            (None, Some(key)) if !key.is_empty() => Some(Arc::new(PortReport::new(key))),
+            (None, Some(key)) => Some(Arc::new(PortReport::new(key))),
             _ => None,
         };
         // A ServerPoll command names the port the server dials, so a failure before the command
@@ -102,8 +102,12 @@ impl DaemonInstall {
             diagnostics.log(&spec.log_file, self.log_start);
             diagnostics.service(&spec.service_id, &spec.launchd_label);
         }
-        let key = self.args.daemon_api_key.as_deref().unwrap_or_default();
-        diagnostics.save_and_print(&[key]);
+        let stored = self
+            .plan
+            .as_ref()
+            .and_then(|p| p.config.daemon_api_key.as_deref());
+        let keys = [self.args.daemon_api_key.as_deref(), stored];
+        diagnostics.save_and_print(&keys.map(Option::unwrap_or_default));
     }
 
     pub(super) fn spec(&self) -> ServiceSpec {
@@ -163,10 +167,27 @@ impl DaemonInstall {
         self.server_url_request(reqwest::Method::GET, path)
     }
 
-    /// A POST to the daemon's server with the command's key, as the daemon sends its own
-    /// requests. `None` for a ServerPoll daemon or a command without a key.
+    /// The key the daemon connects with: the command's, or the one its config has. `None` for the
+    /// server install's own daemon, whose key its server gives it: a server that was just
+    /// reinstalled can be new or still starting, and must not fail its own install here.
+    fn connection_key(&self) -> Option<&str> {
+        let stored = || {
+            let plan = self.plan.as_ref().filter(|_| !self.is_integrated())?;
+            let polls = plan.config.mode == DaemonMode::DaemonPoll;
+            plan.config.daemon_api_key.as_deref().filter(|_| polls)
+        };
+        self.args.daemon_api_key.as_deref().or_else(stored)
+    }
+
+    /// Whether this is the server install's own command for its daemon.
+    fn is_integrated(&self) -> bool {
+        self.args.instance.as_deref() == Some(INTEGRATED_DAEMON_SELECTOR)
+    }
+
+    /// A POST to the daemon's server with the daemon's key, as the daemon sends its own requests.
+    /// `None` for a daemon its server dials, and without a [`Self::connection_key`].
     pub(super) fn server_post(&self, path: &str) -> Option<reqwest::RequestBuilder> {
-        let key = self.args.daemon_api_key.clone().filter(|k| !k.is_empty())?;
+        let key = self.connection_key()?;
         Some(
             self.server_url_request(reqwest::Method::POST, path)?
                 .bearer_auth(key)
@@ -284,7 +305,7 @@ impl Reporter for ServerReporter {
 }
 
 /// The key an install command has: from its flag, its key file or the environment. An empty one is
-/// none. Every step reads the result from the arguments, so they agree on whether there is a key.
+/// none.
 fn command_key(args: &mut InstallArgs) -> Result<Option<String>> {
     if let Some(file) = args.daemon_api_key_file.take() {
         return read_key(&file).map(Some);
@@ -339,9 +360,14 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
     }
     async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
         let settings = &mut ctx.settings;
+        let server_env = if settings.is_integrated() {
+            server_env().or_fail(InstallFailure::CommandInvalid)?
+        } else {
+            None
+        };
         let plan = settings.resolve(
             installed_daemons(),
-            server_env().as_deref(),
+            server_env.as_ref(),
             ctx.platform.interactive,
         )?;
         if plan.config.mode == DaemonMode::ServerPoll
@@ -356,11 +382,11 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
 
 impl DaemonInstall {
     /// The slot the command is for among the `installed` daemons, and the config it installs there.
-    /// Writes nothing. `server_env` is the settings file of a server installed on this host.
+    /// Writes nothing. `server_env` has the settings of a server installed on this host.
     fn resolve(
         &self,
         installed: Vec<Installed>,
-        server_env: Option<&str>,
+        server_env: Option<&SettingsFile>,
         interactive: bool,
     ) -> Result<Plan, StepError> {
         let mut daemon_args = self.args.clone();
@@ -435,98 +461,23 @@ impl DaemonInstall {
             config.forget_server_identity(&identity_args);
         }
 
-        let has_server = config.server_url.is_some() || config.server_target.is_some();
-        let without_key = config.daemon_api_key.is_none();
-        // A server gives a key only to a DaemonPoll daemon that waits for it, as the server install's
-        // own does. Any other daemon without a key could never connect. This asks the loaded config:
-        // the daemon the command means can have its own in another folder, as with --no-service.
-        if without_key && !(has_server && config.mode == DaemonMode::DaemonPoll) {
-            let missing = if has_server || identity_args.mode == Some(DaemonMode::ServerPoll) {
-                "--daemon-api-key"
-            } else {
-                "--server-url and --daemon-api-key"
-            };
-            let elsewhere = existing
-                .filter(|i| i.config_path.parent() != Some(config_dir.as_path()))
-                .map(|i| {
-                    format!(
-                        "\nThe daemon '{}' has its configuration in {}, and this command uses {}.",
-                        i.label(),
-                        i.config_path.display(),
-                        config_dir.join("config.json").display()
-                    )
-                })
-                .unwrap_or_default();
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                format!(
-                    "Missing {missing}: a new daemon needs the key Scanopy shows when you create it. \
-                     Run the install command from Discovery > Daemons in Scanopy.{elsewhere}"
-                ),
-            ));
-        }
-
-        // The server dials its own daemon on the port in the command, so another daemon there has to
-        // move, also one that is stopped now.
-        if existing.is_none()
-            && without_key
-            && port_was_requested
-            && let Some(other) = installed
-                .iter()
-                .find(|i| i.daemon_port == Some(config.daemon_port))
+        refuse_unconnectable(&config, &identity_args, &config_dir, existing)?;
+        if selector.as_deref() == Some(INTEGRATED_DAEMON_SELECTOR)
+            && let Some(other) = port_conflict(&installed, &slot, config.daemon_port)
         {
-            let port = config.daemon_port;
-            // The other daemon's install put `scanopy-daemon` on this host. The `scanopy` CLI can be
-            // missing: an offline server install runs without it.
-            let program = if cfg!(windows) {
-                WINDOWS_DAEMON
-            } else {
-                UNIX_DAEMON
-            };
-            let move_command = format!(
-                "{program} install --instance {} --daemon-port {}",
-                other.slot,
-                next_free_port(&installed, &slot)
-            );
-            let daemon_url = if other.server_url.is_none() {
-                "\nChange its Daemon URL in Scanopy to the new port too."
-            } else {
-                ""
-            };
-            return Err(StepError::new(
-                InstallFailure::PortInUse,
-                format!(
-                    "The daemon '{}' on this host uses port {port}, which this server's own daemon \
-                     needs. Move it to another port, then run the server install again: \
-                     {move_command}{daemon_url}",
-                    other.label()
-                ),
-            ));
+            let free_port = next_free_port(&installed, &slot);
+            return Err(integrated_port_taken(other, config.daemon_port, free_port));
         }
 
         // Keep this daemon off a port another daemon on this host already listens on. A port the
         // operator asked for is left alone: for ServerPoll it is the port the server dials.
-        if !port_was_requested && port_conflict(&installed, &slot, config.daemon_port) {
+        if !port_was_requested && port_conflict(&installed, &slot, config.daemon_port).is_some() {
             config.daemon_port = next_free_port(&installed, &slot);
             println!(
                 "Port {} is already used by another daemon on this host; this one will listen on {}.",
                 AppConfig::default().daemon_port,
                 config.daemon_port
             );
-        }
-
-        // Only DaemonPoll dials out and needs a server URL. ServerPoll is dialed by the server.
-        if config.mode == DaemonMode::DaemonPoll && !has_server {
-            return Err(StepError::new(
-                InstallFailure::CommandInvalid,
-                format!(
-                    "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. \
-                     Re-run: {}",
-                    crate::installer::cli::command(
-                        "daemon install --server-url <url> --daemon-api-key <key>"
-                    )
-                ),
-            ));
         }
 
         if let Some(existing) = existing {
@@ -547,6 +498,81 @@ impl DaemonInstall {
     }
 }
 
+/// Refuses a daemon that could never connect. This asks the loaded `config`, which `args` are
+/// merged into: the daemon the command means (`existing`) can have its own in another folder than
+/// `config_dir`, as with `--no-service`.
+fn refuse_unconnectable(
+    config: &AppConfig,
+    args: &DaemonArgs,
+    config_dir: &Path,
+    existing: Option<&Installed>,
+) -> Result<(), StepError> {
+    let has_server = config.server_url.is_some() || config.server_target.is_some();
+    // Only DaemonPoll dials out and needs a server URL. ServerPoll is dialed by the server.
+    let dials = config.mode == DaemonMode::DaemonPoll;
+    let detail = match &config.daemon_api_key {
+        // A server gives a key only to a DaemonPoll daemon that waits for it, as the server
+        // install's own does.
+        None if !(dials && has_server) => {
+            let missing = if has_server || args.mode == Some(DaemonMode::ServerPoll) {
+                "--daemon-api-key"
+            } else {
+                "--server-url and --daemon-api-key"
+            };
+            let elsewhere = existing
+                .filter(|i| i.config_path.parent() != Some(config_dir))
+                .map(|i| {
+                    format!(
+                        "\nThe daemon '{}' has its configuration in {}, and this command uses {}.",
+                        i.label(),
+                        i.config_path.display(),
+                        config_dir.join("config.json").display()
+                    )
+                })
+                .unwrap_or_default();
+            format!(
+                "Missing {missing}: a new daemon needs the key Scanopy shows when you create it. \
+                 Run the install command from Discovery > Daemons in Scanopy.{elsewhere}"
+            )
+        }
+        Some(_) if dials && !has_server => format!(
+            "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. Re-run: {}",
+            crate::installer::cli::command(
+                "daemon install --server-url <url> --daemon-api-key <key>"
+            )
+        ),
+        _ => return Ok(()),
+    };
+    Err(StepError::new(InstallFailure::CommandInvalid, detail))
+}
+
+/// The server dials its own daemon on the port in the command, so the `other` daemon there has to
+/// move to `free_port`, also when it is stopped now.
+fn integrated_port_taken(other: &Installed, port: u16, free_port: u16) -> StepError {
+    // The other daemon's install put `scanopy-daemon` on this host. The `scanopy` CLI can be
+    // missing: an offline server install runs without it.
+    let program = if cfg!(windows) {
+        WINDOWS_DAEMON
+    } else {
+        UNIX_DAEMON
+    };
+    let daemon_url = if other.mode == Some(DaemonMode::ServerPoll) {
+        "\nChange its Daemon URL in Scanopy to the new port too."
+    } else {
+        ""
+    };
+    StepError::new(
+        InstallFailure::PortInUse,
+        format!(
+            "The daemon '{}' on this host uses port {port}, which this server's own daemon needs. \
+             Move it to another port, then run the server install again: \
+             {program} install --instance {} --daemon-port {free_port}{daemon_url}",
+            other.label(),
+            other.slot,
+        ),
+    )
+}
+
 /// No process other than this slot's own daemon listens on its port.
 struct DaemonPortFree;
 
@@ -565,7 +591,7 @@ impl InstallStep<DaemonInstall> for DaemonPortFree {
         let held_by_this_slot = plan
             .installed
             .iter()
-            .any(|i| i.slot == plan.slot && i.daemon_port.unwrap_or(port) == port);
+            .any(|i| i.slot == plan.slot && i.daemon_port == port);
         if !held_by_this_slot && preflight::port_in_use(port) {
             return Err(StepError::new(
                 InstallFailure::PortInUse,
@@ -726,6 +752,7 @@ impl InstallStep<DaemonInstall> for RegisterService {
 mod tests {
     use super::*;
     use crate::daemon::shared::config::DaemonCli;
+    use crate::server::license::install_artifacts::NATIVE_DAEMON_INSTALL;
     use clap::Parser;
     use serial_test::serial;
 
@@ -738,8 +765,6 @@ mod tests {
     const EDGE: (&str, u16, Option<&str>) =
         ("scanopy-daemon", 60073, Some("https://app.scanopy.net"));
     const OFFICE: (&str, u16, Option<&str>) = ("scanopy-daemon-2", 60074, None);
-    const INTEGRATED: &str = "--server-url http://127.0.0.1:60072 --daemon-port 60073 \
-        --name scanopy-integrated-daemon --instance scanopy-integrated-daemon";
 
     impl Host {
         fn with(daemons: &[(&str, u16, Option<&str>)]) -> Self {
@@ -751,6 +776,10 @@ mod tests {
                 config.daemon_api_key = Some(format!("key of {slot}"));
                 config.daemon_port = *port;
                 config.server_url = server_url.map(str::to_string);
+                config.mode = match server_url {
+                    Some(_) => DaemonMode::DaemonPoll,
+                    None => DaemonMode::ServerPoll,
+                };
                 std::fs::create_dir(base.path().join(slot)).unwrap();
                 std::fs::write(
                     base.path().join(slot).join("config.json"),
@@ -763,8 +792,8 @@ mod tests {
             Self { base, installed }
         }
 
-        /// What `install <flags>` resolves to here, with the config of `slot` as the one it loads.
-        fn install_into(&self, slot: &str, flags: &str) -> Result<Plan, StepError> {
+        /// `install <flags>`, with the config of `slot` as the one it loads.
+        fn command(&self, slot: &str, flags: &str) -> DaemonInstall {
             let line = ["scanopy-daemon", "install"].into_iter().chain(
                 flags
                     .split_whitespace()
@@ -775,7 +804,13 @@ mod tests {
             };
             args.args.daemon_api_key = command_key(&mut args).unwrap();
             args.args.config_dir = Some(self.base.path().join(slot));
-            DaemonInstall::new(args, None).resolve(self.installed.clone(), None, false)
+            DaemonInstall::new(args, None)
+        }
+
+        /// What `install <flags>` resolves to here.
+        fn install_into(&self, slot: &str, flags: &str) -> Result<Plan, StepError> {
+            self.command(slot, flags)
+                .resolve(self.installed.clone(), None, false)
         }
 
         fn refusal(&self, flags: &str) -> StepError {
@@ -847,7 +882,7 @@ mod tests {
             assert!(refusal.detail.contains("--daemon-api-key"), "{refusal}");
         }
         for flags in [
-            INTEGRATED,
+            NATIVE_DAEMON_INSTALL,
             "--server-url https://scanopy.lan",
             "--daemon-api-key key",
         ] {
@@ -866,14 +901,14 @@ mod tests {
     #[test]
     #[serial]
     fn the_integrated_daemon_gets_its_own_slot_and_port() {
-        let plan = Host::with(&[OFFICE]).install_into("new", INTEGRATED);
+        let plan = Host::with(&[OFFICE]).install_into("new", NATIVE_DAEMON_INSTALL);
         let plan = plan.unwrap();
         assert_eq!(
             (plan.slot.as_str(), plan.config.daemon_port),
             (DEFAULT_NAME, 60073)
         );
 
-        let refusal = Host::with(&[EDGE]).refusal(INTEGRATED);
+        let refusal = Host::with(&[EDGE]).refusal(NATIVE_DAEMON_INSTALL);
         assert_eq!(refusal.failure, InstallFailure::PortInUse);
         assert!(
             refusal.detail.contains("name of scanopy-daemon"),
@@ -914,5 +949,35 @@ mod tests {
             Some("scanopy-daemon-3")
         );
         assert_eq!(slot_for("", "new"), None);
+    }
+
+    /// A setting changed without a key is checked with the key the daemon has. The settings are
+    /// saved by the time the connection fails, and the failure says so. The server install's own
+    /// daemon isn't checked: its server can be new, or still starting.
+    #[tokio::test(start_paused = true)]
+    #[serial]
+    async fn a_command_without_a_key_is_checked_with_the_stored_one() {
+        const UNREACHABLE: (&str, u16, Option<&str>) =
+            ("scanopy-daemon", 60073, Some("http://127.0.0.1:9"));
+        let host = Host::with(&[UNREACHABLE]);
+        let planned = |installed: Vec<Installed>, flags: &str| {
+            let mut settings = host.command(UNREACHABLE.0, flags);
+            settings.plan = Some(settings.resolve(installed, None, false).unwrap());
+            settings
+        };
+
+        let mut ctx = InstallContext {
+            settings: planned(host.installed.clone(), "--interfaces eth0"),
+            platform: Platform::current(),
+            reporter: None,
+        };
+        let failure = DaemonConnects.run(&mut ctx).await.unwrap_err();
+        let config_path = host.installed[0].config_path.display().to_string();
+        assert!(failure.detail.contains(&config_path), "{failure}");
+
+        let mut integrated = host.installed.clone();
+        integrated[0].name = Some(INTEGRATED_DAEMON_SELECTOR.to_string());
+        let settings = planned(integrated, NATIVE_DAEMON_INSTALL);
+        assert!(settings.server_post("/").is_none());
     }
 }
