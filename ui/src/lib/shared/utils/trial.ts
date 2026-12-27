@@ -87,7 +87,8 @@ export function isInTrial(org: Organization | null | undefined, now: number = Da
  * When the card being added for `pendingPlan` (or for the org's current plan,
  * when null) is first charged, if a trial defers that charge: the end of the
  * trial the org is on (a switch keeps it), or the end of the trial the picked
- * plan starts. Null when the card is charged straight away.
+ * plan starts, if the server would start one (`trial_available`). Null when the card is
+ * charged straight away.
  */
 export function trialChargeDate(
 	org: Organization | null | undefined,
@@ -96,7 +97,7 @@ export function trialChargeDate(
 ): Date | null {
 	if (org == null) return null;
 	if (isInTrial(org, now) && org.trial_end_date) return new Date(org.trial_end_date);
-	if (pendingPlan != null && pendingPlan.trial_days > 0 && org.trial_end_date == null) {
+	if (pendingPlan != null && pendingPlan.trial_days > 0 && org.trial_available) {
 		return new Date(now + pendingPlan.trial_days * 24 * 60 * 60 * 1000);
 	}
 	return null;

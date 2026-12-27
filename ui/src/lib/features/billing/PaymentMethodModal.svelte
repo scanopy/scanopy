@@ -32,6 +32,7 @@
 	import { billingOverModal, reopenSettingsTabAfterPayment } from '#lib/features/billing/stores.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { isInTrial } from '#lib/shared/utils/trial.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import {
 		apiFailure,
@@ -85,12 +86,17 @@
 	let cardPlanLicensed = $derived(
 		cardPlan != null && billingPlans.getMetadata(cardPlan.type).license_plan != null
 	);
-	// Saving the card commits a charge: the dialog shows what renews beside the form. Replacing
-	// the card on a paid subscription commits none and shows the form alone.
+	// Paying commits a charge: the dialog shows what it bills beside the form, for the method
+	// chosen there. Replacing the card on a paid subscription commits none and shows the form alone.
 	let summary = $derived.by(() => {
 		const forAirGapped = entityData?.forAirGapped === true;
 		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
-		return plan ? renewalSummary(plan, org, forAirGapped) : null;
+		// What a purchase bills depends on the org, so nothing shows until it has loaded.
+		if (!org || !plan) return null;
+		const cardPayment = forAirGapped ? 'air_gapped_key' : 'method_on_file';
+		const payment = method === 'invoice' ? 'new_invoice' : cardPayment;
+		// An org that already pays by invoice changes its plan in the picker, not here.
+		return renewalSummary(plan, org, { payment, termUnpaid: false });
 	});
 	// Buying a plan with a new card skips the plan picker's confirm step, which says this too.
 	let moveWarning = $derived(planMoveWarning(org, pendingPlan));
@@ -294,7 +300,7 @@
 					{needsPlanChoice}
 					orgName={org?.name}
 					email={userEmail}
-					isTrialing={org?.plan_status === 'trialing'}
+					isTrialing={isInTrial(org)}
 					onDone={handleInvoiceDone}
 					onCancel={closeAndReturn}
 					onPayByCard={() => (method = 'card')}
