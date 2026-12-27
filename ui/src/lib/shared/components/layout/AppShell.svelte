@@ -209,13 +209,16 @@
 				const token = page.url.searchParams.get('token');
 				const isDemo = page.url.hostname === 'demo.scanopy.net';
 				if (token) {
+					// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a query string
 					goto(`${resolve('login')}?token=${token}`);
 				} else if (isDemo) {
 					goto(resolve('login'));
 				} else if (typeof localStorage !== 'undefined' && localStorage.getItem('hasAccount')) {
 					// Preserve the query string so UTM params survive for analytics
+					// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a query string
 					goto(`${resolve('login')}${page.url.search}`);
 				} else {
+					// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a query string
 					goto(`${resolve('onboarding')}${page.url.search}`);
 				}
 			}
@@ -234,6 +237,7 @@
 		if (!isSharePage && !isOnboardingPage) {
 			const correctRoute = getRoute();
 			if (page.url.pathname !== correctRoute) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- getRoute() returns a resolved path
 				goto(correctRoute);
 			}
 		}

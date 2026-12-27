@@ -92,6 +92,7 @@
 			<p class="text-xs text-tertiary">{details.pasteHint}</p>
 			<div class="flex flex-wrap gap-2">
 				{#if emailSupport}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- email link -->
 					<a href={mailto} class="btn-primary inline-flex items-center gap-2">
 						<Mail class="h-4 w-4" />
 						{support_reportBugEmail()}

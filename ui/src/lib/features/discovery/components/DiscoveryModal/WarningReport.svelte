@@ -317,6 +317,7 @@
 
 								<!-- The docs page for the row's code. -->
 								{#if docsUrl}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- docs website -->
 									<a
 										href={docsUrl}
 										target="_blank"
@@ -325,6 +326,7 @@
 									>
 										{common_docs()}
 									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								{/if}
 
 								{#if action}
