@@ -1,4 +1,8 @@
 use super::arp::{self, ArpScanResult};
+use super::cost::{
+    DeepScanWork, PORTS_PER_STEP, RunningPortScans, deep_scan_cost_cs, responsiveness_cost_cs,
+    step_cost,
+};
 use super::dcp;
 use super::icmp;
 use super::mdns;
@@ -64,11 +68,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    CONNECT_ONLY_PORTS, DeepScanParams, DiscoveredHostData, DispatchedAddresses, FULL_SCAN_COST_CS,
-    LATE_ARRIVAL_GRACE_PERIOD, LIGHT_SCAN_COST_CS, LivenessEvidence, MAX_PROGRESS_REPORT_INTERVAL,
-    NetworkScan, PROGRESS_ARP_PHASE, PROGRESS_DEEP_SCAN_PHASE, PROGRESS_GRACE_PHASE,
-    RESPONSIVENESS_COST_CS, enumerated_host_has_evidence, integration_cost_for_ip,
-    liveness_probe_ports,
+    CONNECT_ONLY_PORTS, DeepScanParams, DiscoveredHostData, DispatchedAddresses,
+    LATE_ARRIVAL_GRACE_PERIOD, LivenessEvidence, MAX_PROGRESS_REPORT_INTERVAL, NetworkScan,
+    PROGRESS_ARP_PHASE, PROGRESS_DEEP_SCAN_PHASE, PROGRESS_GRACE_PHASE,
+    enumerated_host_has_evidence, integration_cost_for_ip, liveness_probe_ports,
 };
 
 impl NetworkScan {
@@ -130,15 +133,8 @@ impl NetworkScan {
             .scan_settings
             .arp_rate_pps
             .unwrap_or(defaults::arp_rate_pps());
-        let scan_rate_pps = self
-            .scan_settings
-            .scan_rate_pps
-            .unwrap_or(defaults::scan_rate_pps());
-        let port_scan_batch_size = self
-            .scan_settings
-            .port_scan_batch_size
-            .unwrap_or(defaults::port_scan_batch_size())
-            .clamp(16, 1000);
+        let scan_rate_pps = self.scan_settings.port_scan_rate();
+        let port_scan_batch_size = self.scan_settings.port_scan_batch();
 
         // Check ARP capability once before partitioning
         let arp_available = can_arp_scan(use_npcap);
@@ -764,12 +760,13 @@ impl NetworkScan {
         } else {
             self.light_scan_ports.len()
         };
-        let batches_per_host = scan_port_count.div_ceil(effective_batch_size);
-        let scan_cost_cs = if is_full_scan {
-            FULL_SCAN_COST_CS
-        } else {
-            LIGHT_SCAN_COST_CS
-        };
+        let scan_cost_cs = deep_scan_cost_cs(scan_port_count, scan_rate_pps);
+        let responsiveness_cost_cs = responsiveness_cost_cs(
+            liveness_probe_ports(&self.light_scan_ports).len(),
+            effective_batch_size,
+            scan_rate_pps,
+        );
+        let running_port_scans = Arc::new(RunningPortScans::default());
         let total_cost = Arc::new(AtomicUsize::new(0));
         let completed_cost = Arc::new(AtomicUsize::new(0));
         // Seed total_cost with the responsiveness-check work for every non-interfaced IP
@@ -778,7 +775,7 @@ impl NetworkScan {
         total_cost.fetch_add(
             usize::try_from(non_interfaced_ip_count)
                 .unwrap_or(usize::MAX)
-                .saturating_mul(RESPONSIVENESS_COST_CS),
+                .saturating_mul(responsiveness_cost_cs),
             Ordering::Relaxed,
         );
 
@@ -797,6 +794,8 @@ impl NetworkScan {
         let mut last_progress_report = 0u8;
         let mut last_progress_time = Instant::now();
         let mut deep_scan_started_at: Option<Instant> = None;
+        // Hosts finished, and the deep scan's elapsed time when the last of them did.
+        let mut last_host_finished = (0, Duration::ZERO);
 
         // Buffer for hosts waiting to be scanned when at concurrency limit
         let mut pending_hosts: Vec<(IpAddr, Subnet, LivenessEvidence)> = Vec::new();
@@ -927,7 +926,7 @@ impl NetworkScan {
                                 LivenessEvidence::Icmp | LivenessEvidence::Mdns
                             ) && non_interfaced_subnet_ids.contains(&subnet.id)
                             {
-                                completed_cost.fetch_add(RESPONSIVENESS_COST_CS, Ordering::Relaxed);
+                                completed_cost.fetch_add(responsiveness_cost_cs, Ordering::Relaxed);
                             }
 
                             // Only count hosts something has already answered for.
@@ -1020,6 +1019,7 @@ impl NetworkScan {
                                 let completed_cost = completed_cost.clone();
                                 let total_cost = total_cost.clone();
                                 let hosts_discovered = hosts_discovered.clone();
+                                let running_port_scans = running_port_scans.clone();
                                 let scan_controller = scan_controller.clone();
 
                                 // Only count batches for addresses a sweep already answered for.
@@ -1063,8 +1063,9 @@ impl NetworkScan {
                                             completed_cost: Some(&completed_cost),
                                             total_cost: Some(&total_cost),
                                             hosts_discovered: Some(&hosts_discovered),
-                                            batches_per_host,
                                             scan_cost_cs,
+                                            responsiveness_cost_cs,
+                                            running_port_scans: &running_port_scans,
                                             scan_controller,
                                             probe_raw_socket_ports,
                                             early_host_id,
@@ -1145,6 +1146,7 @@ impl NetworkScan {
                         let completed_cost = completed_cost.clone();
                         let total_cost = total_cost.clone();
                         let hosts_discovered = hosts_discovered.clone();
+                        let running_port_scans = running_port_scans.clone();
                         let scan_controller = scan_controller.clone();
                         let probe_raw_socket_ports = self.scan_settings.probe_raw_socket_ports;
                         let light_scan_ports = self.light_scan_ports.clone();
@@ -1181,8 +1183,9 @@ impl NetworkScan {
                                     completed_cost: Some(&completed_cost),
                                     total_cost: Some(&total_cost),
                                     hosts_discovered: Some(&hosts_discovered),
-                                    batches_per_host,
                                     scan_cost_cs,
+                                    responsiveness_cost_cs,
+                                    running_port_scans: &running_port_scans,
                                     scan_controller,
                                     probe_raw_socket_ports,
                                     early_host_id,
@@ -1268,48 +1271,34 @@ impl NetworkScan {
                     if let Ok(session) = ops.get_session().await {
                         session.hosts_discovered.store(hosts_discovered_val as u32, Ordering::Relaxed);
 
-                        if channel_closed && hosts_scanned_val > 0 {
-                            let started = deep_scan_started_at.get_or_insert(Instant::now());
-                            let deep_scan_elapsed = started.elapsed();
-                            // Host-based estimate: real per-host completion time for the
-                            // responsive hosts (TCP + endpoints + SNMP + host creation).
-                            let time_per_host = deep_scan_elapsed.as_secs_f64() / hosts_scanned_val as f64;
-                            let remaining_hosts = hosts_discovered_val.saturating_sub(hosts_scanned_val);
-                            let host_based = (remaining_hosts as f64 * time_per_host) as u32;
-                            // Cost-based estimate also captures pending non-interfaced
-                            // responsiveness work — dead IPs never increment
-                            // hosts_discovered, so host-based alone collapses to "<1 min"
-                            // while a large non-interfaced range is still draining. Take
-                            // the larger so the ETA reflects whichever work dominates.
-                            let cost_based = if completed_cost_val > 0 {
-                                let time_per_cost_unit =
-                                    deep_scan_elapsed.as_secs_f64() / completed_cost_val as f64;
-                                let remaining_cost = total_cost_val.saturating_sub(completed_cost_val);
-                                (remaining_cost as f64 * time_per_cost_unit) as u32
-                            } else {
-                                0
-                            };
-                            let remaining_secs = host_based.max(cost_based)
-                                + LATE_ARRIVAL_GRACE_PERIOD.as_secs() as u32;
-                            session.estimated_remaining_secs.store(remaining_secs, Ordering::Relaxed);
+                        // Hosts are deep-scanned as they are discovered, so the clock starts with
+                        // the first one, not with its first finished ports.
+                        let deep_scan_remaining = if completed_cost_val > 0 || hosts_discovered_val > 0 {
+                            let elapsed = deep_scan_started_at.get_or_insert(Instant::now()).elapsed();
+                            if hosts_scanned_val != last_host_finished.0 {
+                                last_host_finished = (hosts_scanned_val, elapsed);
+                            }
+                            DeepScanWork {
+                                elapsed,
+                                last_host_finished: last_host_finished.1,
+                                concurrency: deep_scan_concurrency,
+                                hosts_discovered: hosts_discovered_val,
+                                hosts_scanned: hosts_scanned_val,
+                                total_cost: total_cost_val,
+                                completed_cost: completed_cost_val,
+                                longest_running: running_port_scans.longest_remaining(Instant::now()),
+                            }
+                            .remaining()
                         } else {
-                            // ARP phase still active. The ETA must cover BOTH the remaining
-                            // ARP send/retry work and any concurrent deep-scan cost, taking
-                            // whichever dominates — otherwise the near-done deep-scan cost
-                            // alone reports "<1 min" while the ARP tail still runs.
-                            let deep_remaining = if completed_cost_val > 0 {
-                                let started = deep_scan_started_at.get_or_insert(Instant::now());
-                                let deep_scan_elapsed = started.elapsed();
-                                let time_per_cost_unit = deep_scan_elapsed.as_secs_f64() / completed_cost_val as f64;
-                                let remaining_cost = total_cost_val.saturating_sub(completed_cost_val);
-                                (remaining_cost as f64 * time_per_cost_unit * 1.2) as u32
-                            } else {
-                                0
-                            };
-                            let remaining_secs = deep_remaining.max(arp_remaining_secs)
-                                + LATE_ARRIVAL_GRACE_PERIOD.as_secs() as u32;
-                            session.estimated_remaining_secs.store(remaining_secs, Ordering::Relaxed);
-                        }
+                            Duration::ZERO
+                        };
+                        // While the ARP phase is active, whichever of the two dominates:
+                        // otherwise near-done deep scans report "<1 min" while the ARP tail
+                        // still runs.
+                        let remaining_secs = (deep_scan_remaining.as_secs() as u32)
+                            .max(arp_remaining_secs)
+                            + LATE_ARRIVAL_GRACE_PERIOD.as_secs() as u32;
+                        session.estimated_remaining_secs.store(remaining_secs, Ordering::Relaxed);
                     }
 
                     // Report progress if it changed OR if enough time has passed (heartbeat)
@@ -1572,8 +1561,9 @@ impl NetworkScan {
             completed_cost,
             total_cost,
             hosts_discovered,
-            batches_per_host,
             scan_cost_cs,
+            responsiveness_cost_cs,
+            running_port_scans,
             scan_controller,
             probe_raw_socket_ports,
             early_host_id,
@@ -1631,7 +1621,7 @@ impl NetworkScan {
             // up front for every non-interfaced IP); mark it complete now, on both the
             // responsive and unresponsive paths.
             if let Some(counter) = completed_cost {
-                counter.fetch_add(RESPONSIVENESS_COST_CS, Ordering::Relaxed);
+                counter.fetch_add(responsiveness_cost_cs, Ordering::Relaxed);
             }
 
             if responsive_ports.is_empty() {
@@ -1683,9 +1673,11 @@ impl NetworkScan {
             "Starting deep scan"
         );
 
-        // Scan in batches with rate limiting and graceful degradation
+        // Scan in steps with rate limiting and graceful degradation
         let mut all_tcp_ports = Vec::new();
-        for chunk in remaining_tcp_ports.chunks(effective_batch_size) {
+        let port_scan_started = Instant::now();
+        let steps = remaining_tcp_ports.len().div_ceil(PORTS_PER_STEP);
+        for (step, ports) in remaining_tcp_ports.chunks(PORTS_PER_STEP).enumerate() {
             if cancel.is_cancelled() {
                 return Err(Error::msg("Discovery was cancelled"));
             }
@@ -1693,24 +1685,21 @@ impl NetworkScan {
             let scan = scan_tcp_ports(
                 ip,
                 cancel.clone(),
-                effective_batch_size,
+                port_scan_batch_size,
                 scan_rate_pps,
-                chunk.to_vec(),
+                ports.to_vec(),
                 scan_controller.clone(),
             )
             .await?;
             covered_tcp_ports.extend(scan.covered);
             all_tcp_ports.extend(scan.open);
 
-            // Update cost-based progress: each batch contributes a fraction of scan_cost_cs
             if let Some(counter) = completed_cost {
-                let cost_per_batch = if batches_per_host > 0 {
-                    scan_cost_cs / batches_per_host
-                } else {
-                    0
-                };
-                counter.fetch_add(cost_per_batch, Ordering::Relaxed);
+                counter.fetch_add(step_cost(scan_cost_cs, step, steps), Ordering::Relaxed);
             }
+            running_port_scans.advance(ip, port_scan_started, Instant::now(), step + 1, steps);
+            // A single slow host left moves the whole scan's progress by less than a percent.
+            ops.stamp_activity().await;
         }
 
         let use_https_ports: HashMap<u16, bool> = all_tcp_ports
@@ -1839,6 +1828,7 @@ impl NetworkScan {
             Some(ports_to_check),
             Some(use_https_ports),
             effective_batch_size,
+            scan_rate_pps,
             probe_raw_socket_ports,
             accept_invalid_certs,
         )

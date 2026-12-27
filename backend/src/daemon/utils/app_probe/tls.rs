@@ -212,7 +212,7 @@ pub async fn scan_certificates(
     let ctx = ctx.clone();
     batch_scan(
         ports,
-        batch_size,
+        || batch_size,
         scan_rate_pps,
         ctx.cancel.clone(),
         move |port| {

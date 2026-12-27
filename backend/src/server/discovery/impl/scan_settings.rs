@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::daemon::utils::scanner::{PORT_SCAN_BATCH_MAX, PORT_SCAN_BATCH_MIN};
 use crate::server::shared::types::field_definition::{FieldDefinition, FieldType};
 
 /// Scan performance settings. Lives on the discovery entity.
@@ -99,6 +100,18 @@ pub mod defaults {
 }
 
 impl ScanSettings {
+    /// Port scan probes per second to each device, 0 for no limit.
+    pub fn port_scan_rate(&self) -> u32 {
+        self.scan_rate_pps.unwrap_or(defaults::scan_rate_pps())
+    }
+
+    /// Ports of each device scanned at once.
+    pub fn port_scan_batch(&self) -> usize {
+        self.port_scan_batch_size
+            .unwrap_or(defaults::port_scan_batch_size())
+            .clamp(PORT_SCAN_BATCH_MIN, PORT_SCAN_BATCH_MAX)
+    }
+
     /// Returns (label, value, is_override) tuples for banner display.
     pub fn formatted_lines(&self) -> Vec<(&'static str, String, bool)> {
         vec![
@@ -119,17 +132,12 @@ impl ScanSettings {
             ),
             (
                 "Port scan rate:",
-                format!(
-                    "{} pps",
-                    self.scan_rate_pps.unwrap_or(defaults::scan_rate_pps())
-                ),
+                format!("{} pps", self.port_scan_rate()),
                 self.scan_rate_pps.is_some(),
             ),
             (
                 "Port batch size:",
-                self.port_scan_batch_size
-                    .unwrap_or(defaults::port_scan_batch_size())
-                    .to_string(),
+                self.port_scan_batch().to_string(),
                 self.port_scan_batch_size.is_some(),
             ),
             (

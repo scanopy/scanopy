@@ -42,11 +42,11 @@ pub async fn read_response_body_until_deadline(
     String::from_utf8_lossy(&body_bytes).to_string()
 }
 
-/// Default port scan batch size - number of ports scanned concurrently per host
-pub const PORT_SCAN_BATCH_SIZE: usize = 200;
-
 /// Minimum batch size floor to prevent degradation to unusably slow scanning
 pub const PORT_SCAN_BATCH_MIN: usize = 16;
+
+/// Most ports of one host scanned at once
+pub const PORT_SCAN_BATCH_MAX: usize = 1000;
 
 /// Number of consecutive successes required before attempting recovery
 const RECOVERY_THRESHOLD: usize = 50;
@@ -247,13 +247,19 @@ impl ScanConcurrencyController {
     }
 }
 
-/// Generic batch scanner that maintains constant parallelism with rate limiting
-/// This is the core RustScan pattern extracted into a reusable function
+/// Run `scan_fn` over `items`, at most `batch_size()` at once and at most `scan_rate_pps` starts
+/// per second.
+///
+/// Starts are spaced one by one, and what is already running makes progress in the gaps: a target
+/// sees single probes at the set rate, never a whole batch in one burst. A probe that tries twice,
+/// or over HTTP and HTTPS, opens a second connection of its own. Without a rate, the batch size is
+/// the only limit.
 ///
 /// # Arguments
 /// * `items` - Items to scan
-/// * `batch_size` - Number of concurrent operations to maintain
-/// * `scan_rate_pps` - Maximum probes per second (0 = unlimited)
+/// * `batch_size` - Number of concurrent operations, read again before every start so a cut after
+///   FD exhaustion applies at once
+/// * `scan_rate_pps` - Maximum starts per second (0 = unlimited)
 /// * `cancel` - Cancellation token
 /// * `scan_fn` - Async function that scans an item and returns Option<Result>
 ///
@@ -261,7 +267,7 @@ impl ScanConcurrencyController {
 /// Vector of successfully scanned results
 pub(crate) async fn batch_scan<T, O, F, Fut>(
     items: Vec<T>,
-    batch_size: usize,
+    batch_size: impl Fn() -> usize,
     scan_rate_pps: u32,
     cancel: CancellationToken,
     scan_fn: F,
@@ -273,53 +279,37 @@ where
     Fut: std::future::Future<Output = Option<O>> + Send + 'static,
 {
     let mut results = Vec::new();
-    let mut item_iter = items.into_iter();
-
-    // Calculate stagger delay from rate limit
-    let stagger_delay = if scan_rate_pps > 0 {
-        Duration::from_micros(1_000_000 / scan_rate_pps as u64)
-    } else {
-        Duration::ZERO
-    };
-
-    let mut futures: FuturesUnordered<Pin<Box<dyn Future<Output = Option<O>> + Send>>> =
+    let mut items = items.into_iter().peekable();
+    // No gap for a rate of 0, and none for one so high that it rounds to nothing.
+    let mut pace = Duration::from_secs(1)
+        .checked_div(scan_rate_pps)
+        .filter(|gap| !gap.is_zero())
+        .map(|gap| {
+            let mut pace = tokio::time::interval(gap);
+            // After a stall with every slot taken, the freed slots fill at the rate.
+            pace.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            pace
+        });
+    let mut running: FuturesUnordered<Pin<Box<dyn Future<Output = Option<O>> + Send>>> =
         FuturesUnordered::new();
 
-    // Initial seeding with staggered starts
-    for _ in 0..batch_size {
-        if cancel.is_cancelled() {
+    while !cancel.is_cancelled() {
+        let can_start = items.peek().is_some() && running.len() < batch_size().max(1);
+        if !can_start && running.is_empty() {
             break;
         }
 
-        if let Some(item) = item_iter.next() {
-            futures.push(Box::pin(scan_fn(item)));
-            // Stagger connection starts to avoid SYN burst
-            if !stagger_delay.is_zero() {
-                tokio::time::sleep(stagger_delay).await;
-            }
-        } else {
-            break;
-        }
-    }
-
-    while let Some(result) = futures.next().await {
-        if cancel.is_cancelled() {
-            break;
-        }
-
-        if let Some(output) = result {
-            results.push(output);
-        }
-
-        while futures.len() < batch_size && !cancel.is_cancelled() {
-            if let Some(item) = item_iter.next() {
-                futures.push(Box::pin(scan_fn(item)));
-                // Stagger connection starts to avoid SYN burst
-                if !stagger_delay.is_zero() {
-                    tokio::time::sleep(stagger_delay).await;
+        tokio::select! {
+            biased;
+            Some(result) = running.next(), if !running.is_empty() => results.extend(result),
+            _ = async {
+                if let Some(pace) = pace.as_mut() {
+                    pace.tick().await;
                 }
-            } else {
-                break;
+            }, if can_start => {
+                if let Some(item) = items.next() {
+                    running.push(Box::pin(scan_fn(item)));
+                }
             }
         }
     }
@@ -377,13 +367,12 @@ pub async fn scan_tcp_ports(
         .map(|p| PortType::new_tcp(*p))
         .collect();
 
-    // Use controller's batch size if in degraded mode
-    let effective_batch_size = batch_size.min(controller.batch_size());
     let controller_for_log = controller.clone();
+    let controller_for_batch = controller.clone();
 
     let probes = batch_scan(
         ports.clone(),
-        effective_batch_size,
+        move || batch_size.min(controller_for_batch.batch_size()),
         scan_rate_pps,
         cancel,
         move |port| {
@@ -503,7 +492,7 @@ pub async fn scan_tcp_ports(
         ports_scanned = %ports.len(),
         responses = %scan.open.len(),
         covered = %scan.covered.len(),
-        effective_batch_size,
+        batch_size = batch_size.min(controller_for_log.batch_size()),
         degraded = controller_for_log.is_degraded(),
         "TCP ports scanned"
     );
@@ -598,12 +587,17 @@ pub(crate) async fn fetch_endpoint(
     bad_request
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a separate setting of one call, and its two callers take them from different places"
+)]
 pub async fn scan_endpoints(
     ip: IpAddr,
     cancel: CancellationToken,
     filter_ports: Option<Vec<PortType>>,
     use_https_ports: Option<HashMap<u16, bool>>,
     batch_size: usize,
+    scan_rate_pps: u32,
     probe_raw_socket_ports: bool,
     accept_invalid_certs: bool,
 ) -> Result<Vec<EndpointResponse>, Error> {
@@ -647,39 +641,44 @@ pub async fn scan_endpoints(
     let use_https_ports_is_none = use_https_ports.is_none();
     let https_ports = use_https_ports.unwrap_or_default();
 
-    // Endpoint scanning uses HTTP client with connection pooling, rate limiting less critical
-    let responses = batch_scan(endpoints, endpoint_batch_size, 0, cancel, move |endpoint| {
-        let client = client.clone();
-        let https_ports = https_ports.clone();
-        async move {
-            let endpoint_with_ip = endpoint.use_ip(ip);
+    let responses = batch_scan(
+        endpoints,
+        || endpoint_batch_size,
+        scan_rate_pps,
+        cancel,
+        move |endpoint| {
+            let client = client.clone();
+            let https_ports = https_ports.clone();
+            async move {
+                let endpoint_with_ip = endpoint.use_ip(ip);
 
-            // Common HTTPS ports
-            let use_https = https_ports
-                .get(&endpoint.port_type.number())
-                .unwrap_or(&false);
-            let url = format!(
-                "{}:{}{}",
-                ip,
-                endpoint_with_ip.port_type.number(),
-                endpoint_with_ip.path
-            );
-            let http_url = format!("http://{}", url);
-            let https_url = format!("https://{}", url);
+                // Common HTTPS ports
+                let use_https = https_ports
+                    .get(&endpoint.port_type.number())
+                    .unwrap_or(&false);
+                let url = format!(
+                    "{}:{}{}",
+                    ip,
+                    endpoint_with_ip.port_type.number(),
+                    endpoint_with_ip.path
+                );
+                let http_url = format!("http://{}", url);
+                let https_url = format!("https://{}", url);
 
-            // Decide which of HTTP or HTTPS to try first
-            let urls = if use_https_ports_is_none {
-                // No info = try both
-                vec![http_url, https_url]
-            } else if *use_https {
-                vec![https_url, http_url]
-            } else {
-                vec![http_url, https_url]
-            };
+                // Decide which of HTTP or HTTPS to try first
+                let urls = if use_https_ports_is_none {
+                    // No info = try both
+                    vec![http_url, https_url]
+                } else if *use_https {
+                    vec![https_url, http_url]
+                } else {
+                    vec![http_url, https_url]
+                };
 
-            fetch_endpoint(&client, endpoint_with_ip, urls).await
-        }
-    })
+                fetch_endpoint(&client, endpoint_with_ip, urls).await
+            }
+        },
+    )
     .await;
 
     tracing::debug!(
@@ -977,6 +976,109 @@ mod unreadable_credential_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs `batch_scan` over `count` probes that each take `takes`, and returns when each
+    /// probe first ran, counted from the start.
+    async fn start_times(
+        count: usize,
+        batch_size: impl Fn() -> usize,
+        rate: u32,
+        takes: Duration,
+    ) -> Vec<Duration> {
+        let began = tokio::time::Instant::now();
+        let mut starts = batch_scan(
+            (0..count).collect(),
+            batch_size,
+            rate,
+            CancellationToken::new(),
+            move |_| async move {
+                let started = began.elapsed();
+                tokio::time::sleep(takes).await;
+                Some(started)
+            },
+        )
+        .await;
+        starts.sort();
+        starts
+    }
+
+    /// Connections reach a device one by one, also when the whole batch fits at once.
+    #[tokio::test(start_paused = true)]
+    async fn probes_start_spaced_by_the_rate_and_not_in_one_burst() {
+        for takes in [Duration::from_millis(1), Duration::from_millis(1700)] {
+            let starts = start_times(200, || 50, 100, takes).await;
+            assert_eq!(starts.len(), 200);
+            assert!(
+                starts
+                    .windows(2)
+                    .all(|pair| pair[1] - pair[0] >= Duration::from_millis(10)),
+                "two probes that take {takes:?} started closer than 10 ms: {starts:?}"
+            );
+        }
+    }
+
+    /// A rate of 0 is no limit, so only the batch size paces the starts.
+    #[tokio::test(start_paused = true)]
+    async fn a_scan_without_a_rate_does_not_wait_between_starts() {
+        let starts = start_times(1000, || 50, 0, Duration::ZERO).await;
+        let took = starts[starts.len() - 1];
+        assert!(took <= Duration::from_millis(100), "took {took:?}");
+    }
+
+    /// Timers fire on whole milliseconds, so a gap of 2.5 ms or 0.25 ms never ends on time. The
+    /// delay must not add up over a scan.
+    #[tokio::test(start_paused = true)]
+    async fn late_timers_do_not_slow_a_scan_below_its_rate() {
+        for rate in [400, 4000] {
+            let starts = start_times(4000, || 200, rate, Duration::from_millis(1)).await;
+            let took = starts[starts.len() - 1];
+            let planned = Duration::from_secs(4000) / rate;
+            assert!(took <= planned.mul_f64(1.05), "took {took:?} at {rate}");
+        }
+    }
+
+    /// Slots that free up together after a stall fill at the rate.
+    #[tokio::test(start_paused = true)]
+    async fn slots_freed_at_once_do_not_fill_in_a_burst() {
+        let began = tokio::time::Instant::now();
+        let starts = batch_scan(
+            (0..100).collect(),
+            || 50,
+            100,
+            CancellationToken::new(),
+            move |_: usize| async move {
+                let started = began.elapsed();
+                // Every probe of the first batch ends at the same moment.
+                tokio::time::sleep(Duration::from_secs(5).saturating_sub(started)).await;
+                Some(started)
+            },
+        )
+        .await;
+        let refilled = starts
+            .iter()
+            .filter(|at| **at >= Duration::from_secs(5) && **at < Duration::from_millis(5100))
+            .count();
+        assert!(refilled <= 11, "{refilled} starts within 100 ms");
+    }
+
+    /// A batch size cut while a scan runs holds for the probes still to start.
+    #[tokio::test(start_paused = true)]
+    async fn a_batch_cut_during_a_scan_applies_to_the_next_start() {
+        let began = tokio::time::Instant::now();
+        let batch_size = move || {
+            if began.elapsed() < Duration::from_secs(1) {
+                100
+            } else {
+                10
+            }
+        };
+        let starts = start_times(200, batch_size, 0, Duration::from_secs(1)).await;
+        let after_the_cut = starts
+            .iter()
+            .filter(|at| **at >= Duration::from_secs(1) && **at < Duration::from_secs(2))
+            .count();
+        assert_eq!(after_the_cut, 10);
+    }
 
     /// An open loopback port is found, a refused one is not, and both count as covered.
     #[tokio::test]

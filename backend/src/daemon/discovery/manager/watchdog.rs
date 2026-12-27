@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{DaemonDiscoverySessionManager, Stopped, scan_settings_of};
+use super::{DaemonDiscoverySessionManager, Stopped};
 use crate::daemon::discovery::service::ops::{DiscoveryAbort, DiscoveryOps};
 use crate::daemon::discovery::service::phase::{HEARTBEAT_LIMIT, ScanPhase};
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
@@ -403,7 +403,8 @@ fn expiry_due(now: Instant, cap: Duration, watched: &Watched) -> Option<Expiry> 
 
 /// How long a session may run before the watchdog stops it.
 pub(super) fn watchdog_cap(discovery_type: &DiscoveryType) -> Duration {
-    let max_secs = scan_settings_of(discovery_type)
+    let max_secs = discovery_type
+        .scan_settings()
         .and_then(|settings| settings.max_discovery_duration)
         .unwrap_or_else(defaults::max_discovery_duration);
     Duration::from_secs(u64::from(max_secs)) + WATCHDOG_MARGIN
