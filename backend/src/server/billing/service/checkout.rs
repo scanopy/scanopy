@@ -103,12 +103,29 @@ impl BillingService {
                 )
                 .into());
             }
-            self.start_trial(organization_id, plan, authentication, false)
-                .await
+            let subscription = self
+                .start_trial(organization_id, plan, authentication.clone(), false)
+                .await?;
+            // One found in Stripe can be on another plan than the one picked.
+            if StripeSubscriptionMetadata::plan_or(&subscription.metadata, plan) != plan {
+                return self
+                    .change_plan(organization_id, plan, authentication)
+                    .await;
+            }
+            Ok(if subscription.status == SubscriptionStatus::Trialing {
+                format!("Your {} trial has started!", plan.name())
+            } else {
+                format!("You're on the {} plan.", plan.name())
+            })
         };
         started.await.map_err(|e: Error| {
             let error = ApiError::from(e);
             if error.status == StatusCode::INTERNAL_SERVER_ERROR && error.error_code.is_none() {
+                tracing::error!(
+                    organization_id = %organization_id,
+                    error = %error.message,
+                    "Could not start the trial from the plan picker"
+                );
                 return ApiError::internal_error(&ApiError::trial_start_failed().message).into();
             }
             error.into()
@@ -155,17 +172,15 @@ impl BillingService {
     /// [`Self::create_paid_subscription`], it looks and creates under the org's lock, without an
     /// idempotency key.
     ///
-    /// A subscription found on another plan moves to `plan` when the customer picked it. A license
-    /// key request (`auto_started`) picks none, so there the found plan stays.
+    /// A subscription it finds can be on another plan than `plan`. It stays there: a license key
+    /// request picks no plan, and the plan picker moves it.
     async fn start_trial(
         &self,
         organization_id: Uuid,
         plan: BillingPlan,
         authentication: AuthenticatedEntity,
         auto_started: bool,
-    ) -> Result<String, Error> {
-        let auth_for_event = authentication.clone();
-
+    ) -> Result<Subscription, Error> {
         let customer_id = self
             .get_or_create_customer(organization_id, authentication.clone())
             .await?;
@@ -225,26 +240,15 @@ impl BillingService {
                             stripe_id: made.id.to_string(),
                             subscription_status: Some(made.status.clone()),
                         },
-                        auth_for_event,
+                        authentication,
                     ))
                     .await;
                 Ok(made)
             })
             .await?;
 
-        let on_plan = StripeSubscriptionMetadata::plan_or(&subscription.metadata, plan);
-        let is_trial = subscription.status == SubscriptionStatus::Trialing;
-        self.record_subscription(subscription).await?;
-        if on_plan != plan && !auto_started {
-            return self
-                .change_plan(organization_id, plan, authentication)
-                .await;
-        }
-        Ok(if is_trial {
-            format!("Your {} trial has started!", on_plan.name())
-        } else {
-            format!("You're on the {} plan.", on_plan.name())
-        })
+        self.record_subscription(subscription.clone()).await?;
+        Ok(subscription)
     }
 
     /// Subscribe to a paid plan with the card already on file, no trial and no
