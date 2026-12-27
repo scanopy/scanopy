@@ -1478,7 +1478,8 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
     let package = read("npm/cli/package.json");
     let node = package["engines"]["node"].as_str().unwrap();
     let needs_node = format!("Node.js {} or later", node.trim_start_matches(">="));
-    let shown = read("messages/en.json")["installCli_needsNode"].to_string();
+    let messages = read("messages/en.json");
+    let shown = messages["installCli_needsNode"].as_str().unwrap();
     assert!(shown.contains(&needs_node), "{shown}");
 
     for os in [ServerOs::Linux, ServerOs::Windows] {
@@ -1547,7 +1548,7 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                         "{case}: a command lacks the key"
                     );
                     // npx needs Node.js on the host, which the script doesn't.
-                    assert_eq!(html.contains(&needs_node), cli == CliSource::Npm, "{case}");
+                    assert_eq!(html.contains(shown), cli == CliSource::Npm, "{case}");
                 }
             }
         }

@@ -58,6 +58,7 @@
 		daemons_dockerInstallCommandDescription,
 		daemons_offline_dockerInstallCommandDescription,
 		daemons_offline_installCommandDescription,
+		daemons_windowsRunAsAdministrator,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -642,7 +643,9 @@
 					/>
 					-->
 					{#if windowsMethod === 'exe'}
+						<!-- Every command registers a service, which needs administrator rights. -->
 						<p class="text-sm text-secondary">
+							{daemons_windowsRunAsAdministrator()}
 							{installDescription}
 						</p>
 						<CodeContainer
@@ -700,7 +703,7 @@
 					/>
 				{/if}
 				{#if install?.canSwitch && !offlineBlocked}
-					<InstallCliSwitch cli={install.cli} onSwitch={onCliSwitch} />
+					<InstallCliSwitch cli={install.cli} os={selectedOS} onSwitch={onCliSwitch} />
 				{/if}
 				{@render belowCommand?.()}
 			</OsSelector>

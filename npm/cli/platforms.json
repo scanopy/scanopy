@@ -1,7 +1,7 @@
 [
 	{
 		"os": "linux",
-		"cpu": "x64",
+		"cpu": ["x64"],
 		"label": "Linux x64",
 		"asset": "scanopy-linux-amd64",
 		"package": "@scanopy/cli-linux-x64",
@@ -9,7 +9,7 @@
 	},
 	{
 		"os": "linux",
-		"cpu": "arm64",
+		"cpu": ["arm64"],
 		"label": "Linux arm64",
 		"asset": "scanopy-linux-arm64",
 		"package": "@scanopy/cli-linux-arm64",
@@ -17,7 +17,7 @@
 	},
 	{
 		"os": "darwin",
-		"cpu": "x64",
+		"cpu": ["x64"],
 		"label": "macOS x64",
 		"asset": "scanopy-darwin-amd64",
 		"package": "@scanopy/cli-darwin-x64",
@@ -25,7 +25,7 @@
 	},
 	{
 		"os": "darwin",
-		"cpu": "arm64",
+		"cpu": ["arm64"],
 		"label": "macOS arm64",
 		"asset": "scanopy-darwin-arm64",
 		"package": "@scanopy/cli-darwin-arm64",
@@ -33,15 +33,15 @@
 	},
 	{
 		"os": "win32",
-		"cpu": "x64",
-		"label": "Windows x64",
+		"cpu": ["x64", "arm64"],
+		"label": "Windows x64 and Windows 11 arm64",
 		"asset": "scanopy-windows-amd64.exe",
 		"package": "@scanopy/cli-win32-x64",
 		"binary": "bin/scanopy.exe"
 	},
 	{
 		"os": "freebsd",
-		"cpu": "x64",
+		"cpu": ["x64"],
 		"label": "FreeBSD x64",
 		"asset": "scanopy-freebsd-amd64",
 		"package": "@scanopy/cli-freebsd-x64",

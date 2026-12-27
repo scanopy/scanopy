@@ -43,4 +43,4 @@
 	{onCopy}
 	preventSelect={true}
 />
-<InstallCliSwitch {cli} onSwitch={onCliSwitch} />
+<InstallCliSwitch {cli} {os} onSwitch={onCliSwitch} />

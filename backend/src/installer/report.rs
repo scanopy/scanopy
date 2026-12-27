@@ -658,7 +658,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "If you copied the command from the setup page, copy it again and run it unchanged. If you wrote it yourself, the terminal output names what to change."
             }
             NotElevated => {
-                "Run the install command again with sudo, or from an administrator terminal on Windows."
+                "Run the install command again as root or as a user who can use sudo, or from an administrator terminal on Windows."
             }
             UnsupportedPlatform => {
                 "Scanopy has no release for this operating system or CPU. Install on a supported host."
@@ -675,7 +675,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "Install the Docker Compose plugin (docker compose), then run the install command again."
             }
             DockerPermission => {
-                "Run the install command with sudo, or add your user to the docker group."
+                "Run the install command as root, or add your user to the docker group."
             }
             Unreachable(_) => {
                 "The host couldn't reach the server. Check its DNS, firewall, proxy and clock."

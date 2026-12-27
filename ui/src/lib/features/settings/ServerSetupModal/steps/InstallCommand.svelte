@@ -247,7 +247,7 @@
 		preventSelect={true}
 	/>
 	{#if command.canSwitch}
-		<InstallCliSwitch cli={command.cli} onSwitch={onCliSwitch} />
+		<InstallCliSwitch cli={command.cli} {os} onSwitch={onCliSwitch} />
 	{/if}
 	{#if emailAskedUnverified}
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
