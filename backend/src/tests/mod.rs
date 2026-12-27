@@ -33,6 +33,7 @@ use crate::server::{
         base::{User, UserBase},
         permissions::UserOrgPermissions,
     },
+    vlans::r#impl::base::{Vlan, VlanBase, VlanName, VlanNameValue},
 };
 use axum::Router;
 use cidr::IpCidr;
@@ -511,6 +512,18 @@ pub fn subnet(site_id: &Uuid) -> Subnet {
         virtualization_service_id: None,
         source: EntitySource::System,
         tags: Vec::new(),
+    })
+}
+
+pub fn vlan(site_id: &Uuid, vlan_number: u16) -> Vlan {
+    Vlan::new(VlanBase {
+        vlan_number,
+        name: VlanName::new(
+            VlanNameValue(format!("vlan-{vlan_number}")),
+            AttributeSource::Manual,
+        ),
+        site_id: *site_id,
+        ..Default::default()
     })
 }
 

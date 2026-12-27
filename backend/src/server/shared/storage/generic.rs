@@ -57,9 +57,14 @@ where
     }
 
     /// `order_by`, ended with the row id, so rows that tie on it keep one order across reads. The
-    /// id is qualified by its table so a filter's JOIN can't make it ambiguous.
+    /// id is qualified by its table so a filter's JOIN can't make it ambiguous. A link table such
+    /// as `site_credentials` has no id and keeps `order_by` as given.
     pub(crate) fn fixed_order(order_by: &str) -> String {
-        format!("{order_by}, {}.id ASC", T::table_name())
+        if T::select_columns().contains(&"id") {
+            format!("{order_by}, {}.id ASC", T::table_name())
+        } else {
+            order_by.to_string()
+        }
     }
 
     /// Generate INSERT query dynamically
@@ -398,7 +403,7 @@ where
 
     /// Fetch all rows matching `filter` within an externally-owned
     /// `sqlx::Transaction`. Mirrors the public `Storage::get_all` shape
-    /// (default `created_at ASC` order) but lets `SnapshotService` share
+    /// (oldest first, ties in id order) but lets `SnapshotService` share
     /// one transaction across many entity types.
     pub async fn get_all_in_tx(
         filter: StorableFilter<T>,
@@ -410,11 +415,12 @@ where
         let select = Self::select_list();
 
         let query_str = format!(
-            "SELECT {} FROM {} {} {} ORDER BY created_at ASC {}",
+            "SELECT {} FROM {} {} {} ORDER BY {} {}",
             select,
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
+            Self::fixed_order("created_at ASC"),
             pagination_clause
         );
 
@@ -764,8 +770,7 @@ where
     }
 
     async fn get_all(&self, filter: StorableFilter<T>) -> Result<Vec<T>, anyhow::Error> {
-        self.get_all_ordered(filter, &Self::fixed_order("created_at ASC"))
-            .await
+        self.get_all_ordered(filter, "created_at ASC").await
     }
 
     async fn get_all_ordered(
@@ -783,7 +788,7 @@ where
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
-            order_by,
+            Self::fixed_order(order_by),
             pagination_clause
         );
 

@@ -135,8 +135,8 @@ pub trait Storage<T: Storable>: Send + Sync {
     async fn get_by_id(&self, id: &Uuid) -> Result<Option<T>, anyhow::Error>;
     /// Every matching row, oldest first. Rows created together come in id order.
     async fn get_all(&self, filter: StorableFilter<T>) -> Result<Vec<T>, anyhow::Error>;
-    /// Every matching row in `order_by` order, used as given: rows that tie on it come in any
-    /// order, since a link table read through here has no id to break the tie.
+    /// Every matching row in `order_by` order. Rows that tie on it come in id order, except in a
+    /// link table, which has no id.
     async fn get_all_ordered(
         &self,
         filter: StorableFilter<T>,
