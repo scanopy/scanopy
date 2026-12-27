@@ -52,7 +52,7 @@ describe('usedSince', () => {
 		const created = {
 			type: 'new' as const,
 			id: 'key',
-			commands: { unix: '', windows: '', url: '' }
+			commands: { unix: '', windows: '', url: '', npm: { unix: 'nu', windows: 'nw' } }
 		};
 		expect(usedSince(created, null)).toBe(false);
 		expect(usedSince(created, daysAgo(1))).toBe(true);

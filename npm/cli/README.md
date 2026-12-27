@@ -18,7 +18,7 @@ Commands that change the system need administrator rights. On Linux, macOS and F
 |---|---|
 | Linux | x64, arm64 |
 | macOS | x64, arm64 |
-| Windows | x64 |
+| Windows | x64, arm64 (Windows 11) |
 | FreeBSD | x64 |
 
 [Documentation](https://scanopy.net/docs) · [Source](https://github.com/scanopy/scanopy)

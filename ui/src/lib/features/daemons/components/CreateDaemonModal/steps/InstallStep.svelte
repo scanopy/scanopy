@@ -11,13 +11,18 @@
 	import TroubleshootingChecklist from '../../TroubleshootingChecklist.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { downloadDaemonMsi, type DaemonOS } from '../../../utils';
-	import type { InstallArtifacts } from '../../../types/base';
+	import type { InstallArtifacts, InstallStepCommand } from '../../../types/base';
 	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
 	import type { DaemonMode } from '../../../types/base';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
 	import AgentTroubleshooting from '#lib/shared/components/setup/AgentTroubleshooting.svelte';
-	import type { AgentInstaller } from '#lib/shared/components/setup/setup-method.ts';
+	import InstallCliSwitch from '#lib/shared/components/setup/InstallCliSwitch.svelte';
+	import {
+		diagnoseCommand,
+		type AgentInstaller,
+		type CliSource
+	} from '#lib/shared/components/setup/setup-method.ts';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import type { components } from '#lib/api/schema';
@@ -53,6 +58,7 @@
 		daemons_dockerInstallCommandDescription,
 		daemons_offline_dockerInstallCommandDescription,
 		daemons_offline_installCommandDescription,
+		daemons_windowsRunAsAdministrator,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -76,6 +82,7 @@
 		daemons_copiedFolder_copyStep,
 		daemons_copiedFolder_installDescription,
 		daemons_copiedFolder_installLabel,
+		daemons_copiedFolder_installLabelWindows,
 		common_troubleshoot,
 		installWait_terminalHint,
 		setupWithAi_daemonWaitingDesc
@@ -92,7 +99,8 @@
 		windowsMethod?: WindowsMethod;
 		onWindowsMethodChange?: (method: WindowsMethod) => void;
 		/** The server's install command for the selected OS and method, key filled. */
-		command: string;
+		install: InstallStepCommand | null;
+		onCliSwitch?: (cli: CliSource) => void;
 		/** Server-assembled install artifacts (single source of truth), key already filled. */
 		artifacts?: InstallArtifacts | null;
 		hasErrors: boolean;
@@ -143,7 +151,8 @@
 		onLinuxMethodChange,
 		windowsMethod = 'exe',
 		onWindowsMethodChange,
-		command,
+		install,
+		onCliSwitch,
 		artifacts = null,
 		hasErrors,
 		isFirstDaemon = false,
@@ -173,6 +182,8 @@
 		belowCommand,
 		installer = { type: 'user' }
 	}: Props = $props();
+
+	let command = $derived(install?.command ?? '');
 
 	const configQuery = useConfigQuery();
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
@@ -304,11 +315,11 @@
 	}
 
 	// The `scanopy` CLI saves the host's logs for a bug report. Only an online install that isn't
-	// Docker puts the CLI on the host: Docker runs the daemon image, and an install from the
+	// Docker runs the CLI, from npm or its script: Docker runs the daemon image, and an install from the
 	// server's bundle runs the daemon binary itself.
-	let diagnoseCommand = $derived(
+	let diagnose = $derived(
 		!offline && !(selectedOS === 'linux' && linuxMethod === 'docker')
-			? 'scanopy daemon diagnose'
+			? diagnoseCommand('daemon', selectedOS)
 			: null
 	);
 
@@ -393,7 +404,7 @@
 				<!-- Install reports paused until the Terms of Service update that allows install reports.
 				     With them back, restore the stages in place of the spinner and terminal hint above.
 				<div class="w-full max-w-xs text-left">
-					<InstallStages target="daemon" report={installReport} />
+					<InstallStages target="daemon" report={installReport} {diagnose} />
 				</div>
 				-->
 			{/snippet}
@@ -447,7 +458,11 @@
 				<!-- A reported stage says how far the install got and, if it stopped, why. With none, the
 				     install couldn't reach the server, so the checklist and its logs command take over. -->
 				{#if installReport}
-					<InstallStages target="daemon" report={installReport} />
+					<InstallStages
+						target="daemon"
+						report={installReport}
+						diagnose={installer.type === 'user' ? diagnose : diagnoseCommand('daemon', null)}
+					/>
 				{/if}
 				{#if installer.type === 'agent'}
 					<AgentTroubleshooting
@@ -482,7 +497,7 @@
 				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
 						scope={connectionChecklist(installReport)}
-						install={{ diagnose: diagnoseCommand }}
+						install={{ diagnose }}
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}
 						{daemonUrl}
@@ -564,7 +579,9 @@
 						windows={selectedOS === 'windows'}
 						installRequires={[]}
 						copyStep={daemons_copiedFolder_copyStep()}
-						installLabel={daemons_copiedFolder_installLabel()}
+						installLabel={selectedOS === 'windows'
+							? daemons_copiedFolder_installLabelWindows()
+							: daemons_copiedFolder_installLabel()}
 						target="daemon"
 						report={installReport}
 						onDownloadCopied={onCopiedFolderDownloadCopied}
@@ -629,7 +646,10 @@
 					/>
 					-->
 					{#if windowsMethod === 'exe'}
+						<!-- Every command registers a service, which needs administrator rights. With a copied
+						     folder, the label of step 3 says so. -->
 						<p class="text-sm text-secondary">
+							{copiedFolder ? '' : daemons_windowsRunAsAdministrator()}
 							{installDescription}
 						</p>
 						<CodeContainer
@@ -685,6 +705,9 @@
 						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
+				{/if}
+				{#if install?.canSwitch && !offlineBlocked}
+					<InstallCliSwitch cli={install.cli} os={selectedOS} onSwitch={onCliSwitch} />
 				{/if}
 				{@render belowCommand?.()}
 			</OsSelector>

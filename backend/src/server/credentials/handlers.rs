@@ -621,10 +621,7 @@ async fn update_credential(
     Path(id): Path<Uuid>,
     ApiJson(mut entity): ApiJson<Credential>,
 ) -> ApiResult<Json<ApiResponse<Credential>>> {
-    entity
-        .base
-        .validate_settings()
-        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
+    entity.base.validate_settings()?;
     entity.base.clear_unused_daemon_os();
     // The path ID is canonical, and the checks below look for conflicts with other credentials.
     entity.id = id;
@@ -816,10 +813,7 @@ async fn bulk_create_credentials(
     for credential in &mut credentials {
         credential.base.organization_id = org_id;
         check_type_in_plan(None, credential.base.credential_type.discriminant(), &plan)?;
-        credential
-            .base
-            .validate_settings()
-            .map_err(|e| ApiError::bad_request(&e.to_string()))?;
+        credential.base.validate_settings()?;
         check_assignments(&state, credential, None, &auth.entity, org_id).await?;
         prepare_new(&state, &auth, credential).await?;
     }

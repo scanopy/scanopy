@@ -28,6 +28,7 @@ use existing::*;
 use run::*;
 use settings::*;
 
+use crate::installer::cli::{KeepCli, runs_through_npx};
 use crate::installer::data_folder::{LimitDataFolder, data_folder};
 use crate::installer::diagnostics::Diagnostics;
 use crate::installer::key_file::read_key;
@@ -403,8 +404,9 @@ impl ServerInstall {
             )
         } else {
             format!(
-                "run `scanopy server uninstall --purge`, then run this again. {own} Moving the file \
-                 aside instead also moves the only copy of the database's password"
+                "run `{}`, then run this again. {own} Moving the file \
+                 aside instead also moves the only copy of the database's password",
+                crate::installer::cli::command("server uninstall --purge")
             )
         }
     }
@@ -510,6 +512,9 @@ impl ServerInstall {
             // Before a step reads the settings file.
             steps.insert(2, Box::new(LimitDataFolder));
         }
+        if runs_through_npx() {
+            steps.insert(1, Box::new(KeepCli));
+        }
         if self.args.docker {
             steps.push(Box::new(DockerReady));
         } else {
@@ -605,7 +610,10 @@ pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
             err.failure.name()
         })
     })?;
-    println!("Scanopy server installed. It answers at http://localhost:{SERVER_PORT}.");
+    println!(
+        "Scanopy server installed. {}",
+        upgrade::where_to_open(SERVER_PORT).await
+    );
     Ok(())
 }
 

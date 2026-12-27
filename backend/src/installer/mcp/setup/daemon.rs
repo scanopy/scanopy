@@ -14,13 +14,14 @@ use strum::VariantNames;
 use uuid::Uuid;
 
 use super::{key_file, save_until_seen};
+use crate::daemon::shared::config::DAEMON_API_KEY_VAR;
 use crate::installer::mcp::connection::Server;
 use crate::installer::report::SetupTarget;
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemons::r#impl::api::{ProvisionDaemonRequest, ProvisionDaemonResponse};
 use crate::server::daemons::r#impl::base::{DaemonBase, DaemonMode, DaemonOs};
 use crate::server::daemons::r#impl::install_artifacts::{
-    API_KEY_PLACEHOLDER, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
+    API_KEY_PLACEHOLDER, CliSource, DOCKER_INSTALL_DIR, InstallArtifacts, quote_for_shell,
 };
 use crate::server::mcp::tool_routes::ToolRoute;
 use crate::server::mcp::tools::id_schema;
@@ -169,7 +170,7 @@ pub async fn set_up(server: Arc<Server>, args: SetupDaemonArgs) -> anyhow::Resul
             let compose = artifacts.docker.compose;
             compose_command(server.clone(), id, &key, compose, ssh_host).await
         } else {
-            let command = artifacts.command(os, false);
+            let command = artifacts.command(os, false, CliSource::Script);
             service_command(server.clone(), id, &key, command, ssh_host).await
         }
     };
@@ -202,7 +203,7 @@ pub async fn replace_key(
     let artifacts: InstallArtifacts = server
         .api(ToolRoute::DaemonInstallCommand, Some(id), &query, None)
         .await?;
-    let command = artifacts.command(os, false);
+    let command = artifacts.command(os, false, CliSource::Script);
     // The old key of a daemon with its own stops working at once, so what this machine can check comes
     // first. Over SSH the command checks the compose file, and can run again within the hour.
     let compose = match (docker, ssh_host) {
@@ -337,7 +338,6 @@ fn start_compose(file: &Path) -> String {
     )
 }
 
-const KEY_VARIABLE: &str = "SCANOPY_DAEMON_API_KEY";
 const COMPOSE_MARKER: &str = "# Scanopy daemon ";
 
 /// The compose file's first line, which tells this daemon's file from another daemon's. A file
@@ -369,7 +369,7 @@ fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
         .collect();
     match found {
         0 => bail!(
-            "The compose file doesn't hold the daemon's key in {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
+            "The compose file doesn't hold the daemon's key in {DAEMON_API_KEY_VAR}. The user puts the new key where the daemon reads it, from the app"
         ),
         1 => Ok(replaced),
         _ => bail!(
@@ -384,7 +384,7 @@ fn key_in(line: &str) -> Option<Range<usize>> {
     if line.trim_start().starts_with('#') {
         return None;
     }
-    let (_, after_name) = line.split_once(KEY_VARIABLE)?;
+    let (_, after_name) = line.split_once(DAEMON_API_KEY_VAR)?;
     let assigned = after_name
         .trim_start_matches(['"', '\'', ' '])
         .strip_prefix(['=', ':'])?;
@@ -406,7 +406,7 @@ fn write_compose(marker: &str) -> String {
 fn replace_compose_key(id: Uuid) -> String {
     let marker = compose_marker(id);
     // `\047` is a single quote.
-    let set_key = format!("{KEY_VARIABLE}[\"\\047 ]*[=:][\"\\047 ]*");
+    let set_key = format!("{DAEMON_API_KEY_VAR}[\"\\047 ]*[=:][\"\\047 ]*");
     format!(
         "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && umask 077 && if ! awk 'NR == FNR {{ key = $0; next }} !/^[ \\t]*#/ && match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); if (sub(/^[A-Za-z0-9_-]+/, key, rest)) {{ found++; $0 = substr($0, 1, end - 1) rest }} }} {{ print }} END {{ exit found != 1 }}' - docker-compose.yml > docker-compose.yml.new; then rm -f docker-compose.yml.new; echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold exactly one daemon key.' >&2; exit 1; fi && mv docker-compose.yml.new docker-compose.yml"
     )

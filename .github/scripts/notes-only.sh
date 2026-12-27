@@ -27,4 +27,7 @@ files "$1" | jq -r '
     and all(.[];
         (.status | IN("added", "modified"))
         and ((.filename | notes) or ((.filename | versioned) and only_version_lines)))
-' || echo false
+' || {
+    echo "::warning::Looking up the release notes scope failed, so the full checks run" >&2
+    echo false
+}

@@ -190,7 +190,8 @@ impl InstallStep<ServerUpgrade> for FindServer {
                 format!(
                     "no Scanopy server is installed on this host: no Compose stack from the server's \
                      compose file, and no binary in {LINUX_PROGRAM_DIR} or Program Files. Run \
-                     `scanopy server install` instead."
+                     `{}` instead.",
+                    crate::installer::cli::command("server install")
                 ),
             )
         })?;
@@ -324,7 +325,10 @@ impl InstallStep<ServerUpgrade> for UpgradeIntegratedDaemon {
         result.map_err(|e| {
             StepError::warning(
                 InstallFailure::ServiceRegisterFailed,
-                format!("{e:#}. Run `scanopy daemon upgrade --instance {slot}` to retry it."),
+                format!(
+                    "{e:#}. Run `{}` to retry it.",
+                    crate::installer::cli::command(&format!("daemon upgrade --instance {slot}"))
+                ),
             )
         })
     }
@@ -370,27 +374,42 @@ pub async fn run_upgrade(args: ServerUpgradeArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server, &[])))?;
     // The Scanopy setup asks an air-gapped server's owner which release this line names.
-    match running_release(super::SERVER_PORT).await {
-        Some(release) => println!(
-            "Scanopy server upgraded. It runs Scanopy Server {release} and answers at http://localhost:{}.",
-            super::SERVER_PORT
-        ),
-        None => println!(
-            "Scanopy server upgraded. It answers at http://localhost:{}.",
-            super::SERVER_PORT
-        ),
-    }
+    let runs = running_release(super::SERVER_PORT)
+        .await
+        .map_or_else(String::new, |release| {
+            format!(" It runs Scanopy Server {release}.")
+        });
+    println!(
+        "Scanopy server upgraded.{runs} {}",
+        where_to_open(super::SERVER_PORT).await
+    );
     Ok(())
 }
 
 /// The answer to the health check on this host's `port`. None when nothing answers in time: another
 /// program can hold the port and never answer.
 pub(super) async fn ask_health(port: u16) -> Option<reqwest::Response> {
+    ask(port, HEALTH_PATH).await
+}
+
+const HEALTH_PATH: &str = "/api/health";
+
+/// The `data` of the answer this host's server gives at `path`.
+async fn ask_data<T: serde::de::DeserializeOwned>(port: u16, path: &str) -> Option<T> {
+    #[derive(serde::Deserialize)]
+    struct Answer<T> {
+        data: T,
+    }
+    let answer: Answer<T> = ask(port, path).await?.json().await.ok()?;
+    Some(answer.data)
+}
+
+async fn ask(port: u16, path: &str) -> Option<reqwest::Response> {
     crate::server::shared::outbound::local_client()
         .timeout(super::HEALTH_POLL)
         .build()
         .ok()?
-        .get(format!("http://127.0.0.1:{port}/api/health"))
+        .get(format!("http://127.0.0.1:{port}{path}"))
         .send()
         .await
         .ok()
@@ -399,12 +418,33 @@ pub(super) async fn ask_health(port: u16) -> Option<reqwest::Response> {
 /// The release the server on this host's `port` names on its health check, as `Scanopy Server
 /// 0.20.6`. None when nothing there does.
 pub(super) async fn running_release(port: u16) -> Option<semver::Version> {
+    let health: String = ask_data(port, HEALTH_PATH).await?;
+    semver::Version::parse(health.strip_prefix("Scanopy Server ")?).ok()
+}
+
+/// Where the user opens the server on this host's `port`. The server itself names its public URL,
+/// which can be set in its settings file, its compose file or its environment.
+pub(super) async fn where_to_open(port: u16) -> String {
     #[derive(serde::Deserialize)]
-    struct Health {
-        data: String,
+    struct PublicUrl {
+        public_url: String,
     }
-    let health: Health = ask_health(port).await?.json().await.ok()?;
-    semver::Version::parse(health.data.strip_prefix("Scanopy Server ")?).ok()
+    let config: Option<PublicUrl> = ask_data(port, "/api/config").await;
+    open_at(config.map(|config| config.public_url).as_deref(), port)
+}
+
+/// Names `public_url`, unless only this host can open it.
+fn open_at(public_url: Option<&str>, port: u16) -> String {
+    use crate::server::shared::outbound::is_loopback;
+
+    let elsewhere = public_url.filter(|public_url| {
+        url::Url::parse(public_url)
+            .is_ok_and(|url| url.host_str().is_some_and(|host| !is_loopback(host)))
+    });
+    match elsewhere {
+        Some(public_url) => format!("Open it at {public_url}."),
+        None => format!("On this server, open http://localhost:{port}."),
+    }
 }
 
 #[cfg(test)]
@@ -454,6 +494,25 @@ mod tests {
         assert_eq!(stages, sorted, "steps run in stage order");
         let position = |stage| stages.iter().position(|s| *s == stage).unwrap();
         assert!(position(InstallStage::Download) < position(InstallStage::Service));
+    }
+
+    /// The address printed at the end opens from the reader's own computer when the server has one.
+    #[test]
+    fn only_an_address_other_hosts_can_open_replaces_localhost() {
+        for url in ["https://scanopy.example.com", "http://192.168.1.5:60072"] {
+            assert!(open_at(Some(url), 60072).contains(url));
+        }
+        for url in [
+            None,
+            Some(""),
+            Some("http://localhost:60072"),
+            Some("http://127.0.0.1:8080"),
+            Some("http://[::1]:8080"),
+        ] {
+            let here = open_at(url, 60072);
+            assert!(here.contains("On this server"), "{url:?}: {here}");
+            assert!(here.contains("http://localhost:60072"), "{url:?}: {here}");
+        }
     }
 
     /// Without administrator rights the upgrade stops at its first step and reports why, before it

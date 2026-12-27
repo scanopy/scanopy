@@ -93,6 +93,12 @@ impl InstallStep<DaemonInstall> for ServerAccepts {
                 refusal: Some(failure),
                 ..
             })) => Err(refused(failure)),
+            Some(CheckAnswer::KeyRejected) if ctx.settings.args.daemon_api_key.is_none() => {
+                Err(StepError::new(
+                    InstallFailure::KeyRejected,
+                    "the server doesn't accept the key this daemon has. The daemon keeps its settings",
+                ))
+            }
             Some(CheckAnswer::KeyRejected) => Err(refused(InstallFailure::KeyRejected)),
             _ => Ok(()),
         }
@@ -205,6 +211,7 @@ impl InstallStep<DaemonInstall> for DaemonConnects {
                 let spec = ctx.settings.spec();
                 return Err(connect_timed_out(
                     recorded_problem(&spec.config_dir),
+                    &spec.config_dir,
                     &spec.log_file,
                     ctx.settings.log_start,
                 ));
@@ -225,16 +232,23 @@ fn recorded_problem(config_dir: &Path) -> Option<NetworkProblem> {
 /// plain timeout when it recorded none.
 fn connect_timed_out(
     problem: Option<NetworkProblem>,
+    config_dir: &Path,
     log_file: &Path,
     log_start: u64,
 ) -> StepError {
     let minutes = CONNECT_WAIT.as_secs() / 60;
+    // The service is registered by now, and a daemon that was here before runs with this command's
+    // settings.
+    let saved = format!(
+        "The settings are saved in {}, and the daemon keeps trying to connect with them",
+        config_dir.join("config.json").display()
+    );
     match problem {
         Some(problem) => StepError::new(
             InstallFailure::DaemonCantReach(problem),
             with_log_tail(
                 format!(
-                    "the daemon couldn't reach the server within {minutes} minutes: {}",
+                    "the daemon couldn't reach the server within {minutes} minutes: {}. {saved}",
                     problem.cause("the server", "this host")
                 ),
                 log_file,
@@ -244,7 +258,9 @@ fn connect_timed_out(
         None => StepError::new(
             InstallFailure::ConnectTimeout,
             with_log_tail(
-                format!("the daemon didn't connect to the server within {minutes} minutes"),
+                format!(
+                    "the daemon didn't connect to the server within {minutes} minutes. {saved}"
+                ),
                 log_file,
                 log_start,
             ),
@@ -296,7 +312,7 @@ mod tests {
     fn the_connect_step_names_the_problem_the_daemon_recorded() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("daemon.log");
-        let failure = |dir: &Path| connect_timed_out(recorded_problem(dir), &log, 0).failure;
+        let failure = |dir: &Path| connect_timed_out(recorded_problem(dir), dir, &log, 0).failure;
 
         assert_eq!(failure(dir.path()), InstallFailure::ConnectTimeout);
         for problem in <NetworkProblem as strum::IntoEnumIterator>::iter() {

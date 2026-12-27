@@ -102,9 +102,9 @@ impl CredentialBase {
         self.credential_type.validate()?;
         match self.daemon_os {
             Some(os) => self.credential_type.validate_paths(os),
-            None if self.credential_type.reads_daemon_paths() => Err(anyhow::anyhow!(
+            None if self.credential_type.reads_daemon_paths() => crate::bail_validation!(
                 "Choose the Daemon OS: this credential reads a file or socket on the daemon"
-            )),
+            ),
             // No daemon-side path, so any OS validates the scanned-host paths alike.
             None => self.credential_type.validate_paths(OsFamily::default()),
         }

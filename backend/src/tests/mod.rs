@@ -33,6 +33,7 @@ use crate::server::{
         base::{User, UserBase},
         permissions::UserOrgPermissions,
     },
+    vlans::r#impl::base::{Vlan, VlanBase, VlanName, VlanNameValue},
 };
 use axum::Router;
 use cidr::IpCidr;
@@ -48,6 +49,7 @@ use uuid::Uuid;
 
 pub mod access_writes;
 pub mod api_key_all_sites;
+pub mod api_key_refusals;
 pub mod api_key_site_access;
 pub mod billing_emails_zero_amount;
 pub mod billing_period;
@@ -55,6 +57,7 @@ pub mod bulk_settle;
 pub mod charge_notices;
 pub mod cloud_setup;
 pub mod credential_assignments;
+pub mod credential_daemon_os;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
 pub mod daemon_install_reports;
@@ -104,6 +107,7 @@ pub mod junction_writes;
 pub mod license_plan_issues;
 pub mod license_trial;
 pub mod link_resolution_contention;
+pub mod list_order;
 pub mod list_pages;
 pub mod lldp_resolution;
 mod mcp_fixes;
@@ -117,6 +121,7 @@ pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
 pub mod record_access;
+pub mod repeated_port_name;
 pub mod request_body_ids;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
@@ -128,6 +133,7 @@ pub mod setup_record;
 pub mod snapshot_close_and_clone;
 pub mod snmp_sim_resolution;
 pub mod ssh_logins;
+mod stand_in_stripe;
 pub mod stripe_webhook_retries;
 pub mod stripe_webhooks;
 pub mod subnet_placement;
@@ -138,6 +144,7 @@ pub mod tag_scope;
 pub mod tenant_isolation;
 pub mod terms_acceptances;
 pub mod terms_notices;
+pub mod text_matching;
 pub mod tier_search;
 pub mod topology_starting_view;
 pub mod unpaid_plan_change;
@@ -507,6 +514,18 @@ pub fn subnet(site_id: &Uuid) -> Subnet {
         virtualization_service_id: None,
         source: EntitySource::System,
         tags: Vec::new(),
+    })
+}
+
+pub fn vlan(site_id: &Uuid, vlan_number: u16) -> Vlan {
+    Vlan::new(VlanBase {
+        vlan_number,
+        name: VlanName::new(
+            VlanNameValue(format!("vlan-{vlan_number}")),
+            AttributeSource::Manual,
+        ),
+        site_id: *site_id,
+        ..Default::default()
     })
 }
 

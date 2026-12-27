@@ -695,6 +695,34 @@ fn install_command_omits_name() {
     assert!(!a.linux.contains("--name"));
 }
 
+/// The compose files users run, by name.
+const SHIPPED_COMPOSES: [(&str, &str); 3] = [
+    (
+        "docker-compose.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.yml"
+        )),
+    ),
+    (
+        "docker-compose.commercial.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.commercial.yml"
+        )),
+    ),
+    (
+        "docker-compose.portainer.yml",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docker-compose.portainer.yml"
+        )),
+    ),
+];
+
+const DAEMON_DOCKERFILE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon"));
+
 /// Every `/root/.config…` path a file names, cut at the first character a path can't hold.
 fn root_config_paths(text: &str) -> Vec<&str> {
     text.match_indices("/root/.config")
@@ -726,28 +754,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     .compose
     .expect("an install yields a docker compose");
 
-    let composes = [
-        (
-            "docker-compose.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.yml"
-            )),
-        ),
-        (
-            "docker-compose.commercial.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.commercial.yml"
-            )),
-        ),
-        (
-            "docker-compose.portainer.yml",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../docker-compose.portainer.yml"
-            )),
-        ),
+    let others = [
         (
             "docker-compose.test.yml",
             include_str!(concat!(
@@ -757,7 +764,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
         ),
         ("generated compose", generated.as_str()),
     ];
-    for (name, text) in composes {
+    for (name, text) in SHIPPED_COMPOSES.into_iter().chain(others) {
         let paths = root_config_paths(text);
         assert!(!paths.is_empty(), "{name} mounts no daemon config volume");
         for path in paths {
@@ -773,10 +780,7 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
     // com.scanopy.daemon). Not derivable here: the test may run on macOS or Windows.
     const DEFAULT_CONFIG_DIR: &str = "/root/.config/daemon";
     let dockerfiles = [
-        (
-            "Dockerfile.daemon",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.daemon")),
-        ),
+        ("Dockerfile.daemon", DAEMON_DOCKERFILE),
         (
             "Dockerfile.dev",
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Dockerfile.dev")),
@@ -794,6 +798,91 @@ fn docker_config_dir_matches_every_compose_and_dockerfile() {
                  symlinked default {DEFAULT_CONFIG_DIR}"
             );
         }
+    }
+}
+
+/// The address a health check calls, found by running it with `curl` replaced by a function that
+/// prints its last argument.
+#[cfg(unix)]
+fn health_check_url(check: &str, bind_address: Option<&str>, port: Option<u16>) -> String {
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .arg("-c")
+        .arg(format!(
+            "curl() {{ shift $(($# - 1)); echo \"$1\"; }}; {check}"
+        ))
+        .env_remove("SCANOPY_BIND_ADDRESS")
+        .env_remove("SCANOPY_DAEMON_PORT");
+    if let Some(address) = bind_address {
+        shell.env("SCANOPY_BIND_ADDRESS", address);
+    }
+    if let Some(port) = port {
+        shell.env("SCANOPY_DAEMON_PORT", port.to_string());
+    }
+    String::from_utf8(shell.output().unwrap().stdout)
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
+/// A daemon on another port or bound to one address is healthy only if its container's check calls
+/// it there. A fixed address reports it unhealthy, or healthy because a second daemon on the host
+/// answers. The check sees only what the environment sets.
+#[cfg(unix)]
+#[test]
+fn the_daemon_health_check_calls_the_address_in_the_environment() {
+    let check = DAEMON_DOCKERFILE
+        .split_once("\nHEALTHCHECK ")
+        .and_then(|(_, rest)| rest.split_once("CMD "))
+        .and_then(|(_, rest)| rest.lines().next())
+        .expect("the daemon image has a health check");
+
+    let default_port = crate::daemon::shared::config::AppConfig::default().daemon_port;
+    for (address, port, listens_on) in [
+        (None, None, format!("localhost:{default_port}")),
+        (None, Some(60099), "localhost:60099".to_string()),
+        (
+            Some("192.168.1.10"),
+            Some(60099),
+            "192.168.1.10:60099".to_string(),
+        ),
+        (Some("0.0.0.0"), None, format!("0.0.0.0:{default_port}")),
+        (Some("::"), None, format!("[::]:{default_port}")),
+        (Some("::1"), None, format!("[::1]:{default_port}")),
+        (
+            Some("fd00:78::5"),
+            Some(60099),
+            "[fd00:78::5]:60099".to_string(),
+        ),
+    ] {
+        assert_eq!(
+            health_check_url(check, address, port),
+            format!("http://{listens_on}/api/health"),
+            "bind address {address:?} and port {port:?}"
+        );
+    }
+}
+
+/// A `test:` in a compose file replaces the image's health check. Someone who downloaded that file
+/// then keeps the old command when they update the image.
+#[test]
+fn shipped_composes_inherit_the_daemon_images_health_check() {
+    for (name, text) in SHIPPED_COMPOSES {
+        let daemon: Vec<_> = text
+            .lines()
+            .skip_while(|line| *line != "  daemon:")
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("    "))
+            .map(str::trim)
+            .collect();
+        assert!(
+            daemon.contains(&"healthcheck:"),
+            "{name} sets no timing for the daemon's health check"
+        );
+        assert!(
+            !daemon.iter().any(|line| line.starts_with("test:")),
+            "{name} replaces the daemon image's health check"
+        );
     }
 }
 
@@ -817,7 +906,7 @@ fn step(steps: &[UpgradeStep], r#type: UpgradeStepType) -> &str {
 /// matching and service naming, for each shape of install a host can hold.
 #[test]
 fn upgrade_restart_resolves_to_the_installed_slots_service() {
-    use crate::installer::daemon::{Installed, restart_target};
+    use crate::installer::daemon::{Installed, installed_target};
     use clap::Parser;
 
     let install = |slot: &str| Installed {
@@ -826,7 +915,9 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         name: Some(format!("{slot} daemon")),
         daemon_id: Some(uuid::Uuid::new_v4()),
         api_key: None,
-        daemon_port: None,
+        daemon_port: 60073,
+        mode: None,
+        server_url: None,
     };
     // The default slot, an allocated numbered slot, and a pre-slot install named after its daemon.
     let installed = [
@@ -845,15 +936,16 @@ fn upgrade_restart_resolves_to_the_installed_slots_service() {
         let artifacts = build_upgrade_artifacts(&daemon, DownloadSource::Scarf);
         assert!(!artifacts.legacy_service_name);
 
-        for steps in [&artifacts.linux, &artifacts.macos, &artifacts.freebsd] {
-            let restart = step(steps, UpgradeStepType::Restart);
+        let restart = &artifacts.restart;
+        for restart in [&restart.linux, &restart.macos, &restart.freebsd] {
             let command = restart.strip_prefix("sudo ").unwrap();
             let Some(DaemonCommand::Restart(args)) =
                 DaemonCli::parse_from(shell_split(command)).command
             else {
                 panic!("not a restart command: {restart}");
             };
-            let target = restart_target(&installed, args.instance.as_deref()).unwrap();
+            let target =
+                &installed[installed_target(&installed, args.instance.as_deref()).unwrap()];
             assert_eq!(target.service_id(), expected_service, "{restart}");
         }
     }
@@ -902,9 +994,9 @@ fn upgrade_names_the_service_only_for_daemons_older_than_the_install_engine() {
     }
 }
 
-/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades: a daemon
-/// the `scanopy` CLI installed goes through the CLI, unless the server serves its own downloads,
-/// where the host may not have it.
+/// A restart alone reaches the same daemon as the upgrade's restart, and never upgrades. It runs
+/// `scanopy` where the host should have it, and the daemon's own program for an older daemon or one
+/// that downloads from the server.
 #[test]
 fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
     use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
@@ -917,9 +1009,7 @@ fn a_restart_names_the_daemon_and_the_program_that_installed_it() {
 
     let restart = build_upgrade_artifacts(&daemon, DownloadSource::Scarf).restart;
     let unix = restart.linux.strip_prefix("sudo ").unwrap().to_string();
-    let windows = restart
-        .windows
-        .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+    let windows = restart.windows.replace(WINDOWS_CLI, "scanopy");
     for command in [unix, windows] {
         let Target::Daemon(CliCommand::Restart(args)) =
             Cli::parse_from(shell_split(&command)).target
@@ -1141,6 +1231,75 @@ fn offline_commands_download_only_from_the_server() {
     }
 }
 
+/// The Windows command from the server skips the certificate check only for a daemon that accepts a
+/// self-signed certificate, in Windows PowerShell 5.1 and in PowerShell 7. .NET can't call a script
+/// block as the certificate callback, so that form never downloads.
+#[test]
+fn the_offline_windows_command_skips_the_certificate_check_only_when_asked() {
+    let windows = |allow_self_signed_certs| {
+        let config = DaemonArgs {
+            allow_self_signed_certs,
+            ..Default::default()
+        };
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            Some(&config),
+            &[],
+            InstallCommandType::Install,
+            from_server(),
+        )
+        .windows
+    };
+    let bypasses = [
+        "ServerCertificateValidationCallback",
+        "-SkipCertificateCheck",
+    ];
+
+    let insecure = windows(Some(true));
+    for bypass in bypasses {
+        assert!(insecure.contains(bypass), "no {bypass}: {insecure}");
+    }
+    let script_block = insecure
+        .split("ServerCertificateValidationCallback")
+        .skip(1)
+        .any(|rest| rest.trim_start_matches([' ', '=']).starts_with('{'));
+    assert!(!script_block, "{insecure}");
+
+    // Windows PowerShell 5.1 has the check off for the download only.
+    let (_, windows_powershell) = insecure.split_once("else {").expect("a form for 5.1");
+    let position = |part: &str| {
+        windows_powershell
+            .find(part)
+            .unwrap_or_else(|| panic!("no {part}: {insecure}"))
+    };
+    let off = position("[ScanopyDownload]::TrustAnyCertificate()");
+    let download = position("Invoke-WebRequest");
+    let cleanup = position("finally {");
+    let on = position("ServerCertificateValidationCallback = $null");
+    assert!(
+        off < download && download < cleanup && cleanup < on,
+        "{insecure}"
+    );
+
+    for checked in [windows(None), windows(Some(false))] {
+        for bypass in bypasses {
+            assert!(!checked.contains(bypass), "{bypass}: {checked}");
+        }
+    }
+
+    // A failed download stops the command before `install`.
+    for command in [insecure, windows(None)] {
+        let (download, _) = command
+            .split_once(".\\scanopy-daemon-windows-amd64.exe install")
+            .expect("the downloaded exe installs itself");
+        assert!(download.starts_with("$ErrorActionPreference = 'Stop'; Set-Location $env:TEMP;"));
+        for request in download.split("Invoke-WebRequest").skip(1) {
+            assert!(request.contains("-ErrorAction Stop"), "{command}");
+        }
+    }
+}
+
 /// What `uname -m` prints on the hosts daemons run on: Linux, macOS and FreeBSD.
 const HOST_UNAMES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
 
@@ -1248,7 +1407,9 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
             InstallCommandType::Install,
             source,
         );
-        let command = install.command(DaemonOs::Linux, true).unwrap();
+        let command = install
+            .command(DaemonOs::Linux, true, CliSource::Script)
+            .unwrap();
         let (_work, compose, calls) = run_docker_install(command);
         // The heredoc ends the file with a newline.
         assert_eq!(
@@ -1270,15 +1431,16 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
     }
 }
 
-/// A daemon installed by the `scanopy` CLI upgrades through it, and the upgrade names that daemon
-/// and keeps the download source: GitHub only when the server has the download gateway off.
+/// A daemon the install engine set up upgrades through the `scanopy` CLI, which leaves the CLI on the
+/// host for later restarts. The upgrade names that daemon and keeps the download source: GitHub only
+/// when the server has the download gateway off.
 #[test]
 fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
-    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use crate::server::daemons::r#impl::version::last_without_install_engine;
     use clap::Parser;
 
-    let floor = last_without_installer_cli();
+    let floor = last_without_install_engine();
     let first = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
     let daemon = daemon_at(Some(&first), "edge");
 
@@ -1291,8 +1453,8 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             .strip_prefix("sudo ")
             .unwrap()
             .to_string();
-        let windows = step(&artifacts.windows, UpgradeStepType::Restart)
-            .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+        let windows =
+            step(&artifacts.windows, UpgradeStepType::Restart).replace(WINDOWS_CLI, "scanopy");
         for command in [unix, windows] {
             let Target::Daemon(CliCommand::Upgrade(args)) =
                 Cli::parse_from(shell_split(&command)).target
@@ -1303,16 +1465,8 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
             assert_eq!(args.download.no_download_gateway, gateway_off, "{command}");
         }
     }
-
-    // The release before the CLI keeps the daemon binary's own restart.
-    let older = build_upgrade_artifacts(
-        &daemon_at(Some(&floor.to_string()), "edge"),
-        DownloadSource::Scarf,
-    );
-    assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }
 
-#[cfg(unix)]
 fn from_folder() -> DaemonDownload {
     DaemonDownload::Folder {
         version: semver::Version::new(0, 18, 2),
@@ -1410,4 +1564,113 @@ fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
         format!("{:?}", installed.args).replace("test-key", API_KEY_PLACEHOLDER),
         format!("{:?}", parse_unix_install(&online))
     );
+}
+
+/// The npm command installs the same daemon as the script command, with the same settings and
+/// download source, for every shell.
+#[test]
+fn an_npm_command_installs_what_the_script_command_does() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+    use clap::Parser;
+
+    let read = |command: &str| {
+        let (_, args) = command.split_once(" daemon install ").unwrap();
+        let words = shell_split(&format!("scanopy daemon install {args}"));
+        let Target::Daemon(CliCommand::Install(args)) = Cli::parse_from(words).target else {
+            panic!("not a CLI install: {command}");
+        };
+        (
+            args.install
+                .args
+                .install_config_pairs()
+                .iter()
+                .map(|p| p.value.clone())
+                .collect::<Vec<_>>(),
+            args.download.no_download_gateway,
+        )
+    };
+    let config = DaemonArgs {
+        interfaces: Some(vec!["Local Area Connection".to_string()]),
+        ..Default::default()
+    };
+    for source in [DownloadSource::Scarf, DownloadSource::Github] {
+        let artifacts = build_install_artifacts(
+            "https://scanopy.example",
+            &daemon(DaemonMode::DaemonPoll, ""),
+            Some(&config),
+            &[],
+            InstallCommandType::Install,
+            source,
+        );
+        for os in [
+            DaemonOs::Linux,
+            DaemonOs::MacOS,
+            DaemonOs::FreeBsd,
+            DaemonOs::Windows,
+        ] {
+            let command = |cli| artifacts.command(os, false, cli).unwrap();
+            assert_eq!(
+                read(command(CliSource::Npm)),
+                read(command(CliSource::Script))
+            );
+        }
+        assert_eq!(
+            artifacts.command(DaemonOs::Linux, true, CliSource::Npm),
+            None
+        );
+    }
+}
+
+/// A host that installs from the server or a copied folder may not reach npm, and a reconfigure
+/// runs the installed daemon.
+#[test]
+fn only_an_install_from_the_internet_has_an_npm_command() {
+    let npm = |command_type, source: DaemonDownload| {
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            None,
+            &[],
+            command_type,
+            source,
+        )
+        .npm
+        .is_some()
+    };
+    let online = || DaemonDownload::from(DownloadSource::Scarf);
+    assert!(npm(InstallCommandType::Install, online()));
+    assert!(!npm(InstallCommandType::Reconfigure, online()));
+    assert!(!npm(InstallCommandType::Install, from_server()));
+}
+
+/// A new administrator PowerShell starts in System32, so the install from the server moves to the
+/// temporary folder before it downloads. A copied-folder install runs where it was opened.
+#[test]
+fn an_offline_windows_install_downloads_into_the_temporary_folder() {
+    let windows = |source: DaemonDownload, config: Option<&DaemonArgs>| {
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            config,
+            &[],
+            InstallCommandType::Install,
+            source,
+        )
+        .windows
+    };
+    let self_signed = changed_advanced_config();
+    for config in [None, Some(&self_signed)] {
+        let command = windows(from_server(), config);
+        let position = |part: &str| {
+            command
+                .find(part)
+                .unwrap_or_else(|| panic!("no {part}: {command}"))
+        };
+        // `Stop` comes first, so a folder that can't be opened ends the command there.
+        assert!(position("$ErrorActionPreference = 'Stop'") < position("Set-Location $env:TEMP"));
+        assert!(position("Set-Location $env:TEMP") < position("Invoke-WebRequest"));
+
+        let copied = windows(from_folder(), config);
+        assert!(!copied.contains("Set-Location"), "{copied}");
+    }
 }

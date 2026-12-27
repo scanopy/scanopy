@@ -114,6 +114,7 @@
 				? {
 						target: 'daemon',
 						name: daemon.name,
+						os: daemon.os ?? null,
 						health: daemon.health,
 						report: daemon.install_report ?? null
 					}
@@ -125,6 +126,7 @@
 				? {
 						target: 'server',
 						name: server.name ?? server.instance_id ?? '',
+						os: server.install_settings?.os ?? null,
 						health: server.health,
 						report: server.install_report ?? null
 					}

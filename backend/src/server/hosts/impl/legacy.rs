@@ -534,22 +534,23 @@ impl<'de> Deserialize<'de> for HostCreateRequestBody {
         let value = serde_json::Value::deserialize(deserializer)?;
 
         // Try new format first
-        match serde_json::from_value::<super::api::CreateHostRequest>(value.clone()) {
+        let new_error = match serde_json::from_value::<super::api::CreateHostRequest>(value.clone())
+        {
             Ok(new) => return Ok(Self::New(Box::new(new))),
-            Err(e) => tracing::debug!("Not new format: {}", e),
-        }
+            Err(e) => e,
+        };
 
         // Try legacy format
-        match serde_json::from_value::<LegacyHostWithServicesRequest>(value.clone()) {
+        let legacy_error = match serde_json::from_value::<LegacyHostWithServicesRequest>(value) {
             Ok(legacy) => return Ok(Self::Legacy(Box::new(legacy))),
-            Err(e) => tracing::warn!("Legacy format parse error: {}", e),
-        }
+            Err(e) => e,
+        };
 
-        // Neither format matched - provide helpful error
-        tracing::warn!(payload = %value, "Invalid host create request format");
-        Err(serde::de::Error::custom(
-            "Invalid request format: could not parse as CreateHostRequest or legacy HostWithServicesRequest",
-        ))
+        // Neither format matched. Both texts can quote a value from the body, so they go to the
+        // caller and not to the log.
+        Err(serde::de::Error::custom(format!(
+            "Invalid request format: could not parse as CreateHostRequest ({new_error}) or legacy HostWithServicesRequest ({legacy_error})"
+        )))
     }
 }
 

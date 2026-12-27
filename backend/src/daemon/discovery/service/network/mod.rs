@@ -1,4 +1,5 @@
 pub mod arp;
+mod cost;
 pub mod dcp;
 mod dns;
 pub mod emitted_os;
@@ -79,18 +80,6 @@ const MAX_PROGRESS_REPORT_INTERVAL: Duration = Duration::from_secs(30);
 const PROGRESS_ARP_PHASE: u8 = 30; // 0-30%: ARP discovery
 const PROGRESS_DEEP_SCAN_PHASE: u8 = 65; // 30-95%: Deep scanning
 const PROGRESS_GRACE_PHASE: u8 = 5; // 95-100%: Grace period
-
-/// Cost of a full port scan per host in centiseconds
-const FULL_SCAN_COST_CS: usize = 9000; // ~90 seconds
-/// Cost of a light scan per host in centiseconds
-const LIGHT_SCAN_COST_CS: usize = 800; // ~8 seconds
-
-/// Cost (centiseconds) of a non-interfaced IP's TCP responsiveness check (an ~2s
-/// multi-port connect scan a dead IP still has to be probed with). Counted in the cost
-/// model — seeded into total_cost up front and accrued into completed_cost as each
-/// check finishes — so progress/ETA reflect draining a large non-interfaced range
-/// instead of pinning at ~95%/"<1 min" while those IPs are still being checked.
-const RESPONSIVENESS_COST_CS: usize = 200; // ~2 seconds
 
 #[derive(Default)]
 pub struct NetworkScan {
@@ -515,8 +504,9 @@ pub(super) struct DeepScanParams<'a> {
     completed_cost: Option<&'a Arc<AtomicUsize>>,
     total_cost: Option<&'a Arc<AtomicUsize>>,
     hosts_discovered: Option<&'a Arc<AtomicUsize>>,
-    batches_per_host: usize,
     scan_cost_cs: usize,
+    responsiveness_cost_cs: usize,
+    running_port_scans: &'a cost::RunningPortScans,
     scan_controller: Arc<ScanConcurrencyController>,
     probe_raw_socket_ports: bool,
     early_host_id: Uuid,

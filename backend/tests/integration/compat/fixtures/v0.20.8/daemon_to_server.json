@@ -1,0 +1,864 @@
+{
+  "version": "0.20.8",
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/api/daemons/00000000-0000-0000-0000-000000000000/startup",
+      "request_body": {
+        "daemon_version": "0.20.8",
+        "os": "linux"
+      },
+      "response_status": 404,
+      "response_body": {
+        "code": "entity_not_found",
+        "error": "Daemon with ID '00000000-0000-0000-0000-000000000000' not found",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "params": {
+          "entity": "Daemon",
+          "id": "00000000-0000-0000-0000-000000000000"
+        },
+        "success": false
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/daemons/register",
+      "request_body": {
+        "capabilities": {
+          "interfaced_subnet_ids": []
+        },
+        "daemon_id": "00000000-0000-0000-0000-000000000000",
+        "mode": "daemon_poll",
+        "name": "scanopy-daemon",
+        "os": "linux",
+        "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+        "user_id": "00000000-0000-0000-0000-000000000000",
+        "version": "0.20.8"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "daemon": {
+            "api_key_id": "6b0f7985-ff82-44a0-a792-037e25883d20",
+            "created_at": "2026-12-25T19:43:07.829210Z",
+            "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+            "id": "d9503856-47aa-437a-a435-781c5c8682f1",
+            "is_unreachable": false,
+            "last_seen": "2026-12-25T19:43:07.867386Z",
+            "listen_port": null,
+            "mode": "daemon_poll",
+            "name": "Scanopy Integrated Daemon",
+            "os": "linux",
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "standby": false,
+            "tags": [],
+            "updated_at": "2026-12-25T19:43:07.869313Z",
+            "url": "",
+            "user_id": "68c02b8e-13fb-4dae-b018-283a16267cce",
+            "version": "0.20.8"
+          },
+          "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+          "server_capabilities": {
+            "last_unsupported_daemon_version": "0.11.9",
+            "minimum_daemon_version": "0.12.0",
+            "server_version": "0.20.8"
+          }
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/daemons/d9503856-47aa-437a-a435-781c5c8682f1/request-work",
+      "request_body": {
+        "capabilities": {
+          "interfaced_subnet_ids": []
+        },
+        "interfaces_fingerprint": "c4253875fc0d1251",
+        "mode": "daemon_poll",
+        "name": "Scanopy Integrated Daemon",
+        "os": "linux",
+        "ready_for_work": true,
+        "version": "0.20.8"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": [
+          {
+            "credential_mappings": [],
+            "discovery_id": "00000000-0000-0000-0000-000000000000",
+            "discovery_type": {
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "type": "InterfaceRefresh"
+            },
+            "session_id": "7980cccf-718f-400e-991e-854dbf45ecc0",
+            "subnets": [
+              {
+                "cidr": "0.0.0.0/0",
+                "cidr_source": "DaemonSelfReport",
+                "created_at": "2026-12-25T19:43:07.711435Z",
+                "description": "For representing services on the public internet, like DNS servers, cloud providers, or SaaS applications, that your site depends on but wouldn't be found by scanning. Create ip_addresses on this subnet to include them in your topology.",
+                "first_discovery_id": null,
+                "id": "3e556c43-f3bd-45d7-9264-8f755fecaa17",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-12-25T19:43:07.711435Z",
+                "lineage_id": null,
+                "name": "Internet",
+                "name_source": "Unspecified",
+                "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+                "source": {
+                  "type": "System"
+                },
+                "subnet_type": "Internet",
+                "subnet_type_source": "Unspecified",
+                "tags": [],
+                "updated_at": "2026-12-25T19:43:07.711435Z",
+                "valid_from": "2026-12-25T19:43:07.711435Z",
+                "valid_to": null,
+                "virtualization_service_id": null,
+                "vlan_ids": []
+              },
+              {
+                "cidr": "0.0.0.0/0",
+                "cidr_source": "DaemonSelfReport",
+                "created_at": "2026-12-25T19:43:07.715512Z",
+                "description": "For representing services on networks outside your scan range, like branch offices, VPN endpoints, or remote infrastructure. Create ip_addresses on this subnet to include them in your topology.",
+                "first_discovery_id": null,
+                "id": "a672ac24-d3d4-4e80-8668-f5287b4d63ff",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-12-25T19:43:07.715512Z",
+                "lineage_id": null,
+                "name": "Remote Network",
+                "name_source": "Unspecified",
+                "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+                "source": {
+                  "type": "System"
+                },
+                "subnet_type": "Remote",
+                "subnet_type_source": "Unspecified",
+                "tags": [],
+                "updated_at": "2026-12-25T19:43:07.715512Z",
+                "valid_from": "2026-12-25T19:43:07.715512Z",
+                "valid_to": null,
+                "virtualization_service_id": null,
+                "vlan_ids": []
+              },
+              {
+                "cidr": "127.0.0.0/8",
+                "cidr_source": "DaemonSelfReport",
+                "created_at": "2026-12-25T19:43:07.819861Z",
+                "description": null,
+                "first_discovery_id": null,
+                "id": "6f75282e-fd9d-4690-b4e2-80950439f0ea",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-12-25T19:43:07.819861Z",
+                "lineage_id": null,
+                "name": "127.0.0.0/8",
+                "name_source": "Unspecified",
+                "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+                "source": {
+                  "type": "Discovery"
+                },
+                "subnet_type": "Loopback",
+                "subnet_type_source": "InterfaceNameMatch",
+                "tags": [],
+                "updated_at": "2026-12-25T19:43:07.819861Z",
+                "valid_from": "2026-12-25T19:43:07.819861Z",
+                "valid_to": null,
+                "virtualization_service_id": null,
+                "vlan_ids": []
+              }
+            ]
+          },
+          false,
+          null
+        ],
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discoveries/7980cccf-718f-400e-991e-854dbf45ecc0/update",
+      "request_body": {
+        "daemon_id": "d9503856-47aa-437a-a435-781c5c8682f1",
+        "daemon_version": null,
+        "discovery_id": "00000000-0000-0000-0000-000000000000",
+        "discovery_type": {
+          "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+          "type": "InterfaceRefresh"
+        },
+        "error": null,
+        "estimated_remaining_secs": null,
+        "finished_at": null,
+        "hosts_discovered": null,
+        "last_activity_at": "2026-12-25T19:43:36.278Z",
+        "last_update_at": null,
+        "phase": "Started",
+        "progress": 0,
+        "reason": null,
+        "session_id": "7980cccf-718f-400e-991e-854dbf45ecc0",
+        "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+        "started_at": "2026-12-25T19:43:36.278696Z",
+        "warnings": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": null,
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subnets",
+      "request_body": {
+        "cidr": "172.25.0.0/28",
+        "cidr_source": "DaemonSelfReport",
+        "created_at": "2026-12-25T19:43:36.285921Z",
+        "description": null,
+        "first_discovery_id": null,
+        "id": "41e01d7c-806f-4959-888d-d51059822157",
+        "last_discovery_id": null,
+        "last_seen_at": "2026-12-25T19:43:36.285921Z",
+        "lineage_id": null,
+        "name": "172.25.0.0/28",
+        "name_source": "Unspecified",
+        "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+        "source": {
+          "type": "Discovery"
+        },
+        "subnet_type": "Lan",
+        "subnet_type_source": "InterfaceNameMatch",
+        "tags": [],
+        "updated_at": "2026-12-25T19:43:36.285921Z",
+        "valid_from": "2026-12-25T19:43:36.285921Z",
+        "valid_to": null,
+        "virtualization_service_id": null,
+        "vlan_ids": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "cidr": "172.25.0.0/28",
+          "cidr_source": "DaemonSelfReport",
+          "created_at": "2026-12-25T19:43:36.285921Z",
+          "description": null,
+          "first_discovery_id": null,
+          "id": "41e01d7c-806f-4959-888d-d51059822157",
+          "last_discovery_id": null,
+          "last_seen_at": "2026-12-25T19:43:36.285921Z",
+          "lineage_id": null,
+          "name": "172.25.0.0/28",
+          "name_source": "Unspecified",
+          "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+          "source": {
+            "type": "Discovery"
+          },
+          "subnet_type": "Lan",
+          "subnet_type_source": "InterfaceNameMatch",
+          "tags": [],
+          "updated_at": "2026-12-25T19:43:36.285921Z",
+          "valid_from": "2026-12-25T19:43:36.285921Z",
+          "valid_to": null,
+          "virtualization_service_id": null,
+          "vlan_ids": []
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discoveries/3cb1a541-0180-4104-8cec-4400d3816b04/update",
+      "request_body": {
+        "daemon_id": "d9503856-47aa-437a-a435-781c5c8682f1",
+        "daemon_version": null,
+        "discovery_id": "e6836fea-8044-444e-ab29-a09be95e091f",
+        "discovery_type": {
+          "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+          "host_naming_fallback": "BestService",
+          "scan_settings": {
+            "arp_rate_pps": null,
+            "arp_retries": null,
+            "arp_scan_cutoff": null,
+            "full_scan_interval": null,
+            "is_full_scan": false,
+            "max_discovery_duration": null,
+            "port_scan_batch_size": null,
+            "probe_raw_socket_ports": false,
+            "scan_rate_pps": null,
+            "trust_port_only_detections": false,
+            "use_npcap_arp": false
+          },
+          "subnet_ids": null,
+          "type": "Unified"
+        },
+        "error": null,
+        "estimated_remaining_secs": null,
+        "finished_at": null,
+        "hosts_discovered": null,
+        "last_activity_at": "2026-12-25T19:44:06.286Z",
+        "last_update_at": null,
+        "phase": "Started",
+        "progress": 0,
+        "reason": null,
+        "session_id": "3cb1a541-0180-4104-8cec-4400d3816b04",
+        "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+        "started_at": "2026-12-25T19:44:06.286213Z",
+        "warnings": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": null,
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/hosts/discovery",
+      "request_body": {
+        "host": {
+          "created_at": "2026-12-25T19:44:06.318633Z",
+          "credential_assignments": [],
+          "description": "Scanopy daemon",
+          "dismissed_at": null,
+          "first_discovery_id": null,
+          "hostname": "cc6e7584a41d",
+          "hostname_source": "DaemonSelfReport",
+          "id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+          "last_discovery_id": null,
+          "last_seen_at": "2026-12-25T19:44:06.318633Z",
+          "lineage_id": null,
+          "name": "",
+          "name_source": "Unspecified",
+          "os": {
+            "codename": "resolute",
+            "family": "Linux",
+            "kernel_version": "7.0.0-1024-azure",
+            "name": "Ubuntu",
+            "version": "26.4.0"
+          },
+          "os_source": "DaemonSelfReport",
+          "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+          "source": {
+            "type": "Discovery"
+          },
+          "tags": [],
+          "updated_at": "2026-12-25T19:44:06.318633Z",
+          "valid_from": "2026-12-25T19:44:06.318633Z",
+          "valid_to": null,
+          "virtualization_interface_id": null,
+          "virtualization_metadata": null,
+          "virtualization_service_id": null
+        },
+        "if_entries": [],
+        "interface_data_complete": {
+          "cdp": false,
+          "fdb": false,
+          "lldp": false,
+          "vlan_membership": false
+        },
+        "interfaces": [
+          {
+            "admin_status": "Up",
+            "created_at": "2026-12-25T19:44:06.307743Z",
+            "first_discovery_id": null,
+            "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+            "id": "d4f6f653-483d-4fba-bfce-2f61d139df02",
+            "if_alias": null,
+            "if_descr": "lo",
+            "if_index": 1,
+            "if_name": "lo",
+            "if_type": 24,
+            "interface_source": "DaemonSelfReport",
+            "ip_address_id": null,
+            "ip_configured": false,
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.307743Z",
+            "lineage_id": null,
+            "neighbor_candidates": [],
+            "oper_status": "Up",
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "speed_bps": null,
+            "updated_at": "2026-12-25T19:44:06.307743Z",
+            "valid_from": "2026-12-25T19:44:06.307743Z",
+            "valid_to": null,
+            "vlan_membership_source": "Unspecified"
+          },
+          {
+            "admin_status": "Up",
+            "created_at": "2026-12-25T19:44:06.307744Z",
+            "first_discovery_id": null,
+            "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+            "id": "8bcf8fa4-d36d-47fc-9e31-6f32f35edaf0",
+            "if_alias": null,
+            "if_descr": "eth0",
+            "if_index": 2,
+            "if_name": "eth0",
+            "if_type": 53,
+            "interface_source": "DaemonSelfReport",
+            "ip_address_id": null,
+            "ip_configured": false,
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.307744Z",
+            "lineage_id": null,
+            "mac_address": "26:06:74:2A:43:1B",
+            "mac_address_source": "DaemonSelfReport",
+            "neighbor_candidates": [],
+            "oper_status": "Up",
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "speed_bps": null,
+            "updated_at": "2026-12-25T19:44:06.307744Z",
+            "valid_from": "2026-12-25T19:44:06.307744Z",
+            "valid_to": null,
+            "vlan_membership_source": "Unspecified"
+          }
+        ],
+        "interfaces_complete": false,
+        "ip_addresses": [
+          {
+            "created_at": "2026-12-25T19:44:06.307674Z",
+            "first_discovery_id": null,
+            "host_id": "00000000-0000-0000-0000-000000000000",
+            "id": "552da78f-5aca-4b92-a4ca-644c17122a04",
+            "ip_address": "127.0.0.1",
+            "ip_address_source": "DaemonSelfReport",
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.307674Z",
+            "lineage_id": null,
+            "name": "lo",
+            "position": 0,
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "subnet_id": "6f75282e-fd9d-4690-b4e2-80950439f0ea",
+            "updated_at": "2026-12-25T19:44:06.307674Z",
+            "valid_from": "2026-12-25T19:44:06.307674Z",
+            "valid_to": null
+          },
+          {
+            "created_at": "2026-12-25T19:44:06.307676Z",
+            "first_discovery_id": null,
+            "host_id": "00000000-0000-0000-0000-000000000000",
+            "id": "fff25853-5c6f-41c9-8089-abd2ed553d2f",
+            "ip_address": "172.25.0.4",
+            "ip_address_source": "DaemonSelfReport",
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.307676Z",
+            "lineage_id": null,
+            "mac_address": "26:06:74:2A:43:1B",
+            "mac_address_source": "DaemonSelfReport",
+            "name": "eth0",
+            "position": 1,
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "subnet_id": "41e01d7c-806f-4959-888d-d51059822157",
+            "updated_at": "2026-12-25T19:44:06.307676Z",
+            "valid_from": "2026-12-25T19:44:06.307676Z",
+            "valid_to": null
+          }
+        ],
+        "ports": [
+          {
+            "created_at": "2026-12-25T19:44:06.307840Z",
+            "first_discovery_id": null,
+            "host_id": "00000000-0000-0000-0000-000000000000",
+            "id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.307840Z",
+            "lineage_id": null,
+            "number": 60073,
+            "port_source": "DaemonSelfReport",
+            "protocol": "Tcp",
+            "site_id": "00000000-0000-0000-0000-000000000000",
+            "type": "Custom",
+            "updated_at": "2026-12-25T19:44:06.307840Z",
+            "valid_from": "2026-12-25T19:44:06.307840Z",
+            "valid_to": null
+          }
+        ],
+        "services": [
+          {
+            "bindings": [
+              {
+                "created_at": "2026-12-25T19:44:06.318665Z",
+                "first_discovery_id": null,
+                "id": "65674a73-908f-4639-8cf8-790e599a8367",
+                "ip_address_id": "552da78f-5aca-4b92-a4ca-644c17122a04",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-12-25T19:44:06.318665Z",
+                "lineage_id": null,
+                "port_id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+                "service_id": "00000000-0000-0000-0000-000000000000",
+                "site_id": "00000000-0000-0000-0000-000000000000",
+                "type": "Port",
+                "updated_at": "2026-12-25T19:44:06.318665Z",
+                "valid_from": "2026-12-25T19:44:06.318665Z",
+                "valid_to": null
+              },
+              {
+                "created_at": "2026-12-25T19:44:06.318667Z",
+                "first_discovery_id": null,
+                "id": "9d140e47-c632-4532-82a7-d9ae5f4db854",
+                "ip_address_id": "fff25853-5c6f-41c9-8089-abd2ed553d2f",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-12-25T19:44:06.318667Z",
+                "lineage_id": null,
+                "port_id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+                "service_id": "00000000-0000-0000-0000-000000000000",
+                "site_id": "00000000-0000-0000-0000-000000000000",
+                "type": "Port",
+                "updated_at": "2026-12-25T19:44:06.318667Z",
+                "valid_from": "2026-12-25T19:44:06.318667Z",
+                "valid_to": null
+              }
+            ],
+            "created_at": "2026-12-25T19:44:06.318672Z",
+            "detected_definition": null,
+            "first_discovery_id": null,
+            "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+            "id": "82416c1b-241f-4a88-b80c-4b7e38ee00a1",
+            "last_discovery_id": null,
+            "last_seen_at": "2026-12-25T19:44:06.318672Z",
+            "lineage_id": null,
+            "name": "Scanopy Daemon",
+            "position": 0,
+            "service_definition": "Scanopy Daemon",
+            "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+            "source": {
+              "details": {
+                "confidence": "Certain",
+                "reason": {
+                  "data": "Scanopy Daemon self-report",
+                  "type": "reason"
+                }
+              },
+              "type": "DiscoveryWithMatch"
+            },
+            "tags": [],
+            "updated_at": "2026-12-25T19:44:06.318672Z",
+            "valid_from": "2026-12-25T19:44:06.318672Z",
+            "valid_to": null,
+            "virtualization_metadata": null,
+            "virtualization_service_id": null
+          }
+        ],
+        "subnets": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "asset_tag_source": "Unspecified",
+          "chassis_id_source": "Unspecified",
+          "created_at": "2026-12-25T19:43:07.810475Z",
+          "credential_assignments": [],
+          "description": null,
+          "device_type": "Unidentified",
+          "device_type_source": {
+            "type": "NoEvidence"
+          },
+          "dismissed_at": null,
+          "display_name": "cc6e7584a41d",
+          "display_name_rung": "Hostname",
+          "firmware_revision": null,
+          "firmware_revision_source": "Unspecified",
+          "first_discovery_id": null,
+          "found_by_discovery_id": null,
+          "hidden": false,
+          "hostname": "cc6e7584a41d",
+          "hostname_source": "DaemonSelfReport",
+          "id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+          "interfaces": [
+            {
+              "admin_status": "Up",
+              "created_at": "2026-12-25T19:44:06.326555Z",
+              "display_name": "lo",
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "d4f6f653-483d-4fba-bfce-2f61d139df02",
+              "if_alias": null,
+              "if_descr": "lo",
+              "if_index": 1,
+              "if_name": "lo",
+              "if_type": 24,
+              "interface_source": "DaemonSelfReport",
+              "ip_address_id": null,
+              "ip_configured": false,
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "neighbor_candidates": [],
+              "oper_status": "Up",
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "speed_bps": null,
+              "updated_at": "2026-12-25T19:44:06.326555Z",
+              "valid_from": "2026-12-25T19:44:06.326555Z",
+              "valid_to": null,
+              "vlan_membership_source": "Unspecified"
+            },
+            {
+              "admin_status": "Up",
+              "created_at": "2026-12-25T19:44:06.326555Z",
+              "display_name": "eth0",
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "8bcf8fa4-d36d-47fc-9e31-6f32f35edaf0",
+              "if_alias": null,
+              "if_descr": "eth0",
+              "if_index": 2,
+              "if_name": "eth0",
+              "if_type": 53,
+              "interface_source": "DaemonSelfReport",
+              "ip_address_id": null,
+              "ip_configured": false,
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "mac_address": "26:06:74:2A:43:1B",
+              "mac_address_source": "DaemonSelfReport",
+              "neighbor_candidates": [],
+              "oper_status": "Up",
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "speed_bps": null,
+              "updated_at": "2026-12-25T19:44:06.326555Z",
+              "valid_from": "2026-12-25T19:44:06.326555Z",
+              "valid_to": null,
+              "vlan_membership_source": "Unspecified"
+            }
+          ],
+          "ip_addresses": [
+            {
+              "created_at": "2026-12-25T19:43:07.823934Z",
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "ecfe6b5f-7938-412a-aabc-950361170053",
+              "ip_address": "127.0.0.1",
+              "ip_address_source": "DaemonSelfReport",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "name": "lo",
+              "position": 0,
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "subnet_id": "6f75282e-fd9d-4690-b4e2-80950439f0ea",
+              "updated_at": "2026-12-25T19:43:07.823934Z",
+              "valid_from": "2026-12-25T19:43:07.823934Z",
+              "valid_to": null
+            },
+            {
+              "created_at": "2026-12-25T19:44:06.326555Z",
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "fff25853-5c6f-41c9-8089-abd2ed553d2f",
+              "ip_address": "172.25.0.4",
+              "ip_address_source": "DaemonSelfReport",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "mac_address": "26:06:74:2A:43:1B",
+              "mac_address_source": "DaemonSelfReport",
+              "name": "eth0",
+              "position": 1,
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "subnet_id": "41e01d7c-806f-4959-888d-d51059822157",
+              "updated_at": "2026-12-25T19:44:06.326555Z",
+              "valid_from": "2026-12-25T19:44:06.326555Z",
+              "valid_to": null
+            }
+          ],
+          "last_discovery_id": null,
+          "last_seen_at": "2026-12-25T19:44:06.326555Z",
+          "management_url_source": "Unspecified",
+          "manufacturer_source": "Unspecified",
+          "model_source": "Unspecified",
+          "name": "Scanopy Integrated Daemon",
+          "name_ladder": [
+            {
+              "rung": "Hostname",
+              "source": "DaemonSelfReport",
+              "value": "cc6e7584a41d"
+            },
+            {
+              "rung": "SysName",
+              "source": null,
+              "value": null
+            },
+            {
+              "rung": "ChassisId",
+              "source": null,
+              "value": null
+            },
+            {
+              "rung": "Name",
+              "source": "Unspecified",
+              "value": "Scanopy Integrated Daemon"
+            },
+            {
+              "rung": "Address",
+              "source": null,
+              "value": "127.0.0.1"
+            }
+          ],
+          "name_source": "Unspecified",
+          "os": {
+            "codename": "resolute",
+            "family": "Linux",
+            "kernel_version": "7.0.0-1024-azure",
+            "name": "Ubuntu",
+            "version": "26.4.0"
+          },
+          "os_source": "DaemonSelfReport",
+          "ports": [
+            {
+              "created_at": "2026-12-25T19:44:06.326555Z",
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "number": 60073,
+              "port_source": "DaemonSelfReport",
+              "protocol": "Tcp",
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "type": "Custom",
+              "updated_at": "2026-12-25T19:44:06.326555Z",
+              "valid_from": "2026-12-25T19:44:06.326555Z",
+              "valid_to": null
+            }
+          ],
+          "reported_by_host_ids": [],
+          "serial_number_source": "Unspecified",
+          "services": [
+            {
+              "bindings": [
+                {
+                  "created_at": "2026-12-25T19:44:06.318665Z",
+                  "first_discovery_id": null,
+                  "id": "65674a73-908f-4639-8cf8-790e599a8367",
+                  "ip_address_id": "ecfe6b5f-7938-412a-aabc-950361170053",
+                  "last_discovery_id": null,
+                  "last_seen_at": "2026-12-25T19:44:06.318665Z",
+                  "lineage_id": null,
+                  "port_id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+                  "service_id": "82416c1b-241f-4a88-b80c-4b7e38ee00a1",
+                  "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+                  "type": "Port",
+                  "updated_at": "2026-12-25T19:44:06.318665Z",
+                  "valid_from": "2026-12-25T19:44:06.318665Z",
+                  "valid_to": null
+                },
+                {
+                  "created_at": "2026-12-25T19:44:06.318667Z",
+                  "first_discovery_id": null,
+                  "id": "9d140e47-c632-4532-82a7-d9ae5f4db854",
+                  "ip_address_id": "fff25853-5c6f-41c9-8089-abd2ed553d2f",
+                  "last_discovery_id": null,
+                  "last_seen_at": "2026-12-25T19:44:06.318667Z",
+                  "lineage_id": null,
+                  "port_id": "ed34ccd0-4cdd-4187-a29d-a276c644cb2b",
+                  "service_id": "82416c1b-241f-4a88-b80c-4b7e38ee00a1",
+                  "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+                  "type": "Port",
+                  "updated_at": "2026-12-25T19:44:06.318667Z",
+                  "valid_from": "2026-12-25T19:44:06.318667Z",
+                  "valid_to": null
+                }
+              ],
+              "created_at": "2026-12-25T19:44:06.326555Z",
+              "detected_definition": null,
+              "first_discovery_id": null,
+              "host_id": "e09082df-a63a-4359-a032-c59ced59d9f0",
+              "id": "82416c1b-241f-4a88-b80c-4b7e38ee00a1",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-12-25T19:44:06.326555Z",
+              "lineage_id": null,
+              "name": "Scanopy Daemon",
+              "position": 0,
+              "service_definition": "Scanopy Daemon",
+              "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+              "source": {
+                "details": {
+                  "confidence": "Certain",
+                  "reason": {
+                    "data": "Scanopy Daemon self-report",
+                    "type": "reason"
+                  }
+                },
+                "type": "DiscoveryWithMatch"
+              },
+              "tags": [],
+              "updated_at": "2026-12-25T19:44:06.326555Z",
+              "valid_from": "2026-12-25T19:44:06.326555Z",
+              "valid_to": null,
+              "virtualization_metadata": null,
+              "virtualization_service_id": null
+            }
+          ],
+          "site_id": "b96af724-0f9c-4409-986d-90b1c2c124ff",
+          "software_revision": null,
+          "software_revision_source": "Unspecified",
+          "source": {
+            "type": "Discovery"
+          },
+          "sys_contact_source": "Unspecified",
+          "sys_descr_source": "Unspecified",
+          "sys_location_source": "Unspecified",
+          "sys_name_source": "Unspecified",
+          "sys_object_id_source": "Unspecified",
+          "tags": [],
+          "updated_at": "2026-12-25T19:44:06.345186Z",
+          "virtualization_depth": 0,
+          "virtualization_interface_id": null,
+          "virtualization_metadata": null,
+          "virtualization_parent_host_id": null,
+          "virtualization_root_host_id": null,
+          "virtualization_service_id": null
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/daemons/dfe90406-2a79-4ee9-a367-8175b6764e76/startup",
+      "request_body": {
+        "daemon_version": "0.20.8"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "last_unsupported_daemon_version": "0.11.9",
+          "minimum_daemon_version": "0.12.0",
+          "server_version": "0.20.8"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.8"
+        },
+        "success": true
+      }
+    }
+  ]
+}

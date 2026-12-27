@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 use strum::IntoEnumIterator;
 
 use super::connection::{Connection, ErrorAnswer, Server, cloud};
+use crate::installer::cli::is_npx_copy;
+use crate::installer::daemon::place_binary_from;
 use crate::installer::network::NetworkProblem;
 use crate::installer::report::{InstallFailure, InstallStage, InstallTarget, SetupTarget};
 use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
@@ -31,6 +33,9 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 /// The name the AI agents list Scanopy under.
 const ENTRY: &str = "scanopy";
+
+/// The subcommand an AI agent starts.
+const MCP: &str = "mcp";
 
 /// Where the AI agents' settings files list MCP servers.
 const SERVERS: &str = "mcpServers";
@@ -81,7 +86,8 @@ pub async fn run(args: McpInstallArgs) -> anyhow::Result<()> {
     #[allow(clippy::disallowed_methods, reason = "Set by sudo")]
     if platform.elevated && std::env::var_os("SUDO_UID").is_some() {
         bail!(
-            "Run `scanopy mcp install` without sudo. It sets up the AI agent of the user who runs it."
+            "Run `{}` without sudo. It sets up the AI agent of the user who runs it.",
+            crate::installer::cli::command("mcp install")
         );
     }
     let settings = AgentInstall {
@@ -254,6 +260,10 @@ impl InstallStep<AgentInstall> for SaveKey {
             .save()
             .map_err(|e| step_error(InstallFailure::WriteFailed, &e))?;
         println!("    Saved in {}.", saved.display());
+        ctx.settings
+            .launch
+            .keep()
+            .map_err(|e| step_error(InstallFailure::WriteFailed, &e))?;
         Ok(())
     }
 }
@@ -482,34 +492,42 @@ fn pick(clients: &[AiClient], question: &str) -> anyhow::Result<Option<AiClient>
 /// The command an AI client starts.
 struct Launch {
     command: String,
-    args: Vec<String>,
+    /// The copy in npm's cache that `command` is made from.
+    npx_copy: Option<PathBuf>,
 }
 
 impl Launch {
-    /// This binary, by its full path: an AI client doesn't search the user's shell path. A copy
-    /// npx downloaded is in a cache npm clears, so npx starts it again.
+    /// This binary, by its full path: an AI client doesn't search the user's shell path, so it can't
+    /// find npx either when Node.js came from a version manager. A copy npx downloaded is in a cache
+    /// npm clears, so the client starts one kept next to the key.
     fn current() -> anyhow::Result<Self> {
         let exe = std::env::current_exe().context("Can't find the scanopy binary")?;
-        Ok(Self::for_exe(&exe))
+        Ok(Self::for_exe(exe, &Connection::folder()?))
     }
 
-    fn for_exe(exe: &Path) -> Self {
-        let (command, args): (String, &[&str]) =
-            if !exe.components().any(|c| c.as_os_str() == "_npx") {
-                (exe.display().to_string(), &["mcp"])
-            } else if cfg!(windows) {
-                ("cmd".to_string(), &["/c", "npx", "-y", "scanopy", "mcp"])
-            } else {
-                ("npx".to_string(), &["-y", "scanopy", "mcp"])
-            };
-        Self {
-            command,
-            args: args.iter().map(|arg| arg.to_string()).collect(),
+    fn for_exe(exe: PathBuf, folder: &Path) -> Self {
+        match exe.file_name() {
+            Some(name) if is_npx_copy(&exe) => Self {
+                command: folder.join(name).display().to_string(),
+                npx_copy: Some(exe),
+            },
+            _ => Self {
+                command: exe.display().to_string(),
+                npx_copy: None,
+            },
+        }
+    }
+
+    /// Puts the binary where `command` starts it. An agent can be running the one it replaces.
+    fn keep(&self) -> anyhow::Result<()> {
+        match &self.npx_copy {
+            Some(copy) => place_binary_from(copy, Path::new(&self.command)),
+            None => Ok(()),
         }
     }
 
     fn entry(&self) -> Value {
-        json!({ "command": self.command, "args": self.args })
+        json!({ "command": self.command, "args": [MCP] })
     }
 }
 
@@ -589,9 +607,8 @@ impl AiClient {
         if self.settings().is_some() {
             return None;
         }
-        let start = [ENTRY, "--", &launch.command];
-        let mut add = [&["mcp", "add"], self.scope(), &start].concat();
-        add.extend(launch.args.iter().map(String::as_str));
+        let start = [ENTRY, "--", &launch.command, MCP];
+        let add = [&["mcp", "add"], self.scope(), &start].concat();
         Some((self.command()?, add))
     }
 
@@ -775,7 +792,7 @@ mod tests {
 
     #[test]
     fn adding_scanopy_keeps_the_users_other_settings() {
-        let launch = Launch::for_exe(Path::new("/usr/local/bin/scanopy"));
+        let launch = Launch::for_exe("/usr/local/bin/scanopy".into(), Path::new("/keys"));
         let before = r#"{"theme":"dark","mcpServers":{"other":{"command":"x"},"scanopy":{"command":"old"}}}"#;
         let after: Value =
             serde_json::from_str(&with_entry(before, launch.entry()).unwrap()).unwrap();
@@ -861,7 +878,7 @@ mod tests {
                     server_url: None,
                     set_up,
                 },
-                launch: Launch::for_exe(Path::new("/usr/local/bin/scanopy")),
+                launch: Launch::for_exe("/usr/local/bin/scanopy".into(), Path::new("/keys")),
                 server: None,
                 found: Vec::new(),
                 added: Vec::new(),
@@ -901,10 +918,16 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_in_npms_cache_is_started_through_npx() {
-        let cached = "/home/a/.npm/_npx/1a2b/node_modules/@scanopy/cli-linux-x64/bin/scanopy";
-        let launch = Launch::for_exe(Path::new(cached));
-        assert!(!launch.command.contains("_npx"));
-        assert!(launch.args.contains(&"scanopy".to_string()));
+    fn an_agent_starts_a_kept_copy_once_npms_cache_is_gone() {
+        let (cache, keys) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let cached = cache.path().join("_npx").join("scanopy");
+        std::fs::create_dir(cached.parent().unwrap()).unwrap();
+        for release in ["old", "new"] {
+            std::fs::write(&cached, release).unwrap();
+            let launch = Launch::for_exe(cached.clone(), keys.path());
+            launch.keep().unwrap();
+            assert_eq!(std::fs::read_to_string(&launch.command).unwrap(), release);
+            assert!(!is_npx_copy(Path::new(&launch.command)));
+        }
     }
 }

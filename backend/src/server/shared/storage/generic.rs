@@ -4,6 +4,7 @@ use crate::server::shared::{
         lock::{LockError, LockKey, SessionLockGuard},
         pg_value::{Bound, PgJson, PgText},
         traits::{PaginatedResult, SqlValue, Storable, Storage, Unique},
+        unique_index::UniqueIndex,
     },
     types::api::ValidationError,
 };
@@ -53,6 +54,17 @@ where
             .map(|column| format!("{table}.{column}"))
             .collect::<Vec<_>>()
             .join(", ")
+    }
+
+    /// `order_by`, ended with the row id, so rows that tie on it keep one order across reads. The
+    /// id is qualified by its table so a filter's JOIN can't make it ambiguous. A link table such
+    /// as `site_credentials` has no id and keeps `order_by` as given.
+    pub(crate) fn fixed_order(order_by: &str) -> String {
+        if T::select_columns().contains(&"id") {
+            format!("{order_by}, {}.id ASC", T::table_name())
+        } else {
+            order_by.to_string()
+        }
     }
 
     /// Generate INSERT query dynamically
@@ -121,43 +133,36 @@ where
         is_data_exception_code(db_err.code().as_deref())
     }
 
-    /// Convert a unique constraint violation into a user-friendly message
-    fn friendly_unique_violation_message(constraint: Option<&str>) -> String {
-        match constraint {
-            // ports(host_id, port_number, protocol)
-            Some(c) if c.contains("ports") => {
-                "A port with this number and protocol already exists on this host".to_string()
+    /// The error a failed insert or update returns. What is wrong with the row itself, a unique
+    /// violation or a value PostgreSQL can't store, becomes a `ValidationError`. Anything else
+    /// stays the `sqlx` error. A unique violation carries its [`UniqueIndex`] too.
+    fn write_error(error: sqlx::Error) -> anyhow::Error {
+        match &error {
+            sqlx::Error::Database(db_err) if db_err.is_unique_violation() => {
+                match db_err.constraint().map(str::parse::<UniqueIndex>) {
+                    Some(Ok(index)) => {
+                        anyhow::Error::new(ValidationError::new(index.to_string())).context(index)
+                    }
+                    _ => {
+                        tracing::warn!(
+                            table = T::table_name(),
+                            constraint = db_err.constraint(),
+                            "A write broke a unique constraint that has no text of its own"
+                        );
+                        ValidationError::new("A record with these values already exists").into()
+                    }
+                }
             }
-            // ip_addresses(host_id, subnet_id, ip_address)
-            Some(c) if c.contains("ip_addresses") => {
-                "An ip_address with this IP address already exists on this host".to_string()
+            sqlx::Error::Database(db_err) if Self::is_data_exception(db_err.as_ref()) => {
+                tracing::warn!(
+                    table = T::table_name(),
+                    code = db_err.code().as_deref(),
+                    error = %db_err,
+                    "PostgreSQL could not store a value in this write"
+                );
+                ValidationError::new("A record contains a value the database cannot store").into()
             }
-            // tags(organization_id, name)
-            Some(c) if c.contains("tags") => "A tag with this name already exists".to_string(),
-            // group_bindings(group_id, binding_id)
-            Some(c) if c.contains("group_bindings") => {
-                "This binding already exists in the group".to_string()
-            }
-            // site_assignments(principal, site_id)
-            Some(c) if c.contains("site_assignments") => {
-                "This site is already assigned".to_string()
-            }
-            // users - email or name
-            Some(c) if c.contains("users") && c.contains("email") => {
-                "A user with this email already exists".to_string()
-            }
-            Some(c) if c.contains("users") && c.contains("name") => {
-                "A user with this name already exists".to_string()
-            }
-            Some(c) if c.contains("users") && c.contains("oidc") => {
-                "This identity provider account is already linked to another user".to_string()
-            }
-            // api_keys(key)
-            Some(c) if c.contains("api_keys") => "This API key already exists".to_string(),
-            Some(c) => {
-                format!("A record with these values already exists ({})", c)
-            }
-            None => "A record with these values already exists".to_string(),
+            _ => error.into(),
         }
     }
 
@@ -244,24 +249,7 @@ where
                 tracing::trace!("Created {}: {}", T::table_name(), entity);
                 Ok(entity.clone())
             }
-            Err(sqlx::Error::Database(db_err)) if db_err.is_unique_violation() => {
-                let friendly_msg = Self::friendly_unique_violation_message(db_err.constraint());
-                Err(ValidationError::new(friendly_msg).into())
-            }
-            Err(sqlx::Error::Database(db_err)) if Self::is_data_exception(db_err.as_ref()) => {
-                tracing::warn!(
-                    table = T::table_name(),
-                    code = db_err.code().as_deref(),
-                    error = %db_err,
-                    "Rejected a row PostgreSQL could not store; skipping it rather than failing \
-                     everything written alongside it"
-                );
-                Err(ValidationError::new(format!(
-                    "This record contains a value the database cannot store: {db_err}"
-                ))
-                .into())
-            }
-            Err(e) => Err(e.into()),
+            Err(e) => Err(Self::write_error(e)),
         }
     }
 
@@ -320,40 +308,24 @@ where
                 Ok(_) => {
                     tracing::trace!("Bulk created {} {}s", chunk.len(), T::table_name());
                 }
-                Err(sqlx::Error::Database(db_err)) if db_err.is_unique_violation() => {
-                    let friendly_msg = Self::friendly_unique_violation_message(db_err.constraint());
-                    let detail = db_err
-                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
-                        .and_then(|pg| pg.detail().map(|d| d.to_string()));
-                    tracing::warn!(
-                        table = T::table_name(),
-                        constraint = db_err.constraint(),
-                        detail = detail,
-                        error = %db_err,
-                        "Bulk insert unique violation"
-                    );
-                    return Err(ValidationError::new(friendly_msg).into());
+                // One row the database refuses loses every entity in the chunk.
+                Err(e) => {
+                    if let sqlx::Error::Database(db_err) = &e
+                        && db_err.is_unique_violation()
+                    {
+                        let detail = db_err
+                            .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                            .and_then(|pg| pg.detail());
+                        tracing::warn!(
+                            table = T::table_name(),
+                            constraint = db_err.constraint(),
+                            detail = detail,
+                            error = %db_err,
+                            "Bulk insert unique violation"
+                        );
+                    }
+                    return Err(Self::write_error(e));
                 }
-                Err(sqlx::Error::Database(db_err)) if Self::is_data_exception(db_err.as_ref()) => {
-                    // Asymmetry worth knowing: a bulk insert fails as a chunk, so unlike the
-                    // single-row path this loses every entity in the chunk, not just the offending
-                    // one. Still a validation failure rather than a systemic one — the caller's
-                    // recovery is the same, and splitting the chunk to isolate the bad row would
-                    // add a retry path for a case the sanitiser in `pg_value.rs` already prevents.
-                    tracing::warn!(
-                        table = T::table_name(),
-                        code = db_err.code().as_deref(),
-                        chunk_len = chunk.len(),
-                        error = %db_err,
-                        "Bulk insert rejected: a value in this chunk cannot be stored"
-                    );
-                    return Err(ValidationError::new(format!(
-                        "A record in this batch contains a value the database cannot store: \
-                         {db_err}"
-                    ))
-                    .into());
-                }
-                Err(e) => return Err(e.into()),
             }
         }
 
@@ -431,7 +403,7 @@ where
 
     /// Fetch all rows matching `filter` within an externally-owned
     /// `sqlx::Transaction`. Mirrors the public `Storage::get_all` shape
-    /// (default `created_at ASC` order) but lets `SnapshotService` share
+    /// (oldest first, ties in id order) but lets `SnapshotService` share
     /// one transaction across many entity types.
     pub async fn get_all_in_tx(
         filter: StorableFilter<T>,
@@ -443,11 +415,12 @@ where
         let select = Self::select_list();
 
         let query_str = format!(
-            "SELECT {} FROM {} {} {} ORDER BY created_at ASC {}",
+            "SELECT {} FROM {} {} {} ORDER BY {} {}",
             select,
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
+            Self::fixed_order("created_at ASC"),
             pagination_clause
         );
 
@@ -628,7 +601,7 @@ where
         for value in &values {
             query = Self::bind_value(query, value)?;
         }
-        query.execute(executor).await?;
+        query.execute(executor).await.map_err(Self::write_error)?;
         Ok(())
     }
 }
@@ -815,7 +788,7 @@ where
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
-            order_by,
+            Self::fixed_order(order_by),
             pagination_clause
         );
 
@@ -939,6 +912,7 @@ where
             table = T::table_name(),
             joins = filter.to_join_clause(),
             filter = filter.to_where_clause(),
+            order_by = Self::fixed_order(order_by),
         );
 
         let mut query = sqlx::query(&query_str);
@@ -994,7 +968,7 @@ where
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
-            order_by,
+            Self::fixed_order(order_by),
             pagination_clause
         );
 

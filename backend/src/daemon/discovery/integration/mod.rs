@@ -981,7 +981,7 @@ mod classification_tests {
     }
 
     /// SNMPv3 authenticates during engine discovery, so a bad password is a genuine refusal.
-    /// This is the case that told Motala their switch was unreachable when the password was
+    /// This is the case that told a customer their switch was unreachable when the password was
     /// simply wrong.
     #[test]
     fn snmp_auth_failure_is_a_rejection() {

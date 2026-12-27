@@ -29,7 +29,7 @@ use crate::server::shared::outbound::local_client;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::{filter::StorableFilter, traits::Storage};
 use crate::server::shared::types::metadata::HasId;
-use crate::server::user_api_keys::r#impl::base::UserApiKey;
+use crate::server::user_api_keys::r#impl::base::{UserApiKey, UserApiKeyBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 async fn stored(state: &AppState, id: Uuid) -> UserApiKey {
@@ -44,9 +44,21 @@ async fn stored(state: &AppState, id: Uuid) -> UserApiKey {
 
 /// Rewrites a key's stored type and hash, leaving its plaintext to the caller.
 pub(super) async fn retype(state: &AppState, id: Uuid, key_type: ApiKeyType, plaintext: &str) {
+    change_key(state, id, |key| {
+        key.key_type = key_type;
+        key.key = hash_api_key(plaintext);
+    })
+    .await;
+}
+
+/// Changes a stored key as no route would let a caller.
+pub(super) async fn change_key(
+    state: &AppState,
+    id: Uuid,
+    change: impl FnOnce(&mut UserApiKeyBase),
+) {
     let mut key = stored(state, id).await;
-    key.base.key_type = key_type;
-    key.base.key = hash_api_key(plaintext);
+    change(&mut key.base);
     state
         .services
         .user_api_key_service

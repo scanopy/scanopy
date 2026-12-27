@@ -12,7 +12,6 @@ use crate::daemon::discovery::service::base::{DaemonDiscoveryService, DiscoveryR
 use crate::daemon::discovery::service::ops::DiscoveryOps;
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayload;
 use crate::server::daemons::r#impl::api::DaemonDiscoveryRequest;
-use crate::server::discovery::r#impl::scan_settings::ScanSettings;
 use crate::server::discovery::r#impl::types::DiscoveryType;
 
 mod watchdog;
@@ -399,18 +398,6 @@ impl SessionSlot {
     }
 }
 
-/// The scan settings a scanning session runs with. A rescan's narrower settings widen back.
-fn scan_settings_of(discovery_type: &DiscoveryType) -> Option<ScanSettings> {
-    match discovery_type {
-        DiscoveryType::Unified { scan_settings, .. } => Some(scan_settings.clone()),
-        DiscoveryType::Rescan { settings, .. } => Some(ScanSettings::from(settings)),
-        DiscoveryType::InterfaceRefresh { .. }
-        | DiscoveryType::SelfReport { .. }
-        | DiscoveryType::Network { .. }
-        | DiscoveryType::Docker { .. } => None,
-    }
-}
-
 fn log_session_banner(request: &DaemonDiscoveryRequest) {
     tracing::info!(
         discovery_type = %request.discovery_type,
@@ -425,7 +412,7 @@ fn log_session_banner(request: &DaemonDiscoveryRequest) {
     tracing::info!("  {:<20}{}", "Session ID:", request.session_id);
 
     // Both scanning types report their settings and credentials the same way.
-    if let Some(scan_settings) = scan_settings_of(&request.discovery_type) {
+    if let Some(scan_settings) = request.discovery_type.scan_settings() {
         // Scan settings
         tracing::info!("  ───────────────────────────────────────────────────────────");
         tracing::info!("  Scan Settings:");

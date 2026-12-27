@@ -214,13 +214,13 @@ fn a_second_daemon_is_moved_off_the_port_the_first_one_listens_on() {
     let installed = installed_in(base.path());
     let default_port = AppConfig::default().daemon_port;
 
-    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port));
+    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port).is_some());
     let second = next_free_port(&installed, "scanopy-daemon-2");
     assert_ne!(second, default_port);
 
     // Re-running an install against the daemon that already owns the port is not a conflict with
     // itself, so a reconfigure must not shunt a working daemon onto a new port.
-    assert!(!port_conflict(&installed, DEFAULT_NAME, default_port));
+    assert!(port_conflict(&installed, DEFAULT_NAME, default_port).is_none());
     assert_eq!(next_free_port(&installed, DEFAULT_NAME), default_port);
 }
 
@@ -248,7 +248,7 @@ fn an_install_from_before_the_site_rename_is_discovered_untouched() {
     assert_eq!(found[0].name.as_deref(), Some("edge-01"));
     assert_eq!(found[0].daemon_id, Some(id));
     assert_eq!(found[0].api_key.as_deref(), Some("key-a"));
-    assert_eq!(found[0].daemon_port, Some(60074));
+    assert_eq!(found[0].daemon_port, 60074);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
 }
 
@@ -303,7 +303,9 @@ fn installed_entry(slot: &str, name: Option<&str>) -> Installed {
         name: name.map(str::to_string),
         daemon_id: name.map(|_| Uuid::new_v4()),
         api_key: Some("key".to_string()),
-        daemon_port: None,
+        daemon_port: AppConfig::default().daemon_port,
+        mode: None,
+        server_url: None,
     }
 }
 
@@ -368,32 +370,26 @@ fn ambiguous_target_prompt_names_connected_and_never_connected_installs() {
 }
 
 #[test]
-fn restart_resolves_a_selector_or_the_only_install() {
+fn a_selector_or_the_only_install_is_the_target() {
     let installed = [
         installed_entry(DEFAULT_NAME, Some("edge-01")),
         installed_entry("scanopy-daemon-2", Some("edge-02")),
     ];
     let id = installed[1].daemon_id.unwrap().to_string();
 
-    assert_eq!(
-        restart_target(&installed, Some(&id)).unwrap().slot,
-        "scanopy-daemon-2"
-    );
-    assert_eq!(
-        restart_target(&installed[..1], None).unwrap().slot,
-        DEFAULT_NAME
-    );
+    assert_eq!(installed_target(&installed, Some(&id)).unwrap(), 1);
+    assert_eq!(installed_target(&installed[..1], None).unwrap(), 0);
 }
 
 #[test]
-fn restart_refuses_to_guess_and_lists_what_is_installed() {
+fn an_unclear_target_is_refused_and_lists_what_is_installed() {
     let installed = [
         installed_entry(DEFAULT_NAME, Some("edge-01")),
         installed_entry("scanopy-daemon-2", Some("edge-02")),
     ];
 
     for selector in [Some("edge-99"), None] {
-        let error = restart_target(&installed, selector)
+        let error = installed_target(&installed, selector)
             .unwrap_err()
             .to_string();
         assert!(
@@ -401,7 +397,7 @@ fn restart_refuses_to_guess_and_lists_what_is_installed() {
             "{selector:?}: {error}"
         );
     }
-    assert!(restart_target(&[], None).is_err());
+    assert!(installed_target(&[], None).is_err());
 }
 
 #[test]
@@ -432,14 +428,15 @@ fn only_another_daemons_key_replaces_the_installed_daemon() {
         name: Some("edge".to_string()),
         daemon_id: Some(id),
         api_key: key.map(str::to_string),
-        daemon_port: None,
+        daemon_port: AppConfig::default().daemon_port,
+        mode: None,
+        server_url: None,
     };
     assert!(holding(Some("old")).is_replaced_by(None, Some("new")));
     assert!(holding(Some("old")).is_replaced_by(Some("edge"), Some("new")));
     assert!(holding(None).is_replaced_by(None, Some("new")));
     assert!(!holding(Some("same")).is_replaced_by(None, Some("same")));
     assert!(!holding(Some("old")).is_replaced_by(None, None));
-    assert!(!holding(Some("old")).is_replaced_by(None, Some("")));
     // The command that changes a daemon's key names it by id.
     assert!(!holding(Some("old")).is_replaced_by(Some(&id.to_string()), Some("new")));
 }
@@ -498,66 +495,71 @@ fn a_replaced_daemon_keeps_identity_the_install_command_set() {
 /// another port is left alone, and a server without an integrated daemon has none.
 #[test]
 fn the_integrated_daemon_is_found_by_the_servers_daemon_port() {
-    let on_port = |slot: &str, port: Option<u16>| Installed {
+    let on_port = |slot: &str, port: u16| Installed {
         daemon_port: port,
         ..installed_entry(slot, Some("Scanopy Integrated Daemon"))
     };
-    let installed = || {
-        vec![
-            on_port("scanopy-daemon", Some(60073)),
-            on_port("office", Some(60074)),
-        ]
-    };
+    let installed = || vec![on_port("scanopy-daemon", 60073), on_port("office", 60074)];
+    let found =
+        |env: &str| integrated_daemon_among(&SettingsFile::parse(env), installed()).map(|i| i.slot);
     let with_daemon = "SCANOPY_PUBLIC_URL=http://scanopy.lan\nSCANOPY_INTEGRATED_DAEMON_URL=\"http://127.0.0.1:60073\"\n";
-    let found = integrated_daemon_among(with_daemon, installed()).map(|i| i.slot);
-    assert_eq!(found.as_deref(), Some("scanopy-daemon"));
+    assert_eq!(found(with_daemon).as_deref(), Some("scanopy-daemon"));
 
     let other_port = "SCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60074\n";
-    let found = integrated_daemon_among(other_port, installed()).map(|i| i.slot);
-    assert_eq!(found.as_deref(), Some("office"));
+    assert_eq!(found(other_port).as_deref(), Some("office"));
 
     let without = "SCANOPY_PUBLIC_URL=http://scanopy.lan\n";
-    assert!(integrated_daemon_among(without, installed()).is_none());
+    assert_eq!(found(without), None);
+}
 
-    // A config that predates the port field listens on the default port.
-    let found = integrated_daemon_among(with_daemon, vec![on_port("scanopy-daemon", None)]);
-    assert!(found.is_some());
+/// A config that predates the port field listens on the default port, so another daemon and the
+/// server's own stay off it.
+#[test]
+fn a_config_without_a_port_claims_the_default_port() {
+    let base = tempfile::tempdir().unwrap();
+    std::fs::write(base.path().join("config.json"), r#"{"name":"edge"}"#).unwrap();
+    let installed = installed_in(base.path());
+    let default_port = AppConfig::default().daemon_port;
+    assert!(port_conflict(&installed, "scanopy-daemon-2", default_port).is_some());
 }
 
 /// A re-run of the server install passes `--instance scanopy-integrated-daemon`, which the
 /// integrated daemon no longer matches once the server has renamed it. The re-run updates the
-/// daemon the server's settings name, rather than reading as a second daemon and asking. Without
-/// an integrated daemon, or with another selector, the selector stays as given.
+/// daemon the server's settings name, whether it still has the address the install gave it or the
+/// public one a reconfigure gave it. A daemon of another server on the same port stays as it is, and
+/// the integrated daemon gets its own slot.
 #[test]
 fn a_rerun_of_the_server_install_updates_its_integrated_daemon() {
-    use crate::server::license::install_artifacts::INTEGRATED_DAEMON_SELECTOR;
-    let integrated = Installed {
-        daemon_port: Some(60073),
-        ..installed_entry("scanopy-daemon", Some("Scanopy Integrated Daemon"))
+    const LOCAL: &str = "http://127.0.0.1:60072";
+    let env = "SCANOPY_PUBLIC_URL=\"https://scanopy.lan/\"\nSCANOPY_INTEGRATED_DAEMON_URL=http://127.0.0.1:60073\n";
+    let env = SettingsFile::parse(env);
+    let resolve = |server_url: &str, env: Option<&SettingsFile>| {
+        let installed = [
+            Installed {
+                daemon_port: 60073,
+                server_url: Some(server_url.to_string()),
+                ..installed_entry(DEFAULT_NAME, Some("Scanopy Integrated Daemon"))
+            },
+            installed_entry("office", Some("Office")),
+        ];
+        let selector = install_selector(
+            INTEGRATED_DAEMON_SELECTOR.to_string(),
+            &installed,
+            env,
+            Some(LOCAL),
+        );
+        let name = Some(INTEGRATED_DAEMON_SELECTOR);
+        resolve_install_target(&installed, Some(&selector), name, None).unwrap()
     };
-    let installed = vec![
-        integrated.clone(),
-        installed_entry("office", Some("Office")),
-    ];
+    let existing = Resolution::Resolved(SlotTarget::Existing(0));
+    let new = Resolution::Resolved(SlotTarget::New("scanopy-daemon-2".to_string()));
 
-    let selector = install_selector(
-        INTEGRATED_DAEMON_SELECTOR.to_string(),
-        &installed,
-        Some(integrated.clone()),
-    );
-    let resolution = resolve_install_target(
-        &installed,
-        Some(&selector),
-        Some(INTEGRATED_DAEMON_SELECTOR),
-        None,
-    )
-    .unwrap();
-    assert_eq!(resolution, Resolution::Resolved(SlotTarget::Existing(0)));
-
-    let without = install_selector(INTEGRATED_DAEMON_SELECTOR.to_string(), &installed, None);
-    assert_eq!(without, INTEGRATED_DAEMON_SELECTOR);
-    let other = install_selector("edge-02".to_string(), &installed, Some(integrated));
-    assert_eq!(other, "edge-02");
+    assert_eq!(resolve(LOCAL, Some(&env)), existing);
+    for public in ["https://scanopy.lan", "https://Scanopy.lan:443/"] {
+        assert_eq!(resolve(public, Some(&env)), existing, "{public}");
+    }
+    assert_eq!(resolve("https://app.scanopy.net", Some(&env)), new);
+    assert_eq!(resolve(LOCAL, None), new);
 }
 
 /// Install reports are paused: neither a DaemonPoll command (which names its server) nor a
@@ -592,4 +594,39 @@ fn no_install_command_reports_progress_while_reports_are_paused() {
         let args = Cli::try_parse_from(line).unwrap().args;
         assert!(install::DaemonInstall::new(args, None).reporter().is_none());
     }
+}
+
+/// Another account that can write to the program's folder leaves something where the copy is
+/// staged. The install replaces it: a link's target keeps its content, and a pipe blocks nothing.
+#[cfg(unix)]
+#[test]
+fn placing_a_program_never_writes_through_a_planted_file() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    std::fs::write(path("src"), "program").unwrap();
+    std::fs::write(path("target"), "keep").unwrap();
+    std::fs::set_permissions(path("target"), std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let link = || symlink(path("target"), path("scanopy.new")).unwrap();
+    let pipe = || {
+        let made = std::process::Command::new("mkfifo")
+            .arg(path("scanopy.new"))
+            .status();
+        assert!(made.unwrap().success());
+    };
+    for plant in [&link as &dyn Fn(), &pipe] {
+        plant();
+        place_binary_from(&path("src"), &path("scanopy")).unwrap();
+        let placed = std::fs::symlink_metadata(path("scanopy")).unwrap();
+        assert!(placed.is_file());
+        assert_eq!(placed.permissions().mode() & 0o777, 0o755);
+        assert_eq!(std::fs::read(path("scanopy")).unwrap(), b"program");
+    }
+    assert_eq!(std::fs::read(path("target")).unwrap(), b"keep");
+    let mode = std::fs::metadata(path("target"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
 }

@@ -142,6 +142,7 @@
 									<div class="flex min-w-0 items-center gap-2">
 										<p class="min-w-0 flex-1 text-sm text-primary">{entry.title}</p>
 										{#if docsUrl}
+											<!-- eslint-disable svelte/no-navigation-without-resolve -- docs website -->
 											<a
 												href={docsUrl}
 												target="_blank"
@@ -150,6 +151,7 @@
 											>
 												{common_docs()}
 											</a>
+											<!-- eslint-enable svelte/no-navigation-without-resolve -->
 										{/if}
 										{#if action}
 											{@const ActionIcon = action.icon}

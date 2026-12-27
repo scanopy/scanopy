@@ -31,6 +31,8 @@
 		offersAiSetup,
 		setupTabs,
 		type AgentSetup,
+		DEFAULT_CLI,
+		type CliSource,
 		type SetupMethod
 	} from '#lib/shared/components/setup/setup-method.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
@@ -56,6 +58,7 @@
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
 		formValuesFrom,
+		fitsPowerShell,
 		singleQuoted,
 		type SetupFormValues
 	} from './server-setup-form.ts';
@@ -299,6 +302,7 @@
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
+	let pickedCli = $state<CliSource>(DEFAULT_CLI);
 	// The OS the server runs on, picked on the install step: it picks the commands' shell and
 	// service manager.
 	let os = $state<ServerOs>('linux');
@@ -360,12 +364,15 @@
 		});
 	});
 
+	// Otherwise the command keeps its placeholder, and the install step says why.
+	let databasePasswordFits = $derived(os !== 'windows' || fitsPowerShell(databasePassword));
+
 	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
 		const key = keyQuery.data?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
-		if (databasePassword)
+		if (databasePassword && databasePasswordFits)
 			// Both commands pass it to `scanopy server install` in single quotes, and the CLI encodes it
 			// for the database URL.
 			filled = filled.replaceAll(
@@ -380,9 +387,13 @@
 		if (!artifacts || !keyMatches || !keyQuery.data?.key || method == null) return null;
 		const chosen = artifacts[method];
 		if (!chosen) return null;
+		// An air-gapped server has no npm command, so nothing to pick.
+		const cli: CliSource = chosen.npm ? pickedCli : 'script';
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
-			install: withSecrets(chosen.install),
+			install: withSecrets((cli === 'npm' && chosen.npm) || chosen.install),
+			cli,
+			canSwitch: chosen.npm != null,
 			installRequires: chosen.install_requires,
 			removeDownload: chosen.remove_download ?? null
 		};
@@ -834,6 +845,7 @@
 			method,
 			air_gapped: airGapped,
 			os,
+			cli_source: command?.canSwitch ? command.cli : null,
 			plan: organizationQuery.data?.plan?.type ?? null
 		});
 	}
@@ -845,7 +857,7 @@
 			return;
 		}
 		emailMutation.mutate(
-			{ settings: requestSettings, method },
+			{ settings: requestSettings, method, cli: command?.cli },
 			{
 				onSuccess: () => {
 					// The commands are in their inbox, so the footer moves on as it does after a copy.
@@ -915,6 +927,7 @@
 		generateError = null;
 		os = 'linux';
 		method = null;
+		pickedCli = DEFAULT_CLI;
 		advancing = false;
 		staleReportAt = null;
 		// The last setup's server may have connected, which would end this one's wait at once.
@@ -1165,6 +1178,7 @@
 					bind:method
 					{airGapped}
 					{existingDatabase}
+					{databasePasswordFits}
 					{command}
 					{keyMatches}
 					{generateError}
@@ -1178,6 +1192,10 @@
 					onGenerate={generateKey}
 					{emailAskedUnverified}
 					onOsSelect={selectOs}
+					onCliSwitch={(cli) => {
+						pickedCli = cli;
+						resetCopied();
+					}}
 					onChoiceChange={resetCopied}
 					{onCopied}
 					{onPrepareCopied}

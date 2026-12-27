@@ -146,6 +146,18 @@ impl DiscoveryType {
         )
     }
 
+    /// The scan settings a scanning type runs with. A rescan's narrower settings widen back.
+    pub fn scan_settings(&self) -> Option<ScanSettings> {
+        match self {
+            Self::Unified { scan_settings, .. } => Some(scan_settings.clone()),
+            Self::Rescan { settings, .. } => Some(ScanSettings::from(settings)),
+            Self::InterfaceRefresh { .. }
+            | Self::SelfReport { .. }
+            | Self::Network { .. }
+            | Self::Docker { .. } => None,
+        }
+    }
+
     /// Whether this type sweeps subnets a scan can choose. See [`Self::subnet_targets_mut`].
     pub fn has_subnet_targets(&self) -> bool {
         matches!(self, Self::Network { .. } | Self::Unified { .. })

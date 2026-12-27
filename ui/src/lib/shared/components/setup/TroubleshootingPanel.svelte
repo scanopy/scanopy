@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { DiagnoseCommand } from '#lib/shared/components/setup/setup-method.ts';
 	import type { Snippet } from 'svelte';
 	import SupportOptions from '#lib/features/support/SupportOptions.svelte';
 	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
@@ -21,7 +22,8 @@
 		children,
 		guide,
 		onReportBug,
-		install
+		install,
+		commands = 'block'
 	}: {
 		children: Snippet;
 		/** The docs the support options link first, when not the daemon setup guide. */
@@ -30,10 +32,12 @@
 		onReportBug?: () => void;
 		/**
 		 * The thing troubleshot was installed from a terminal and hasn't connected yet, so the first
-		 * row points at what that terminal printed. `diagnose` is the command that saves the host's
-		 * logs, where the host has the CLI.
+		 * row points at what that terminal printed. `diagnose` saves the host's logs, where the
+		 * install used the CLI.
 		 */
-		install?: { diagnose: string | null };
+		install?: { diagnose: DiagnoseCommand | null };
+		/** How the commands are drawn, as in the caller's own rows. */
+		commands?: 'block' | 'inline';
 	} = $props();
 
 	let terminalChecked = $state(false);
@@ -52,7 +56,7 @@
 				<p class="text-sm text-tertiary">{installCheck_terminalDesc()}</p>
 				{#if install.diagnose}
 					<p class="mt-2 text-sm text-tertiary">{installCheck_diagnoseDesc()}</p>
-					<CopyableValue value={install.diagnose} />
+					<CopyableValue variant={commands} value={install.diagnose.command} />
 				{/if}
 			{/snippet}
 		</ChecklistItem>

@@ -30,7 +30,7 @@ use crate::server::auth::middleware::permissions::{
     And, Authorized, Can, IsUser, License, Read, RequireVerified, Write,
 };
 use crate::server::config::AppState;
-use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::daemons::r#impl::install_artifacts::{CliSource, DownloadSource};
 use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
@@ -486,6 +486,9 @@ pub async fn build_server_install_command(
 pub struct EmailServerInstallCommandRequest {
     pub settings: ServerInstallSettings,
     pub method: InstallMethod,
+    /// Where the command gets the `scanopy` CLI from. npm is offered only for an online server.
+    #[serde(default)]
+    pub cli: CliSource,
 }
 
 /// Email server install command to the current user
@@ -537,7 +540,9 @@ pub async fn email_server_install_command(
             "Docker Compose isn't offered for a Windows server. Use the binary install.",
         )
     })?;
-    let steps = command.steps(&current.key);
+    let steps = command
+        .steps(&current.key, request.cli)
+        .ok_or_else(|| ApiError::bad_request("An air-gapped server has no npm install command"))?;
 
     email_service
         .send_install_command_email(

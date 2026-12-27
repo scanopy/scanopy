@@ -633,16 +633,19 @@ async fn chassis_columns_listing_different_rows_are_a_short_read_not_a_malformed
         ("1.0.8802.1.1.2.1.4.1.1.4.100.11.1", Canned::Int(7)),
         ("1.0.8802.1.1.2.1.4.1.1.4.500.19.2", Canned::Int(4)),
         // Value column lists all three.
-        ("1.0.8802.1.1.2.1.4.1.1.5.100.11.1", Canned::Str("C230408")),
+        ("1.0.8802.1.1.2.1.4.1.1.5.100.11.1", Canned::Str("C100001")),
         (
             "1.0.8802.1.1.2.1.4.1.1.5.500.19.2",
-            Canned::Bytes(&[0xf0, 0x64, 0x26, 0xb3, 0x84, 0x00]),
+            Canned::Bytes(&[0xf0, 0x64, 0x26, 0x00, 0x24, 0x00]),
         ),
         (
             "1.0.8802.1.1.2.1.4.1.1.5.1400.16.3",
-            Canned::Bytes(&[0x78, 0x8c, 0x77, 0xe5, 0x92, 0x7d]),
+            Canned::Bytes(&[0x78, 0x8c, 0x77, 0x00, 0x24, 0x01]),
         ),
-        ("1.0.8802.1.1.2.1.4.1.1.9.500.19.2", Canned::Str("VSAFC11")),
+        (
+            "1.0.8802.1.1.2.1.4.1.1.9.500.19.2",
+            Canned::Str("switch-fabric-01"),
+        ),
     ]);
 
     let walk = query_lldp_neighbors(&mut agent, ip()).await.unwrap();
@@ -675,11 +678,11 @@ async fn a_row_both_chassis_columns_listed_stays_a_malformed_record() {
         ),
         (
             "1.0.8802.1.1.2.1.4.1.1.5.100.11.1",
-            Canned::Bytes(&[0x00, 0x11, 0xb4, 0x8c, 0x02, 0xe0]),
+            Canned::Bytes(&[0x00, 0x11, 0xb4, 0x00, 0x02, 0xe0]),
         ),
         (
             "1.0.8802.1.1.2.1.4.1.1.5.500.19.2",
-            Canned::Bytes(&[0xf0, 0x64, 0x26, 0xb3, 0x84, 0x00]),
+            Canned::Bytes(&[0xf0, 0x64, 0x26, 0x00, 0x24, 0x00]),
         ),
     ]);
 

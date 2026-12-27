@@ -6114,6 +6114,7 @@ export interface components {
                 macos: string;
                 /** @description Windows installer package. */
                 msi: components["schemas"]["MsiInstall"];
+                npm?: components["schemas"]["ShellCommands"] | null;
                 /** @description Download for Windows. */
                 windows: string;
             };
@@ -9555,6 +9556,11 @@ export interface components {
          */
         ClaimSource: "IfNumber" | "SysServicesBridgeBit" | "LldpLocalIdentity" | "Dot1dBaseNumPorts";
         /**
+         * @description Where a command gets the `scanopy` CLI from.
+         * @enum {string}
+         */
+        CliSource: "npm" | "script";
+        /**
          * @description Types of client probes that run before service matching.
          *     The probe result (success/failure) is pre-computed; Pattern::ClientResponse
          *     just checks whether it succeeded.
@@ -12396,6 +12402,11 @@ export interface components {
              */
             api_key?: string | null;
             /**
+             * @description Where the command gets the `scanopy` CLI from. npm is offered only for a binary install from
+             *     the internet.
+             */
+            cli?: components["schemas"]["CliSource"];
+            /**
              * Format: uuid
              * @description The daemon whose command to send.
              */
@@ -12407,6 +12418,8 @@ export interface components {
         };
         /** @description Request for [`email_server_install_command`]. */
         EmailServerInstallCommandRequest: {
+            /** @description Where the command gets the `scanopy` CLI from. npm is offered only for an online server. */
+            cli?: components["schemas"]["CliSource"];
             method: components["schemas"]["InstallMethod"];
             settings: components["schemas"]["ServerInstallSettings"];
         };
@@ -14013,6 +14026,7 @@ export interface components {
             macos: string;
             /** @description Windows installer package. */
             msi: components["schemas"]["MsiInstall"];
+            npm?: components["schemas"]["ShellCommands"] | null;
             /** @description Download for Windows. */
             windows: string;
         };
@@ -15799,6 +15813,8 @@ export interface components {
         };
         /** @description The command that connects an AI agent on a machine, with the key in it. */
         McpInstallCommands: {
+            /** @description The same with the CLI from npm in place of its install script. */
+            npm: components["schemas"]["ShellCommands"];
             /** @description For a terminal on Linux, macOS or FreeBSD. */
             unix: string;
             /** @description The address of the MCP server, for an agent that connects with the key and without the CLI. */
@@ -18302,6 +18318,8 @@ export interface components {
             install: string;
             /** @description What the server needs before `install` runs. */
             install_requires: components["schemas"]["InstallRequirement"][];
+            /** @description `install` with the CLI from npm in place of its install script. Online only. */
+            npm?: string | null;
             /**
              * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
              *     it creates to the server.
@@ -18878,6 +18896,13 @@ export interface components {
             share: components["schemas"]["PublicShareMetadata"];
             /** @description The shared topology record. */
             topology: components["schemas"]["Topology"];
+        };
+        /** @description A command that runs the CLI, for each shell. */
+        ShellCommands: {
+            /** @description For a terminal on Linux, macOS or FreeBSD. */
+            unix: string;
+            /** @description For PowerShell on Windows. */
+            windows: string;
         };
         /** @enum {string} */
         SignupIntent: "current_diagram" | "troubleshooting" | "workloads" | "application_dependencies" | "client_documentation" | "inventory" | "audit_evidence" | "other";

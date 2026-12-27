@@ -5,6 +5,7 @@ use crate::server::billing::service::webhooks::is_running;
 use crate::server::shared::storage::lock::DEFAULT_LOCK_TIMEOUT;
 use crate::server::shared::types::api::ValidationError;
 use crate::server::users::r#impl::base::User;
+use axum::http::StatusCode;
 use stripe_billing::Invoice;
 use stripe_billing::invoice::{RetrieveInvoice, VoidInvoiceInvoice};
 use stripe_shared::PaymentIntentStatus;
@@ -80,26 +81,55 @@ impl BillingService {
         }
     }
 
-    /// Create a trial subscription directly via the Stripe API. A plan whose trial needs a
-    /// payment method ([`BillingPlan::trial_needs_payment_method`]) refuses without one on file.
+    /// Start a trial of `plan` from the plan picker. A plan whose trial needs a payment method
+    /// ([`BillingPlan::trial_needs_payment_method`]) refuses without one on file.
+    ///
+    /// A failure on our side or Stripe's says only that the trial didn't start. The log has the
+    /// rest. It carries no error code, because the app shows no message for the trial's code.
     async fn create_trial_subscription(
         &self,
         organization_id: Uuid,
         plan: BillingPlan,
         authentication: AuthenticatedEntity,
     ) -> Result<String, Error> {
-        // Asked of Stripe rather than the `has_payment_method` mirror, which lags a card the
-        // payment dialog has just saved.
-        if plan.trial_needs_payment_method()
-            && !self.customer_has_payment_method(organization_id).await?
-        {
-            return Err(ValidationError::new(
-                "Add a payment method to start a trial of this plan.",
-            )
-            .into());
-        }
-        self.start_trial(organization_id, plan, authentication, false)
-            .await
+        let started = async {
+            // Asked of Stripe rather than the `has_payment_method` mirror, which lags a card the
+            // payment dialog has just saved.
+            if plan.trial_needs_payment_method()
+                && !self.customer_has_payment_method(organization_id).await?
+            {
+                return Err(ValidationError::new(
+                    "Add a payment method to start a trial of this plan.",
+                )
+                .into());
+            }
+            let subscription = self
+                .start_trial(organization_id, plan, authentication.clone(), false)
+                .await?;
+            // One found in Stripe can be on another plan than the one picked.
+            if StripeSubscriptionMetadata::plan_or(&subscription.metadata, plan) != plan {
+                return self
+                    .change_plan(organization_id, plan, authentication)
+                    .await;
+            }
+            Ok(if subscription.status == SubscriptionStatus::Trialing {
+                format!("Your {} trial has started!", plan.name())
+            } else {
+                format!("You're on the {} plan.", plan.name())
+            })
+        };
+        started.await.map_err(|e: Error| {
+            let error = ApiError::from(e);
+            if error.status == StatusCode::INTERNAL_SERVER_ERROR && error.error_code.is_none() {
+                tracing::error!(
+                    organization_id = %organization_id,
+                    error = %error.message,
+                    "Could not start the trial from the plan picker"
+                );
+                return ApiError::internal_error(&ApiError::trial_start_failed().message).into();
+            }
+            error.into()
+        })
     }
 
     /// Start a license buyer's trial before they are handed a license key, so the key passes
@@ -112,8 +142,7 @@ impl BillingService {
     /// ([`Organization::trial_available`], the plan picker's rule) must choose a plan
     /// ([`ApiError::subscription_required`]). A Stripe or mirror failure is
     /// [`ApiError::trial_start_failed`], and no key is issued. A repeat is safe: a landed
-    /// trial sets the status, and a concurrent first call reaches Stripe with the same per-org
-    /// idempotency key and gets the first subscription back.
+    /// trial sets the status, and a concurrent first call finds the first one's trial in Stripe.
     pub async fn ensure_license_trial(
         &self,
         organization: &Organization,
@@ -139,30 +168,21 @@ impl BillingService {
             })
     }
 
+    /// Starts the org's one trial, or records the subscription Stripe already has for it. Like
+    /// [`Self::create_paid_subscription`], it looks and creates under the org's lock, without an
+    /// idempotency key.
+    ///
+    /// A subscription it finds can be on another plan than `plan`. It stays there: a license key
+    /// request picks no plan, and the plan picker moves it.
     async fn start_trial(
         &self,
         organization_id: Uuid,
         plan: BillingPlan,
         authentication: AuthenticatedEntity,
         auto_started: bool,
-    ) -> Result<String, Error> {
-        // Guard: one trial per org, and none after a paid subscription. `trial_end_date` is
-        // set when a trial starts and never cleared.
-        if !self
-            .get_organization(organization_id)
-            .await?
-            .trial_available()
-        {
-            return Err(anyhow!(
-                "Organization {} has no trial available",
-                organization_id
-            ));
-        }
-
-        let auth_for_event = authentication.clone();
-
+    ) -> Result<Subscription, Error> {
         let customer_id = self
-            .get_or_create_customer(organization_id, authentication)
+            .get_or_create_customer(organization_id, authentication.clone())
             .await?;
 
         let base_price = self
@@ -170,45 +190,65 @@ impl BillingService {
             .await?
             .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
 
-        // A trial is allowed once per org, so the key is the org: a retried or
-        // concurrent request returns the first subscription instead of opening a
-        // second trial before `trial_end_date` lands on the org.
-        let request = CreateSubscription::new()
-            .customer(customer_id)
-            .items(vec![CreateSubscriptionItems {
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }])
-            .trial_period_days(plan.current_trial_days())
-            .trial_settings(CreateSubscriptionTrialSettings::new(
-                CreateSubscriptionTrialSettingsEndBehavior::new(
-                    CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
-                ),
-            ))
-            .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe());
         let subscription = self
-            .create_subscription_once(request, format!("trial-subscription-{organization_id}"))
+            .one_purchase_at_a_time(organization_id, move |billing| async move {
+                if let Some(running) = billing
+                    .running_paid_plan(organization_id, &customer_id)
+                    .await?
+                {
+                    return Ok(running);
+                }
+                // One trial per org, and none after a paid subscription. `trial_end_date` is set
+                // when a trial starts and never cleared.
+                if !billing
+                    .get_organization(organization_id)
+                    .await?
+                    .trial_available()
+                {
+                    return Err(anyhow!(
+                        "Organization {} has no trial available",
+                        organization_id
+                    ));
+                }
+                let made = CreateSubscription::new()
+                    .customer(customer_id)
+                    .items(vec![CreateSubscriptionItems {
+                        price: Some(base_price.id.to_string()),
+                        quantity: Some(1),
+                        ..Default::default()
+                    }])
+                    .trial_period_days(plan.current_trial_days())
+                    .trial_settings(CreateSubscriptionTrialSettings::new(
+                        CreateSubscriptionTrialSettingsEndBehavior::new(
+                            CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
+                        ),
+                    ))
+                    .metadata(
+                        StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe(),
+                    )
+                    .send(&billing.stripe)
+                    .await?;
+                // Published here, so a browser that drops the request doesn't lose it.
+                billing
+                    .event_bus
+                    .publish(Event::new(
+                        OrgScope { organization_id },
+                        BillingOperation::CheckoutStarted {
+                            plan,
+                            has_trial: true,
+                            auto_started,
+                            stripe_id: made.id.to_string(),
+                            subscription_status: Some(made.status.clone()),
+                        },
+                        authentication,
+                    ))
+                    .await;
+                Ok(made)
+            })
             .await?;
 
-        // Publish checkout_started event for email automation
-        self.event_bus
-            .publish(Event::new(
-                OrgScope { organization_id },
-                BillingOperation::CheckoutStarted {
-                    plan,
-                    has_trial: true,
-                    auto_started,
-                    stripe_id: subscription.id.to_string(),
-                    subscription_status: Some(subscription.status.clone()),
-                },
-                auth_for_event,
-            ))
-            .await;
-
-        self.record_subscription(subscription).await?;
-
-        Ok(format!("Your {} trial has started!", plan.name()))
+        self.record_subscription(subscription.clone()).await?;
+        Ok(subscription)
     }
 
     /// Subscribe to a paid plan with the card already on file, no trial and no
@@ -317,13 +357,15 @@ impl BillingService {
         Ok(format!("You're on the {} plan.", plan.name()))
     }
 
-    /// Runs `work`, which looks for the org's subscription in Stripe and creates one, under the
-    /// org's lock. It stops before others give up waiting for the lock. Stripe may still finish what
-    /// it was asked, and the next attempt then finds the subscription in the list. `work` must not
-    /// write the org: that takes the same lock.
+    /// Runs `work`, which looks for the org's subscription or customer in Stripe and creates one,
+    /// under the org's lock. It stops before others give up waiting for the lock. Stripe may still
+    /// finish what it was asked, and an attempt after that finds the result in the list. One that
+    /// comes before Stripe has finished creates a second: the subscription webhook then ends the older
+    /// trial, and a second customer stays in Stripe unused. `work` must not write the org: that takes
+    /// the same lock.
     ///
     /// It runs in its own task, so a browser that drops the request doesn't release the lock while
-    /// Stripe is creating the subscription.
+    /// Stripe is creating something.
     pub(super) async fn one_purchase_at_a_time<T, W>(
         &self,
         organization_id: Uuid,
@@ -358,6 +400,16 @@ impl BillingService {
             .send(&self.stripe)
             .await?
             .data)
+    }
+
+    /// The subscription that already puts the org on a paid plan, a trial included, if Stripe has one.
+    pub(super) async fn running_paid_plan(
+        &self,
+        organization_id: Uuid,
+        customer_id: &CustomerId,
+    ) -> Result<Option<Subscription>, Error> {
+        let mut all = self.unended_subscriptions(customer_id).await?.into_iter();
+        Ok(all.find(|sub| is_running_paid_plan(sub, organization_id)))
     }
 
     /// Ends the purchases of an org whose first payment waits for the customer, who now pays another
@@ -412,41 +464,10 @@ impl BillingService {
         Ok(read_with_payment(id).send(&self.stripe).await?)
     }
 
-    /// Creates a subscription under `idempotency_key`, so a repeated or concurrent request gets the
-    /// first one's back. While the first request is still in flight Stripe refuses the second with
-    /// `idempotency_key_in_use`, so that one waits and asks again.
-    async fn create_subscription_once(
-        &self,
-        request: CreateSubscription,
-        idempotency_key: String,
-    ) -> Result<Subscription, Error> {
-        let mut attempt = 0;
-        loop {
-            attempt += 1;
-            let result = request
-                .customize()
-                .request_strategy(RequestStrategy::Idempotent(
-                    IdempotencyKey::new(idempotency_key.clone())
-                        .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?,
-                ))
-                .send(&self.stripe)
-                .await;
-            match result {
-                Err(e)
-                    if attempt < CREATE_SUBSCRIPTION_ATTEMPTS
-                        && is_idempotent_request_in_flight(&e) =>
-                {
-                    tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
-                }
-                other => return other.map_err(|e| anyhow!(e.to_string())),
-            }
-        }
-    }
-
     /// Writes a new subscription onto the org now, through the handler the subscription webhook
     /// runs, so the app unlocks and a license key passes check-in when the purchase returns rather
     /// than when the webhook arrives. The webhook then finds nothing new to announce. A failure is
-    /// returned: the caller retries, and gets the same subscription back.
+    /// returned: the caller retries, and finds the same subscription in Stripe.
     async fn record_subscription(&self, subscription: Subscription) -> Result<(), Error> {
         self.handle_subscription_update(
             subscription,
@@ -688,88 +709,102 @@ impl BillingService {
     ///
     /// The write runs after the customer exists in Stripe and can fail,
     /// leaving a customer the org row doesn't name. Before creating, this
-    /// searches Stripe for a customer carrying the org's id in metadata and
-    /// adopts it, which heals the mirror. Stripe search lags writes by up to a
-    /// minute (longer during incidents), so two requests close together can
-    /// both miss; the create's idempotency key makes those return one
-    /// customer. The lock is taken only for the write, not across the Stripe
-    /// calls.
+    /// looks in Stripe for a customer carrying the org's id in metadata and
+    /// adopts it, which heals the mirror. It looks and creates under the org's
+    /// lock, so two requests close together end with one customer. The create
+    /// carries no idempotency key: Stripe repeats a stored error under one for
+    /// a day.
     pub(crate) async fn get_or_create_customer(
         &self,
         organization_id: Uuid,
         _authentication: AuthenticatedEntity,
     ) -> Result<CustomerId, Error> {
-        // Check if org already has stripe_customer_id
-        let organization = self
-            .organization_service
-            .get_by_id(&organization_id)
-            .await?
-            .ok_or_else(|| anyhow!("Organization {} doesn't exist.", organization_id))?;
-
-        if let Some(customer_id) = organization.base.stripe_customer_id.clone() {
-            return Ok(CustomerId::from(customer_id.to_owned()));
+        let organization = self.get_organization(organization_id).await?;
+        if let Some(customer_id) = organization.base.stripe_customer_id {
+            return Ok(CustomerId::from(customer_id));
         }
 
-        let (customer_id, adopted) = match self.find_org_customer(organization_id).await? {
-            Some(customer_id) => (customer_id, true),
-            None => {
-                let organization_owners = self
+        let (customer_id, to_record) = self
+            .one_purchase_at_a_time(organization_id, move |billing| async move {
+                // A request that held the lock before this one may have written it.
+                let organization = billing.get_organization(organization_id).await?;
+                if let Some(customer_id) = organization.base.stripe_customer_id {
+                    return Ok((CustomerId::from(customer_id), None));
+                }
+
+                let organization_owners = billing
                     .user_service
                     .get_organization_owners(&organization_id)
                     .await?;
-
                 let first_owner = organization_owners.first().ok_or_else(|| {
                     anyhow!("Organization {} doesn't have an owner.", organization_id)
                 })?;
+                let email = first_owner.base.email.to_string();
 
-                let idempotency_key =
-                    IdempotencyKey::new(format!("customer-{organization_id}-{}", first_owner.id))
-                        .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?;
-
-                // Every route creates the same customer: the org's name, its first owner's
-                // email, and the org id. The address and tax ID come from the form that
-                // collects them, the card dialog or invoice billing.
-                let customer = CreateCustomer::new()
-                    .metadata(StripeOrgMetadata::new(organization_id).to_stripe())
-                    .name(organization.base.name.clone())
-                    .email(first_owner.base.email.clone())
-                    .customize()
-                    .request_strategy(RequestStrategy::Idempotent(idempotency_key))
-                    .send(&self.stripe)
-                    .await?;
-                (customer.id, false)
-            }
-        };
-
-        self.organization_service
-            .apply_billing(
-                organization_id,
-                vec![Event::new(
-                    OrgScope { organization_id },
-                    BillingOperation::StripeCustomerCreated {
-                        customer_id: customer_id.to_string().into(),
-                        adopted,
-                    },
-                    AuthenticatedEntity::System,
-                )],
-            )
+                let found = billing.find_org_customer(organization_id, &email).await?;
+                let adopted = found.is_some();
+                let customer_id = match found {
+                    Some(customer_id) => customer_id,
+                    // Every route creates the same customer: the org's name, its first owner's
+                    // email, and the org id. The address and tax ID come from the form that
+                    // collects them, the card dialog or invoice billing.
+                    None => {
+                        CreateCustomer::new()
+                            .metadata(StripeOrgMetadata::new(organization_id).to_stripe())
+                            .name(organization.base.name)
+                            .email(email)
+                            .send(&billing.stripe)
+                            .await?
+                            .id
+                    }
+                };
+                let to_record = BillingOperation::StripeCustomerCreated {
+                    customer_id: customer_id.to_string().into(),
+                    adopted,
+                };
+                Ok((customer_id, Some(to_record)))
+            })
             .await?;
+
+        // After the lock is released: this takes it again.
+        if let Some(operation) = to_record {
+            self.organization_service
+                .apply_billing(
+                    organization_id,
+                    vec![Event::new(
+                        OrgScope { organization_id },
+                        operation,
+                        AuthenticatedEntity::System,
+                    )],
+                )
+                .await?;
+        }
 
         Ok(customer_id)
     }
 
     /// The oldest live Stripe customer whose metadata names this org, if any.
-    /// Stripe search excludes deleted customers. More than one hit means
+    /// Stripe leaves deleted customers out. More than one hit means
     /// duplicates were created before this lookup existed; the oldest is the
     /// one any earlier subscription most likely hangs off.
-    async fn find_org_customer(&self, organization_id: Uuid) -> Result<Option<CustomerId>, Error> {
-        let hits = SearchCustomer::new(StripeOrgMetadata::search_query(organization_id))
-            .send(&self.stripe)
-            .await?
-            .data;
+    ///
+    /// Search finds a customer by the org's id, but lags writes by up to a minute (longer during
+    /// incidents). The list shows a new customer at once, by `email`, the address it was created
+    /// with.
+    async fn find_org_customer(
+        &self,
+        organization_id: Uuid,
+        email: &str,
+    ) -> Result<Option<CustomerId>, Error> {
+        let search = SearchCustomer::new(StripeOrgMetadata::search_query(organization_id));
+        let list = ListCustomer::new().email(email).limit(100);
+        let (searched, listed) =
+            tokio::try_join!(search.send(&self.stripe), list.send(&self.stripe))?;
 
-        let mut matching: Vec<_> = hits
+        let mut matching: Vec<_> = searched
+            .data
             .into_iter()
+            .chain(listed.data)
             .filter(|c| {
                 c.metadata
                     .as_ref()
@@ -778,6 +813,8 @@ impl BillingService {
                     == Some(organization_id)
             })
             .collect();
+        matching.sort_by(|a, b| (a.created, a.id.as_str()).cmp(&(b.created, b.id.as_str())));
+        matching.dedup_by(|a, b| a.id == b.id);
 
         if matching.len() > 1 {
             tracing::warn!(
@@ -787,7 +824,6 @@ impl BillingService {
             );
         }
 
-        matching.sort_by_key(|c| c.created);
         Ok(matching.into_iter().next().map(|c| c.id))
     }
 
@@ -911,45 +947,5 @@ pub(super) fn open_payment(invoice: &Invoice) -> Error {
     match &invoice.hosted_invoice_url {
         Some(url) => ApiError::payment_unfinished(url.clone()).into(),
         None => anyhow!("The unpaid invoice has no payment page"),
-    }
-}
-
-/// How many times a request for a subscription asks Stripe while another one for it is in flight.
-const CREATE_SUBSCRIPTION_ATTEMPTS: u64 = 4;
-
-/// Stripe refused the request because another one with the same idempotency key hasn't finished.
-/// Asking again once it has returns that request's result.
-fn is_idempotent_request_in_flight(error: &stripe::StripeError) -> bool {
-    matches!(
-        error,
-        stripe::StripeError::Stripe(errors, _)
-            if errors.code == Some(stripe_shared::ApiErrorsCode::IdempotencyKeyInUse)
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stripe_error(code: stripe_shared::ApiErrorsCode) -> stripe::StripeError {
-        let errors: stripe_shared::ApiErrors = serde_json::from_value(serde_json::json!({
-            "type": "invalid_request_error",
-            "code": code.as_str(),
-        }))
-        .unwrap();
-        stripe::StripeError::Stripe(Box::new(errors), 409)
-    }
-
-    #[test]
-    fn a_trial_start_asks_again_only_while_the_same_request_is_in_flight() {
-        assert!(is_idempotent_request_in_flight(&stripe_error(
-            stripe_shared::ApiErrorsCode::IdempotencyKeyInUse
-        )));
-        assert!(!is_idempotent_request_in_flight(&stripe_error(
-            stripe_shared::ApiErrorsCode::ResourceMissing
-        )));
-        assert!(!is_idempotent_request_in_flight(
-            &stripe::StripeError::Timeout
-        ));
     }
 }

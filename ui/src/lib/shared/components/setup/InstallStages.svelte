@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { DiagnoseCommand } from '#lib/shared/components/setup/setup-method.ts';
 	import { CircleCheck, CircleX, Circle, Clock, Loader2 } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
@@ -26,13 +27,15 @@
 	interface Props {
 		target: InstallTarget;
 		report: InstallReport | null | undefined;
+		/** The command that saves the host's logs for a bug report, or null where the host has no CLI. */
+		diagnose?: DiagnoseCommand | null;
 		/** The first stage shown: a download runs no host checks, so it starts at its first step. */
 		from?: InstallStage;
 		/** The last stage shown: a download lists the stages up to its own. */
 		through?: InstallStage;
 	}
 
-	let { target, report, from, through }: Props = $props();
+	let { target, report, diagnose = null, from, through }: Props = $props();
 
 	let stages = $derived.by(() => {
 		const all = installStages.getItems().filter((stage) => stage.metadata.targets.includes(target));
@@ -128,7 +131,7 @@
 
 {#if report}
 	<ReportBugModal
-		context={{ type: 'Install', target, report }}
+		context={{ type: 'Install', target, report, diagnose }}
 		isOpen={reportingBug}
 		onClose={() => (reportingBug = false)}
 	/>

@@ -7,6 +7,8 @@
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
+	import InstallCliSwitch from '#lib/shared/components/setup/InstallCliSwitch.svelte';
+	import type { CliSource } from '#lib/shared/components/setup/setup-method.ts';
 	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
 	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
@@ -32,6 +34,7 @@
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_databasePasswordNote,
+		settings_serverSetup_databasePasswordPowerShell,
 		settings_serverSetup_dockerCompose,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
@@ -50,6 +53,8 @@
 	/** The server's OS and method, then the command. */
 	interface Props {
 		os: ServerOs;
+		/** The database password can be in a command for this OS. */
+		databasePasswordFits: boolean;
 		method: InstallMethod | null;
 		airGapped: boolean;
 		existingDatabase: boolean;
@@ -57,6 +62,10 @@
 		command: {
 			prepare: string | null;
 			install: string;
+			/** Where `install` gets the CLI from. */
+			cli: CliSource;
+			/** `install` also comes with the CLI from the other source. */
+			canSwitch: boolean;
 			installRequires: InstallRequirement[];
 			/** Deletes the downloaded folder, which holds the key, from the download machine. */
 			removeDownload: string | null;
@@ -75,6 +84,7 @@
 		onGenerate: () => void;
 		emailAskedUnverified: boolean;
 		onOsSelect: (os: ServerOs) => void;
+		onCliSwitch: (cli: CliSource) => void;
 		/** A choice changed the command, so it has to be copied again. */
 		onChoiceChange: () => void;
 		onCopied: () => void;
@@ -90,6 +100,7 @@
 		method = $bindable(),
 		airGapped,
 		existingDatabase,
+		databasePasswordFits,
 		command,
 		keyMatches,
 		generateError,
@@ -101,6 +112,7 @@
 		onGenerate,
 		emailAskedUnverified,
 		onOsSelect,
+		onCliSwitch,
 		onChoiceChange,
 		onCopied,
 		onPrepareCopied,
@@ -203,7 +215,11 @@
 		<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
 	{/if}
 	{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
-		<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
+		<InlineWarning
+			title={databasePasswordFits
+				? settings_serverSetup_databasePasswordNote()
+				: settings_serverSetup_databasePasswordPowerShell()}
+		/>
 	{/if}
 	{#if command.prepare}
 		<CopiedFolderSteps
@@ -230,6 +246,9 @@
 		onCopy={onCopied}
 		preventSelect={true}
 	/>
+	{#if command.canSwitch}
+		<InstallCliSwitch cli={command.cli} {os} onSwitch={onCliSwitch} />
+	{/if}
 	{#if emailAskedUnverified}
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
 	{/if}

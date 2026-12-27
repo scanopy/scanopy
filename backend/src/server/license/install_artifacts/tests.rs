@@ -75,26 +75,48 @@ fn an_online_command_runs_the_cli_with_the_settings_flags() {
             DownloadSource::Github,
             None,
         );
-        let args = cli_install_args(&artifacts.binary.install);
-        assert_eq!(
-            args.license_key.as_deref(),
-            Some(LICENSE_KEY_PLACEHOLDER),
-            "{os:?}"
-        );
-        assert!(args.non_production, "{os:?}");
-        assert!(!args.docker, "{os:?}");
-        assert!(args.no_download_gateway, "{os:?}");
-        assert_eq!(
-            args.smtp_password.as_deref(),
-            Some(SMTP_PASSWORD_PLACEHOLDER),
-            "{os:?}"
-        );
-        assert_eq!(
-            args.database_password.as_deref(),
-            Some(DATABASE_PASSWORD_PLACEHOLDER),
-            "{os:?}"
-        );
+        let npm = artifacts.binary.npm.as_deref().unwrap();
+        for command in [artifacts.binary.install.as_str(), npm] {
+            let args = cli_install_args(command);
+            assert_eq!(
+                args.license_key.as_deref(),
+                Some(LICENSE_KEY_PLACEHOLDER),
+                "{command}"
+            );
+            assert!(args.non_production, "{command}");
+            assert!(!args.docker, "{command}");
+            assert!(args.no_download_gateway, "{command}");
+            assert_eq!(
+                args.smtp_password.as_deref(),
+                Some(SMTP_PASSWORD_PLACEHOLDER),
+                "{command}"
+            );
+            assert_eq!(
+                args.database_password.as_deref(),
+                Some(DATABASE_PASSWORD_PLACEHOLDER),
+                "{command}"
+            );
+        }
     }
+}
+
+/// An air-gapped server can't reach npm, and an upgrade installs the CLI itself.
+#[test]
+fn only_an_online_install_has_an_npm_command() {
+    let build = |air_gapped, build: fn(&_, _, _) -> ServerInstallArtifacts| {
+        let settings = ServerInstallSettings {
+            air_gapped,
+            ..settings()
+        };
+        let artifacts = build(&settings, DownloadSource::Scarf, None);
+        let compose = artifacts.compose.unwrap();
+        assert_eq!(compose.npm.is_some(), artifacts.binary.npm.is_some());
+        compose.steps("the-key", CliSource::Npm).is_some()
+    };
+    let install = build_server_install_artifacts_with_license_server;
+    assert!(build(false, install));
+    assert!(!build(true, install));
+    assert!(!build(false, build_server_upgrade_artifacts));
 }
 
 /// The settings the command writes, decoded from the base64 after `marker`.
@@ -1448,6 +1470,18 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
     use crate::server::email::messages::install_command::{InstallCommand, InstallTarget};
     use crate::server::shared::types::metadata::TypeMetadataProvider;
 
+    // The npm package sets the Node.js version it needs. The email and the setup windows name it.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(repo.join(file)).unwrap()).unwrap()
+    };
+    let package = read("npm/cli/package.json");
+    let node = package["engines"]["node"].as_str().unwrap();
+    let needs_node = format!("Node.js {} or later", node.trim_start_matches(">="));
+    let messages = read("messages/en.json");
+    let shown = messages["installCli_needsNode"].as_str().unwrap();
+    assert!(shown.contains(&needs_node), "{shown}");
+
     for os in [ServerOs::Linux, ServerOs::Windows] {
         for air_gapped in [false, true] {
             let settings = ServerInstallSettings {
@@ -1464,51 +1498,58 @@ fn the_emailed_steps_follow_the_setups_steps_in_order() {
                 let Some(command) = artifacts.command(method) else {
                     continue;
                 };
-                let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
-                let steps = command.steps("the-key");
-                let html = InstallCommand {
-                    steps: steps.clone(),
-                    target: InstallTarget::Server { method, os },
-                }
-                .body_html();
+                for cli in [CliSource::Script, CliSource::Npm] {
+                    let case = format!("{os:?} air_gapped={air_gapped} {method:?} {cli:?}");
+                    let Some(steps) = command.steps("the-key", cli) else {
+                        assert!(air_gapped, "{case}: no steps");
+                        continue;
+                    };
+                    let html = InstallCommand {
+                        steps: steps.clone(),
+                        target: InstallTarget::Server { method, os },
+                    }
+                    .body_html();
 
-                let expected: Vec<String> = command
-                    .install_requires
-                    .iter()
-                    .map(|r| r.purpose.description().to_string())
-                    .chain(steps.download.clone())
-                    .chain(steps.remove_download.clone())
-                    .chain([steps.install.clone()])
-                    .map(|text| html_escape(&text))
-                    .collect();
-                let mut from = 0;
-                for step in &expected {
-                    let at = html[from..]
-                        .find(step.as_str())
-                        .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
-                    from += at + step.len();
+                    let expected: Vec<String> = command
+                        .install_requires
+                        .iter()
+                        .map(|r| r.purpose.description().to_string())
+                        .chain(steps.download.clone())
+                        .chain(steps.remove_download.clone())
+                        .chain([steps.install.clone()])
+                        .map(|text| html_escape(&text))
+                        .collect();
+                    let mut from = 0;
+                    for step in &expected {
+                        let at = html[from..]
+                            .find(step.as_str())
+                            .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
+                        from += at + step.len();
+                    }
+                    // Before you start is the modal's callout: a numbered list under the callout icon,
+                    // each requirement with its docs link.
+                    let has_items = !command.install_requires.is_empty();
+                    assert_eq!(
+                        html.contains("cid:glyph-clipboard-list"),
+                        has_items,
+                        "{case}"
+                    );
+                    for requirement in &command.install_requires {
+                        let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
+                        assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
+                    }
+                    assert_eq!(
+                        command.prepare.is_some(),
+                        steps.download.is_some(),
+                        "{case}"
+                    );
+                    assert!(
+                        !html.contains(LICENSE_KEY_PLACEHOLDER),
+                        "{case}: a command lacks the key"
+                    );
+                    // npx needs Node.js on the host, which the script doesn't.
+                    assert_eq!(html.contains(shown), cli == CliSource::Npm, "{case}");
                 }
-                // Before you start is the modal's callout: a numbered list under the callout icon,
-                // each requirement with its docs link.
-                let has_items = !command.install_requires.is_empty();
-                assert_eq!(
-                    html.contains("cid:glyph-clipboard-list"),
-                    has_items,
-                    "{case}"
-                );
-                for requirement in &command.install_requires {
-                    let docs_url = requirement.prerequisite.metadata()["docs_url"].clone();
-                    assert!(html.contains(docs_url.as_str().unwrap()), "{case}");
-                }
-                assert_eq!(
-                    command.prepare.is_some(),
-                    steps.download.is_some(),
-                    "{case}"
-                );
-                assert!(
-                    !html.contains(LICENSE_KEY_PLACEHOLDER),
-                    "{case}: a command lacks the key"
-                );
             }
         }
     }

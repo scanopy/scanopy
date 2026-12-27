@@ -1,6 +1,6 @@
 //! Paying for a self-hosted license by invoice: billing details, sent
 //! invoices, quotes, and the purchase order number printed on them.
-use super::checkout::{Purchase, is_running_paid_plan};
+use super::checkout::Purchase;
 use super::pending_changes::is_owed;
 use super::*;
 use crate::server::billing::types::api::{
@@ -89,10 +89,8 @@ impl BillingService {
                         self.one_purchase_at_a_time(organization_id, move |billing| async move {
                             // Bought since the read above, by card or by a request like this one.
                             if let Some(bought) = billing
-                                .unended_subscriptions(&customer_id)
+                                .running_paid_plan(organization_id, &customer_id)
                                 .await?
-                                .into_iter()
-                                .find(|sub| is_running_paid_plan(sub, organization_id))
                             {
                                 return Ok(Purchase::Found(bought));
                             }
@@ -152,11 +150,8 @@ impl BillingService {
                 // implies Active: `InvoiceIssued` cannot, because it fires on
                 // renewals too. The subscription webhook publishes the same
                 // event, but waiting for it leaves a lapsed org looking at a
-                // locked app with its invoice already sent, and leaves an org
-                // that never subscribed with no status, so a license key
-                // requested before the webhook lands starts a trial whose
-                // own update cancels this subscription as a duplicate. So say
-                // it here as well. Publishing after finalizing means an
+                // locked app with its invoice already sent. So say it here as
+                // well. Publishing after finalizing means an
                 // invoice that could not be issued never grants anything, and
                 // applying it writes only on a difference, so the webhook
                 // arriving later changes nothing.

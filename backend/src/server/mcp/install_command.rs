@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::installer::report::SetupTarget;
-use crate::server::daemons::r#impl::install_artifacts::{DownloadSource, WINDOWS_CLI};
+use crate::server::daemons::r#impl::install_artifacts::{
+    DownloadSource, ShellCommands, WINDOWS_CLI,
+};
 use crate::server::license::install_artifacts::{quote_bash, quote_powershell};
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::shared::api_key_common::MCP_PATH;
@@ -17,6 +19,8 @@ pub struct McpInstallCommands {
     pub unix: String,
     /// For PowerShell on Windows, opened as administrator: the CLI goes to Program Files.
     pub windows: String,
+    /// The same with the CLI from npm in place of its install script.
+    pub npm: ShellCommands,
     /// The address of the MCP server, for an agent that connects with the key and without the CLI.
     pub url: String,
 }
@@ -50,6 +54,7 @@ impl McpInstallCommands {
                 source.windows_cli_bootstrap(),
                 install(quote_powershell)
             ),
+            npm: ShellCommands::npm(&install(quote_bash), &install(quote_powershell)),
             url: format!("{}{MCP_PATH}", server_url.trim_end_matches('/')),
         }
     }
@@ -110,12 +115,15 @@ mod tests {
 
     /// A URL without a quote in it is quoted the same way for PowerShell and for a shell.
     #[test]
-    fn the_windows_command_asks_for_the_same_as_the_unix_one() {
+    fn every_command_asks_for_the_same() {
         let url = "https://scanopy.example/a b";
         let set_up = Some(SetupTarget::Server);
         for source in [DownloadSource::Scarf, DownloadSource::Github] {
             let commands = McpInstallCommands::new(source, url, "scp_m_test", set_up);
-            assert_eq!(read(&commands.windows), read(&commands.unix));
+            let asked = read(&commands.unix);
+            assert_eq!(read(&commands.windows), asked);
+            assert_eq!(read(&commands.npm.unix), asked);
+            assert_eq!(read(&commands.npm.windows), asked);
         }
     }
 }

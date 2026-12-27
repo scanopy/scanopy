@@ -77,7 +77,11 @@
 			<section class="space-y-2">
 				<h3 class="text-sm font-medium text-primary">2. {support_reportBugDiagnoseStep()}</h3>
 				<p class="text-xs text-tertiary">{support_reportBugDiagnoseHint()}</p>
-				<CodeContainer code={details.attachCommand} language="bash" expandable={false} />
+				<CodeContainer
+					code={details.attachCommand.command}
+					language={details.attachCommand.shell === 'windows' ? 'powershell' : 'bash'}
+					expandable={false}
+				/>
 			</section>
 		{/if}
 
@@ -88,6 +92,7 @@
 			<p class="text-xs text-tertiary">{details.pasteHint}</p>
 			<div class="flex flex-wrap gap-2">
 				{#if emailSupport}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- email link -->
 					<a href={mailto} class="btn-primary inline-flex items-center gap-2">
 						<Mail class="h-4 w-4" />
 						{support_reportBugEmail()}
@@ -96,7 +101,7 @@
 				<a
 					href={BUG_REPORT_URL}
 					target="_blank"
-					rel="noopener noreferrer"
+					rel="external noopener noreferrer"
 					class={`${emailSupport ? 'btn-secondary' : 'btn-primary'} inline-flex items-center gap-2`}
 				>
 					<Bug class="h-4 w-4" />

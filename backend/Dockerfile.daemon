@@ -41,7 +41,10 @@ LABEL org.opencontainers.image.title="Scanopy Daemon" \
 
 EXPOSE 60073
 
+# Calls the address the daemon listens on, as the environment sets it. A port or address set only in
+# config.json, in a SCANOPY_*_FILE variable or on the command line isn't seen here. A URL takes an
+# IPv6 address in brackets. The shipped compose files set only the timing and inherit this command.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD curl -f http://localhost:60073/api/health || exit 1
+    CMD h=${SCANOPY_BIND_ADDRESS:-localhost}; case $h in *:*) h=[$h];; esac; curl -f http://$h:${SCANOPY_DAEMON_PORT:-60073}/api/health || exit 1
 
 CMD ["scanopy-daemon"]

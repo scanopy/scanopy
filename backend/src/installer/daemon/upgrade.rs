@@ -10,8 +10,12 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
 
     if installed_daemons().is_empty() {
         anyhow::bail!(
-            "No Scanopy daemons are installed on this host. Run `scanopy daemon install` instead."
+            "No Scanopy daemons are installed on this host. Run `{}` instead.",
+            crate::installer::cli::command("daemon install")
         );
+    }
+    if crate::installer::cli::runs_through_npx() {
+        crate::installer::cli::keep_npx_copy().await;
     }
     let asset = daemon_asset().map_err(|e| anyhow::anyhow!("{e}"))?;
     let dir = tempfile::tempdir().context("Failed to create a download folder")?;
@@ -30,7 +34,7 @@ pub(crate) fn upgrade_from(binary: &std::path::Path, instance: Option<&str>) -> 
     let installed = installed_daemons();
     // Every daemon on a host runs the one binary, so without a selector they all restart onto it.
     let targets: Vec<&Installed> = match instance {
-        Some(selector) => vec![restart::restart_target(&installed, Some(selector))?],
+        Some(selector) => vec![&installed[installed_target(&installed, Some(selector))?]],
         None => installed.iter().collect(),
     };
     let dest = platform::default_bin_dir().join(BINARY_FILE_NAME);

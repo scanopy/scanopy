@@ -14,8 +14,7 @@ use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
 use super::version::{
-    installed_by_install_engine, own_version, persists_docker_config,
-    upgrades_through_installer_cli,
+    expects_installer_cli, installed_by_install_engine, own_version, persists_docker_config,
 };
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
@@ -29,6 +28,8 @@ pub use bundle::{
     DaemonBundleContents, DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
     daemon_image, refuse_daemon_bundle, serve_bundle_file,
 };
+mod npm;
+pub use npm::{CliSource, ShellCommands};
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
 /// script downloads from GitHub; [`DownloadSource::Scarf`] appends `--gateway`.
@@ -40,6 +41,9 @@ const CLI_SH_GITHUB: &str =
 /// How a command runs the installed CLI.
 pub(crate) const UNIX_CLI: &str = "sudo scanopy";
 pub(crate) const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
+/// How a command runs the installed daemon.
+pub(crate) const UNIX_DAEMON: &str = "sudo scanopy-daemon";
+pub(crate) const WINDOWS_DAEMON: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy-daemon.exe\"";
 const CLI_PS1_GATEWAY: &str = "https://get.scanopy.net/latest/cli.ps1";
 const CLI_PS1_GITHUB: &str = "https://github.com/scanopy/scanopy/releases/latest/download/cli.ps1";
 /// Windows daemon exe through the Scarf gateway, which counts the download and redirects to the
@@ -135,9 +139,13 @@ impl DownloadSource {
 
     /// `scanopy daemon <subcommand>`, downloading from GitHub only without the gateway.
     fn cli_daemon(self, cli: &str, subcommand: &str) -> String {
+        format!("{cli} {}", self.daemon_args(subcommand))
+    }
+
+    fn daemon_args(self, subcommand: &str) -> String {
         match self {
-            Self::Scarf => format!("{cli} daemon {subcommand}"),
-            Self::Github => format!("{cli} daemon {subcommand} --no-download-gateway"),
+            Self::Scarf => format!("daemon {subcommand}"),
+            Self::Github => format!("daemon {subcommand} --no-download-gateway"),
         }
     }
 
@@ -217,10 +225,14 @@ impl From<DownloadSource> for DaemonDownload {
 const UNIX_BIN: &str = "/usr/local/bin/scanopy-daemon";
 /// Where the offline Docker load step saves the image archive before loading it.
 const DOCKER_IMAGE_ARCHIVE: &str = "scanopy-daemon-image.tar";
-/// Lets PowerShell 5.1's `Invoke-WebRequest` accept the server's self-signed certificate, for a
-/// daemon configured to accept one.
-const POWERSHELL_TRUST_SELF_SIGNED: &str =
-    "[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }; ";
+/// Defines `[ScanopyDownload]::TrustAnyCertificate()`, which lets Windows PowerShell 5.1's
+/// `Invoke-WebRequest` accept any certificate until the callback is cleared. .NET calls the callback
+/// on a thread that can't run a PowerShell script block, so it is compiled.
+const WINDOWS_POWERSHELL_TRUST_TYPE: &str = "Add-Type 'public static class ScanopyDownload { public static void TrustAnyCertificate() { System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true; } }'";
+/// Offers TLS 1.2 in Windows PowerShell 5.1, which on Windows Server 2016 does so only when told to.
+/// Later versions report 0, which leaves the choice to Windows, and adding TLS 1.2 to that would
+/// rule out TLS 1.3.
+const WINDOWS_POWERSHELL_OFFER_TLS12: &str = "if ([Net.ServicePointManager]::SecurityProtocol -ne 0) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }";
 
 impl DaemonDownload {
     /// `-k` for curl when the daemon accepts the server's self-signed certificate.
@@ -267,13 +279,14 @@ impl DaemonDownload {
     }
 
     /// The Windows install. From the internet, the `scanopy` CLI downloads and installs the daemon.
-    /// From the server, the downloaded daemon exe installs itself. `Stop` halts before `install`
-    /// when no download source answers.
+    /// From the server, the downloaded daemon exe installs itself. It goes to the temporary folder,
+    /// since an administrator PowerShell starts in System32. `Stop` halts before `install` when that
+    /// folder can't be opened or no download source answers.
     fn windows_install(&self, flags: &str, insecure: bool) -> String {
         match self {
             Self::Internet(source) => source.windows_cli_install(flags),
             Self::Server { .. } => format!(
-                "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
+                "$ErrorActionPreference = 'Stop'; Set-Location $env:TEMP; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
                 self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
             ),
             Self::Folder { .. } => format!(
@@ -283,19 +296,34 @@ impl DaemonDownload {
         }
     }
 
+    /// `download`, an `Invoke-WebRequest` command, without the certificate check. PowerShell 6 and
+    /// later has a switch for it. Windows PowerShell 5.1 has none, and Windows Server 2016 has no
+    /// `curl.exe` to use in its place.
+    fn powershell_insecure(download: &str) -> String {
+        format!(
+            "if ($PSVersionTable.PSVersion.Major -ge 6) {{ {download} -SkipCertificateCheck }} \
+             else {{ {WINDOWS_POWERSHELL_TRUST_TYPE}; {WINDOWS_POWERSHELL_OFFER_TLS12}; \
+             [ScanopyDownload]::TrustAnyCertificate(); \
+             try {{ {download} }} \
+             finally {{ [Net.ServicePointManager]::ServerCertificateValidationCallback = $null }} }}"
+        )
+    }
+
     /// PowerShell that downloads the Windows exe to `out_file`.
     fn windows_exe_download(&self, out_file: &str, insecure: bool) -> String {
         match self {
             Self::Internet(source) => source.windows_exe_download(out_file),
-            Self::Server { url, .. } => format!(
-                "{}Invoke-WebRequest -Uri \"{}\" -OutFile \"{out_file}\" -ErrorAction Stop",
+            Self::Server { url, .. } => {
+                let download = format!(
+                    "Invoke-WebRequest -Uri \"{}\" -OutFile \"{out_file}\" -ErrorAction Stop",
+                    Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
+                );
                 if insecure {
-                    POWERSHELL_TRUST_SELF_SIGNED
+                    Self::powershell_insecure(&download)
                 } else {
-                    ""
-                },
-                Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
-            ),
+                    download
+                }
+            }
             Self::Folder { .. } => format!(
                 "Copy-Item \"{DAEMON_BUNDLE_FOLDER}\\{}\" \"{out_file}\" -ErrorAction Stop",
                 DaemonBundleFile::WindowsExe
@@ -400,13 +428,20 @@ pub struct InstallArtifacts {
     /// For a host with no outbound access: the download that fills the folder to copy to it. The
     /// commands above then install from that folder.
     pub copied_folder: Option<CopiedFolderDownload>,
+    /// The binary commands with the CLI from npm in place of its install script. Only for an install
+    /// from the internet.
+    pub npm: Option<ShellCommands>,
 }
 
 impl InstallArtifacts {
     /// The ready-to-run command for one install method: the OS's binary command, or the Docker
-    /// install command when `docker` is set. Docker is Linux-only, and a reconfigure has no
-    /// compose, so those combinations have no command.
-    pub fn command(&self, os: DaemonOs, docker: bool) -> Option<&str> {
+    /// install command when `docker` is set. Docker is Linux-only and runs no CLI, and a reconfigure
+    /// has no compose, so those combinations have no command.
+    pub fn command(&self, os: DaemonOs, docker: bool, cli: CliSource) -> Option<&str> {
+        if cli == CliSource::Npm {
+            let npm = self.npm.as_ref().filter(|_| !docker)?;
+            return Some(npm.for_os(os));
+        }
         match (os, docker) {
             (DaemonOs::Linux, true) => self.docker.command.as_deref(),
             (_, true) => None,
@@ -793,10 +828,10 @@ pub fn build_install_artifacts(
     // A reconfigure runs against an already-installed daemon, so it must not re-fetch the
     // binary — it only re-asserts config. An install fetches: even re-keying a legacy daemon,
     // picking up the current binary alongside the new key is desirable.
-    let (linux, macos, freebsd, windows) = match command_type {
+    let (linux, macos, freebsd, windows, npm) = match command_type {
         InstallCommandType::Reconfigure => {
             let unix = format!(
-                "sudo scanopy-daemon install {}",
+                "{UNIX_DAEMON} install {}",
                 install_flags(&args, quote_posix)
             );
             (
@@ -805,19 +840,27 @@ pub fn build_install_artifacts(
                 unix,
                 // On Windows the binary lives in Program Files rather than on PATH.
                 format!(
-                    "& \"$env:ProgramFiles\\Scanopy\\scanopy-daemon.exe\" install {}",
+                    "{WINDOWS_DAEMON} install {}",
                     install_flags(&args, quote_powershell)
                 ),
+                None,
             )
         }
         InstallCommandType::Install | InstallCommandType::Rekey => {
             let flags = install_flags(&args, quote_posix);
+            let windows_flags = install_flags(&args, quote_powershell);
             let unix = |os| source.unix_install(os, &flags, insecure);
             (
                 unix(DaemonOs::Linux),
                 unix(DaemonOs::MacOS),
                 unix(DaemonOs::FreeBsd),
-                source.windows_install(&install_flags(&args, quote_powershell), insecure),
+                source.windows_install(&windows_flags, insecure),
+                match &source {
+                    DaemonDownload::Internet(internet) => {
+                        Some(internet.npm_install(&flags, &windows_flags))
+                    }
+                    DaemonDownload::Server { .. } | DaemonDownload::Folder { .. } => None,
+                },
             )
         }
     };
@@ -852,6 +895,7 @@ pub fn build_install_artifacts(
             download_path: source.msi_download_path(),
         },
         copied_folder: source.copied_folder_download(public_url, insecure),
+        npm,
     }
 }
 
@@ -958,8 +1002,7 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
             docker,
         };
     }
-    let has_cli =
-        matches!(source, DaemonDownload::Internet(_)) && upgrades_through_installer_cli(version);
+    let has_cli = matches!(source, DaemonDownload::Internet(_)) && expects_installer_cli(version);
     let restart = format!("restart --instance {}", daemon.id);
     let (unix, windows) = if has_cli {
         (
@@ -968,8 +1011,8 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
         )
     } else {
         (
-            format!("sudo scanopy-daemon {restart}"),
-            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+            format!("{UNIX_DAEMON} {restart}"),
+            format!("{WINDOWS_DAEMON} {restart}"),
         )
     };
     RestartCommands {
@@ -987,8 +1030,9 @@ const WINDOWS_BIN_DIR: &str = "$env:ProgramFiles\\Scanopy";
 /// Assemble the upgrade steps for a daemon.
 ///
 /// A daemon installed by the install engine is restarted with `restart --instance <daemon id>`.
-/// The restart runs the binary the download step just placed, so it has the subcommand whatever
-/// version the daemon reports, and the installer resolves the id to the slot's service on its
+/// Online, the `scanopy` CLI downloads the binary and restarts the daemon. From a server's own
+/// download, the restart runs the binary the download step just placed, so it has the subcommand
+/// whatever version the daemon reports. Either way the installer resolves the id to the slot's service on its
 /// own. The server never names the service. Older daemons get the service named after the
 /// daemon, which is how they were registered before slots.
 pub fn build_upgrade_artifacts(
@@ -1024,11 +1068,9 @@ pub fn build_upgrade_artifacts(
                 UpgradeStep::new(Start, format!("sc.exe start {windows_service}")),
             ],
         )
-    } else if let (DaemonDownload::Internet(internet), true) =
-        (&source, upgrades_through_installer_cli(version))
-    {
-        // Installed by the `scanopy` CLI: get the current CLI, which downloads, checks and places
-        // the new binary and restarts the daemon.
+    } else if let DaemonDownload::Internet(internet) = &source {
+        // Get the current CLI, which downloads, checks and places the new binary and restarts the
+        // daemon. It finds every daemon the install engine set up.
         let instance = daemon.id.to_string();
         let upgrade = |cli| internet.cli_daemon(cli, &format!("upgrade --instance {instance}"));
         let unix = |_os| {

@@ -348,14 +348,15 @@ impl<'a> ContainerScanner<'a> {
 
         // Scan endpoints for exposed ports if any are declared
         let endpoint_responses = if !open_ports.is_empty() {
-            let port_scan_batch_size = 200usize.clamp(16, 1000);
+            let settings = self.ops.discovery_type.scan_settings().unwrap_or_default();
             let accept_invalid_certs = self.accept_invalid_certs;
             tokio::spawn(scan_endpoints(
                 host_ip,
                 cancel.clone(),
                 Some(open_ports.clone()),
                 None,
-                port_scan_batch_size,
+                settings.port_scan_batch(),
+                settings.port_scan_rate(),
                 true,
                 accept_invalid_certs,
             ))

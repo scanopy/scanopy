@@ -189,7 +189,7 @@ mod evidence_tests {
         assert_eq!(port.mac, None);
 
         let by_mac = InterfaceNeighborEvidence {
-            lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())),
+            lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:00:24:02".into())),
             ..Default::default()
         };
         let port = by_mac.advertised_far_end_port();
@@ -197,7 +197,7 @@ mod evidence_tests {
             port.name, None,
             "a MAC identifies the port without naming it"
         );
-        assert_eq!(port.mac, Some("e8:80:88:be:30:e7"));
+        assert_eq!(port.mac, Some("e8:80:88:00:24:02"));
     }
 
     /// The sources are tried by how closely each matches the `ifName` a real walk would return, and
@@ -205,7 +205,7 @@ mod evidence_tests {
     #[test]
     fn a_far_end_port_falls_back_past_an_id_that_does_not_name_it() {
         let cdp = InterfaceNeighborEvidence {
-            lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:be:30:e7".into())),
+            lldp_port_id: Some(LldpPortId::MacAddress("e8:80:88:00:24:02".into())),
             cdp_port_id: Some("GigabitEthernet1/0/8".into()),
             ..Default::default()
         };

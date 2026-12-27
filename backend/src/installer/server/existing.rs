@@ -113,7 +113,8 @@ impl ExistingServer {
             format!(
                 "a Scanopy server is installed here {installed}, and this command installs one \
                  {wanted}. Nothing was changed. To repair the server, run its own install command. \
-                 To replace it with an empty one, run `scanopy server uninstall` first"
+                 To replace it with an empty one, run `{}` first",
+                crate::installer::cli::command("server uninstall")
             ),
         ))
     }
@@ -244,10 +245,14 @@ impl ServerInstall {
                 Err(e) if installed && e.failure == InstallFailure::SettingsMissing => {
                     missing.get_or_insert(StepError::new(
                         e.failure,
-                        "Scanopy Cloud has no setup for the server installed here. Nothing was changed. \
-                         To upgrade the server, run `scanopy server upgrade`. To give it new settings, \
-                         save its setup in Scanopy again, run `scanopy server uninstall`, which keeps \
-                         its data, then run this again",
+                        format!(
+                            "Scanopy Cloud has no setup for the server installed here. Nothing was changed. \
+                             To upgrade the server, run `{}`. To give it new settings, \
+                             save its setup in Scanopy again, run `{}`, which keeps \
+                             its data, then run this again",
+                            crate::installer::cli::command("server upgrade"),
+                            crate::installer::cli::command("server uninstall")
+                        ),
                     ));
                 }
                 Err(e) if e.failure == InstallFailure::SettingsMissing => {
@@ -268,7 +273,8 @@ impl ServerInstall {
             format!(
                 "a Scanopy server is installed here whose settings don't say which one it is, so \
                  {setup} could be for another. Nothing was changed. To upgrade the server, run \
-                 `scanopy server upgrade`"
+                 `{}`",
+                crate::installer::cli::command("server upgrade")
             )
         } else {
             format!(
@@ -288,8 +294,9 @@ impl ServerInstall {
         StepError::new(
             InstallFailure::ServerInstalled,
             format!(
-                "{why}. To give the server here the new settings, run `scanopy server uninstall`, \
-                 which keeps its data, then run this again{edited}"
+                "{why}. To give the server here the new settings, run `{}`, \
+                 which keeps its data, then run this again{edited}",
+                crate::installer::cli::command("server uninstall")
             ),
         )
     }

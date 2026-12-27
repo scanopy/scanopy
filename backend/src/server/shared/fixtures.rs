@@ -285,6 +285,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) -> Gene
         .collect();
     write_fixture(&daemon_os, output_dir, "daemon-os.json");
 
+    // How each shell runs the `scanopy` CLI, by its source, for the commands the UI builds itself.
+    let cli_commands: std::collections::BTreeMap<_, _> =
+        crate::server::daemons::r#impl::install_artifacts::CliSource::iter()
+            .map(|source| (source, source.cli()))
+            .collect();
+    write_fixture(&cli_commands, output_dir, "cli-commands.json");
+
     // A host OS family's label, for an OS whose source named no product.
     let host_os_families: Vec<TypeMetadata> =
         crate::server::hosts::r#impl::os::HostOsFamily::iter()

@@ -133,14 +133,18 @@ impl<T> Unique<T> {
 pub trait Storage<T: Storable>: Send + Sync {
     async fn create(&self, entity: &T) -> Result<T, anyhow::Error>;
     async fn get_by_id(&self, id: &Uuid) -> Result<Option<T>, anyhow::Error>;
+    /// Every matching row, oldest first. Rows created together come in id order.
     async fn get_all(&self, filter: StorableFilter<T>) -> Result<Vec<T>, anyhow::Error>;
+    /// Every matching row in `order_by` order. Rows that tie on it come in id order, except in a
+    /// link table, which has no id.
     async fn get_all_ordered(
         &self,
         filter: StorableFilter<T>,
         order_by: &str,
     ) -> Result<Vec<T>, anyhow::Error>;
     /// Get entities with pagination, returning items and total count.
-    /// The filter's limit/offset are applied to the query.
+    /// The filter's limit/offset are applied to the query. Rows that tie on `order_by` come in id
+    /// order, so no row repeats on one page and is missing from another.
     async fn get_paginated(
         &self,
         filter: StorableFilter<T>,
@@ -174,7 +178,7 @@ pub trait Storage<T: Storable>: Send + Sync {
     async fn count(&self, filter: StorableFilter<T>) -> Result<u64, anyhow::Error>;
     /// Every matching row's id and the values of `exprs` rendered as text, in `order_by` order,
     /// ignoring the filter's limit/offset. For orderings computed outside SQL, which need the
-    /// whole result set's keys but not its rows.
+    /// whole result set's keys but not its rows. Rows that tie on `order_by` come in id order.
     async fn get_ordered_values(
         &self,
         filter: StorableFilter<T>,
@@ -953,13 +957,14 @@ impl SqlValue {
 
     /// Produces the DB-backed enum baseline for the current binary: every
     /// DB-backed Rust enum reachable through any `SqlValue` variant, with its
-    /// known variant names.
+    /// known variant names, sorted so that moving a variant in the code leaves the baseline as it is.
     pub fn collect_all_db_enum_variants() -> std::collections::BTreeMap<&'static str, Vec<String>> {
         use strum::IntoEnumIterator;
         let mut out = std::collections::BTreeMap::new();
         for sql_type in SqlValueDiscriminants::iter() {
             Self::dispatch_type(sql_type, &mut out);
         }
+        out.values_mut().for_each(|names| names.sort_unstable());
         out
     }
 }
