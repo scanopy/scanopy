@@ -56,6 +56,12 @@ where
             .join(", ")
     }
 
+    /// `order_by`, ended with the row id, so rows that tie on it keep one order across reads. The
+    /// id is qualified by its table so a filter's JOIN can't make it ambiguous.
+    pub(crate) fn fixed_order(order_by: &str) -> String {
+        format!("{order_by}, {}.id ASC", T::table_name())
+    }
+
     /// Generate INSERT query dynamically
     fn build_insert_query(columns: &[&str]) -> String {
         let placeholders: Vec<String> = (1..=columns.len()).map(|i| format!("${}", i)).collect();
@@ -758,7 +764,8 @@ where
     }
 
     async fn get_all(&self, filter: StorableFilter<T>) -> Result<Vec<T>, anyhow::Error> {
-        self.get_all_ordered(filter, "created_at ASC").await
+        self.get_all_ordered(filter, &Self::fixed_order("created_at ASC"))
+            .await
     }
 
     async fn get_all_ordered(
@@ -900,6 +907,7 @@ where
             table = T::table_name(),
             joins = filter.to_join_clause(),
             filter = filter.to_where_clause(),
+            order_by = Self::fixed_order(order_by),
         );
 
         let mut query = sqlx::query(&query_str);
@@ -955,7 +963,7 @@ where
             T::table_name(),
             join_clause,
             filter.to_where_clause(),
-            order_by,
+            Self::fixed_order(order_by),
             pagination_clause
         );
 

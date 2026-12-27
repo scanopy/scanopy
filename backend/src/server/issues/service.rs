@@ -495,6 +495,10 @@ impl IssueService {
                 assigned.push((daemon, credential_id));
             }
         }
+        // The assignments come from a map, whose order changes on every read.
+        assigned.sort_by_cached_key(|(daemon, credential_id)| {
+            (daemons.iter().position(|d| d == *daemon), *credential_id)
+        });
         if assigned.is_empty() {
             return Ok(Vec::new());
         }

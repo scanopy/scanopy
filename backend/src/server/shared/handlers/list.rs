@@ -272,7 +272,8 @@ where
 }
 
 /// One page of a list built in code, for this query. `rows` arrive in the order kept wherever
-/// the ordering ties. Every field is computed, since there is no SQL to order by.
+/// the ordering ties, so it must be the same on every read. Every field is computed, since there
+/// is no SQL to order by.
 pub fn computed_page<L: ListRows>(
     rows: Vec<L::Item>,
     query: &L::Query,

@@ -183,8 +183,8 @@ pub fn in_sql<'a>(expr: &str, values: impl IntoIterator<Item = &'a str>) -> Stri
 /// - Adding JOINs required by order fields
 /// - Avoiding duplicate JOINs when group_by and order_by use the same JOIN
 /// - Building the ORDER BY clause with group_by first (always ASC) then order_by
-/// - Ending a field ordering with the row id, so rows that tie on the field (every NULL, say)
-///   keep one order across pages instead of repeating on one page and vanishing from the next
+///
+/// Storage breaks ties by row id when it reads a page, so the ORDER BY doesn't name it.
 ///
 /// Returns: (modified_filter, order_by_sql)
 pub fn apply_ordering<T, O>(
@@ -229,7 +229,6 @@ where
     let order_by_sql = if order_parts.is_empty() {
         default_order.to_string()
     } else {
-        order_parts.push(format!("{}.id ASC", T::table_name()));
         order_parts.join(", ")
     };
 
@@ -312,14 +311,9 @@ impl TagGroupOrdering {
             filter = filter.join(&Self::join::<T>("tag_group_grouped", entity_type, group_id));
             parts.push(format!("{} ASC", Self::GROUP_SQL));
         }
-        // A field ordering ends with the row id; a tag-group sort goes in before it. With no
-        // field left, `apply_ordering` returned the default order, which this replaces.
-        let id_term = format!("{}.id ASC", T::table_name());
+        // With no field left, `apply_ordering` returned the default order, which this replaces.
         if group_by.is_some() || order_by.is_some() {
-            let head = field_order
-                .strip_suffix(&format!(", {id_term}"))
-                .unwrap_or(&field_order);
-            parts.push(head.to_string());
+            parts.push(field_order);
         }
         if let Some(group_id) = self.order_by {
             filter = filter.join(&Self::join::<T>("tag_group_sorted", entity_type, group_id));
@@ -329,7 +323,6 @@ impl TagGroupOrdering {
                 "tag_group_sorted.position {dir} NULLS LAST, tag_group_sorted.name {dir}"
             ));
         }
-        parts.push(id_term);
         (filter, parts.join(", "))
     }
 }
@@ -372,7 +365,7 @@ mod tag_group_ordering_tests {
     }
 
     #[test]
-    fn grouping_by_a_tag_group_leads_and_the_row_id_still_breaks_ties() {
+    fn grouping_by_a_tag_group_leads_and_replaces_the_field() {
         let group = Uuid::new_v4();
         let (joins, order) = order(
             TagGroupOrdering {
@@ -385,10 +378,9 @@ mod tag_group_ordering_tests {
         assert!(joins.contains("valid_to IS NULL"));
         let terms: Vec<&str> = order.split(", ").collect();
         assert_eq!(terms.first(), Some(&"tag_group_grouped.group_key ASC"));
-        assert_eq!(terms.last(), Some(&"hosts.id ASC"));
         assert!(terms.contains(&"tag_group_sorted.position DESC NULLS LAST"));
         assert!(terms.contains(&"tag_group_sorted.name DESC"));
         // The host field it replaced is gone.
-        assert_eq!(terms.len(), 4);
+        assert_eq!(terms.len(), 3);
     }
 }
