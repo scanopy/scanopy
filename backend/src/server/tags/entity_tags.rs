@@ -5,7 +5,6 @@
 use crate::server::shared::relations as R;
 use anyhow::{Error, Result, anyhow};
 use chrono::{DateTime, Utc};
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, postgres::PgRow};
 use std::collections::HashMap;
@@ -351,8 +350,6 @@ impl EntityTagService {
         if tag_ids.is_empty() {
             return Ok(());
         }
-        // A request can name a tag twice, and an entity holds it once.
-        let tag_ids: Vec<Uuid> = tag_ids.into_iter().unique().collect();
 
         // Validate all tags, then refuse a list naming two tags of one tag group: which of
         // them should win is the caller's call, not ours.
