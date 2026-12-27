@@ -82,6 +82,7 @@
 		daemons_copiedFolder_copyStep,
 		daemons_copiedFolder_installDescription,
 		daemons_copiedFolder_installLabel,
+		daemons_copiedFolder_installLabelWindows,
 		common_troubleshoot,
 		installWait_terminalHint,
 		setupWithAi_daemonWaitingDesc
@@ -578,7 +579,9 @@
 						windows={selectedOS === 'windows'}
 						installRequires={[]}
 						copyStep={daemons_copiedFolder_copyStep()}
-						installLabel={daemons_copiedFolder_installLabel()}
+						installLabel={selectedOS === 'windows'
+							? daemons_copiedFolder_installLabelWindows()
+							: daemons_copiedFolder_installLabel()}
 						target="daemon"
 						report={installReport}
 						onDownloadCopied={onCopiedFolderDownloadCopied}
@@ -643,9 +646,10 @@
 					/>
 					-->
 					{#if windowsMethod === 'exe'}
-						<!-- Every command registers a service, which needs administrator rights. -->
+						<!-- Every command registers a service, which needs administrator rights. With a copied
+						     folder, the label of step 3 says so. -->
 						<p class="text-sm text-secondary">
-							{daemons_windowsRunAsAdministrator()}
+							{copiedFolder ? '' : daemons_windowsRunAsAdministrator()}
 							{installDescription}
 						</p>
 						<CodeContainer
