@@ -150,11 +150,8 @@ impl BillingService {
                 // implies Active: `InvoiceIssued` cannot, because it fires on
                 // renewals too. The subscription webhook publishes the same
                 // event, but waiting for it leaves a lapsed org looking at a
-                // locked app with its invoice already sent, and leaves an org
-                // that never subscribed with no status, so a license key
-                // requested before the webhook lands starts a trial whose
-                // own update cancels this subscription as a duplicate. So say
-                // it here as well. Publishing after finalizing means an
+                // locked app with its invoice already sent. So say it here as
+                // well. Publishing after finalizing means an
                 // invoice that could not be issued never grants anything, and
                 // applying it writes only on a difference, so the webhook
                 // arriving later changes nothing.

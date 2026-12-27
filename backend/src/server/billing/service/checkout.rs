@@ -359,8 +359,10 @@ impl BillingService {
 
     /// Runs `work`, which looks for the org's subscription or customer in Stripe and creates one,
     /// under the org's lock. It stops before others give up waiting for the lock. Stripe may still
-    /// finish what it was asked, and the next attempt then finds the result in the list. `work`
-    /// must not write the org: that takes the same lock.
+    /// finish what it was asked, and an attempt after that finds the result in the list. One that
+    /// comes before Stripe has finished creates a second: the subscription webhook then ends the older
+    /// trial, and a second customer stays in Stripe unused. `work` must not write the org: that takes
+    /// the same lock.
     ///
     /// It runs in its own task, so a browser that drops the request doesn't release the lock while
     /// Stripe is creating something.
