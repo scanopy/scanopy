@@ -913,6 +913,32 @@ async fn a_scan_and_a_person_each_keep_their_own_subnet_vlan_links() {
     assert_eq!(live().await, expected);
 }
 
+#[tokio::test]
+async fn a_vlan_named_twice_is_linked_once() {
+    let (storage, services, _container) = test_services().await;
+    let (_, s) = org_with_sites(&storage, 1).await;
+    let sn = subnet(&s[0]);
+    storage.subnets.create(&sn).await.unwrap();
+    let vlan = Vlan::new(VlanBase {
+        vlan_number: 10,
+        name: VlanName::new(
+            VlanNameValue("vlan 10".to_string()),
+            AttributeSource::Manual,
+        ),
+        site_id: s[0],
+        ..Default::default()
+    });
+    storage.vlans.create(&vlan).await.unwrap();
+
+    let service = &services.vlan_service;
+    service
+        .set_manual_subnet_vlans(&sn.id, &[vlan.id, vlan.id])
+        .await
+        .unwrap();
+    let linked = service.vlan_ids_for_subnet(&sn.id).await.unwrap();
+    assert_eq!(linked, [vlan.id]);
+}
+
 /// The subnet-VLAN write `HostService` makes at the end of a scan.
 async fn save_subnet_vlans(services: &ServiceFactory, subnet_id: &Uuid, vlan_ids: &[Uuid]) {
     services

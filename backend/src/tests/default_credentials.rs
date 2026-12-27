@@ -39,7 +39,10 @@ fn credential(organization_id: Uuid, credential_type: CredentialType) -> Credent
     })
 }
 
-async fn org_credentials(services: &ServiceFactory, organization_id: Uuid) -> Vec<Credential> {
+pub(super) async fn org_credentials(
+    services: &ServiceFactory,
+    organization_id: Uuid,
+) -> Vec<Credential> {
     services
         .credential_service
         .get_all(StorableFilter::<Credential>::new_from_org_id(

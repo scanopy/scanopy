@@ -15,6 +15,7 @@
 use std::{collections::HashMap, fmt::Display};
 
 use anyhow::Result;
+use itertools::Itertools;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -290,7 +291,7 @@ impl<T: Snapshotable + Display> GenericPostgresStorage<T> {
     /// [`Self::sync_members_for`] over only the rows of `key`'s set that `in_scope` accepts, for a
     /// set two writers share, each owning its own rows (subnet-VLAN links found by discovery and
     /// set by a person). Rows outside the scope are left alone, and a member one of them already
-    /// holds gets no second live row in this scope.
+    /// holds gets no second live row in this scope. A member named twice counts once.
     pub async fn sync_members_within(
         &self,
         key: &RelationKey<T>,
@@ -309,13 +310,12 @@ impl<T: Snapshotable + Display> GenericPostgresStorage<T> {
             .partition(|row| in_scope(row));
         let held_elsewhere: std::collections::HashSet<Uuid> =
             others.iter().map(&member_of).collect();
-        let member_ids: Vec<Uuid> = member_ids
+        let wanted: Vec<Uuid> = member_ids
             .iter()
             .copied()
             .filter(|id| !held_elsewhere.contains(id))
+            .unique()
             .collect();
-        let member_ids = member_ids.as_slice();
-        let wanted: std::collections::HashSet<Uuid> = member_ids.iter().copied().collect();
         let held: std::collections::HashSet<Uuid> = existing.iter().map(&member_of).collect();
 
         let now = crate::server::shared::clock::now();
@@ -327,7 +327,7 @@ impl<T: Snapshotable + Display> GenericPostgresStorage<T> {
             closed.set_valid_to(Some(now));
             tx.rewrite(&closed).await?;
         }
-        for member_id in member_ids.iter().filter(|id| !held.contains(id)) {
+        for member_id in wanted.iter().filter(|id| !held.contains(id)) {
             tx.create(&new_row(*member_id)).await?;
         }
 
