@@ -11,7 +11,7 @@ function fail(message) {
 
 function binaryPath() {
 	const { platform, arch } = process;
-	const own = platforms.find(({ os, cpu }) => os === platform && cpu === arch);
+	const own = platforms.find(({ os, cpu }) => os === platform && cpu.includes(arch));
 	if (!own) {
 		fail(
 			`Scanopy has no release for ${platform} ${arch}. Supported: ${platforms.map((p) => p.label).join(', ')}.`

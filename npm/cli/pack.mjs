@@ -60,7 +60,7 @@ for (const { os, cpu, label, asset, package: name, binary: path } of platforms) 
 		license: spdx,
 		repository,
 		os: [os],
-		cpu: [cpu],
+		cpu,
 		files: [path, NOTICES],
 		preferUnplugged: true
 	});
