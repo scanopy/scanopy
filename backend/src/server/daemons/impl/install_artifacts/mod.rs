@@ -275,13 +275,14 @@ impl DaemonDownload {
     }
 
     /// The Windows install. From the internet, the `scanopy` CLI downloads and installs the daemon.
-    /// From the server, the downloaded daemon exe installs itself. `Stop` halts before `install`
-    /// when no download source answers.
+    /// From the server, the downloaded daemon exe installs itself. It goes to the temporary folder,
+    /// since an administrator PowerShell starts in System32. `Stop` halts before `install` when that
+    /// folder can't be opened or no download source answers.
     fn windows_install(&self, flags: &str, insecure: bool) -> String {
         match self {
             Self::Internet(source) => source.windows_cli_install(flags),
             Self::Server { .. } => format!(
-                "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
+                "$ErrorActionPreference = 'Stop'; Set-Location $env:TEMP; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
                 self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
             ),
             Self::Folder { .. } => format!(

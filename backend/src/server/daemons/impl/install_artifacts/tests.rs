@@ -1398,7 +1398,6 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
     }
 }
 
-#[cfg(unix)]
 fn from_folder() -> DaemonDownload {
     DaemonDownload::Folder {
         version: semver::Version::new(0, 18, 2),
@@ -1573,4 +1572,36 @@ fn only_an_install_from_the_internet_has_an_npm_command() {
     assert!(npm(InstallCommandType::Install, online()));
     assert!(!npm(InstallCommandType::Reconfigure, online()));
     assert!(!npm(InstallCommandType::Install, from_server()));
+}
+
+/// A new administrator PowerShell starts in System32, so the install from the server moves to the
+/// temporary folder before it downloads. A copied-folder install runs where it was opened.
+#[test]
+fn an_offline_windows_install_downloads_into_the_temporary_folder() {
+    let windows = |source: DaemonDownload, config: Option<&DaemonArgs>| {
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            config,
+            &[],
+            InstallCommandType::Install,
+            source,
+        )
+        .windows
+    };
+    let self_signed = changed_advanced_config();
+    for config in [None, Some(&self_signed)] {
+        let command = windows(from_server(), config);
+        let position = |part: &str| {
+            command
+                .find(part)
+                .unwrap_or_else(|| panic!("no {part}: {command}"))
+        };
+        // `Stop` comes first, so a folder that can't be opened ends the command there.
+        assert!(position("$ErrorActionPreference = 'Stop'") < position("Set-Location $env:TEMP"));
+        assert!(position("Set-Location $env:TEMP") < position("Invoke-WebRequest"));
+
+        let copied = windows(from_folder(), config);
+        assert!(!copied.contains("Set-Location"), "{copied}");
+    }
 }
