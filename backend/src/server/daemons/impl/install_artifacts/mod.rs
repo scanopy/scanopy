@@ -225,13 +225,14 @@ impl From<DownloadSource> for DaemonDownload {
 const UNIX_BIN: &str = "/usr/local/bin/scanopy-daemon";
 /// Where the offline Docker load step saves the image archive before loading it.
 const DOCKER_IMAGE_ARCHIVE: &str = "scanopy-daemon-image.tar";
-/// Lets Windows PowerShell 5.1's `Invoke-WebRequest` accept any certificate until the callback is
-/// cleared. .NET calls the callback on a thread that can't run a PowerShell script block, so it is
-/// compiled. Windows Server 2016 offers TLS 1.2 only when told to. Later versions report 0, which
-/// leaves the choice to Windows, and adding TLS 1.2 to that would rule out TLS 1.3.
-const WINDOWS_POWERSHELL_TRUST_ANY_CERTIFICATE: &str = "Add-Type 'public static class ScanopyDownload { public static void TrustAnyCertificate() { System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true; } }'; \
-     if ([Net.ServicePointManager]::SecurityProtocol -ne 0) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }; \
-     [ScanopyDownload]::TrustAnyCertificate()";
+/// Defines `[ScanopyDownload]::TrustAnyCertificate()`, which lets Windows PowerShell 5.1's
+/// `Invoke-WebRequest` accept any certificate until the callback is cleared. .NET calls the callback
+/// on a thread that can't run a PowerShell script block, so it is compiled.
+const WINDOWS_POWERSHELL_TRUST_TYPE: &str = "Add-Type 'public static class ScanopyDownload { public static void TrustAnyCertificate() { System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true; } }'";
+/// Offers TLS 1.2 in Windows PowerShell 5.1, which on Windows Server 2016 does so only when told to.
+/// Later versions report 0, which leaves the choice to Windows, and adding TLS 1.2 to that would
+/// rule out TLS 1.3.
+const WINDOWS_POWERSHELL_OFFER_TLS12: &str = "if ([Net.ServicePointManager]::SecurityProtocol -ne 0) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }";
 
 impl DaemonDownload {
     /// `-k` for curl when the daemon accepts the server's self-signed certificate.
@@ -301,7 +302,8 @@ impl DaemonDownload {
     fn powershell_insecure(download: &str) -> String {
         format!(
             "if ($PSVersionTable.PSVersion.Major -ge 6) {{ {download} -SkipCertificateCheck }} \
-             else {{ {WINDOWS_POWERSHELL_TRUST_ANY_CERTIFICATE}; \
+             else {{ {WINDOWS_POWERSHELL_TRUST_TYPE}; {WINDOWS_POWERSHELL_OFFER_TLS12}; \
+             [ScanopyDownload]::TrustAnyCertificate(); \
              try {{ {download} }} \
              finally {{ [Net.ServicePointManager]::ServerCertificateValidationCallback = $null }} }}"
         )

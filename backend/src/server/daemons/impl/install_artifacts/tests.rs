@@ -1266,6 +1266,22 @@ fn the_offline_windows_command_skips_the_certificate_check_only_when_asked() {
         .any(|rest| rest.trim_start_matches([' ', '=']).starts_with('{'));
     assert!(!script_block, "{insecure}");
 
+    // Windows PowerShell 5.1 has the check off for the download only.
+    let (_, windows_powershell) = insecure.split_once("else {").expect("a form for 5.1");
+    let position = |part: &str| {
+        windows_powershell
+            .find(part)
+            .unwrap_or_else(|| panic!("no {part}: {insecure}"))
+    };
+    let off = position("[ScanopyDownload]::TrustAnyCertificate()");
+    let download = position("Invoke-WebRequest");
+    let cleanup = position("finally {");
+    let on = position("ServerCertificateValidationCallback = $null");
+    assert!(
+        off < download && download < cleanup && cleanup < on,
+        "{insecure}"
+    );
+
     for checked in [windows(None), windows(Some(false))] {
         for bypass in bypasses {
             assert!(!checked.contains(bypass), "{bypass}: {checked}");

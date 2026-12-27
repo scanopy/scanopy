@@ -1286,12 +1286,16 @@ mod api_json_tests {
         }
     }
 
-    /// A host body is read in two formats by its own code, which must not log it either.
+    /// A host body is read in two formats by its own code. The caller learns what each one missed,
+    /// and the log holds no value.
     #[tokio::test]
     async fn a_refused_host_keeps_its_values_out_of_the_log() {
         const SECRET: &str = "hunter2-pasted";
         let body = format!(r#"{{"name": "edge", "hidden": "{SECRET}"}}"#);
-        let (_, log) = refused::<HostCreateRequestBody>("/api/v1/hosts", body).await;
+        let (error, log) = refused::<HostCreateRequestBody>("/api/v1/hosts", body).await;
+        for cause in ["expected a boolean", "missing field `host`"] {
+            assert!(error.message.contains(cause), "{}", error.message);
+        }
         assert!(!log.contains(SECRET), "{log}");
     }
 
