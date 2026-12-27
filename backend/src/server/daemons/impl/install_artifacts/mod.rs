@@ -227,9 +227,10 @@ const UNIX_BIN: &str = "/usr/local/bin/scanopy-daemon";
 const DOCKER_IMAGE_ARCHIVE: &str = "scanopy-daemon-image.tar";
 /// Lets Windows PowerShell 5.1's `Invoke-WebRequest` accept any certificate until the callback is
 /// cleared. .NET calls the callback on a thread that can't run a PowerShell script block, so it is
-/// compiled. Windows Server 2016 offers TLS 1.2 only when told to.
+/// compiled. Windows Server 2016 offers TLS 1.2 only when told to. Later versions report 0, which
+/// leaves the choice to Windows, and adding TLS 1.2 to that would rule out TLS 1.3.
 const WINDOWS_POWERSHELL_TRUST_ANY_CERTIFICATE: &str = "Add-Type 'public static class ScanopyDownload { public static void TrustAnyCertificate() { System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true; } }'; \
-     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; \
+     if ([Net.ServicePointManager]::SecurityProtocol -ne 0) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }; \
      [ScanopyDownload]::TrustAnyCertificate()";
 
 impl DaemonDownload {
