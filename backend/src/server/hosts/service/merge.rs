@@ -41,16 +41,13 @@ impl HostService {
         // SCD2: only match against live rows. Closed historical copies
         // (set when a snapshot fires) must not influence reconciliation.
         let filter = StorableFilter::<Host>::new_from_site_ids(&[*site_id]).live();
-        let mut all_hosts = self.get_all(filter).await?;
+        // Oldest first, ties in id order. Every host created in one daemon batch shares the batch's
+        // scan_time, and "first match wins" needs the same first host on every read.
+        let all_hosts = self.get_all(filter).await?;
 
         if all_hosts.is_empty() {
             return Ok(None);
         }
-
-        // Oldest-first, with an id tiebreak: storage orders by `created_at ASC` only, and
-        // every host created in one daemon batch shares the batch's scan_time, so without
-        // the tiebreak "first match wins" would be resolved arbitrarily by the database.
-        all_hosts.sort_by_key(|h| (h.created_at, h.id));
 
         let host_ids: Vec<Uuid> = all_hosts.iter().map(|h| h.id).collect();
         let mut ip_addresses_by_host = self
