@@ -225,10 +225,12 @@ impl From<DownloadSource> for DaemonDownload {
 const UNIX_BIN: &str = "/usr/local/bin/scanopy-daemon";
 /// Where the offline Docker load step saves the image archive before loading it.
 const DOCKER_IMAGE_ARCHIVE: &str = "scanopy-daemon-image.tar";
-/// Lets PowerShell 5.1's `Invoke-WebRequest` accept the server's self-signed certificate, for a
-/// daemon configured to accept one.
-const POWERSHELL_TRUST_SELF_SIGNED: &str =
-    "[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }; ";
+/// Lets Windows PowerShell 5.1's `Invoke-WebRequest` accept any certificate until the callback is
+/// cleared. .NET calls the callback on a thread that can't run a PowerShell script block, so it is
+/// compiled. Windows Server 2016 offers TLS 1.2 only when told to.
+const WINDOWS_POWERSHELL_TRUST_ANY_CERTIFICATE: &str = "Add-Type 'public static class ScanopyDownload { public static void TrustAnyCertificate() { System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true; } }'; \
+     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; \
+     [ScanopyDownload]::TrustAnyCertificate()";
 
 impl DaemonDownload {
     /// `-k` for curl when the daemon accepts the server's self-signed certificate.
@@ -292,19 +294,33 @@ impl DaemonDownload {
         }
     }
 
+    /// `download`, an `Invoke-WebRequest` command, without the certificate check. PowerShell 6 and
+    /// later has a switch for it. Windows PowerShell 5.1 has none, and Windows Server 2016 has no
+    /// `curl.exe` to use in its place.
+    fn powershell_insecure(download: &str) -> String {
+        format!(
+            "if ($PSVersionTable.PSVersion.Major -ge 6) {{ {download} -SkipCertificateCheck }} \
+             else {{ {WINDOWS_POWERSHELL_TRUST_ANY_CERTIFICATE}; \
+             try {{ {download} }} \
+             finally {{ [Net.ServicePointManager]::ServerCertificateValidationCallback = $null }} }}"
+        )
+    }
+
     /// PowerShell that downloads the Windows exe to `out_file`.
     fn windows_exe_download(&self, out_file: &str, insecure: bool) -> String {
         match self {
             Self::Internet(source) => source.windows_exe_download(out_file),
-            Self::Server { url, .. } => format!(
-                "{}Invoke-WebRequest -Uri \"{}\" -OutFile \"{out_file}\" -ErrorAction Stop",
+            Self::Server { url, .. } => {
+                let download = format!(
+                    "Invoke-WebRequest -Uri \"{}\" -OutFile \"{out_file}\" -ErrorAction Stop",
+                    Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
+                );
                 if insecure {
-                    POWERSHELL_TRUST_SELF_SIGNED
+                    Self::powershell_insecure(&download)
                 } else {
-                    ""
-                },
-                Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
-            ),
+                    download
+                }
+            }
             Self::Folder { .. } => format!(
                 "Copy-Item \"{DAEMON_BUNDLE_FOLDER}\\{}\" \"{out_file}\" -ErrorAction Stop",
                 DaemonBundleFile::WindowsExe
