@@ -332,8 +332,9 @@ fn validate_pem(value: &str, field_name: &str, allowed_tags: &[PemTag]) -> Resul
     if trimmed.is_empty() {
         return Ok(());
     }
+    // The parser's own error can quote a line of the key, so it stays out of the message.
     let entries = pem::parse_many(trimmed)
-        .map_err(|e| ValidationError::new(format!("{} is not valid PEM: {}", field_name, e)))?;
+        .map_err(|_| ValidationError::new(format!("{field_name} is not valid PEM")))?;
     if entries.is_empty() {
         crate::bail_validation!("{} contains no PEM data", field_name);
     }
@@ -358,4 +359,24 @@ fn validate_pem(value: &str, field_name: &str, allowed_tags: &[PemTag]) -> Resul
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The refusal goes into the API's answer and the log.
+    #[test]
+    fn a_refused_private_key_is_not_quoted() {
+        let line = "c2VjcmV0";
+        for broken in [
+            format!("-----BEGIN PRIVATE KEY-----\n{line}\n\n-----END PRIVATE KEY-----"),
+            format!("-----BEGIN PRIVATE KEY\n{line}\n-----END PRIVATE KEY-----"),
+            format!("-----BEGIN PRIVATE KEY-----\n{line}\n-----END {line}-----"),
+        ] {
+            let refusal = InlineFormat::SshPrivateKey.validate(&broken, "Private Key");
+            let message = refusal.expect_err(&broken).to_string();
+            assert!(!message.contains(line), "{message}");
+        }
+    }
 }

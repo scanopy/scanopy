@@ -41,7 +41,7 @@ impl DiscoveryService {
                 .limit(1);
             let mut latest = self
                 .discovery_storage
-                .get_all_ordered(filter, "updated_at DESC, id ASC")
+                .get_all_ordered(filter, "updated_at DESC")
                 .await?;
             self.attach_warnings(&mut latest).await?;
             for discovery in &latest {
@@ -99,10 +99,7 @@ impl DiscoveryService {
                 .collect();
             let runs = self
                 .discovery_storage
-                .get_all_ordered(
-                    Self::latest_runs_filter(daemon_id),
-                    "updated_at DESC, id ASC",
-                )
+                .get_all_ordered(Self::latest_runs_filter(daemon_id), "updated_at DESC")
                 .await?;
             failed.extend(failed_scan_runs(*daemon_id, &runs, &scans));
         }
@@ -133,10 +130,7 @@ impl DiscoveryService {
         for daemon_id in daemon_ids {
             let runs = self
                 .discovery_storage
-                .get_all_ordered(
-                    Self::warning_runs_filter(daemon_id),
-                    "updated_at DESC, id ASC",
-                )
+                .get_all_ordered(Self::warning_runs_filter(daemon_id), "updated_at DESC")
                 .await?;
             let (mut read, reading): (Vec<Discovery>, Vec<RunReading>) =
                 runs_for_setup(runs).into_iter().unzip();

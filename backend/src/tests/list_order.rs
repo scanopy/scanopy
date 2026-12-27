@@ -12,7 +12,8 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use super::{
-    daemon, dependency, host, list_scope, organization, port, site, test_services, test_state, user,
+    daemon, dependency, host, list_scope, organization, port, site, test_services, test_state,
+    user, vlan,
 };
 use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::server::{
@@ -20,7 +21,7 @@ use crate::server::{
         base::{Credential, CredentialBase},
         types::CredentialAssignment,
     },
-    daemons::r#impl::api::DiscoveryUpdatePayload,
+    daemons::r#impl::{api::DiscoveryUpdatePayload, base::Daemon},
     dependencies::{handlers::DependencyFilterQuery, r#impl::base::Dependency},
     discovery::{
         handlers::DiscoveryFilterQuery,
@@ -33,17 +34,20 @@ use crate::server::{
         handlers::{HostFilterQuery, HostOrderField},
         r#impl::base::Host,
     },
+    organizations::r#impl::base::Organization,
     ports::r#impl::base::{Port, PortType},
     shared::{
         clock,
         handlers::list::list_page,
         services::traits::CrudService,
         storage::{
+            factory::StorageFactory,
             filter::StorableFilter,
             generic::GenericPostgresStorage,
             traits::{Entity, Storable, Storage},
         },
     },
+    sites::r#impl::Site,
     tags::groups::{
         base::{TagGroup, TagGroupBase, TagGroupType},
         handlers::TagGroupFilterQuery,
@@ -52,10 +56,7 @@ use crate::server::{
         r#impl::permissions::UserOrgPermissions,
         members::{Member, MemberFilterQuery, members_page},
     },
-    vlans::{
-        handlers::VlanFilterQuery,
-        r#impl::base::{Vlan, VlanBase},
-    },
+    vlans::{handlers::VlanFilterQuery, r#impl::base::Vlan},
 };
 
 const PAGE_SIZE: u32 = 10;
@@ -86,14 +87,6 @@ async fn assert_each_row_once<T: Entity + Display>(
     assert_eq!(listed, rows, "rows that tie come in id order");
 }
 
-fn vlan(site_id: Uuid, vlan_number: u16) -> Vlan {
-    Vlan::new(VlanBase {
-        vlan_number,
-        site_id,
-        ..Default::default()
-    })
-}
-
 fn discovery(site_id: Uuid, daemon_id: Uuid, name: String, run_type: RunType) -> Discovery {
     Discovery::new(DiscoveryBase {
         name,
@@ -105,7 +98,20 @@ fn discovery(site_id: Uuid, daemon_id: Uuid, name: String, run_type: RunType) ->
     })
 }
 
-/// `count` rows from `new`, all created at `created_at`, and their ids.
+/// An organization with one site, a host on it and the daemon that runs there.
+async fn site_with_daemon(storage: &StorageFactory) -> (Organization, Site, Host, Daemon) {
+    let org = organization();
+    storage.organizations.create(&org).await.unwrap();
+    let s = storage.sites.create(&site(&org.id)).await.unwrap();
+    let h = storage.hosts.create(&host(&s.id)).await.unwrap();
+    let owner = storage.users.create(&user(&org.id)).await.unwrap();
+    let mut d = daemon(&s.id, &h.id);
+    d.base.user_id = owner.id;
+    storage.daemons.create(&d).await.unwrap();
+    (org, s, h, d)
+}
+
+/// `ROWS` rows from `new`, all created at `created_at`, and their ids.
 async fn create_together<T: Entity + Display>(
     storage: &GenericPostgresStorage<T>,
     created_at: DateTime<Utc>,
@@ -129,7 +135,7 @@ async fn vlans_with_one_number_on_many_sites_each_list_once() {
     let mut vlans = Vec::new();
     for _ in 0..ROWS {
         let s = storage.sites.create(&site(&org.id)).await.unwrap();
-        vlans.push(storage.vlans.create(&vlan(s.id, 10)).await.unwrap().id);
+        vlans.push(storage.vlans.create(&vlan(&s.id, 10)).await.unwrap().id);
         sites.push(s.id);
     }
     let scope = list_scope(&sites, org.id);
@@ -146,7 +152,8 @@ async fn vlans_with_one_number_on_many_sites_each_list_once() {
     .await;
 }
 
-/// Unsorted, grouped, and sorted by a column that is empty on every row.
+/// Unsorted, grouped by site, by tree and by a tag group, and sorted by a column that is empty on
+/// every row and by a tag group no host has a tag from.
 #[tokio::test]
 async fn hosts_created_together_each_list_once() {
     let (storage, state, _container) = test_state().await;
@@ -156,18 +163,35 @@ async fn hosts_created_together_each_list_once() {
     let hosts = create_together(&storage.hosts, clock::now(), |_| host(&s.id)).await;
     let scope = list_scope(&[s.id], org.id);
 
-    for (group_by, order_by) in [
-        (None, None),
-        (Some(HostOrderField::SiteId), None),
-        (None, Some(HostOrderField::MacAddress)),
+    let tag_group = Some(Uuid::new_v4());
+    for ordering in [
+        HostFilterQuery::default(),
+        HostFilterQuery {
+            group_by: Some(HostOrderField::SiteId),
+            ..Default::default()
+        },
+        HostFilterQuery {
+            group_by: Some(HostOrderField::VirtualizedBy),
+            ..Default::default()
+        },
+        HostFilterQuery {
+            order_by: Some(HostOrderField::MacAddress),
+            ..Default::default()
+        },
+        HostFilterQuery {
+            group_by_tag_group: tag_group,
+            ..Default::default()
+        },
+        HostFilterQuery {
+            order_by_tag_group: tag_group,
+            ..Default::default()
+        },
     ] {
         assert_each_row_once(&storage.hosts, &hosts, async |offset| {
             let query = HostFilterQuery {
-                group_by,
-                order_by,
                 limit: Some(PAGE_SIZE),
                 offset: Some(offset),
-                ..Default::default()
+                ..ordering.clone()
             };
             let page = list_page::<Host>(&state, &scope, &query).await.unwrap();
             page.data.iter().map(|h| h.id).collect()
@@ -177,20 +201,11 @@ async fn hosts_created_together_each_list_once() {
 }
 
 #[tokio::test]
-async fn discoveries_dependencies_and_ports_created_together_each_list_once() {
+async fn discoveries_created_together_each_list_once() {
     let (storage, state, _container) = test_state().await;
-    let org = organization();
-    storage.organizations.create(&org).await.unwrap();
-    let s = storage.sites.create(&site(&org.id)).await.unwrap();
-    let h = storage.hosts.create(&host(&s.id)).await.unwrap();
-    let owner = storage.users.create(&user(&org.id)).await.unwrap();
-    let mut d = daemon(&s.id, &h.id);
-    d.base.user_id = owner.id;
-    storage.daemons.create(&d).await.unwrap();
+    let (org, s, _, d) = site_with_daemon(&storage).await;
     let scope = list_scope(&[s.id], org.id);
-    let now = clock::now();
-
-    let discoveries = create_together(&storage.discovery, now, |i| {
+    let discoveries = create_together(&storage.discovery, clock::now(), |i| {
         discovery(s.id, d.id, format!("Scan {i}"), RunType::default())
     })
     .await;
@@ -206,8 +221,14 @@ async fn discoveries_dependencies_and_ports_created_together_each_list_once() {
         page.data.iter().map(|d| d.id).collect()
     })
     .await;
+}
 
-    let dependencies = create_together(&storage.dependencies, now, |_| dependency(&s.id)).await;
+#[tokio::test]
+async fn dependencies_created_together_each_list_once() {
+    let (storage, state, _container) = test_state().await;
+    let (_, s, _, _) = site_with_daemon(&storage).await;
+    let dependencies =
+        create_together(&storage.dependencies, clock::now(), |_| dependency(&s.id)).await;
     assert_each_row_once(&storage.dependencies, &dependencies, async |offset| {
         let filter = StorableFilter::<Dependency>::new_from_site_ids(&[s.id])
             .limit(PAGE_SIZE)
@@ -222,8 +243,14 @@ async fn discoveries_dependencies_and_ports_created_together_each_list_once() {
         page.items.iter().map(|d| d.id).collect()
     })
     .await;
+}
 
-    let ports = create_together(&storage.ports, now, |i| {
+/// Ports list through the generic handler, as interfaces and IP addresses do.
+#[tokio::test]
+async fn ports_created_together_each_list_once() {
+    let (storage, state, _container) = test_state().await;
+    let (_, s, h, _) = site_with_daemon(&storage).await;
+    let ports = create_together(&storage.ports, clock::now(), |i| {
         let mut p = port(&s.id, &h.id);
         p.base.port_type = PortType::new_tcp(20_000 + i as u16);
         p
@@ -316,14 +343,7 @@ async fn tag_groups_whose_names_differ_in_case_keep_one_order() {
 #[tokio::test]
 async fn rows_with_different_values_keep_their_order() {
     let (storage, state, _container) = test_state().await;
-    let org = organization();
-    storage.organizations.create(&org).await.unwrap();
-    let s = storage.sites.create(&site(&org.id)).await.unwrap();
-    let h = storage.hosts.create(&host(&s.id)).await.unwrap();
-    let owner = storage.users.create(&user(&org.id)).await.unwrap();
-    let mut d = daemon(&s.id, &h.id);
-    d.base.user_id = owner.id;
-    storage.daemons.create(&d).await.unwrap();
+    let (org, s, h, d) = site_with_daemon(&storage).await;
     let scope = list_scope(&[s.id], org.id);
 
     let start = clock::now();
@@ -339,7 +359,7 @@ async fn rows_with_different_values_keep_their_order() {
         let created_at = start + Duration::minutes(place as i64);
         vlans[place] = storage
             .vlans
-            .create(&vlan(s.id, 10 + place as u16))
+            .create(&vlan(&s.id, 10 + place as u16))
             .await
             .unwrap()
             .id;
@@ -434,14 +454,7 @@ async fn daemon_host_credentials_follow_the_daemons() {
 #[tokio::test]
 async fn failed_scans_that_ended_together_keep_one_order() {
     let (storage, services, _container) = test_services().await;
-    let org = organization();
-    storage.organizations.create(&org).await.unwrap();
-    let s = storage.sites.create(&site(&org.id)).await.unwrap();
-    let h = storage.hosts.create(&host(&s.id)).await.unwrap();
-    let owner = storage.users.create(&user(&org.id)).await.unwrap();
-    let mut d = daemon(&s.id, &h.id);
-    d.base.user_id = owner.id;
-    storage.daemons.create(&d).await.unwrap();
+    let (_, s, _, d) = site_with_daemon(&storage).await;
 
     let ended = clock::now();
     for i in 0..8 {

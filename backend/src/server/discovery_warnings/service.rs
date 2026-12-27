@@ -54,10 +54,7 @@ impl DiscoveryWarningService {
         }
         let filter = StorableFilter::<DiscoveryWarningRecord>::new_from_site_ids(site_ids)
             .uuids_column("discovery_id", discovery_ids);
-        let records = self
-            .storage
-            .get_all_ordered(filter, "code ASC, id ASC")
-            .await?;
+        let records = self.storage.get_all_ordered(filter, "code ASC").await?;
 
         let mut by_run: HashMap<Uuid, Vec<(Uuid, DiscoveryWarning)>> = HashMap::new();
         for record in records {
@@ -99,7 +96,7 @@ impl DiscoveryWarningService {
         let filter = Self::unconfirmed_host_filter(&site_ids, &host_ids);
         let records = self
             .storage
-            .get_all_ordered(filter, "created_at ASC, id ASC")
+            .get_all_ordered(filter, "created_at ASC")
             .await?;
 
         let mut found = HashMap::new();
@@ -156,7 +153,7 @@ impl DiscoveryWarningService {
             .uuids_column("subnet_id", &subnet_ids);
         let records = self
             .storage
-            .get_all_ordered(filter, "created_at DESC, id ASC")
+            .get_all_ordered(filter, "created_at DESC")
             .await?;
 
         let mut evidence = HashMap::new();

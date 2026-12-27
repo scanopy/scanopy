@@ -196,11 +196,10 @@ impl IssueService {
         let site_ids: Vec<Uuid> = sites.iter().map(|s| s.id).collect();
 
         let policy = DaemonVersionPolicy::default();
-        let mut daemon_rows = self
+        let daemon_rows = self
             .daemon_service
             .get_all(StorableFilter::<Daemon>::new_from_site_ids(&site_ids))
             .await?;
-        daemon_rows.sort_by_key(|d| d.created_at);
         let daemon_hosts: Vec<DaemonHostRef> = daemon_rows
             .iter()
             .map(|d| DaemonHostRef {

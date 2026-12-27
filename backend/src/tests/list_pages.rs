@@ -14,9 +14,9 @@ use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::traits::Storage;
 use crate::server::shared::types::api::GroupCount;
 use crate::server::vlans::handlers::{VlanFilterQuery, VlanOrderField};
-use crate::server::vlans::r#impl::base::{Vlan, VlanBase, VlanName, VlanNameValue};
+use crate::server::vlans::r#impl::base::Vlan;
 
-use super::{host, list_scope, organization, port, service, site, subnet, test_state, user};
+use super::{host, list_scope, organization, port, service, site, subnet, test_state, user, vlan};
 use crate::server::shared::storage::traits::Storable;
 
 fn counts(groups: Option<&[GroupCount]>) -> Vec<(String, u64)> {
@@ -25,27 +25,6 @@ fn counts(groups: Option<&[GroupCount]>) -> Vec<(String, u64)> {
         .iter()
         .map(|g| (g.value.clone().unwrap_or_default(), g.count))
         .collect()
-}
-
-fn vlan(site_id: Uuid, number: u16) -> Vlan {
-    let now = crate::server::shared::clock::now();
-    Vlan {
-        id: Uuid::new_v4(),
-        created_at: now,
-        updated_at: now,
-        valid_from: now,
-        last_seen_at: now,
-        base: VlanBase {
-            vlan_number: number,
-            name: VlanName::new(
-                VlanNameValue(format!("vlan-{number}")),
-                AttributeSource::Manual,
-            ),
-            site_id,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
 }
 
 /// Site groups sort by the site's name but are keyed by its id. The UI places each group by adding
@@ -66,11 +45,11 @@ async fn site_group_counts_come_in_the_order_of_the_grouped_rows() {
     storage.sites.create(&first).await.unwrap();
     storage.sites.create(&second).await.unwrap();
 
-    storage.vlans.create(&vlan(first.id, 10)).await.unwrap();
+    storage.vlans.create(&vlan(&first.id, 10)).await.unwrap();
     for number in [20, 30] {
         storage
             .vlans
-            .create(&vlan(second.id, number))
+            .create(&vlan(&second.id, number))
             .await
             .unwrap();
     }
@@ -124,13 +103,13 @@ async fn a_grouped_vlan_page_counts_every_group_and_stays_in_the_callers_sites()
     for number in [10, 20, 30] {
         storage
             .vlans
-            .create(&vlan(office.id, number))
+            .create(&vlan(&office.id, number))
             .await
             .unwrap();
     }
-    let lab_vlan = vlan(lab.id, 40);
+    let lab_vlan = vlan(&lab.id, 40);
     storage.vlans.create(&lab_vlan).await.unwrap();
-    storage.vlans.create(&vlan(foreign.id, 50)).await.unwrap();
+    storage.vlans.create(&vlan(&foreign.id, 50)).await.unwrap();
 
     let sites = [office.id, lab.id];
     let grouped = VlanFilterQuery {

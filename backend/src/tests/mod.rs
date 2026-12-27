@@ -33,6 +33,7 @@ use crate::server::{
         base::{User, UserBase},
         permissions::UserOrgPermissions,
     },
+    vlans::r#impl::base::{Vlan, VlanBase, VlanName, VlanNameValue},
 };
 use axum::Router;
 use cidr::IpCidr;
@@ -48,6 +49,7 @@ use uuid::Uuid;
 
 pub mod access_writes;
 pub mod api_key_all_sites;
+pub mod api_key_refusals;
 pub mod api_key_site_access;
 pub mod billing_emails_zero_amount;
 pub mod billing_period;
@@ -55,6 +57,7 @@ pub mod bulk_settle;
 pub mod charge_notices;
 pub mod cloud_setup;
 pub mod credential_assignments;
+pub mod credential_daemon_os;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;
 pub mod daemon_install_reports;
@@ -511,6 +514,18 @@ pub fn subnet(site_id: &Uuid) -> Subnet {
         virtualization_service_id: None,
         source: EntitySource::System,
         tags: Vec::new(),
+    })
+}
+
+pub fn vlan(site_id: &Uuid, vlan_number: u16) -> Vlan {
+    Vlan::new(VlanBase {
+        vlan_number,
+        name: VlanName::new(
+            VlanNameValue(format!("vlan-{vlan_number}")),
+            AttributeSource::Manual,
+        ),
+        site_id: *site_id,
+        ..Default::default()
     })
 }
 
