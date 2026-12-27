@@ -110,7 +110,7 @@ impl ListRows for Subnet {
 impl PaginatedList for Subnet {
     /// Address order, which is also the order a range sits before the ranges inside it.
     fn default_order() -> String {
-        format!("{} ASC, subnets.id ASC", SubnetOrderField::Cidr.to_sql())
+        format!("{} ASC", SubnetOrderField::Cidr.to_sql())
     }
 
     /// Each subnet with its usage and its place among its site's ranges.

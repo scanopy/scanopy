@@ -915,6 +915,7 @@ async fn order_fields_are_valid_sql_against_the_live_schema() {
     use crate::server::shared::handlers::ordering::{OrderField, apply_ordering};
     use crate::server::shared::handlers::query::OrderDirection;
     use crate::server::shared::storage::filter::StorableFilter;
+    use crate::server::shared::storage::generic::GenericPostgresStorage;
     use crate::server::sites::handlers::SiteOrderField;
     use crate::server::sites::r#impl::Site;
     use crate::server::subnets::handlers::SubnetOrderField;
@@ -930,7 +931,7 @@ async fn order_fields_are_valid_sql_against_the_live_schema() {
 
     async fn failures<T, O>(pool: &PgPool) -> Vec<String>
     where
-        T: Storable,
+        T: Storable + std::fmt::Display,
         O: OrderField + IntoEnumIterator + std::fmt::Debug,
     {
         let table = T::table_name();
@@ -945,8 +946,9 @@ async fn order_fields_are_valid_sql_against_the_live_schema() {
                     "",
                 );
                 let sql = format!(
-                    "SELECT {table}.* FROM {table} {} ORDER BY {order_by}",
-                    filter.to_join_clause()
+                    "SELECT {table}.* FROM {table} {} ORDER BY {}",
+                    filter.to_join_clause(),
+                    GenericPostgresStorage::<T>::fixed_order(&order_by)
                 );
                 if let Err(e) = pool.describe(sql.as_str()).await {
                     failures.push(format!(
