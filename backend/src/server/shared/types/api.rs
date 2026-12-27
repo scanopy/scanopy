@@ -6,7 +6,7 @@ use axum::{
 };
 use semver::Version;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
-use std::fmt;
+use std::{error::Error, fmt};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -1034,7 +1034,13 @@ impl From<&sqlx::Error> for ApiError {
 
 impl From<serde_json::Error> for ApiError {
     fn from(err: serde_json::Error) -> Self {
-        tracing::error!("JSON serialization error: {}", err);
+        // The parser's text quotes the value it couldn't read, which can be a password.
+        tracing::error!(
+            category = ?err.classify(),
+            line = err.line(),
+            column = err.column(),
+            "JSON error"
+        );
         Self::bad_request("Invalid JSON data")
     }
 }
@@ -1056,16 +1062,21 @@ where
         match Json::<T>::from_request(req, state).await {
             Ok(Json(value)) => Ok(ApiJson(value)),
             Err(rejection) => {
-                let message = rejection.body_text();
-                tracing::warn!(%method, %path, "JSON deserialization failed: {}", message);
-                // Extract the useful part of the error message
-                let friendly_message = if message.contains("Failed to deserialize") {
-                    // Extract the actual error after the boilerplate
-                    message.split(": ").skip(1).collect::<Vec<_>>().join(": ")
-                } else {
-                    message
+                // The parser's text quotes the value it couldn't read, which can be a password, so
+                // it goes to the caller and never to the log.
+                let (refusal, message) = match &rejection {
+                    // Without axum's own words in front: the field, and what is wrong with it.
+                    JsonRejection::JsonDataError(e) => (
+                        "wrong type or value",
+                        e.source().map_or_else(|| e.body_text(), |e| e.to_string()),
+                    ),
+                    JsonRejection::JsonSyntaxError(e) => ("broken JSON", e.body_text()),
+                    JsonRejection::MissingJsonContentType(e) => ("not sent as JSON", e.body_text()),
+                    _ => ("unreadable body", rejection.body_text()),
                 };
-                Err(ApiError::bad_request(&friendly_message))
+                let error = ApiError::bad_request(&message);
+                tracing::warn!(%method, %path, status = %error.status, refusal, "Refused a request body");
+                Err(error)
             }
         }
     }
@@ -1196,6 +1207,7 @@ mod metric_error_code_tests {
 #[cfg(test)]
 mod api_json_tests {
     use super::*;
+    use crate::server::credentials::r#impl::base::Credential;
     use crate::server::daemons::r#impl::api::DiscoveryUpdatePayload;
     use axum::{body::Body, response::IntoResponse};
 
@@ -1223,5 +1235,71 @@ mod api_json_tests {
         let parsed: ApiErrorResponse = serde_json::from_slice(&body).unwrap();
         assert!(!parsed.success);
         assert!(parsed.error.is_some_and(|message| !message.is_empty()));
+    }
+
+    /// A refused credential names the field to its caller and leaves the secret out of the log.
+    #[tokio::test]
+    async fn a_refused_body_keeps_its_values_out_of_the_log() {
+        const SECRET: &str = "hunter2-community";
+        const PATH: &str = "/api/v1/credentials";
+        let credential = |credential_type: String| {
+            format!(r#"{{"name": "Core switches", "credential_type": {credential_type}}}"#)
+        };
+        for (case, body, answer_names) in [
+            (
+                "text where an object belongs",
+                credential(format!(r#""{SECRET}""#)),
+                "credential_type",
+            ),
+            (
+                "text where a nested object belongs",
+                credential(format!(
+                    r#"{{"type": "SnmpCommunity", "community": "{SECRET}"}}"#
+                )),
+                "credential_type",
+            ),
+            (
+                "broken JSON",
+                credential(format!(
+                    r#"{{"type": "SnmpCommunity", "community": "{SECRET}" oops"#
+                )),
+                "line 1",
+            ),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(PATH)
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap();
+            let (result, log) = crate::tests::logged(
+                tracing::Level::TRACE,
+                ApiJson::<Credential>::from_request(request, &()),
+            )
+            .await;
+            let Err(error) = result else {
+                panic!("{case}: the body must be refused");
+            };
+
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{case}");
+            assert!(
+                error.message.contains(answer_names),
+                "{case}: {}",
+                error.message
+            );
+            assert!(log.contains("POST") && log.contains(PATH), "{case}: {log}");
+            assert!(!log.contains(SECRET), "{case}: {log}");
+        }
+    }
+
+    /// A `serde_json` error that a handler passes on with `?`.
+    #[tokio::test]
+    async fn a_json_error_keeps_its_value_out_of_the_log() {
+        let error = serde_json::from_str::<u16>(r#""hunter2""#).unwrap_err();
+        assert!(error.to_string().contains("hunter2"));
+        let (_, log) =
+            crate::tests::logged(tracing::Level::TRACE, async { ApiError::from(error) }).await;
+        assert!(log.contains("JSON error"), "{log}");
+        assert!(!log.contains("hunter2"), "{log}");
     }
 }

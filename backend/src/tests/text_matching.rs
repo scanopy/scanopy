@@ -34,8 +34,6 @@ fn production_code_does_not_decide_by_a_piece_of_a_text() {
             "server/daemons/service/processing.rs process_discovery_entities",
             // hyper reports a proxy or DNS failure as a plain message.
             "installer/network.rs from_transport",
-            // axum puts its own words in front of what serde says.
-            "server/shared/types/api.rs FromRequest S: from_request",
             // cidr's parse error, reworded for the person who typed it.
             "server/subnets/impl/base.rs deserialize_cidr",
         ]
