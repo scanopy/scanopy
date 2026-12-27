@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { ChevronDown, ChevronUp } from '@lucide/svelte';
-	import { periodPriceLabel, type RenewalSummary } from '#lib/features/billing/renewal.ts';
+	import {
+		periodPriceLabel,
+		todaysChargeLabel,
+		type RenewalSummary
+	} from '#lib/features/billing/renewal.ts';
 	import PlanFeatureList from '#lib/features/billing/PlanFeatureList.svelte';
 	import { planFeatureKeys, planPickerHelpers } from '#lib/features/billing/plan-features.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -57,6 +61,9 @@
 		<p class="text-sm text-primary">
 			{periodPriceLabel(summary.periodCents, summary.rate)}
 		</p>
+		{#if summary.today}
+			<p class="text-sm text-primary">{todaysChargeLabel(summary.today)}</p>
+		{/if}
 		<p class="text-sm text-secondary">
 			{summary.trialEnds ? billing_renewalFirstCharge({ date }) : billing_nextRenewalOn({ date })}
 		</p>

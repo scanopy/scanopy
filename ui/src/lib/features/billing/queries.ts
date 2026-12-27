@@ -10,6 +10,7 @@ import type { components } from '#lib/api/schema';
 import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 import { requireSuccess, unwrapData } from '#lib/api/query-helpers.ts';
 import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+import { isTermUnpaid } from '#lib/features/billing/renewal.ts';
 import { hasLicensedPlan, type Organization } from '#lib/features/organizations/types.ts';
 import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 import { useCan } from '#lib/features/auth/access.ts';
@@ -367,10 +368,12 @@ export function useInvoiceBillingStatusQuery(enabled: () => boolean = () => true
 	return createQuery(() => ({
 		queryKey: queryKeys.billing.invoiceBilling(),
 		enabled: (configQuery.data ? isCloud(configQuery.data) : false) && enabled(),
-		queryFn: async (): Promise<InvoiceBillingStatus> => {
-			return unwrapData(await apiClient.GET('/api/billing/invoice-billing', {}));
-		}
+		queryFn: fetchInvoiceBillingStatus
 	}));
+}
+
+async function fetchInvoiceBillingStatus(): Promise<InvoiceBillingStatus> {
+	return unwrapData(await apiClient.GET('/api/billing/invoice-billing', {}));
 }
 
 /** The invoice-billing state, read only where the endpoint allows it: an Owner of a licensed org. */
@@ -431,6 +434,23 @@ export function useWrittenOffInvoice(): { current: InvoiceSummary | null } {
 			return query.data?.written_off_invoice ?? null;
 		}
 	};
+}
+
+/**
+ * Whether the invoice for the org's current term is unpaid ({@link isTermUnpaid}). Asked anew each
+ * time, because the customer pays on Stripe's own page. Null when it can't be told, which includes
+ * every org that pays for a cloud plan by invoice: the endpoint answers only for a licensed plan.
+ * Throws when the state can't be read.
+ */
+export async function fetchTermUnpaid(org: Organization): Promise<boolean | null> {
+	if (!org.bills_by_invoice) return false;
+	if (!hasLicensedPlan(org)) return null;
+	const status = await queryClient.fetchQuery({
+		queryKey: queryKeys.billing.invoiceBilling(),
+		queryFn: fetchInvoiceBillingStatus,
+		staleTime: 0
+	});
+	return isTermUnpaid(org, status.open_invoice);
 }
 
 /**

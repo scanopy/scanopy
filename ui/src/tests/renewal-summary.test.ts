@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import type { BillingPlan } from '#lib/features/billing/types.ts';
 import {
+	isTermUnpaid,
 	linkedPlan,
 	paymentSummaryPlan,
 	planMoveWarning,
@@ -22,6 +23,7 @@ function org(fields: Partial<Organization>): Organization {
 		plan: plan('Month'),
 		plan_status: null,
 		trial_end_date: null,
+		trial_available: true,
 		next_renewal_at: null,
 		...fields
 	} as Organization;
@@ -29,34 +31,252 @@ function org(fields: Partial<Organization>): Organization {
 
 describe('renewalSummary', () => {
 	it('defers the first charge to the end of a trial', () => {
-		const summary = renewalSummary(plan('Month', { trial_days: 14 }), org({}), false, now);
+		const summary = renewalSummary(
+			plan('Month', { trial_days: 14 }),
+			org({}),
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
 		expect(summary.trialEnds).toBe(true);
+		expect(summary.today).toBeNull();
 		expect(summary.nextChargeAt).toEqual(new Date(now + 14 * day));
 	});
 
-	it('charges at once when the purchase ends the trial', () => {
-		const trialing = org({ plan_status: 'trialing', trial_end_date: '2026-11-01T00:00:00Z' });
-		const summary = renewalSummary(plan('Year'), trialing, true, now);
-		expect(summary.trialEnds).toBe(false);
+	it.each(['trialing', 'pending_cancellation'] as const)(
+		'bills an invoice from today in a trial, and a card at its end (%s)',
+		(plan_status) => {
+			const trialEnd = '2026-11-01T00:00:00Z';
+			const trialing = org({
+				plan: plan('Year'),
+				plan_status,
+				trial_available: false,
+				trial_end_date: trialEnd,
+				next_renewal_at: trialEnd
+			});
+			const invoice = renewalSummary(
+				plan('Year'),
+				trialing,
+				{ payment: 'new_invoice', termUnpaid: false },
+				now
+			);
+			expect(invoice.trialEnds).toBe(false);
+			expect(invoice.today).toEqual({ type: 'invoice_on_send' });
+			expect(invoice.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
+
+			const card = renewalSummary(
+				plan('Year'),
+				trialing,
+				{ payment: 'method_on_file', termUnpaid: false },
+				now
+			);
+			expect(card.trialEnds).toBe(true);
+			expect(card.today).toBeNull();
+			expect(card.nextChargeAt).toEqual(new Date(trialEnd));
+		}
+	);
+
+	it.each(['active', 'pending_cancellation', 'paused'] as const)(
+		'keeps the billing period on a change at the same rate (%s)',
+		(plan_status) => {
+			const holder = org({
+				plan_status,
+				trial_available: false,
+				next_renewal_at: '2026-11-15T00:00:00Z'
+			});
+			const summary = renewalSummary(
+				plan('Month', { base_cents: 5000 }),
+				holder,
+				{ payment: 'method_on_file', termUnpaid: false },
+				now
+			);
+			expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
+			expect(summary.periodCents).toBe(5000);
+			expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
+		}
+	);
+
+	it.each([
+		['one renewal', '2026-10-20T00:00:00Z', '2026-11-20T00:00:00Z'],
+		// The day is clamped in September only, not carried on from there.
+		['two renewals', '2026-08-31T00:00:00Z', '2026-10-31T00:00:00Z']
+	])('names the renewal still to come after a pause ran past %s', (_, stored, next) => {
+		const paused = org({ plan_status: 'paused', trial_available: false, next_renewal_at: stored });
+		const summary = renewalSummary(
+			plan('Month', { type: 'Business' }),
+			paused,
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
+		expect(summary.nextChargeAt).toEqual(new Date(next));
+		expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
+	});
+
+	it('starts a new period, less the credit, on a change of rate', () => {
+		const active = org({
+			plan_status: 'active',
+			trial_available: false,
+			next_renewal_at: '2026-11-15T00:00:00Z'
+		});
+		const summary = renewalSummary(
+			plan('Year'),
+			active,
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
+		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
+		expect(summary.today).toEqual({ type: 'new_period', creditedPlan: 'Pro' });
+	});
+
+	it.each([
+		['lapsed', { plan_status: 'cancelled' }],
+		['past due', { plan_status: 'past_due' }],
+		[
+			'on Free with a status',
+			{ plan_status: 'active', plan: plan('Month', { type: 'Free', base_cents: 0 }) }
+		]
+	] as [string, Partial<Organization>][])(
+		'charges a new period in full for an org that is %s',
+		(_, fields) => {
+			const holder = org({
+				trial_available: false,
+				next_renewal_at: '2026-11-15T00:00:00Z',
+				...fields
+			});
+			const summary = renewalSummary(
+				plan('Month', { trial_days: 14 }),
+				holder,
+				{ payment: 'method_on_file', termUnpaid: false },
+				now
+			);
+			expect(summary.today).toEqual({ type: 'charge' });
+			expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2026, 10, 25)));
+		}
+	);
+
+	it('credits a cloud plan as usual after a move that left an air-gapped key running', () => {
+		const moved = org({
+			plan_status: 'active',
+			trial_available: false,
+			next_renewal_at: '2026-11-15T00:00:00Z',
+			air_gapped_key_current_until: '2027-05-01T00:00:00Z'
+		});
+		const summary = renewalSummary(
+			plan('Month', { type: 'Business' }),
+			moved,
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
+		expect(summary.today).toEqual({ type: 'rest_of_period', creditedPlan: 'Pro' });
+		expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
+	});
+
+	it('credits nothing when a current air-gapped key keeps the license term', () => {
+		const holdsKey = org({
+			plan: plan('Year', { type: 'SelfHostedPlus' }),
+			plan_status: 'active',
+			trial_available: false,
+			next_renewal_at: '2027-05-01T00:00:00Z',
+			air_gapped_key_current_until: '2027-05-01T00:00:00Z'
+		});
+		const summary = renewalSummary(
+			plan('Year'),
+			holdsKey,
+			{ payment: 'method_on_file', termUnpaid: false },
+			now
+		);
+		expect(summary.today).toEqual({ type: 'charge' });
 		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
 	});
 
-	it('keeps the billing period on a change at the same rate', () => {
-		const active = org({ plan_status: 'active', next_renewal_at: '2026-11-15T00:00:00Z' });
-		const summary = renewalSummary(plan('Month', { base_cents: 5000 }), active, false, now);
-		expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
-		expect(summary.periodCents).toBe(5000);
+	it('invoices a plan change for an org that pays by invoice', () => {
+		const invoiced = org({ plan_status: 'active', trial_available: false, bills_by_invoice: true });
+		expect(
+			renewalSummary(plan('Year'), invoiced, { payment: 'method_on_file', termUnpaid: false }, now)
+				.today
+		).toEqual({
+			type: 'invoice_change',
+			creditedPlan: 'Pro'
+		});
 	});
 
-	it('starts a new period on a change of rate or a new purchase', () => {
-		const active = org({ plan_status: 'active', next_renewal_at: '2026-11-15T00:00:00Z' });
-		expect(renewalSummary(plan('Year'), active, false, now).nextChargeAt).toEqual(
-			new Date(Date.UTC(2027, 9, 25))
+	it('credits nothing and starts a new period while the invoice for the term is unpaid', () => {
+		const invoiced = org({
+			plan: plan('Year', { type: 'SelfHostedStandard' }),
+			plan_status: 'active',
+			trial_available: false,
+			bills_by_invoice: true,
+			next_renewal_at: '2027-05-01T00:00:00Z'
+		});
+		const plus = plan('Year', { type: 'SelfHostedPlus' });
+		const summary = renewalSummary(
+			plus,
+			invoiced,
+			{ payment: 'method_on_file', termUnpaid: true },
+			now
 		);
-		const lapsed = org({ plan_status: 'cancelled', trial_end_date: '2026-01-01T00:00:00Z' });
-		expect(renewalSummary(plan('Month'), lapsed, false, now).nextChargeAt).toEqual(
-			new Date(Date.UTC(2026, 10, 25))
+		expect(summary.today).toEqual({ type: 'invoice' });
+		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
+	});
+
+	it('names no charge and no credit when it cannot tell whether the term is paid', () => {
+		const invoiced = org({
+			plan: plan('Year'),
+			plan_status: 'active',
+			trial_available: false,
+			bills_by_invoice: true,
+			next_renewal_at: '2027-05-01T00:00:00Z'
+		});
+		const business = plan('Year', { type: 'Business' });
+		const summary = renewalSummary(
+			business,
+			invoiced,
+			{ payment: 'method_on_file', termUnpaid: null },
+			now
 		);
+		expect(summary.today).toBeNull();
+		expect(summary.nextChargeAt).toEqual(new Date('2027-05-01T00:00:00Z'));
+	});
+
+	it('bills nothing today for a card that waits for an air-gapped key', () => {
+		const active = org({ plan_status: 'active', trial_available: false });
+		expect(
+			renewalSummary(active.plan, active, { payment: 'air_gapped_key', termUnpaid: false }, now)
+				.today
+		).toBeNull();
+	});
+
+	it.each([
+		['Month', Date.UTC(2027, 0, 31, 12), Date.UTC(2027, 1, 28, 12)],
+		['Month', Date.UTC(2026, 11, 31), Date.UTC(2027, 0, 31)],
+		['Year', Date.UTC(2028, 1, 29), Date.UTC(2029, 1, 28)]
+	] as const)('renews on the last day of a shorter month (%s)', (rate, bought, renews) => {
+		const lapsed = org({ plan_status: 'cancelled', trial_available: false });
+		expect(
+			renewalSummary(plan(rate), lapsed, { payment: 'method_on_file', termUnpaid: false }, bought)
+				.nextChargeAt
+		).toEqual(new Date(renews));
+	});
+});
+
+describe('isTermUnpaid', () => {
+	const holder = org({ plan: plan('Year'), next_renewal_at: '2027-05-01T10:00:00Z' });
+	const due = (due_date: string | null) => ({ amount_due_cents: 1, currency: 'usd', due_date });
+
+	it("knows the term's own invoice by when it was sent, and a paid term by none being open", () => {
+		expect(isTermUnpaid(holder, null)).toBe(false);
+		// Sent on May 1, 2026, an hour after the term started.
+		expect(isTermUnpaid(holder, due('2026-05-31T11:00:00Z'))).toBe(true);
+		// Sent on May 1, 2027, an hour after the renewal. The date moves once it is paid.
+		expect(isTermUnpaid(holder, due('2027-05-31T11:00:00Z'))).toBe(true);
+	});
+
+	it.each([
+		['sent mid-term for the difference after a plan change', '2026-10-15T00:00:00Z'],
+		['sent hours before the renewal, for a plan change late in the term', '2027-05-31T04:00:00Z'],
+		['sent before the term started, for a subscription that ended', '2026-05-10T00:00:00Z'],
+		['with no due date', null]
+	])('cannot tell for an invoice %s', (_, date) => {
+		expect(isTermUnpaid(holder, due(date))).toBeNull();
 	});
 });
 
