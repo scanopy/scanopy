@@ -45,7 +45,7 @@ impl ComposeServer {
         folder: &Path,
         volumes_left: impl Fn(&str) -> Result<Vec<String>>,
     ) -> Result<Option<Self>> {
-        let Some(env) = read_env(&folder.join(".env"))? else {
+        let Some(env) = SettingsFile::read(&folder.join(".env"))? else {
             return Ok(None);
         };
         if !is_installs_own(&env) || env.get(&InstallerSetting::LicenseKey.env_var()).is_none() {
@@ -72,7 +72,7 @@ impl ComposeServer {
             return Ok(Self::with_files(stack, OwnFiles::default(), None));
         };
         let env_file = folder.join(".env");
-        let shared_env = read_env(&env_file)?
+        let shared_env = SettingsFile::read(&env_file)?
             .is_some_and(|env| !is_installs_own(&env))
             .then_some(env_file);
         let download = Download::in_folder(&folder);
@@ -262,15 +262,6 @@ fn keep(tally: &mut Tally, stack: &ComposeServer) {
         "Its database volume and files: Kept. To delete them, with every host, scan and user:"
     );
     println!("  {}", stack.delete_with(&[]));
-}
-
-/// The settings in `file`, or None when there is no such file.
-fn read_env(file: &Path) -> Result<Option<SettingsFile>> {
-    match std::fs::read(file) {
-        Ok(text) => Ok(Some(SettingsFile::parse(&String::from_utf8_lossy(&text)))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("Failed to read {}", file.display())),
-    }
 }
 
 /// Whether the settings file is the server's alone. Another project's compose file in the same

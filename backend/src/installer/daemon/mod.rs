@@ -25,9 +25,11 @@
 //! be changed in the UI afterwards. Slots stay put; names are what we show and match on.
 //!
 //! Because the install command carries no identity, the installer resolves which slot a command
-//! means: an explicit `--instance`, else the slot already holding that api key, else the only slot,
-//! else it asks. Nothing here overwrites an existing daemon without a selector, a key match, or an
-//! answer — a non-interactive shell allocates a new slot rather than guessing.
+//! means: an explicit `--instance`, else a pre-slot `--name`, else the slot already holding that api
+//! key. A command with a key that matches nothing is for another daemon or replaces one, so the
+//! installer asks, and a non-interactive shell allocates a new slot. A command without a key changes
+//! the only daemon here. With several, or an `--instance` that matches none, it stops and lists them.
+//! The server install's own daemon is the one that is added without a key: its server claims it.
 //!
 //! Uninstall reverses install (service → config → binary) and is idempotent: removing a daemon that
 //! was never installed succeeds with a "nothing to remove" message.
@@ -45,6 +47,9 @@ use crate::daemon::shared::config::{
     config_file_with_site_names,
 };
 use crate::server::daemons::r#impl::base::DaemonMode;
+use crate::server::license::install_artifacts::{
+    INTEGRATED_DAEMON_SELECTOR, InstallerSetting, SettingsFile,
+};
 
 mod connect;
 pub mod diagnose;
@@ -56,8 +61,6 @@ pub mod upgrade;
 use prompt::{ambiguous_target_prompt, installed_summary};
 
 mod restart;
-#[cfg(test)]
-pub(crate) use restart::restart_target;
 use restart::run_restart;
 
 pub(crate) mod uninstall;
@@ -91,15 +94,19 @@ pub struct Installed {
     /// The api key this install holds, used to recognise a re-install of the same daemon.
     pub api_key: Option<String>,
     /// The port this install's daemon listens on. Every daemon runs an HTTP listener, so two on
-    /// one host must not share a port.
-    pub daemon_port: Option<u16>,
+    /// one host must not share a port. A config from before the field listens on the default port.
+    pub daemon_port: u16,
+    /// Who connects to whom. `None` when the config doesn't say.
+    pub mode: Option<DaemonMode>,
+    /// The server address in this daemon's config.
+    pub server_url: Option<String>,
 }
 
 /// The fields of a daemon `config.json` the installer needs to identify an install. Deliberately
 /// its own all-optional struct rather than [`AppConfig`]: a config written by an older version (or
 /// half-written by an interrupted install) must still be discoverable, and deserializing the full
 /// struct would fail on any missing required field.
-#[derive(serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 struct InstalledConfig {
     #[serde(default)]
     name: Option<String>,
@@ -109,29 +116,31 @@ struct InstalledConfig {
     daemon_api_key: Option<String>,
     #[serde(default)]
     daemon_port: Option<u16>,
+    #[serde(default)]
+    mode: Option<DaemonMode>,
+    #[serde(default)]
+    server_url: Option<String>,
 }
 
 impl Installed {
     fn read(slot: String, config_path: PathBuf) -> Self {
-        let parsed = config_file_with_site_names(&config_path)
+        let config = config_file_with_site_names(&config_path)
             .ok()
-            .and_then(|c| serde_json::from_str::<InstalledConfig>(&c).ok());
-        let (name, daemon_id, api_key, daemon_port) = match parsed {
-            Some(c) => (
-                c.name,
-                c.id.filter(|id| !id.is_nil()),
-                c.daemon_api_key,
-                c.daemon_port,
-            ),
-            None => (None, None, None, None),
-        };
+            .and_then(|c| serde_json::from_str::<InstalledConfig>(&c).ok())
+            .unwrap_or_default();
+        // An MSI repair could store both of these empty.
+        let given = |value: &String| !value.is_empty();
         Self {
             slot,
             config_path,
-            name,
-            daemon_id,
-            api_key,
-            daemon_port,
+            name: config.name,
+            daemon_id: config.id.filter(|id| !id.is_nil()),
+            api_key: config.daemon_api_key.filter(given),
+            daemon_port: config
+                .daemon_port
+                .unwrap_or_else(|| AppConfig::default().daemon_port),
+            mode: config.mode,
+            server_url: config.server_url.filter(given),
         }
     }
 
@@ -169,7 +178,7 @@ impl Installed {
     /// key reconfigures this daemon. One that names it by id changes its key, and it stays the same
     /// daemon: forgetting the id would leave nothing for that command to find when it runs again.
     fn is_replaced_by(&self, selector: Option<&str>, command_key: Option<&str>) -> bool {
-        command_key.is_some_and(|key| !key.is_empty() && self.api_key.as_deref() != Some(key))
+        command_key.is_some_and(|key| self.api_key.as_deref() != Some(key))
             && !selector.is_some_and(|selector| self.has_id(selector))
     }
 }
@@ -184,9 +193,9 @@ enum SlotTarget {
 }
 
 /// The outcome of resolving an `install` command against what is already installed. `Ambiguous`
-/// means the command could equally be a second daemon or a re-key of an existing one — only the
-/// operator knows which, so the caller asks (or, with nowhere to ask, takes the non-destructive
-/// route).
+/// means the command's key is on no daemon here, so it could equally be a second daemon or a re-key
+/// of an existing one. Only the operator knows which, so the caller asks (or, with nowhere to ask,
+/// takes the non-destructive route).
 #[derive(Debug, PartialEq, Eq)]
 enum Resolution {
     Resolved(SlotTarget),
@@ -197,7 +206,9 @@ enum Resolution {
 ///
 /// Ordered so that the destructive outcome is never reached by inference: an explicit selector
 /// wins, then an exact api-key match (the same daemon being re-installed or upgraded), then the
-/// trivial case of a host with nothing installed. Anything left is genuinely ambiguous.
+/// trivial case of a host with nothing installed. A key that is on no daemon here is ambiguous. A
+/// command without a key can't be for another daemon, so it means the only one installed, and is an
+/// error when it doesn't say which of several.
 fn resolve_install_target(
     installed: &[Installed],
     selector: Option<&str>,
@@ -207,7 +218,8 @@ fn resolve_install_target(
     // A selector names the install to act on *if it is here*. It is not an assertion that it is:
     // the same command reinstalls a daemon onto a rebuilt host, where nothing matches yet and
     // refusing would leave the operator with a command they cannot run. So an unmatched selector
-    // falls through to the ordinary resolution below (the caller reports it) rather than failing.
+    // falls through to the resolution below, which refuses it only for a command without a key on
+    // a host that has daemons.
     if let Some(selector) = selector
         && let Some(index) = installed.iter().position(|i| i.matches(selector))
     {
@@ -225,21 +237,53 @@ fn resolve_install_target(
         return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
     }
 
-    if let Some(key) = api_key.filter(|k| !k.is_empty())
-        && let Some(index) = installed
-            .iter()
-            .position(|i| i.api_key.as_deref() == Some(key))
-    {
-        return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
-    }
-
     if installed.is_empty() {
         return Ok(Resolution::Resolved(SlotTarget::New(
             DEFAULT_NAME.to_string(),
         )));
     }
 
-    Ok(Resolution::Ambiguous)
+    let Some(key) = api_key else {
+        if selector == Some(INTEGRATED_DAEMON_SELECTOR) {
+            return Ok(Resolution::Resolved(SlotTarget::New(next_free_slot(
+                installed,
+            ))));
+        }
+        let index = installed_target(installed, selector)?;
+        return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
+    };
+    Ok(installed
+        .iter()
+        .position(|i| i.api_key.as_deref() == Some(key))
+        .map_or(Resolution::Ambiguous, |index| {
+            Resolution::Resolved(SlotTarget::Existing(index))
+        }))
+}
+
+/// Which installed daemon a command acts on, by index: the one `selector` names, or without one the
+/// only daemon here. Anything else is an error that shows what is installed.
+pub(crate) fn installed_target(installed: &[Installed], selector: Option<&str>) -> Result<usize> {
+    if let Some(selector) = selector {
+        return installed
+            .iter()
+            .position(|i| i.matches(selector))
+            .with_context(|| {
+                format!(
+                    "No daemon matching '{selector}' is installed on this host.{}",
+                    describe_installed(installed)
+                )
+            });
+    }
+
+    match installed {
+        [_] => Ok(0),
+        [] => anyhow::bail!("Nothing to act on.{}", describe_installed(installed)),
+        _ => anyhow::bail!(
+            "This host has {} Scanopy daemons installed. Say which one with `--instance <name>`.{}",
+            installed.len(),
+            describe_installed(installed)
+        ),
+    }
 }
 
 /// The next unused slot: the default one if free, else `scanopy-daemon-2`, `-3`, …
@@ -254,23 +298,23 @@ fn next_free_slot(installed: &[Installed]) -> String {
         .expect("an unused slot always exists")
 }
 
-/// The port another install on this host has already claimed, if any.
+/// The other install on this host that has already claimed `port`, if any.
 ///
 /// Every daemon runs an HTTP listener, and the default bind is `0.0.0.0`, so the first daemon on a
 /// host claims its port on every address — a second one binding the same port exits with "Address
 /// already in use" and its service crash-loops. The install itself succeeds, so the failure only
 /// shows up as a daemon that never connects.
-fn port_conflict(installed: &[Installed], slot: &str, port: u16) -> bool {
+fn port_conflict<'a>(installed: &'a [Installed], slot: &str, port: u16) -> Option<&'a Installed> {
     installed
         .iter()
-        .any(|i| i.slot != slot && i.daemon_port == Some(port))
+        .find(|i| i.slot != slot && i.daemon_port == port)
 }
 
 /// The lowest port at or above the daemon default that no other install has claimed.
 fn next_free_port(installed: &[Installed], slot: &str) -> u16 {
     let default = AppConfig::default().daemon_port;
     (default..)
-        .find(|port| !port_conflict(installed, slot, *port))
+        .find(|port| port_conflict(installed, slot, *port).is_none())
         .expect("a free port always exists below u16::MAX")
 }
 
@@ -337,8 +381,8 @@ fn run_list() -> Result<()> {
     Ok(())
 }
 
-/// Ask which daemon an ambiguous install command is for: an additional daemon alongside the
-/// existing install(s), or a replacement for one of them. With no terminal to ask on, take the
+/// Ask which daemon an install command with an unknown key is for: an additional daemon alongside
+/// the existing install(s), or a replacement for one of them. With no terminal to ask on, take the
 /// only non-destructive option — a new slot — and say so, since the alternative would silently
 /// overwrite a working daemon's credentials.
 fn choose_ambiguous_target(installed: &[Installed], interactive: bool) -> Result<String> {
@@ -626,44 +670,57 @@ fn installed_daemons() -> Vec<Installed> {
 /// was installed and what the server named it, so neither identifies it; the server's own
 /// setting does. A server uninstall, upgrade and diagnose all find it here.
 pub(crate) fn integrated_daemon() -> Option<Installed> {
-    let env = std::fs::read_to_string(crate::installer::server::server_env_file()?).ok()?;
-    integrated_daemon_among(&env, installed_daemons())
+    integrated_daemon_among(&server_env().ok()??, installed_daemons())
+}
+
+/// The settings of the server installed on this host as a service, if there is one.
+fn server_env() -> Result<Option<SettingsFile>> {
+    match crate::installer::server::server_env_file() {
+        Some(file) => SettingsFile::read(&file),
+        None => Ok(None),
+    }
 }
 
 /// The selector an install command means. The server install names its daemon
 /// [`INTEGRATED_DAEMON_SELECTOR`], which stops matching once the daemon lands in the default slot
 /// and the server renames it; a re-run of that install then means the integrated daemon the
-/// server's settings name (`integrated`), so it updates that one instead of asking to add another.
+/// server's settings (`server_env`) name, so it updates that one instead of adding another.
+///
+/// The port alone doesn't tell the integrated daemon from one that was here before the server, on
+/// the same default port. That one connects to another server than `server_url`, the command's, or
+/// the public URL, which a reconfigured integrated daemon has.
 fn install_selector(
     selector: String,
     installed: &[Installed],
-    integrated: Option<Installed>,
+    server_env: Option<&SettingsFile>,
+    server_url: Option<&str>,
 ) -> String {
-    use crate::server::license::install_artifacts::INTEGRATED_DAEMON_SELECTOR;
-    match integrated {
-        Some(daemon)
-            if selector == INTEGRATED_DAEMON_SELECTOR
-                && !installed.iter().any(|i| i.matches(&selector)) =>
-        {
-            daemon.slot
-        }
-        _ => selector,
+    if selector != INTEGRATED_DAEMON_SELECTOR || installed.iter().any(|i| i.matches(&selector)) {
+        return selector;
     }
+    let Some(env) = server_env else {
+        return selector;
+    };
+    let parsed = |url: &str| url::Url::parse(url.trim_end_matches('/')).ok();
+    let public_url = InstallerSetting::PublicUrl.env_var();
+    let own_urls = [server_url, env.get(&public_url)].map(|url| url.and_then(parsed));
+    integrated_daemon_among(env, installed.to_vec())
+        .filter(|daemon| {
+            let url = daemon.server_url.as_deref().and_then(parsed);
+            url.is_some() && own_urls.contains(&url)
+        })
+        .map_or(selector, |daemon| daemon.slot)
 }
 
-/// The daemon in `installed` on the port the server env file `env` dials its integrated daemon
+/// The daemon in `installed` on the port the server with the settings `env` dials its integrated daemon
 /// on. None when the server runs without one. Two daemons on one host never share a port, so a
 /// daemon installed separately is never taken for it.
-fn integrated_daemon_among(env: &str, installed: Vec<Installed>) -> Option<Installed> {
+fn integrated_daemon_among(env: &SettingsFile, installed: Vec<Installed>) -> Option<Installed> {
     let port = env
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("SCANOPY_INTEGRATED_DAEMON_URL="))
-        .and_then(|url| url::Url::parse(url.trim().trim_matches('"')).ok())?
+        .get(&InstallerSetting::IntegratedDaemonUrl.env_var())
+        .and_then(|url| url::Url::parse(url).ok())?
         .port_or_known_default()?;
-    let default_port = AppConfig::default().daemon_port;
-    installed
-        .into_iter()
-        .find(|i| i.daemon_port.unwrap_or(default_port) == port)
+    installed.into_iter().find(|i| i.daemon_port == port)
 }
 
 /// The installs discoverable under one config base: `<base>/<slot>/config.json`, plus the
