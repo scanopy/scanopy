@@ -922,6 +922,20 @@ mod tests {
         );
     }
 
+    /// Only a daemon that its server dials has a Daemon URL to change, whether or not its config
+    /// has a server address.
+    #[test]
+    fn only_a_daemon_its_server_dials_is_told_to_change_its_daemon_url() {
+        let refusal = |mode: DaemonMode, server_url: Option<&str>| {
+            let mut other = Host::with(&[EDGE]).installed.remove(0);
+            other.mode = Some(mode);
+            other.server_url = server_url.map(str::to_string);
+            integrated_port_taken(&other, 60073, 60074).detail
+        };
+        assert!(refusal(DaemonMode::ServerPoll, EDGE.2).contains("Daemon URL"));
+        assert!(!refusal(DaemonMode::DaemonPoll, None).contains("Daemon URL"));
+    }
+
     /// A key in the environment picks the daemon that has it, as the flag does, and an unknown one
     /// is another daemon's. An empty one is none.
     #[test]

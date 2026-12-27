@@ -18,7 +18,9 @@ const HASH_NOTE: &str =
 pub(crate) enum InstallerSetting {
     DatabaseUrl,
     InstanceId,
+    IntegratedDaemonUrl,
     LicenseKey,
+    PublicUrl,
     SmtpPassword,
 }
 

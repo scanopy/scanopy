@@ -46,9 +46,10 @@ use crate::daemon::shared::config::{
     AppConfig, ConfigStore, DaemonCommand, InstallArgs, RestartArgs, UninstallArgs,
     config_file_with_site_names,
 };
-use crate::server::config::env_var;
 use crate::server::daemons::r#impl::base::DaemonMode;
-use crate::server::license::install_artifacts::{INTEGRATED_DAEMON_SELECTOR, SettingsFile};
+use crate::server::license::install_artifacts::{
+    INTEGRATED_DAEMON_SELECTOR, InstallerSetting, SettingsFile,
+};
 
 mod connect;
 pub mod diagnose;
@@ -701,7 +702,7 @@ fn install_selector(
         return selector;
     };
     let parsed = |url: &str| url::Url::parse(url.trim_end_matches('/')).ok();
-    let public_url = env_var("public_url");
+    let public_url = InstallerSetting::PublicUrl.env_var();
     let own_urls = [server_url, env.get(&public_url)].map(|url| url.and_then(parsed));
     integrated_daemon_among(env, installed.to_vec())
         .filter(|daemon| {
@@ -716,7 +717,7 @@ fn install_selector(
 /// daemon installed separately is never taken for it.
 fn integrated_daemon_among(env: &SettingsFile, installed: Vec<Installed>) -> Option<Installed> {
     let port = env
-        .get(&env_var("integrated_daemon_url"))
+        .get(&InstallerSetting::IntegratedDaemonUrl.env_var())
         .and_then(|url| url::Url::parse(url).ok())?
         .port_or_known_default()?;
     installed.into_iter().find(|i| i.daemon_port == port)
