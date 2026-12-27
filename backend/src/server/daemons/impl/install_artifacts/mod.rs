@@ -41,6 +41,9 @@ const CLI_SH_GITHUB: &str =
 /// How a command runs the installed CLI.
 pub(crate) const UNIX_CLI: &str = "sudo scanopy";
 pub(crate) const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
+/// How a command runs the installed daemon.
+pub(crate) const UNIX_DAEMON: &str = "sudo scanopy-daemon";
+pub(crate) const WINDOWS_DAEMON: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy-daemon.exe\"";
 const CLI_PS1_GATEWAY: &str = "https://get.scanopy.net/latest/cli.ps1";
 const CLI_PS1_GITHUB: &str = "https://github.com/scanopy/scanopy/releases/latest/download/cli.ps1";
 /// Windows daemon exe through the Scarf gateway, which counts the download and redirects to the
@@ -808,7 +811,7 @@ pub fn build_install_artifacts(
     let (linux, macos, freebsd, windows, npm) = match command_type {
         InstallCommandType::Reconfigure => {
             let unix = format!(
-                "sudo scanopy-daemon install {}",
+                "{UNIX_DAEMON} install {}",
                 install_flags(&args, quote_posix)
             );
             (
@@ -817,7 +820,7 @@ pub fn build_install_artifacts(
                 unix,
                 // On Windows the binary lives in Program Files rather than on PATH.
                 format!(
-                    "& \"$env:ProgramFiles\\Scanopy\\scanopy-daemon.exe\" install {}",
+                    "{WINDOWS_DAEMON} install {}",
                     install_flags(&args, quote_powershell)
                 ),
                 None,
@@ -988,8 +991,8 @@ fn restart_commands(daemon: &Daemon, source: &DaemonDownload) -> RestartCommands
         )
     } else {
         (
-            format!("sudo scanopy-daemon {restart}"),
-            format!("& \"{WINDOWS_BIN_DIR}\\scanopy-daemon.exe\" {restart}"),
+            format!("{UNIX_DAEMON} {restart}"),
+            format!("{WINDOWS_DAEMON} {restart}"),
         )
     };
     RestartCommands {

@@ -22,6 +22,9 @@ use crate::server::shared::env_file::{EnvSettings, load_config};
 use crate::server::shared::legacy::rewrite_from_network_wire;
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
+/// The variable that holds the daemon's API key.
+pub(crate) const DAEMON_API_KEY_VAR: &str = "SCANOPY_DAEMON_API_KEY";
+
 /// Parse the `SCANOPY_CREDENTIAL_IDS` / `--credential-id` compact token grammar into per-daemon
 /// [`IntegrationTarget`]s. Every token references a stored credential by id; the suffix is the
 /// target IP(s) — the daemon host is just its loopback address, like any other IP target:
@@ -514,7 +517,7 @@ impl DaemonArgs {
             &mut pairs,
             Some("--daemon-api-key"),
             None,
-            Some("SCANOPY_DAEMON_API_KEY"),
+            Some(DAEMON_API_KEY_VAR),
             daemon_api_key.clone(),
         );
         push(
@@ -893,6 +896,14 @@ impl AppConfig {
             figment = figment.merge(Json::string(&config_file_with_site_names(&config_path)?));
         }
 
+        // An empty key or server address is none, wherever it comes from. An MSI repair passes both
+        // empty, and has to leave the ones this daemon has.
+        let given = |value: &String| !value.is_empty();
+        let [stored_key, stored_server_url] = ["daemon_api_key", "server_url"].map(|field| {
+            let stored = figment.extract_inner::<String>(field).ok();
+            stored.filter(given)
+        });
+
         // Handle SCANOPY_INTERFACES specially - Figment doesn't auto-split comma-separated values
         if let Some(interfaces_str) = settings.var("SCANOPY_INTERFACES") {
             figment = figment.merge(("interfaces", split_interfaces(&interfaces_str)));
@@ -999,6 +1010,8 @@ impl AppConfig {
             figment = figment.merge(("interfaces", interfaces));
         }
         let mut config: AppConfig = load_config(&figment)?;
+        config.daemon_api_key = config.daemon_api_key.filter(given).or(stored_key);
+        config.server_url = config.server_url.filter(given).or(stored_server_url);
 
         // Infer mode from server_url when it was not explicitly set: DaemonPoll
         // dials the server (needs a server_url), ServerPoll is dialed by the
@@ -1484,7 +1497,7 @@ mod tests {
     use serial_test::serial;
 
     use crate::daemon::shared::config::{
-        ConfigStore, DaemonArgs, DaemonCli, config_with_site_names,
+        ConfigStore, DAEMON_API_KEY_VAR, DaemonArgs, DaemonCli, config_with_site_names,
         parse_integration_target_tokens, split_interfaces,
     };
     use crate::server::credentials::r#impl::mapping::IntegrationTarget;
@@ -1733,6 +1746,48 @@ mod tests {
         assert_eq!(config.name, "edge-01");
         // …while what the command did carry still wins.
         assert_eq!(config.server_url.as_deref(), Some("https://new.example"));
+    }
+
+    /// An empty key or server address is none, from a variable, a flag or `config.json`, which an
+    /// earlier MSI repair could blank. The mode follows from the address that is left.
+    #[test]
+    #[serial]
+    fn an_empty_key_or_server_address_is_none() {
+        let load = |stored: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let config = AppConfig {
+                daemon_api_key: Some(stored.to_string()),
+                server_url: Some(stored.to_string()),
+                ..Default::default()
+            };
+            let text = serde_json::to_string(&config).unwrap();
+            std::fs::write(dir.path().join("config.json"), text).unwrap();
+            let mut loaded = Vec::new();
+            figment::Jail::expect_with(|jail| {
+                let args = |empty: Option<String>| DaemonArgs {
+                    config_dir: Some(dir.path().to_path_buf()),
+                    daemon_api_key: empty.clone(),
+                    server_url: empty,
+                    ..Default::default()
+                };
+                loaded.push(AppConfig::load(args(Some(String::new()))).unwrap());
+                jail.set_env(DAEMON_API_KEY_VAR, "");
+                jail.set_env("SCANOPY_SERVER_URL", "");
+                loaded.push(AppConfig::load(args(None)).unwrap());
+                Ok(())
+            });
+            loaded
+        };
+        for config in load("stored") {
+            assert_eq!(config.daemon_api_key.as_deref(), Some("stored"));
+            assert_eq!(config.server_url.as_deref(), Some("stored"));
+            assert_eq!(config.mode, DaemonMode::DaemonPoll);
+        }
+        for config in load("") {
+            assert_eq!(config.daemon_api_key, None);
+            assert_eq!(config.server_url, None);
+            assert_eq!(config.mode, DaemonMode::ServerPoll);
+        }
     }
 
     /// A configured CA bundle is loaded once at config load, and an unusable one stops the

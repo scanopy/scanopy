@@ -52,9 +52,9 @@ macro_rules! integrated_daemon_name {
 pub const INTEGRATED_DAEMON_SELECTOR: &str = integrated_daemon_name!();
 /// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
 /// it, on the port the server dials. The command carries no API key, so `--name` names the daemon
-/// and `--instance` finds it by that name on a second run, which would otherwise find a daemon
-/// already installed and ask whether to add another one.
-const NATIVE_DAEMON_INSTALL: &str = concat!(
+/// and `--instance` says it is the server's own. Without `--instance` the command would change the
+/// only daemon on the host, which can be another server's, or stop when there are several.
+pub(crate) const NATIVE_DAEMON_INSTALL: &str = concat!(
     "--server-url http://127.0.0.1:60072 --daemon-port 60073 --name ",
     integrated_daemon_name!(),
     " --instance ",

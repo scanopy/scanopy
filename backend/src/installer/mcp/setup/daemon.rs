@@ -14,6 +14,7 @@ use strum::VariantNames;
 use uuid::Uuid;
 
 use super::{key_file, save_until_seen};
+use crate::daemon::shared::config::DAEMON_API_KEY_VAR;
 use crate::installer::mcp::connection::Server;
 use crate::installer::report::SetupTarget;
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
@@ -337,7 +338,6 @@ fn start_compose(file: &Path) -> String {
     )
 }
 
-const KEY_VARIABLE: &str = "SCANOPY_DAEMON_API_KEY";
 const COMPOSE_MARKER: &str = "# Scanopy daemon ";
 
 /// The compose file's first line, which tells this daemon's file from another daemon's. A file
@@ -369,7 +369,7 @@ fn with_key(compose: &str, id: Uuid, key: &str) -> anyhow::Result<String> {
         .collect();
     match found {
         0 => bail!(
-            "The compose file doesn't hold the daemon's key in {KEY_VARIABLE}. The user puts the new key where the daemon reads it, from the app"
+            "The compose file doesn't hold the daemon's key in {DAEMON_API_KEY_VAR}. The user puts the new key where the daemon reads it, from the app"
         ),
         1 => Ok(replaced),
         _ => bail!(
@@ -384,7 +384,7 @@ fn key_in(line: &str) -> Option<Range<usize>> {
     if line.trim_start().starts_with('#') {
         return None;
     }
-    let (_, after_name) = line.split_once(KEY_VARIABLE)?;
+    let (_, after_name) = line.split_once(DAEMON_API_KEY_VAR)?;
     let assigned = after_name
         .trim_start_matches(['"', '\'', ' '])
         .strip_prefix(['=', ':'])?;
@@ -406,7 +406,7 @@ fn write_compose(marker: &str) -> String {
 fn replace_compose_key(id: Uuid) -> String {
     let marker = compose_marker(id);
     // `\047` is a single quote.
-    let set_key = format!("{KEY_VARIABLE}[\"\\047 ]*[=:][\"\\047 ]*");
+    let set_key = format!("{DAEMON_API_KEY_VAR}[\"\\047 ]*[=:][\"\\047 ]*");
     format!(
         "cd {DOCKER_INSTALL_DIR} && if grep '^{COMPOSE_MARKER}' docker-compose.yml | grep -qvxF '{marker}'; then echo '{DOCKER_INSTALL_DIR}/docker-compose.yml is another daemon'\\''s compose file.' >&2; exit 1; fi && umask 077 && if ! awk 'NR == FNR {{ key = $0; next }} !/^[ \\t]*#/ && match($0, /{set_key}/) {{ end = RSTART + RLENGTH; rest = substr($0, end); if (sub(/^[A-Za-z0-9_-]+/, key, rest)) {{ found++; $0 = substr($0, 1, end - 1) rest }} }} {{ print }} END {{ exit found != 1 }}' - docker-compose.yml > docker-compose.yml.new; then rm -f docker-compose.yml.new; echo '{DOCKER_INSTALL_DIR}/docker-compose.yml does not hold exactly one daemon key.' >&2; exit 1; fi && mv docker-compose.yml.new docker-compose.yml"
     )

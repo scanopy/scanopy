@@ -655,7 +655,7 @@ impl TypeMetadataProvider for InstallFailure {
         use InstallFailure::*;
         match self {
             CommandInvalid => {
-                "Copy the install command again from the setup page and run it unchanged."
+                "If you copied the command from the setup page, copy it again and run it unchanged. If you wrote it yourself, the terminal output names what to change."
             }
             NotElevated => {
                 "Run the install command again with sudo, or from an administrator terminal on Windows."
@@ -664,7 +664,7 @@ impl TypeMetadataProvider for InstallFailure {
                 "Scanopy has no release for this operating system or CPU. Install on a supported host."
             }
             PortInUse => {
-                "Another process listens on the port. Stop it, or set a different port and run the install again."
+                "Another program or Scanopy daemon uses the port. Stop the program, or move that daemon to another port, then run the install again."
             }
             ServiceManagerMissing => {
                 "Install on a host with systemd, launchd or the Windows service manager, or run the binary yourself."
