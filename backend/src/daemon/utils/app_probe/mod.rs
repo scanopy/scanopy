@@ -596,7 +596,7 @@ pub async fn scan_app_probes(
 
     let results = batch_scan(
         probes,
-        probe_batch_size,
+        || probe_batch_size,
         scan_rate_pps,
         ctx.cancel.clone(),
         move |(probe, port)| {
