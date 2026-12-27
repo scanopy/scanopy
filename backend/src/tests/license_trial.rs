@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use stripe_billing::SubscriptionStatus;
 use uuid::Uuid;
 
 use super::paid_subscription::save;
@@ -47,14 +48,21 @@ async fn pick(billing: &BillingService, org_id: Uuid, plan: BillingPlan) -> anyh
         .await
 }
 
-/// Starts a trial of Standard: from the plan picker, or with the first license key.
+/// Where a trial starts.
+#[derive(Clone, Copy, PartialEq)]
+enum Route {
+    Picker,
+    FirstKey,
+}
+
+/// Starts a trial of Standard.
 async fn start(
     state: &AppState,
     billing: &BillingService,
     org_id: Uuid,
-    by_picker: bool,
+    route: Route,
 ) -> Result<(), ApiError> {
-    if by_picker {
+    if route == Route::Picker {
         pick(billing, org_id, get_self_hosted_standard_plan()).await?;
         return Ok(());
     }
@@ -84,13 +92,13 @@ async fn assert_one_trial(state: &AppState, org_id: Uuid, stripe: &Mutex<Stripe>
     assert_eq!(stripe.subscriptions.len(), 1);
 }
 
-/// A trial of `plan` that Stripe holds and the org doesn't name.
-fn unrecorded(org_id: Uuid, plan: BillingPlan, status: &str) -> serde_json::Value {
+/// A subscription to `plan` that Stripe holds and the org doesn't name.
+fn unrecorded(org_id: Uuid, plan: BillingPlan, status: SubscriptionStatus) -> serde_json::Value {
     let now = crate::server::shared::clock::now();
     let mut subscription = standard_subscription(org_id);
     subscription["metadata"]["plan"] = serde_json::to_string(&plan).unwrap().into();
-    subscription["status"] = status.into();
-    if status == "trialing" {
+    subscription["status"] = status.as_str().into();
+    if status == SubscriptionStatus::Trialing {
         subscription["trial_start"] = now.timestamp().into();
         subscription["trial_end"] = (now + chrono::Duration::days(30)).timestamp().into();
     }
@@ -113,7 +121,9 @@ async fn the_first_key_request_starts_one_trial_and_its_key_checks_in() {
         Err(MintError::NoPaidThrough)
     ));
 
-    start(&state, &billing, org_id, false).await.unwrap();
+    start(&state, &billing, org_id, Route::FirstKey)
+        .await
+        .unwrap();
     assert_one_trial(&state, org_id, &stripe).await;
     let org = reload(&state, org_id).await;
     assert_eq!(org.base.license_paid_through, org.base.trial_end_date);
@@ -124,7 +134,9 @@ async fn the_first_key_request_starts_one_trial_and_its_key_checks_in() {
     );
 
     // A repeat, as every later key request makes, starts nothing.
-    start(&state, &billing, org_id, false).await.unwrap();
+    start(&state, &billing, org_id, Route::FirstKey)
+        .await
+        .unwrap();
     assert_one_trial(&state, org_id, &stripe).await;
     assert_eq!(
         published(&mut events, |op| matches!(
@@ -149,7 +161,9 @@ async fn an_org_that_has_trialed_chooses_a_plan_instead() {
     org.base.trial_end_date = Some(crate::server::shared::clock::now() - chrono::Duration::days(3));
     save(&state, &mut org).await;
 
-    let error = start(&state, &billing, org_id, false).await.unwrap_err();
+    let error = start(&state, &billing, org_id, Route::FirstKey)
+        .await
+        .unwrap_err();
     assert!(matches!(
         error.error_code,
         Some(ErrorCode::BillingSubscriptionRequired)
@@ -165,7 +179,7 @@ async fn an_org_that_has_trialed_chooses_a_plan_instead() {
 
 #[tokio::test]
 async fn a_trial_starts_on_the_next_try_after_stripe_failed() {
-    for by_picker in [true, false] {
+    for route in [Route::Picker, Route::FirstKey] {
         let (state, _db) = test_state_with_email_dir(None).await;
         let org_id = Uuid::new_v4();
         let stripe = Arc::new(Mutex::new(Stripe {
@@ -175,10 +189,8 @@ async fn a_trial_starts_on_the_next_try_after_stripe_failed() {
         let billing = billing_with(&state, router(org_id, stripe.clone())).await;
         license_buyer(&state, org_id).await;
 
-        let error = start(&state, &billing, org_id, by_picker)
-            .await
-            .unwrap_err();
-        if !by_picker {
+        let error = start(&state, &billing, org_id, route).await.unwrap_err();
+        if route == Route::FirstKey {
             assert!(matches!(
                 error.error_code,
                 Some(ErrorCode::BillingTrialStartFailed)
@@ -189,7 +201,7 @@ async fn a_trial_starts_on_the_next_try_after_stripe_failed() {
         assert_eq!(unchanged.base.license_paid_through, None);
 
         stripe.lock().unwrap().is_down = false;
-        start(&state, &billing, org_id, by_picker).await.unwrap();
+        start(&state, &billing, org_id, route).await.unwrap();
         assert_one_trial(&state, org_id, &stripe).await;
     }
 }
@@ -205,9 +217,13 @@ async fn a_customer_is_created_on_the_next_try_after_stripe_failed() {
     let billing = billing_with(&state, router(org_id, stripe.clone())).await;
     buyer_without_customer(&state, org_id).await;
 
-    start(&state, &billing, org_id, true).await.unwrap_err();
+    start(&state, &billing, org_id, Route::Picker)
+        .await
+        .unwrap_err();
     stripe.lock().unwrap().customers_are_down = false;
-    start(&state, &billing, org_id, true).await.unwrap();
+    start(&state, &billing, org_id, Route::Picker)
+        .await
+        .unwrap();
     assert_eq!(stripe.lock().unwrap().customers.len(), 1);
     assert_one_trial(&state, org_id, &stripe).await;
 }
@@ -222,8 +238,8 @@ async fn two_first_requests_at_once_make_one_customer_and_one_trial() {
     let mut events = billing_events(&state);
 
     let (first, second) = tokio::join!(
-        start(&state, &billing, org_id, true),
-        start(&state, &billing, org_id, false)
+        start(&state, &billing, org_id, Route::Picker),
+        start(&state, &billing, org_id, Route::FirstKey)
     );
     first.unwrap();
     second.unwrap();
@@ -258,6 +274,35 @@ async fn a_customer_the_org_does_not_name_is_found_before_search_shows_it() {
     assert_eq!(stripe.lock().unwrap().customers.len(), 1);
 }
 
+/// Search finds a customer created under an address the owner has since changed. It is older than the
+/// one the list shows, so its subscriptions count.
+#[tokio::test]
+async fn the_oldest_customer_is_used_whatever_its_email() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let org_id = Uuid::new_v4();
+    let stripe = Arc::new(Mutex::new(Stripe::default()));
+    let billing = billing_with(&state, router(org_id, stripe.clone())).await;
+    buyer_without_customer(&state, org_id).await;
+    let find = || billing.get_or_create_customer(org_id, AuthenticatedEntity::System);
+
+    find().await.unwrap();
+    {
+        let mut stripe = stripe.lock().unwrap();
+        let mut older = stripe.customers[0].clone();
+        older["id"] = "cus_older".into();
+        older["email"] = "before@example.com".into();
+        older["created"] = 1_780_000_000.into();
+        stripe.customers.push(older);
+        stripe.search_is_current = true;
+    }
+    let mut org = reload(&state, org_id).await;
+    org.base.stripe_customer_id = None;
+    save(&state, &mut org).await;
+
+    assert_eq!(find().await.unwrap().as_str(), "cus_older");
+    assert_eq!(stripe.lock().unwrap().customers.len(), 2);
+}
+
 #[tokio::test]
 async fn a_dropped_trial_request_and_its_retry_make_one_trial() {
     let (state, _db) = test_state_with_email_dir(None).await;
@@ -269,10 +314,12 @@ async fn a_dropped_trial_request_and_its_retry_make_one_trial() {
 
     let creating = stripe.lock().unwrap().creating.clone();
     tokio::select! {
-        _ = start(&state, &billing, org_id, true) => panic!("the trial started before the request was dropped"),
+        _ = start(&state, &billing, org_id, Route::Picker) => panic!("the trial started before the request was dropped"),
         _ = creating.notified() => {}
     }
-    start(&state, &billing, org_id, true).await.unwrap();
+    start(&state, &billing, org_id, Route::Picker)
+        .await
+        .unwrap();
     assert_one_trial(&state, org_id, &stripe).await;
     assert_eq!(published(&mut events, is_trial_start), 1);
 }
@@ -289,11 +336,15 @@ async fn a_trial_that_was_not_recorded_is_recorded_on_the_next_try() {
     license_buyer(&state, org_id).await;
     let mut events = billing_events(&state);
 
-    start(&state, &billing, org_id, false).await.unwrap_err();
+    start(&state, &billing, org_id, Route::FirstKey)
+        .await
+        .unwrap_err();
     assert_eq!(stripe.lock().unwrap().with_status("trialing"), 1);
     assert_eq!(reload(&state, org_id).await.base.plan_status, None);
 
-    start(&state, &billing, org_id, false).await.unwrap();
+    start(&state, &billing, org_id, Route::FirstKey)
+        .await
+        .unwrap();
     assert_one_trial(&state, org_id, &stripe).await;
     assert_eq!(published(&mut events, is_trial_start), 1);
 }
@@ -303,24 +354,31 @@ async fn a_trial_that_was_not_recorded_is_recorded_on_the_next_try() {
 #[tokio::test]
 async fn a_trial_found_on_another_plan_moves_only_for_the_picker() {
     let (standard, plus) = (get_self_hosted_standard_plan(), get_self_hosted_plus_plan());
-    for by_picker in [true, false] {
+    for route in [Route::Picker, Route::FirstKey] {
         let (state, _db) = test_state_with_email_dir(None).await;
         let org_id = Uuid::new_v4();
         let stripe = Arc::new(Mutex::new(Stripe {
-            subscriptions: vec![unrecorded(org_id, plus, "trialing")],
+            subscriptions: vec![unrecorded(org_id, plus, SubscriptionStatus::Trialing)],
             ..Default::default()
         }));
         let billing = billing_with(&state, router(org_id, stripe.clone())).await;
         license_buyer(&state, org_id).await;
 
-        start(&state, &billing, org_id, by_picker).await.unwrap();
+        start(&state, &billing, org_id, route).await.unwrap();
 
         assert_one_trial(&state, org_id, &stripe).await;
         let stripe = stripe.lock().unwrap();
-        assert_eq!(stripe.updated.len(), by_picker as usize);
+        assert_eq!(stripe.updated.len(), (route == Route::Picker) as usize);
         let plan = stripe.subscriptions[0]["metadata"]["plan"].as_str();
         let plan: BillingPlan = serde_json::from_str(plan.unwrap()).unwrap();
-        assert_eq!(plan, if by_picker { standard } else { plus });
+        assert_eq!(
+            plan,
+            if route == Route::Picker {
+                standard
+            } else {
+                plus
+            }
+        );
     }
 }
 
@@ -330,7 +388,7 @@ async fn a_paid_plan_found_instead_of_a_trial_is_not_called_one() {
     let org_id = Uuid::new_v4();
     let standard = get_self_hosted_standard_plan();
     let stripe = Arc::new(Mutex::new(Stripe {
-        subscriptions: vec![unrecorded(org_id, standard, "active")],
+        subscriptions: vec![unrecorded(org_id, standard, SubscriptionStatus::Active)],
         ..Default::default()
     }));
     let billing = billing_with(&state, router(org_id, stripe.clone())).await;

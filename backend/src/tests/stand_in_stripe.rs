@@ -55,6 +55,9 @@ pub(super) struct Stripe {
     pub(super) customers: Vec<Value>,
     /// Creating a customer fails.
     pub(super) customers_are_down: bool,
+    /// A search finds the customers. Without it, it finds none yet: Stripe's lags its writes by up to
+    /// a minute.
+    pub(super) search_is_current: bool,
     /// Reading the customer's payment methods fails.
     pub(super) cards_are_down: bool,
     /// `failing_lists` once the next subscription is created.
@@ -154,6 +157,7 @@ pub(super) fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
     let no_invoices =
         json!({ "object": "list", "data": [], "has_more": false, "url": "/v1/invoices" })
             .to_string();
+    let searched = stripe.clone();
     let (created, listed, read, voided, updated, accepting, retrieved, joined, customers, cards) = (
         stripe.clone(),
         stripe.clone(),
@@ -192,12 +196,13 @@ pub(super) fn router(org_id: Uuid, stripe: Arc<Mutex<Stripe>>) -> Router {
                     .to_string()
             }),
         )
-        // A search finds nothing yet: Stripe's lags its writes by up to a minute.
         .route(
             "/v1/customers/search",
-            get(|| async {
+            get(move || async move {
+                let stripe = searched.lock().unwrap();
+                let data: &[Value] = if stripe.search_is_current { &stripe.customers } else { &[] };
                 json!({
-                    "object": "search_result", "data": [], "has_more": false, "next_page": null,
+                    "object": "search_result", "data": data, "has_more": false, "next_page": null,
                     "url": "/v1/customers/search"
                 })
                 .to_string()
