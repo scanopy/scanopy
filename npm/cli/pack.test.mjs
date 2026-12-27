@@ -12,6 +12,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	writeFileSync
 } from 'node:fs';
@@ -84,9 +85,11 @@ test('npm installs one package per platform', () => {
 		Object.keys(manifest('scanopy').optionalDependencies).sort(),
 		platforms.map((platform) => platform.package).sort()
 	);
-	assert.deepEqual(manifest(windows.package).cpu, ['x64', 'arm64']);
-	for (const { package: name } of platforms.filter((platform) => platform !== windows)) {
-		assert.equal(manifest(name).cpu.length, 1, name);
+	for (const { package: name, os, cpu } of platforms) {
+		// The launcher searches the list. In a plain string it would match parts of a name.
+		assert.ok(Array.isArray(cpu), name);
+		assert.deepEqual(manifest(name).os, [os], name);
+		assert.deepEqual(manifest(name).cpu, cpu, name);
 	}
 });
 
@@ -102,12 +105,14 @@ test('an unsupported platform is told which ones have a release', () => {
 	for (const { label } of platforms) assert.ok(ran.stderr.includes(label), ran.stderr);
 });
 
-test('the installed launcher runs the binary for this platform', { skip: !own }, () => {
+test('the installed launcher runs the binary for this platform', { skip: !own }, (t) => {
 	const ran = run(['-e', 'console.log(process.argv[1]); process.exit(7)', 'an argument']);
 	assert.equal(ran.stdout.trim(), 'an argument', ran.stderr);
 	assert.equal(ran.status, 7);
 
-	rmSync(join(modules, own.package), { recursive: true });
+	const installed = join(modules, own.package);
+	renameSync(installed, `${installed}-away`);
+	t.after(() => renameSync(`${installed}-away`, installed));
 	const missing = run([]);
 	assert.equal(missing.status, 1);
 	assert.match(missing.stderr, /--include=optional/);

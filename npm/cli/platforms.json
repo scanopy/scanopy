@@ -34,7 +34,7 @@
 	{
 		"os": "win32",
 		"cpu": ["x64", "arm64"],
-		"label": "Windows x64 and arm64",
+		"label": "Windows x64 and Windows 11 arm64",
 		"asset": "scanopy-windows-amd64.exe",
 		"package": "@scanopy/cli-win32-x64",
 		"binary": "bin/scanopy.exe"

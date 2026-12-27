@@ -197,18 +197,12 @@
 			? bundle.contents.version
 			: null
 	);
-	let commandDescription = $derived(
+	let installDescription = $derived(
 		copiedFolder
 			? daemons_copiedFolder_installDescription()
 			: serverBundleVersion
 				? daemons_offline_installCommandDescription({ version: serverBundleVersion })
 				: daemons_installCommandDescription()
-	);
-	// Each Windows command registers a service, which needs administrator rights.
-	let installDescription = $derived(
-		selectedOS === 'windows'
-			? `${daemons_windowsRunAsAdministrator()} ${commandDescription}`
-			: commandDescription
 	);
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
@@ -649,7 +643,9 @@
 					/>
 					-->
 					{#if windowsMethod === 'exe'}
+						<!-- Every command registers a service, which needs administrator rights. -->
 						<p class="text-sm text-secondary">
+							{daemons_windowsRunAsAdministrator()}
 							{installDescription}
 						</p>
 						<CodeContainer
