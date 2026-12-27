@@ -1231,6 +1231,75 @@ fn offline_commands_download_only_from_the_server() {
     }
 }
 
+/// The Windows command from the server skips the certificate check only for a daemon that accepts a
+/// self-signed certificate, in Windows PowerShell 5.1 and in PowerShell 7. .NET can't call a script
+/// block as the certificate callback, so that form never downloads.
+#[test]
+fn the_offline_windows_command_skips_the_certificate_check_only_when_asked() {
+    let windows = |allow_self_signed_certs| {
+        let config = DaemonArgs {
+            allow_self_signed_certs,
+            ..Default::default()
+        };
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            Some(&config),
+            &[],
+            InstallCommandType::Install,
+            from_server(),
+        )
+        .windows
+    };
+    let bypasses = [
+        "ServerCertificateValidationCallback",
+        "-SkipCertificateCheck",
+    ];
+
+    let insecure = windows(Some(true));
+    for bypass in bypasses {
+        assert!(insecure.contains(bypass), "no {bypass}: {insecure}");
+    }
+    let script_block = insecure
+        .split("ServerCertificateValidationCallback")
+        .skip(1)
+        .any(|rest| rest.trim_start_matches([' ', '=']).starts_with('{'));
+    assert!(!script_block, "{insecure}");
+
+    // Windows PowerShell 5.1 has the check off for the download only.
+    let (_, windows_powershell) = insecure.split_once("else {").expect("a form for 5.1");
+    let position = |part: &str| {
+        windows_powershell
+            .find(part)
+            .unwrap_or_else(|| panic!("no {part}: {insecure}"))
+    };
+    let off = position("[ScanopyDownload]::TrustAnyCertificate()");
+    let download = position("Invoke-WebRequest");
+    let cleanup = position("finally {");
+    let on = position("ServerCertificateValidationCallback = $null");
+    assert!(
+        off < download && download < cleanup && cleanup < on,
+        "{insecure}"
+    );
+
+    for checked in [windows(None), windows(Some(false))] {
+        for bypass in bypasses {
+            assert!(!checked.contains(bypass), "{bypass}: {checked}");
+        }
+    }
+
+    // A failed download stops the command before `install`.
+    for command in [insecure, windows(None)] {
+        let (download, _) = command
+            .split_once(".\\scanopy-daemon-windows-amd64.exe install")
+            .expect("the downloaded exe installs itself");
+        assert!(download.starts_with("$ErrorActionPreference = 'Stop'; Set-Location $env:TEMP;"));
+        for request in download.split("Invoke-WebRequest").skip(1) {
+            assert!(request.contains("-ErrorAction Stop"), "{command}");
+        }
+    }
+}
+
 /// What `uname -m` prints on the hosts daemons run on: Linux, macOS and FreeBSD.
 const HOST_UNAMES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
 

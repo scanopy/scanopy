@@ -74,7 +74,7 @@ impl ConnectionError {
                 "Cause: server closed the connection unexpectedly. Fix: check server logs for errors."
             }
             Self::Tls { .. } => {
-                "Cause: the server's certificate is self-signed or signed by a CA the daemon doesn't trust. Fix: set --trusted-ca-bundle (SCANOPY_TRUSTED_CA_BUNDLE) to your CA's PEM file, or add --allow-self-signed-certs to the daemon command."
+                "Cause: the server's certificate is self-signed or signed by a CA the daemon doesn't trust. Fix: set --trusted-ca-bundle (SCANOPY_TRUSTED_CA_BUNDLE) to your CA's PEM file, or add --allow-self-signed-certs true to the daemon command."
             }
             Self::DnsOrConnect { .. } => {
                 "Cause: hostname cannot be resolved or network unreachable. Fix: check the server URL hostname and DNS/network configuration."
