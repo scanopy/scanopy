@@ -599,7 +599,12 @@ impl AuthenticatedEntity {
                         .get_by_key(&hashed_key)
                         .await
                         .map_err(|e| {
-                            tracing::error!(error = format!("{e:#}"), "API key lookup failed");
+                            tracing::error!(
+                                %ip,
+                                ?key_type,
+                                error = format!("{e:#}"),
+                                "API key lookup failed"
+                            );
                             AuthError(ApiError::internal_error("API key lookup failed"))
                         })?;
 

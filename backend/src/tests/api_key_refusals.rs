@@ -20,7 +20,8 @@ use crate::server::shared::clock::now;
 use crate::server::shared::events::bus::BusChannel;
 use crate::server::shared::events::traits::Event;
 use crate::server::shared::events::types::{ApiKeyAuthFailureReason, AuthOperation};
-use crate::server::user_api_keys::r#impl::base::UserApiKeyBase;
+use crate::server::shared::types::api::ApiError;
+use crate::server::user_api_keys::r#impl::base::{UserApiKey, UserApiKeyBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 const TAGS: &str = "/api/v1/tags";
@@ -144,36 +145,35 @@ async fn a_refused_key_says_why() {
         })
         .await;
 
-        for (key, status, code, reason) in [
+        for (key, error, reason) in [
             (
                 unknown,
-                401,
-                "auth_not_authenticated",
+                ApiError::not_authenticated(),
                 ApiKeyAuthFailureReason::InvalidKey,
             ),
             (
                 mismatched,
-                401,
-                "auth_not_authenticated",
+                ApiError::not_authenticated(),
                 ApiKeyAuthFailureReason::InvalidKey,
             ),
             (
                 disabled,
-                403,
-                "entity_disabled",
+                ApiError::entity_disabled::<UserApiKey>(),
                 ApiKeyAuthFailureReason::Disabled,
             ),
             (
                 expired,
-                403,
-                "entity_expired",
+                ApiError::entity_expired::<UserApiKey>(),
                 ApiKeyAuthFailureReason::Expired,
             ),
         ] {
-            let (answered, answer) = request(addr, key_type, &key).await;
+            let (status, answer) = request(addr, key_type, &key).await;
             assert_eq!(
-                (answered, answer["code"].as_str()),
-                (status, Some(code)),
+                (status, answer["code"].as_str()),
+                (
+                    error.status.as_u16(),
+                    error.error_code.as_ref().map(|c| c.code())
+                ),
                 "{key_type:?} {reason:?}: {answer}"
             );
             assert_eq!(next_refusal(&mut events).await, Some((key_type, reason)));
