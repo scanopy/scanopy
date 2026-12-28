@@ -1,5 +1,5 @@
 {
-    "$schema": "",
+    "$schema": "https://inlang.com/schema/inlang-message-format",
     "apiKeys_rotateKey": "Byt API-nyckel",
     "apiKeys_rotateWarningBody": "Klicka på knappen nedan för att skapa en ny API-nyckel. Den visas bara en gång, så se till att kopiera den.",
     "apiKeys_rotateWarningTitle": "En ny nyckel gör att den gamla slutar gälla",
