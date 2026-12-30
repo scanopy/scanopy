@@ -122,6 +122,8 @@ For detailed setup options and configuration, see the [Installation Guide](https
 
 **[demo.scanopy.net](https://demo.scanopy.net/?utm_source=github&utm_medium=readme&utm_campaign=demo)**. Hosted demo app with a sample dataset. Try the full UI without installing anything.
 
+**Want to make a video about Scanopy?** Film this demo and join our [creator program](https://scanopy.net/creators?utm_source=github&utm_medium=readme&utm_campaign=creators). Your viewers get a 45-day trial, and your employer or a client gets a free year of Self-Hosted Standard.
+
 ## 🤝 Contributing
 
 We welcome contributions! See our [contributing guide](contributing.md) for details.

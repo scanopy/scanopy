@@ -2248,7 +2248,6 @@ Used by:
   - windows-strings 0.5.1 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.48.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.52.0 (https://github.com/microsoft/windows-rs)
-  - windows-sys 0.59.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.60.2 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.61.2 (https://github.com/microsoft/windows-rs)
   - windows-targets 0.48.5 (https://github.com/microsoft/windows-rs)
@@ -3931,7 +3930,7 @@ Used by:
 Apache License 2.0 (Apache-2.0)
 --------------------------------------------------------------------------------
 Used by:
-  - local-ip-address 0.6.13 (https://github.com/LeoBorai/local-ip-address)
+  - local-ip-address 0.6.15 (https://github.com/LeoBorai/local-ip-address)
 
                                  Apache License
                            Version 2.0, January 2004
@@ -5190,7 +5189,7 @@ Apache License 2.0 (Apache-2.0)
 Used by:
   - snmp2 0.5.0 (https://github.com/roboplc/snmp2)
   - crypto-primes 0.7.2 (https://github.com/entropyxyz/crypto-primes)
-  - email-encoding 0.4.1 (https://github.com/lettre/email-encoding)
+  - email-encoding 0.4.4 (https://github.com/lettre/email-encoding)
   - emojis 0.6.4 (https://github.com/rossmacarthur/emojis)
   - spinning_top 0.3.0 (https://github.com/rust-osdev/spinning_top)
 
@@ -9828,9 +9827,11 @@ Apache License 2.0 (Apache-2.0)
 --------------------------------------------------------------------------------
 Used by:
   - ecdsa 0.16.9 (https://github.com/RustCrypto/signatures/tree/master/ecdsa)
+  - ecdsa 0.17.1 (https://github.com/RustCrypto/signatures)
   - ed25519 2.2.3 (https://github.com/RustCrypto/signatures/tree/master/ed25519)
   - ed25519 3.0.0 (https://github.com/RustCrypto/signatures)
   - rfc6979 0.4.0 (https://github.com/RustCrypto/signatures/tree/master/rfc6979)
+  - rfc6979 0.6.0 (https://github.com/RustCrypto/signatures)
 
                               Apache License
                         Version 2.0, January 2004
@@ -11349,6 +11350,7 @@ Used by:
   - futures-lite 2.6.1 (https://github.com/smol-rs/futures-lite)
   - futures-timer 3.0.3 (https://github.com/async-rs/futures-timer)
   - group 0.13.0 (https://github.com/zkcrypto/group)
+  - group 0.14.0 (https://github.com/zkcrypto/group)
   - hashbrown 0.14.5 (https://github.com/rust-lang/hashbrown)
   - hashbrown 0.15.5 (https://github.com/rust-lang/hashbrown)
   - hashbrown 0.16.0 (https://github.com/rust-lang/hashbrown)
@@ -11364,7 +11366,6 @@ Used by:
   - inlinable_string 0.1.15 (https://github.com/fitzgen/inlinable_string)
   - ipconfig 0.3.2 (https://github.com/liranringel/ipconfig)
   - ipgen 1.0.2 (https://github.com/ipgen/rust)
-  - itertools 0.10.5 (https://github.com/rust-itertools/itertools)
   - itertools 0.13.0 (https://github.com/rust-itertools/itertools)
   - itertools 0.14.0 (https://github.com/rust-itertools/itertools)
   - lazy_static 1.5.0 (https://github.com/rust-lang-nursery/lazy-static.rs)
@@ -11660,6 +11661,7 @@ Apache License 2.0 (Apache-2.0)
 --------------------------------------------------------------------------------
 Used by:
   - ff 0.13.1 (https://github.com/zkcrypto/ff)
+  - ff 0.14.0 (https://github.com/zkcrypto/ff)
 
                               Apache License
                         Version 2.0, January 2004
@@ -12529,6 +12531,7 @@ Used by:
   - digest 0.10.7 (https://github.com/RustCrypto/traits)
   - digest 0.11.3 (https://github.com/RustCrypto/traits)
   - elliptic-curve 0.13.8 (https://github.com/RustCrypto/traits/tree/master/elliptic-curve)
+  - elliptic-curve 0.14.3 (https://github.com/RustCrypto/traits)
   - hex-literal 1.1.0 (https://github.com/RustCrypto/utils)
   - hmac 0.12.1 (https://github.com/RustCrypto/MACs)
   - hmac 0.13.0 (https://github.com/RustCrypto/MACs)
@@ -12541,7 +12544,9 @@ Used by:
   - ml-kem 0.3.7 (https://github.com/RustCrypto/KEMs)
   - module-lattice 0.2.7 (https://github.com/RustCrypto/KEMs)
   - p256 0.13.2 (https://github.com/RustCrypto/elliptic-curves/tree/master/p256)
+  - p256 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
   - p384 0.13.1 (https://github.com/RustCrypto/elliptic-curves/tree/master/p384)
+  - p384 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
   - password-hash 0.6.1 (https://github.com/RustCrypto/traits)
   - pbkdf2 0.13.0 (https://github.com/RustCrypto/password-hashes)
   - pem-rfc7468 0.7.0 (https://github.com/RustCrypto/formats/tree/master/pem-rfc7468)
@@ -12551,7 +12556,9 @@ Used by:
   - pkcs1 0.8.0 (https://github.com/RustCrypto/formats)
   - pkcs8 0.10.2 (https://github.com/RustCrypto/formats/tree/master/pkcs8)
   - pkcs8 0.11.0 (https://github.com/RustCrypto/formats)
+  - primefield 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
   - primeorder 0.13.6 (https://github.com/RustCrypto/elliptic-curves/tree/master/primeorder)
+  - primeorder 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
   - sec1 0.7.3 (https://github.com/RustCrypto/formats/tree/master/sec1)
   - sec1 0.8.1 (https://github.com/RustCrypto/formats)
   - sha1 0.10.6 (https://github.com/RustCrypto/hashes)
@@ -12569,6 +12576,7 @@ Used by:
   - ssh-derive 0.4.2 (https://github.com/RustCrypto/SSH)
   - ssh-encoding 0.4.2 (https://github.com/RustCrypto/SSH)
   - ssh-key 0.7.0 (https://github.com/RustCrypto/SSH)
+  - wnaf 0.14.1 (https://github.com/RustCrypto/elliptic-curves)
   - x509-cert 0.2.5 (https://github.com/RustCrypto/formats/tree/master/x509-cert)
   - x509-cert 0.3.0 (https://github.com/RustCrypto/formats)
 
@@ -17303,7 +17311,7 @@ THE SOFTWARE.
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - lettre 0.11.22 (https://github.com/lettre/lettre)
+  - lettre 0.11.26 (https://github.com/lettre/lettre)
 
 Copyright (c) 2014-2024 Alexis Mousset <contact@amousset.me>
 Copyright (c) 2019-2025 Paolo Barbolini <paolo@paolo565.org>
@@ -18230,7 +18238,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - if-addrs 0.15.0 (https://github.com/messense/if-addrs)
+  - if-addrs 0.16.0 (https://github.com/messense/if-addrs)
 
 Copyright 2018 MaidSafe.net limited.
 Copyright 2020 messense
@@ -18594,7 +18602,7 @@ SOFTWARE.
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - openidconnect 4.0.1 (https://github.com/ramosbugs/openidconnect-rs)
+  - openidconnect 4.1.0 (https://github.com/ramosbugs/openidconnect-rs)
 
 MIT License
 
@@ -19276,18 +19284,17 @@ Used by:
   - libm 0.2.15 (https://github.com/rust-lang/compiler-builtins)
   - lucide-icons 1.65.0 (https://github.com/WhySoBad/lucide-icons-rs)
   - mailchecker 6.0.21 (https://github.com/FGRibreau/mailchecker)
-  - net-route 0.4.6 (https://github.com/johnyburd/net-route)
-  - netlink-packet-core 0.7.0 (https://github.com/rust-netlink/netlink-packet-core)
+  - net-route 0.4.7 (https://github.com/johnyburd/net-route)
+  - netlink-packet-core 0.8.2 (https://github.com/rust-netlink/netlink-packet-core)
   - netlink-packet-core 0.9.0 (https://github.com/rust-netlink/netlink-packet-core)
-  - netlink-packet-route 0.19.0 (https://github.com/rust-netlink/netlink-packet-route)
-  - netlink-packet-utils 0.5.2 (https://github.com/rust-netlink/netlink-packet-utils)
-  - netlink-proto 0.11.5 (https://github.com/rust-netlink/netlink-proto)
+  - netlink-packet-route 0.25.1 (https://github.com/rust-netlink/netlink-packet-route)
+  - netlink-proto 0.12.2 (https://github.com/rust-netlink/netlink-proto)
   - netlink-sys 0.8.8 (https://github.com/rust-netlink/netlink-sys)
   - netlink-sys 0.9.0 (https://github.com/rust-netlink/netlink-sys)
   - objc2-encode 4.1.0 (https://github.com/madsmtm/objc2)
   - objc2-foundation 0.3.2 (https://github.com/madsmtm/objc2)
   - objc2 0.6.4 (https://github.com/madsmtm/objc2)
-  - rtnetlink 0.14.1 (https://github.com/rust-netlink/rtnetlink)
+  - rtnetlink 0.18.1 (https://github.com/rust-netlink/rtnetlink)
   - tower-sessions-core 0.14.0 (https://github.com/maxcountryman/tower-sessions)
   - tower-sessions-memory-store 0.14.0 (https://github.com/maxcountryman/tower-sessions)
   - tower-sessions-sqlx-store 0.15.0 (https://github.com/maxcountryman/tower-sessions-stores)
@@ -19722,7 +19729,6 @@ THE SOFTWARE.
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - nix 0.27.1 (https://github.com/nix-rust/nix)
   - nix 0.29.0 (https://github.com/nix-rust/nix)
   - nix 0.31.3 (https://github.com/nix-rust/nix)
 
