@@ -64,14 +64,7 @@
 		"@lix-js/sdk": {
 			"uuid": "11.1.1"
 		},
-		"eslint": {
-			"minimatch": {
-				"brace-expansion": "^5.0.12"
-			}
-		},
-		"@redocly/openapi-core": {
-			"minimatch": "11.0.10"
-		}
+		"minimatch": "11.0.25"
 	},
 	"dependencies": {
 		"@beyonk/gdpr-cookie-consent-banner": "^16.0.3",
