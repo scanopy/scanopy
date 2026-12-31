@@ -51,3 +51,7 @@ hytera communications;SAM.gov;2026-11-27;Hytera Communications Corporation Limit
 # --- ASPI "Mapping China's Tech Giants" affiliates ----------------------------
 # Affiliates that add identity patterns the lists above do not already cover.
 honor device;ASPI;2026-06-18;Honor — former Huawei sub-brand, divested 2020 (kept for legacy artifacts)
+
+# --- GLEIF Level 2 children (proposed 2026-12-21 by 889 Vendor List Refresh) ---
+hua wei yun ji suan ji shu you xian gong si;GLEIF;2026-12-21;hua wei yun ji suan ji shu you xian gong si, LEI 836800H60NN02AO8K804, GLEIF child of Huawei Technologies (华为技术有限公司) (LEI 300300G4NLFHF8PDPY52)
+华为云计算技术有限公司;GLEIF;2026-12-21;华为云计算技术有限公司, LEI 836800H60NN02AO8K804, GLEIF child of Huawei Technologies (华为技术有限公司) (LEI 300300G4NLFHF8PDPY52)
