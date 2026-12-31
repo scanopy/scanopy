@@ -411,7 +411,7 @@ impl DiscoveryIntegration for SnmpIntegration {
         // empty set, which the server's existing empty-set guard already protects.
         let if_table =
             query_or_failed(ctx.ops, ip, "if_table", walk_if_table(&mut session, ip)).await;
-        let snmp_if_entries = if_table.entries;
+        let snmp_if_entries = if_table.entries.as_slice();
         tracing::debug!(
             ip = %ip,
             if_count = snmp_if_entries.len(),
@@ -433,8 +433,8 @@ impl DiscoveryIntegration for SnmpIntegration {
         let no_vlan_uuids = std::collections::HashMap::new();
         host_data.contribute_interfaces(
             ctx.interface_source,
-            snmp_if_entries
-                .iter()
+            if_table
+                .inventory_entries()
                 .map(|entry| {
                     // ipAddrTable hasn't been queried yet at this early checkpoint (see below) —
                     // every row reports `ip_configured: false` here and gets the real value once the
@@ -618,11 +618,11 @@ impl DiscoveryIntegration for SnmpIntegration {
                 dropped: count_dropped_neighbours(
                     &lldp_neighbors,
                     &lldp_local_ports,
-                    &snmp_if_entries,
+                    snmp_if_entries,
                 ),
             }
         } else {
-            remap_lldp_local_ports(&mut lldp_neighbors, &lldp_local_ports, &snmp_if_entries)
+            remap_lldp_local_ports(&mut lldp_neighbors, &lldp_local_ports, snmp_if_entries)
         };
         if local_ports.unmatched > 0 || local_ports.dropped > 0 {
             ctx.ops
@@ -1045,8 +1045,8 @@ impl DiscoveryIntegration for SnmpIntegration {
         // the neighbour/FDB/VLAN queries have supplied the enrichment those bare entries lacked.
         host_data.contribute_interfaces(
             ctx.interface_source,
-            snmp_if_entries
-                .iter()
+            if_table
+                .inventory_entries()
                 .map(|entry| {
                     convert_snmp_if_entry(
                         entry,

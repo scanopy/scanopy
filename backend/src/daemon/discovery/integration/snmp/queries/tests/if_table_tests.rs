@@ -129,6 +129,35 @@ async fn assembles_one_entry_per_if_index_across_columns() {
     );
 }
 
+#[tokio::test]
+async fn inventory_excludes_only_interfaces_reported_as_not_present() {
+    let mut agent = FakeAgent::new(&[
+        ("1.3.6.1.2.1.2.2.1.1.1", Canned::Int(1)),
+        ("1.3.6.1.2.1.2.2.1.1.2", Canned::Int(2)),
+        ("1.3.6.1.2.1.2.2.1.1.3", Canned::Int(3)),
+        ("1.3.6.1.2.1.2.2.1.1.4", Canned::Int(4)),
+        ("1.3.6.1.2.1.2.2.1.8.1", Canned::Int(1)),
+        ("1.3.6.1.2.1.2.2.1.8.2", Canned::Int(2)),
+        ("1.3.6.1.2.1.2.2.1.8.3", Canned::Int(6)),
+    ]);
+
+    let walk = walk_if_table(&mut agent, ip()).await.unwrap();
+
+    assert!(walk.set_complete && walk.attributes_complete);
+    assert_eq!(
+        walk.entries.len(),
+        4,
+        "raw ifNumber comparison uses all rows"
+    );
+    assert_eq!(
+        walk.inventory_entries()
+            .map(|e| e.if_index)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 4],
+        "up, down, and missing status rows remain in inventory"
+    );
+}
+
 /// The reported defect: a switch came back with an interface belonging to a different device.
 ///
 /// Every column mints a row on sight, so a single varbind under `ifDescr` for an ifIndex the
