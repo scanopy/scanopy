@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a0aecf20-5561-40bb-9cf1-6c7844ea36fe",
+  "serialNumber": "urn:uuid:69fada15-0cb8-458c-a212-2f46eeee1517",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-28T16:58:08Z",
+    "timestamp": "2027-01-01T16:15:59Z",
     "tools": {
       "components": [
         {
@@ -873,10 +873,10 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0?package-id=47cb831a3c6318da",
+      "bom-ref": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.14?package-id=c9e9ccff36b87498",
       "type": "library",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.1.0",
+      "version": "1.1.14",
       "licenses": [
         {
           "license": {
@@ -884,8 +884,8 @@
           }
         }
       ],
-      "cpe": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob-match:\\@isaacs\\/nonrecursive-glob-match:1.1.0:*:*:*:*:*:*:*",
-      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0",
+      "cpe": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob-match:\\@isaacs\\/nonrecursive-glob-match:1.1.14:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.14",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -905,39 +905,39 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob-match:\\@isaacs\\/nonrecursive_glob_match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob-match:\\@isaacs\\/nonrecursive_glob_match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob_match:\\@isaacs\\/nonrecursive-glob-match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob_match:\\@isaacs\\/nonrecursive-glob-match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob_match:\\@isaacs\\/nonrecursive_glob_match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob_match:\\@isaacs\\/nonrecursive_glob_match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob:\\@isaacs\\/nonrecursive-glob-match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob:\\@isaacs\\/nonrecursive-glob-match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob:\\@isaacs\\/nonrecursive_glob_match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive-glob:\\@isaacs\\/nonrecursive_glob_match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob:\\@isaacs\\/nonrecursive-glob-match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob:\\@isaacs\\/nonrecursive-glob-match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob:\\@isaacs\\/nonrecursive_glob_match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive_glob:\\@isaacs\\/nonrecursive_glob_match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive:\\@isaacs\\/nonrecursive-glob-match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive:\\@isaacs\\/nonrecursive-glob-match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive:\\@isaacs\\/nonrecursive_glob_match:1.1.0:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:\\@isaacs\\/nonrecursive:\\@isaacs\\/nonrecursive_glob_match:1.1.14:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -12474,10 +12474,10 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/brace-expansion@5.1.2?package-id=a08365b6cc47d39b",
+      "bom-ref": "pkg:npm/brace-expansion@5.1.6?package-id=5b75afc7ea0e748e",
       "type": "library",
       "name": "brace-expansion",
-      "version": "5.1.2",
+      "version": "5.1.6",
       "licenses": [
         {
           "license": {
@@ -12485,8 +12485,8 @@
           }
         }
       ],
-      "cpe": "cpe:2.3:a:juliangruber:brace-expansion:5.1.2:*:*:*:*:node.js:*:*",
-      "purl": "pkg:npm/brace-expansion@5.1.2",
+      "cpe": "cpe:2.3:a:juliangruber:brace-expansion:5.1.6:*:*:*:*:node.js:*:*",
+      "purl": "pkg:npm/brace-expansion@5.1.6",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -32655,10 +32655,10 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/minimatch@11.0.10?package-id=071d634f574027ad",
+      "bom-ref": "pkg:npm/minimatch@11.0.25?package-id=e87b3a23944c2187",
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.10",
+      "version": "11.0.25",
       "licenses": [
         {
           "license": {
@@ -32666,8 +32666,8 @@
           }
         }
       ],
-      "cpe": "cpe:2.3:a:minimatch_project:minimatch:11.0.10:*:*:*:*:node.js:*:*",
-      "purl": "pkg:npm/minimatch@11.0.10",
+      "cpe": "cpe:2.3:a:minimatch_project:minimatch:11.0.25:*:*:*:*:node.js:*:*",
+      "purl": "pkg:npm/minimatch@11.0.25",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -62550,11 +62550,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "d009e6a96a84ce3a1c0626718277f23b973ed8e7"
+          "content": "ff846abe439555660442141e448fc6146f827b30"
         },
         {
           "alg": "SHA-256",
-          "content": "73ae0ca8292521649190df651736a4c4c447e2975d2d0a7ac6f2e5f92ab42633"
+          "content": "980ea5c0bfe3c14c56d6cd5b2a58e4f615006c16be0f062b254c9b7d6556123b"
         }
       ]
     }
@@ -69627,7 +69627,7 @@
         "pkg:npm/https-proxy-agent@7.0.6?package-id=49e1288302948f29",
         "pkg:npm/js-levenshtein@1.1.6?package-id=a810c0c02d28a68f",
         "pkg:npm/js-yaml@4.3.2?package-id=494f13c989afeb60",
-        "pkg:npm/minimatch@11.0.10?package-id=071d634f574027ad",
+        "pkg:npm/minimatch@11.0.25?package-id=e87b3a23944c2187",
         "pkg:npm/pluralize@8.0.0?package-id=5ce1397af1643880",
         "pkg:npm/yaml-ast-parser@0.0.43?package-id=55b0683e62d7add8"
       ]
@@ -69813,7 +69813,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/brace-expansion@5.1.2?package-id=a08365b6cc47d39b",
+      "ref": "pkg:npm/brace-expansion@5.1.6?package-id=5b75afc7ea0e748e",
       "dependsOn": [
         "pkg:npm/balanced-match@4.0.4?package-id=bfd296b5bd28ef2c"
       ]
@@ -69922,10 +69922,10 @@
       ]
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.10?package-id=071d634f574027ad",
+      "ref": "pkg:npm/minimatch@11.0.25?package-id=e87b3a23944c2187",
       "dependsOn": [
-        "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0?package-id=47cb831a3c6318da",
-        "pkg:npm/brace-expansion@5.1.2?package-id=a08365b6cc47d39b"
+        "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.14?package-id=c9e9ccff36b87498",
+        "pkg:npm/brace-expansion@5.1.6?package-id=5b75afc7ea0e748e"
       ]
     },
     {
